@@ -46,7 +46,8 @@ describe('talent owner-source image head retirement (r25/r37)', () => {
       expect(registry, kind).toContain(`pub const ${constant(name)}: &str = "${kind}"`);
       expect(registry, kind).toContain(`READ_${constant(name).slice(3)},`);
     }
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 30)');
+    // One non-r25 statement retired; the twelve owner-image plans remain registered.
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 29)');
     // The IAM owner-eligibility witness now lives in the owner plans only.
     expect(registry).toContain("'ownerEligible',EXISTS(SELECT 1 FROM assignments owner_assignment");
   });
@@ -56,7 +57,7 @@ describe('talent owner-source image head retirement (r25/r37)', () => {
     for (const file of await tsFiles(new URL('../../../modules/talent/server/src/', import.meta.url))) {
       count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
     }
-    expect(count).toBe(10);
+    expect(count).toBe(9);
     expect(count).toBeLessThan(11);
   });
 });

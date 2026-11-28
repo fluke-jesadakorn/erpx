@@ -122,7 +122,7 @@ describe('Talent read-tail r42 source-row select head family', () => {
     for (const re of [/SELECT/g, /\bSELECT\b/g]) {
       let count = 0;
       for (const f of files) count += (readFileSync(f, 'utf8').match(re) ?? []).length;
-      expect(count).toBe(10);
+      expect(count).toBe(9);
       expect(count).toBeLessThan(13);
     }
   });

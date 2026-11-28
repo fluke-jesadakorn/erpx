@@ -25,7 +25,8 @@ describe('Organization read-tail r52 native cutover', () => {
   test('kind pins: both ports send typed native kinds declared by the Rust registry', () => {
     expect(org).toContain(LEVELS_CALL);
     expect(org).toContain(TEMPLATES_CALL);
-    expect(org.split('nativeOrgAll<').length - 1).toBe(2);
+    // r46 added the change-event snapshot native read; the two r52 kinds remain pinned.
+    expect(org.split('nativeOrgAll<').length - 1).toBe(3);
     expect(org).toContain("import { nativeOrgAll, nativeOrgStatement } from './native-organization-owner-write';");
 
     expect(registry).toContain(`pub const ORG_ACCESS_READ_LEVELS: &str = "${LEVELS_KIND}";`);
@@ -73,7 +74,7 @@ describe('Organization read-tail r52 native cutover', () => {
     walk(srcRoot);
     // Reusing org_access_read_levels (-1) and adding org_access_read_templates
     // (-1) removes both inline list SELECTs from organization.ts.
-    expect(space).toBe(196);
+    expect(space).toBe(177);
     expect(space).toBeLessThan(226);
   });
 });

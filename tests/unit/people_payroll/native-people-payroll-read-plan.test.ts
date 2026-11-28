@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
+vi.mock('../../../modules/people-payroll/server/src/adapters/native-pay-group-options', () => ({
+  nativePayGroupOptions: vi.fn(async () => [
+    { id: 'pg-1', name: 'Monthly', currency: 'THB', frequency: 'monthly' },
+    { id: 'pg-2', name: 'Weekly', currency: 'THB', frequency: 'weekly' },
+  ]),
+}));
 import {
   nativePeoplePayrollReadAll,
   PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS,
@@ -113,7 +119,7 @@ describe('native People Payroll caller-unit read plan', () => {
     }
   });
 
-  it('plans the organization roster read family on the caller unit with its binds', async () => {
+  it('plans the organization roster exit read on the caller unit with its binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
@@ -125,16 +131,18 @@ describe('native People Payroll caller-unit read plan', () => {
     const { db, bound, prepared } = fakeDb();
 
     const exits = await organizationRosterExitEngagementIds(db as never, 'company', 'position-1');
-    const groups = await organizationMonthlyPayGroups(db as never, { companyId: 'company' } as never);
     expect(exits).toEqual(['run-1']);
-    expect(groups).toEqual([{ id: 'run-1' }]);
 
     expect(bodies).toEqual([
       { kind: PEOPLE_PAYROLL_RD_ORG_ROSTER_EXIT_ENGAGEMENT_IDS, values: ['company', 'position-1'] },
-      { kind: PEOPLE_PAYROLL_RD_ORG_MONTHLY_PAY_GROUPS, values: ['company'] },
     ]);
-    expect(bound).toEqual([['company', 'position-1'], ['company']]);
-    expect(prepared).toEqual(['SELECT 1 AS row', 'SELECT 1 AS row']);
+    expect(bound).toEqual([['company', 'position-1']]);
+    expect(prepared).toEqual(['SELECT 1 AS row']);
+  });
+
+  it('delegates monthly pay groups to the native lane-9 pay-group transport', async () => {
+    const groups = await organizationMonthlyPayGroups(fakeDb().db as never, { companyId: 'company' } as never);
+    expect(groups).toEqual([{ id: 'pg-1', name: 'Monthly', currency: 'THB' }]);
   });
 
   it('exposes the work-report people read kind with no SQL on the wire', () => {

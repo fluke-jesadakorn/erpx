@@ -98,7 +98,7 @@ describe('Talent read-tail r37 universal projection head family', () => {
     walk(resolve(__dirname, '../../../modules/talent/server/src'));
     let count = 0;
     for (const f of files) count += (readFileSync(f, 'utf8').match(/SELECT/g) ?? []).length;
-    expect(count).toBe(10);
+    expect(count).toBe(9);
     expect(count).toBeLessThan(44);
   });
 });

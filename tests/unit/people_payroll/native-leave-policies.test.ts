@@ -33,6 +33,7 @@ describe('native active leave-policy transport', () => {
   });
 
   it('fails closed on configuration, status, and malformed rows', async () => {
+    vi.stubEnv('ERPX_NATIVE_PEOPLE_PAYROLL_LEAVE_POLICIES_CONFIG', undefined);
     await expect(nativeActiveLeavePolicySettings(actor)).rejects.toMatchObject({
       status: 503, code: 'PEOPLE_PAYROLL_LEAVE_POLICIES_UNAVAILABLE',
     });
@@ -62,6 +63,7 @@ describe('native leave-policy history transport', () => {
   });
 
   it('fails closed on configuration, status, and malformed rows', async () => {
+    vi.stubEnv('ERPX_NATIVE_PEOPLE_PAYROLL_LEAVE_POLICIES_CONFIG', undefined);
     await expect(nativeLeavePolicySettingsHistory(actor)).rejects.toMatchObject({
       status: 503, code: 'PEOPLE_PAYROLL_LEAVE_POLICIES_UNAVAILABLE',
     });

@@ -39,7 +39,7 @@ describe('People Payroll round-2c cross-builder row-list family', () => {
       expect(helper).toContain('ppRdRound2cStarByOnePred(');
       expect(helper).not.toMatch(/FROM hr_compensation_revisions WHERE engagement_id=\?\$\{tail\}|FROM people_roster_shifts WHERE week_id=\?\$\{tail\}|FROM hr_thai_payroll_profiles WHERE company_id=\?\$\{tail\}/);
     }
-    expect((src('pp-read-tail-r57-sources.ts').match(/SELECT /g) ?? []).length).toBe(1);
+    expect((src('pp-read-tail-r57-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((src('pp-read-tail-r58-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((src('pp-read-tail-r59-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     const canonical = src('pp-read-tail-round2c-sources.ts');

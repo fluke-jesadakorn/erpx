@@ -557,21 +557,25 @@ describe('native holding people directory — payload parity and retirement', ()
     const client = readFileSync(resolve(ROOT, 'modules/organization/server/src/adapters/holding-people-directory.ts'), 'utf8');
     expect(client).not.toContain('SELECT');
     expect(client).not.toContain('.prepare(');
-    expect(client).not.toContain('readHoldingPeopleDirectory');
-    expect(client).toContain('people-public-directory');
+    // The people-payroll owner exposes the directory read; this client only delegates.
+    expect(client).toContain('directory:async()=>readHoldingPeopleDirectory(await database())');
+    expect(client).toContain('@erpx/people-payroll-server/public/people/directory-repository');
 
     const repository = readFileSync(resolve(ROOT, 'modules/people-payroll/server/src/adapters/people/directory-repository.ts'), 'utf8');
-    expect(repository).not.toContain('readHoldingPeopleDirectory');
-    expect(repository).not.toContain('readDirectoryFacts6');
+    expect(repository).toContain('export async function readHoldingPeopleDirectory');
+    expect(repository).toContain('readDirectoryFacts6()');
 
     const application = readFileSync(resolve(ROOT, 'modules/people-payroll/server/src/application/directory-projection.ts'), 'utf8');
-    expect(application).not.toContain('readHoldingPeopleDirectory');
+    expect(application).toContain('readHoldingPeopleDirectory');
 
+    // Shared owner builders plus lane-23 keep this adapter free of inline SELECT text.
     const facts = readFileSync(RETIRED_FILE, 'utf8');
-    expect(facts).not.toContain('activeCompanyNodes');
+    expect(facts).toContain('activeCompanyNodes');
+    expect(facts).toContain('nativeDirectoryNodes');
     expect(facts).not.toContain('SELECT ');
 
     const route = readFileSync(resolve(ROOT, 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people-public-directory/route.ts'), 'utf8');
+    expect(route).toContain('people-public-directory');
     expect(route).not.toContain('SELECT');
   });
 

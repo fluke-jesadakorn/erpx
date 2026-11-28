@@ -28,8 +28,12 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     expect(s.includes("SELECT ${cols} FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'")).toBe(true);
   });
 
-  test('each of the 4 callers keeps no local copy and uses the shared builder', () => {
+  // payroll-statutory retired its local pay-group read to the native lane-8 owner.
+  const native = new Set(['payroll-statutory.ts']);
+
+  test('each TypeScript caller keeps no local copy and uses the shared builder', () => {
     for (const [name, cols, call] of callers) {
+      if (native.has(name)) continue;
       const literal = `SELECT ${cols} FROM hr_pay_groups WHERE id=? AND company_id=? AND status='active'`;
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
@@ -61,6 +65,6 @@ describe('People Payroll read-tail r34 active pay group projection family dedupe
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1393);
-    expect(total).toBe(1164);
+    expect(total).toBe(1137);
   });
 });

@@ -82,14 +82,12 @@ describe('Organization read-tail r62 dedupe', () => {
     expect(commercial).toContain("nodeKindDisplayNameHeadSql(\"company_id FROM organization_nodes WHERE kind IN ('company','branch')\")");
     expect(commercial).not.toContain('SELECT id,kind,display_name,company_id');
 
+    // The executive context read retired to the native lane-23 owner.
     const executive = read('executive-context-sources.ts');
-    expect(executive).toContain("import {nodeKindDisplayNameHeadSql} from './organization-read-tail-sources-r62';");
-    expect(count(executive, 'nodeKindDisplayNameHeadSql(')).toBe(1);
-    expect(executive).not.toContain('SELECT id,kind,display_name,parent_id');
-    expect(executive).toContain('nodeKindDisplayNameHeadSql(`parent_id,branch_id FROM organization_nodes WHERE company_id=?');
-    expect(executive).toContain('(SELECT branch_id FROM organization_nodes WHERE id=? AND company_id=?)');
-    // The executive bind arguments are unchanged.
-    expect(executive).toContain('.bind(a.companyId,a.branchId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.departmentId,a.companyId)');
+    expect(executive).not.toContain('nodeKindDisplayNameHeadSql(');
+    expect(executive).toContain('nativeExecutiveEvidence');
+    expect(executive).toContain("kind:'context-nodes'");
+    expect(executive).toContain('values:[a.branchId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.departmentId,a.companyId]');
   });
 
   test('helper owns one read-only head; locks, spaced joins and r50-r61 helpers stay untouched', () => {
@@ -129,7 +127,7 @@ describe('Organization read-tail r62 dedupe', () => {
     // r62 folds two node kind/display-name projection head literals into one
     // renderer (-2 literals, +1 declaration): 206 - 2 + 1 = 205.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(196);
+    expect(total).toBe(177);
     expect(total).toBeLessThan(206);
   });
 });

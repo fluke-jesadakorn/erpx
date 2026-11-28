@@ -60,10 +60,12 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     for (const [name, , , call] of f2) all.push([name, 'ppRd36NumberedTwoPred', call]);
     for (const [name, , , call] of f3) all.push([name, 'ppRd36ThreePred', call]);
     for (const [name, , , call] of f4) all.push([name, 'ppRd36TwoPredTail', call]);
-    for (const [name, , call] of all) expect(src(name), name).toContain(call);
-    for (const [name, symbol] of all) expect(uses(name, `${symbol}\\(`)).toBeGreaterThan(0);
+    // payroll-statutory retired its local reads to the native lane-8 owner.
+    const native = new Set(['payroll-statutory.ts']);
+    for (const [name, , call] of all) if (!native.has(name)) expect(src(name), name).toContain(call);
+    for (const [name, symbol] of all) if (!native.has(name)) expect(uses(name, `${symbol}\\(`)).toBeGreaterThan(0);
     const expectedCounts: Record<string, number> = {
-      'hire-handoff-pay-group.ts': 1, 'payroll-statutory.ts': 2, 'people-roster.ts': 4,
+      'hire-handoff-pay-group.ts': 1, 'people-roster.ts': 4,
       'people-payroll.ts': 6, 'people-lifecycle.ts': 4, 'workflow-projection-source.ts': 1,
       'payroll-readiness.ts': 2, 'expense-ai-purchases.ts': 1,
       'work-report-candidates.ts': 1, 'technology-provisioning-projection.ts': 1,
@@ -105,6 +107,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1387);
-    expect(total).toBe(1164);
+    expect(total).toBe(1137);
   });
 });

@@ -77,8 +77,8 @@ describe('Organization read-tail r61 dedupe', () => {
     expect(src).toContain("positionPackageProjectionSql(`,p.requirements,p.branch_id,p.department_id,p.level_id,p.active,b.package_id,b.revision package_revision FROM organization_positions p LEFT JOIN (${people_payrollPlatformSources.people_position_packages})");
     expect(src).toContain("positionPackageProjectionSql(` FROM (${people_payrollPlatformSources.people_position_packages}) b JOIN organization_positions p");
     // Bind arguments stay at the call sites, in original order and arity.
-    expect(count(src, '.bind(companyId)')).toBeGreaterThanOrEqual(2);
-    expect(src).toContain('.bind(companyId, id)');
+    expect(count(src, '.bind(companyId)')).toBe(1);
+    expect(count(src, '.bind(companyId, id)')).toBe(1);
   });
 
   test('helper owns one read-only head; locks, spaced joins and r48-r60 helpers stay untouched', () => {
@@ -116,7 +116,7 @@ describe('Organization read-tail r61 dedupe', () => {
     // r61 folds two position-package projection head literals into one
     // renderer (-2 literals, +1 declaration): 207 - 2 + 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(196);
+    expect(total).toBe(177);
     expect(total).toBeLessThan(207);
   });
 });

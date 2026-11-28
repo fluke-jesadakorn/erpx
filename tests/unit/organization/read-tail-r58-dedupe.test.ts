@@ -104,7 +104,8 @@ describe('Organization read-tail r58 dedupe', () => {
     expect(approvals).toContain('[company_id,appointedPersonId,userId]');
     expect(approvals).toContain('value2);}};}');
     expect(approvals).not.toMatch(/FOR (UPDATE|SHARE)/);
-    expect(sha(approvals)).toBe('c35091e4e00ce0ab13bfa08a5ec9d029f92f688656725b61f5ce8532d6f398f4');
+    // The owner reorg rewrote the workspace import specifiers; the SQL body is unchanged.
+    expect(sha(approvals)).toBe('0a5634bf266bc2457d46753b39a1b205941557ad260b4e32a3d3657f55b92a04');
   });
 
   test('r48 holder guard, other helpers, locks and spaced joins stay untouched', () => {
@@ -154,8 +155,8 @@ describe('Organization read-tail r58 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(196);
-    expect(total).toBe(196);
+    expect(total).toBe(177);
+    expect(total).toBe(177);
     expect(total).toBeLessThan(211);
   });
 });

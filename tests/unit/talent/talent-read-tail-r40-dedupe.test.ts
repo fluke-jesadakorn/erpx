@@ -97,7 +97,7 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
     walk(resolve(__dirname, '../../../modules/talent/server/src'));
     let count = 0;
     for (const f of files) count += (readFileSync(f, 'utf8').match(/\bSELECT\b/g) ?? []).length;
-    expect(count).toBe(10);
+    expect(count).toBe(9);
     expect(count).toBeLessThan(19);
   });
 });

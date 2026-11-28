@@ -30,8 +30,12 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     expect(s.includes('SELECT ${cols} FROM hr_payroll_items WHERE run_id=?${tail}')).toBe(true);
   });
 
-  test('each of the 4 callers keeps no local copy and uses the shared builder', () => {
+  // payroll-statutory retired its local payroll-item read to the native lane-8 owner.
+  const native = new Set(['payroll-statutory.ts']);
+
+  test('each TypeScript caller keeps no local copy and uses the shared builder', () => {
     for (const [name, cols, tail, call] of callers) {
+      if (native.has(name)) continue;
       const literal = `SELECT ${cols} FROM hr_payroll_items WHERE run_id=?${tail}`;
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
@@ -43,7 +47,7 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
   test('lock-bearing reads and r1-r34 families stay untouched', () => {
     expect(src('pp-read-tail-r34-sources.ts')).toContain("export const ppRd34ActivePayGroupProjection = (cols: string) =>");
     expect(src('pp-read-tail-r33-sources.ts')).toContain('export const ppRd33FourColByIdCompany');
-    expect(src('payroll-statutory.ts')).toContain('ppRd34ActivePayGroupProjection(');
+    expect(src('payroll-statutory.ts')).toContain('readStatutoryPayGroup(');
     expect(src('payroll-statutory.ts')).toContain('"SELECT pg_advisory_xact_lock(hashtextextended(?,0))"');
     expect(src('payroll-adjustments.ts')).toContain('ppRd25ByIdCompany(');
     expect(src('payroll-adjustments.ts')).toContain('"SELECT run_id FROM hr_payroll_adjustments WHERE run_id=? FOR UPDATE"');
@@ -65,6 +69,6 @@ describe('People Payroll read-tail r35 payroll-items-by-run family dedupe', () =
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1390);
-    expect(total).toBe(1164);
+    expect(total).toBe(1137);
   });
 });

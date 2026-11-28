@@ -96,13 +96,12 @@ describe('Organization read-tail r63 dedupe', () => {
     expect(workspace).toContain('IN (${placeholders})');
     expect(workspace).toContain('.bind(...companyIds)');
 
+    // The executive evidence read retired to the native lane-23 owner.
     const executive = read('executive-main-evidence-sources.ts');
-    expect(executive).toContain("import { nodeIdentityHeadSql } from './organization-read-tail-sources-r63';");
-    expect(count(executive, 'nodeIdentityHeadSql(')).toBe(1);
-    expect(executive).toContain('nodeIdentityHeadSql(`n.status,n.hierarchy_revision,p.display_name parent_name,');
-    expect(executive).not.toContain('SELECT n.id,n.kind,n.slug,n.display_name,n.status');
-    // The executive bind arguments are unchanged, in original order and arity.
-    expect(executive).toContain('const values: unknown[] = [actor.companyId, actor.branchId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId];');
+    expect(executive).not.toContain('nodeIdentityHeadSql(');
+    expect(executive).toContain('nativeExecutiveEvidence');
+    expect(executive).toContain("kind: 'node-evidence'");
+    expect(executive).toContain('values: [actor.branchId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId]');
   });
 
   test('helper owns one read-only head; locks, spaced joins and r50-r62 helpers stay untouched', () => {
@@ -143,7 +142,7 @@ describe('Organization read-tail r63 dedupe', () => {
     // r63 folds two node-identity projection head literals into one renderer
     // (-2 literals, +1 declaration): 205 - 2 + 1 = 204.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(196);
+    expect(total).toBe(177);
     expect(total).toBeLessThan(205);
   });
 });
