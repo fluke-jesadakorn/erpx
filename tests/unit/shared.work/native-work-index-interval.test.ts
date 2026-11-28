@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 const src = (relative: string) =>
-  new URL(`../../../packages/${relative}`, import.meta.url);
+  new URL(`../../../${relative}`, import.meta.url);
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** The exact retired TypeScript literal; only `?` -> `$n` is native. */
@@ -16,7 +16,7 @@ const NATIVE_SQL =
 
 describe('native Work index interval bounds (read-tail r20 sibling)', () => {
   it('keeps the owner SQL byte-identical to the retired TypeScript literal', async () => {
-    const rust = await readFile(src('server-work_projection/src/adapters/calendar_read.rs'), 'utf8');
+    const rust = await readFile(src('modules/work-projection/server/src/adapters/calendar_read.rs'), 'utf8');
     expect(rust).toContain(`pub const INTERVAL_BOUNDS_SQL: &str = "${NATIVE_SQL}"`);
     expect(rust).toContain('READ_68');
     expect(hash(NATIVE_SQL)).toBe('84cb1cbf466f34450b94fa78287bdf16b0463efeb77cc61667e2329207e67cb7');
@@ -24,7 +24,7 @@ describe('native Work index interval bounds (read-tail r20 sibling)', () => {
   });
 
   it('removes the TypeScript SQL and binds from the index facts adapter', async () => {
-    const facts = await readFile(src('server-work_projection/src/adapters/calendar-index-facts.ts'), 'utf8');
+    const facts = await readFile(src('modules/work-projection/server/src/adapters/calendar-index-facts.ts'), 'utf8');
     expect(facts).not.toContain(TS_SQL);
     expect(facts).not.toContain('extract(epoch FROM');
     expect(facts).not.toMatch(/read2[\s\S]{0,400}\.bind\(facts\.value1, facts\.value2, facts\.value3, facts\.value2\)/);
@@ -32,7 +32,7 @@ describe('native Work index interval bounds (read-tail r20 sibling)', () => {
   });
 
   it('pins the client wire kind, positional values and strict response shape', async () => {
-    const client = await readFile(src('feature-work_projection/src/lib/native-calendar-read.ts'), 'utf8');
+    const client = await readFile(src('modules/work-projection/ui/src/lib/native-calendar-read.ts'), 'utf8');
     expect(client).toContain("read('wp_cal_read_68', [facts.value1, facts.value2, facts.value3, facts.value2], '')");
     expect(client).toContain('NATIVE_WORK_CALENDAR_READ_RESPONSE_INVALID');
     expect(client).toContain('from_ms: number; to_ms: number');

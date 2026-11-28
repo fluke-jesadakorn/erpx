@@ -92,10 +92,10 @@ describe('quality inspection evidence/metric head dedupe (r24)', () => {
     expect(sql.match(/\?/g)).toHaveLength(5);
     expect(metricBefore.match(/\?/g)).toHaveLength(5);
   });
-  test('both evidence readers and the metric reader share the head with no inline copies', () => {
+  test('the retained evidence reader and the metric reader share the head with no inline copies', () => {
     const evidence = read('adapters/executive-main-evidence-sources.ts');
     const metric = read('adapters/executive-metric-projections.ts');
-    expect(evidence.match(/inspectionEvidenceSource\(/g)).toHaveLength(2);
+    expect(evidence.match(/inspectionEvidenceSource\(/g)).toHaveLength(1);
     expect(metric.match(/inspectionMetricSource\(/g)).toHaveLength(1);
     expect(evidence).not.toContain(`SELECT ${evidenceList}`);
     expect(evidence).not.toContain('SELECT i.id,i.hold_id,i.result,i.evidence,i.inspected_by');

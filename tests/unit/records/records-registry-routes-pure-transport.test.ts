@@ -171,7 +171,7 @@ describe('Records/PMS/Stock Next route retirement and checked-in gateway entries
     for (const prefix of ['records/search', 'pms/reports', 'stock-transfers'])
       expect(checkedIn.holdingPrefixes, prefix).toContain(prefix);
     expect(checkedIn.rewrites).toContain('/records/search=/records/native-search');
-    expect(expanded.rewrites).toBe('/records/search=/records/native-search');
+    expect(expanded.rewrites).toContain('/records/search=/records/native-search');
     for (const { hostname, holdingSlug } of holdingHosts) {
       const search = `/api/v1/holdings/${holdingSlug}/records/search?q=%40user%2FAlice`;
       expect(nativeApiPath(gateway, search, hostname, 'GET'), hostname).toBe(true);

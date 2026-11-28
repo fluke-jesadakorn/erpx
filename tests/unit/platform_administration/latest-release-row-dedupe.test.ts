@@ -25,10 +25,11 @@ describe('Platform Administration latest-release row parameterized-family dedupe
   test('the row-read head survives once and both repository lookups compose it', () => {
     const predicate = source('adapters/release-predicate.ts');
     const acceptance = source('adapters/release-acceptance.ts');
-    const head = 'FROM ${table} WHERE ${predicate}${suffix}';
+    const heads = JSON.parse(source('adapters/platform-read-head-sources.json')) as { selectRowByPredicate: string };
     expect(predicate.match(/export function releaseAcceptanceRowSql/g)).toHaveLength(1);
     expect(predicate.match(/export function latestReleaseRowSql/g)).toHaveLength(1);
-    expect(predicate.split(head).length - 1).toBe(1);
+    expect(heads.selectRowByPredicate).toBe('SELECT {columns} FROM {table} WHERE {predicate}{suffix}');
+    expect(predicate).toContain('fillReadHead(platformReadHeads.selectRowByPredicate, { columns, predicate, suffix, table });');
     expect(predicate).toContain("releaseAcceptanceRowSql(columns, `company_id=? ${idPredicate}`, ' ORDER BY created_at DESC,id DESC LIMIT 1')");
     expect(acceptance).toContain("latestReleaseRowSql('*', releaseId?'AND id=?':'AND scope_version=?')");
     expect(acceptance).toContain("latestReleaseRowSql('id','AND scope_version=?')");

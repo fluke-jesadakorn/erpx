@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
 import { supportRequestRead } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r42-sources';
 
@@ -34,21 +34,9 @@ describe('Customer Authority read-tail r42 support-request family', () => {
     expect(head.match(/export const supportRequestRead/g) ?? []).toHaveLength(1);
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
-    const portal = src('portal-support.ts');
-    // The staff-binding read now plans natively; no SELECT literal remains.
-    expect(portal.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
-    expect(portal).toContain('CA_RD_PORTAL_STAFF_BINDING');
-    expect(portal).toContain('nativeOwnerReadStatement');
-    expect(portal.match(/supportRequestRead\(/g) ?? []).toHaveLength(2);
-    expect(portal).toContain('customer-authority-read-tail-r42-sources');
-    expect(portal).toContain('.bind(requestId).first<Source>()');
-    expect(portal).toContain('.bind(bindingId,userId??null,userId??null).all<');
-    // The table-locked control plane, point reads and source locks stay intact.
-    expect(portal).toContain("database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE').run()");
-    expect(portal).toContain('customerPortalSourceReadLocks(database)');
-    expect(portal).toContain('portalSupportSourceReadLocks(database)');
-    expect(portal).toContain('pointRead(');
-    expect(portal).toContain("'quote','sales'");
+    // The portal support thread command plane, including the staff-binding
+    // read, is retired to the native owner route.
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-support.ts'))).toBe(false);
   });
 
   test('r21-r41 helpers, locks, native kinds and eligibility stay untouched', () => {

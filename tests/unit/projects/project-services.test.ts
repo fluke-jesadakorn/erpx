@@ -12,6 +12,7 @@ const projectPageReads=vi.hoisted(()=>({presentation:vi.fn(),graph:vi.fn(),hando
 vi.mock("@erpx/work-projection-server/public/presentation-context-queries",()=>({staffPresentationQueries:()=>projectPageReads.presentation()}));
 vi.mock("@erpx/projects-server/public/project-structure",()=>({projectGraph:(...args:unknown[])=>projectPageReads.graph(...args),projectHandoffs:(...args:unknown[])=>projectPageReads.handoffs(...args)}));
 vi.mock("@erpx/projects-server/public/project-actuals",()=>({listProjectCostAllocations:(...args:unknown[])=>projectPageReads.costs(...args),listProjectCostSources:(...args:unknown[])=>projectPageReads.sources(...args)}));
+vi.mock("@erpx/projects-ui/public/native-project-wbs-owned",()=>({ownedProjectWbs:async()=>undefined,ownedProjectHandoffs:async()=>[]}));
 import ProjectDetailPage from '@erpx/platform-workplace/routes/holdings/[holdingSlug]/_presenters/projects/[id]/screen';
 import ProjectCollectionPage from '@erpx/platform-workplace/routes/holdings/[holdingSlug]/_presenters/projects/screen';
 import {ProjectEditor,StaffPicker} from '@erpx/work-projection-ui/components/staff-work-controls';

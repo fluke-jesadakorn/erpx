@@ -20,6 +20,7 @@ vi.mock("../../../platform/workplace/src/lib/native-field-family",()=>({
  nativeFinancePaymentFiles:vi.fn(),
  nativeFieldFamilyCommand:async(request:Request,actor:unknown,kind:string,id:string,command:unknown)=>Response.json({data:await(kind==='bind'?state.nativeBind:state.native)(request,actor,id,command)},{headers:{'Cache-Control':'private, no-store'}}),
 }));
+vi.mock("@erpx/files-server/public/project-attachment",()=>({projectAttachmentTarget:async()=>null}));
 vi.mock("@erpx/files-server/public/app-attachment-sources",()=>({appAttachmentSources:()=>({compatibilitySet:async()=>false})}));
 
 vi.mock("@erpx/files-server/public/attachments/service", () => ({

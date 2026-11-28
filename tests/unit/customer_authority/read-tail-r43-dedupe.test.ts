@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
 import { finalRootOwnerProjectionSources as financeProjectionSources } from '@erpx/finance-server/public/final-root-owner-projection-sources';
 import { selectProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r40-sources';
@@ -122,15 +122,9 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     expect(exec).toContain('.bind(...values, input.limit + 1)');
     expect(exec).toContain('.bind(actor.companyId, Date.parse(filters.from), Date.parse(filters.to) + 86400000, id)');
 
-    const portal = src('portal-support.ts');
-    expect(portal.match(/supportRequestRead\(/g) ?? []).toHaveLength(2);
-    expect(portal).toContain('.bind(requestId).first<Source>()');
-    expect(portal).toContain('.bind(bindingId,userId??null,userId??null).all<');
-    expect(portal).toContain("database.prepare('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE').run()");
-    expect(portal).toContain('customerPortalSourceReadLocks(database)');
-    expect(portal).toContain('portalSupportSourceReadLocks(database)');
-    expect(portal).toContain('pointRead(');
-    expect(portal).toContain("'quote','sales'");
+    // The portal support thread command plane is native-owned; its former
+    // TypeScript adapter is retired.
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-support.ts'))).toBe(false);
 
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadStatement');

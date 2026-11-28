@@ -120,8 +120,13 @@ describe('native Work snapshot transport',()=>{
     }finally{
       vi.unstubAllEnvs();
     }
-    const missing=await readNativeWorkSnapshot(incoming(),actor).then(()=>null,reason=>reason);
-    expect((missing as ApiError).code).toBe('NATIVE_WORK_SNAPSHOT_CONFIGURATION_REQUIRED');
+    vi.stubEnv('ERPX_NATIVE_WORK_PROJECTION_CONFIG',undefined);
+    try{
+      const missing=await readNativeWorkSnapshot(incoming(),actor).then(()=>null,reason=>reason);
+      expect((missing as ApiError).code).toBe('NATIVE_WORK_SNAPSHOT_CONFIGURATION_REQUIRED');
+    }finally{
+      vi.unstubAllEnvs();
+    }
   });
 });
 
@@ -176,7 +181,12 @@ describe('native Work Home unread transport',()=>{
     }finally{
       vi.unstubAllEnvs();
     }
-    const missing=await nativeWorkHomeUnread(incoming(),actor).then(()=>null,reason=>reason);
-    expect((missing as ApiError).code).toBe('NATIVE_WORK_HOME_UNREAD_CONFIGURATION_REQUIRED');
+    vi.stubEnv('ERPX_NATIVE_WORK_PROJECTION_CONFIG',undefined);
+    try{
+      const missing=await nativeWorkHomeUnread(incoming(),actor).then(()=>null,reason=>reason);
+      expect((missing as ApiError).code).toBe('NATIVE_WORK_HOME_UNREAD_CONFIGURATION_REQUIRED');
+    }finally{
+      vi.unstubAllEnvs();
+    }
   });
 });

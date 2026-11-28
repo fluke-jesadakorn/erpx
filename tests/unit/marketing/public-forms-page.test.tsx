@@ -39,7 +39,7 @@ describe('public Forms Page owner error boundary',()=>{
   const node=await page(),rendered=renderToStaticMarkup(node);
   expect(owner.binding).toHaveBeenCalledExactlyOnceWith(target.holdingSlug);
   expect(owner.queries).toHaveBeenCalledExactlyOnceWith('h001');
-  expect(owner.read).toHaveBeenCalledExactlyOnceWith(target.formId);
+  expect(owner.read).toHaveBeenCalledExactlyOnceWith(target.holdingSlug,target.formId);
   for(const value of [form.name,'Original public form headline','Approved content headline','Approved content summary','Original approved creative'])expect(rendered).toContain(value);
   expect(rendered).toContain(`/api/public/holdings/${target.holdingSlug}/media-publications/approved-publication/content`);
   expect(rendered).toContain('aria-label="Approved form content"');
@@ -77,7 +77,7 @@ describe('public Forms Page owner error boundary',()=>{
   await expect(page()).rejects.toMatchObject(missing);
   expect(owner.binding).toHaveBeenCalledExactlyOnceWith(target.holdingSlug);
   expect(owner.queries).toHaveBeenCalledExactlyOnceWith('h001');
-  expect(owner.read).toHaveBeenCalledExactlyOnceWith(target.formId);
+  expect(owner.read).toHaveBeenCalledExactlyOnceWith(target.holdingSlug,target.formId);
  });
  it.each([
   Error('Original public form database failure'),
@@ -87,6 +87,6 @@ describe('public Forms Page owner error boundary',()=>{
  ])('preserves unexpected or server-side reader failure by identity (%s)',async failure=>{
   owner.read.mockRejectedValueOnce(failure);
   await expect(page()).rejects.toBe(failure);
-  expect(owner.read).toHaveBeenCalledExactlyOnceWith(target.formId);
+  expect(owner.read).toHaveBeenCalledExactlyOnceWith(target.holdingSlug,target.formId);
  });
 });

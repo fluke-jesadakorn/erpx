@@ -92,7 +92,7 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
     expect(timeline).toContain('const eventSelect='); // r6
     expect(timeline).toContain('const eventRow='); // r7
     for (const owner of ['commerce', 'crm', 'finance', 'legal', 'sales', 'support'])
-      expect(timeline).toContain(`@erpx/server-${owner}/public/final-root-owner-projection-sources`);
+      expect(timeline).toContain(`@erpx/${owner}-server/public/final-root-owner-projection-sources`);
     const native: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -278,14 +278,14 @@ describe('Customer 360 obligation-fact query-head family', () => {
       }
     };
     walk(c360SrcRoot);
-    walk(resolve(ownerRoot, '../server-customer_authority/src'));
+    walk(resolve(ownerRoot, '../../customer-authority/server/src'));
     for (const file of files) {
       const source = readFileSync(file, 'utf8');
       expect(source).not.toContain(removed);
       expect(source).not.toContain(removedAdapter);
     }
     const consumer = readFileSync(
-      resolve(ownerRoot, '../server-customer_authority/src/adapters/portal-access.ts'),
+      resolve(ownerRoot, '../../customer-authority/server/src/adapters/portal-access.ts'),
       'utf8',
     );
     expect(consumer).not.toContain('customer360ProjectionSources');

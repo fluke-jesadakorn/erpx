@@ -66,7 +66,7 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
     const publicForm = await src('public-form.ts');
     expect(publicForm).toContain("marketingFormContentSql('1')");
     expect(publicForm).toContain('readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,');
-    expect(publicForm).toContain('nativeMarketingReadFirst<PublicMarketingForm>(MARKETING_RD_FORM_PUBLIC');
+    expect(publicForm).toContain('readNativePublicFormSource(holdingSlug,id)');
     expect(publicForm).not.toContain('.bind(refs.contentAssetId!,companyId,refs.contentVersion!)');
     const marketing = await src('marketing.ts');
     expect(marketing).toContain('readMarketingLane40(LANE40_ACTIVE_FORM_SOURCE,a,');

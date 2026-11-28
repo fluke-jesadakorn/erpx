@@ -121,6 +121,7 @@ const servicePostingPorts=vi.hoisted(()=>({
 }));
 const nativeOrderPorts=vi.hoisted(()=>({detail:vi.fn()}));
 vi.mock("@erpx/sales-ui/public/native-commerce-orders-page",()=>({nativeCommerceOrderPage:nativeOrderPorts.detail}));
+vi.mock("@erpx/sales-ui/public/native-sales-documents-page",()=>({nativeSalesDocuments:async()=>undefined}));
 vi.mock("@erpx/commerce-server/public/commerce",async()=>({commercePermissions:(await import('@erpx/commerce-server/domain/commerce')).commercePermissions,commerceSalesDocuments:servicePostingPorts.list,commerceOverview:servicePostingPorts.overview,commercePage:servicePostingPorts.legacyPage,getOrder:servicePostingPorts.order,workOrderRows:vi.fn()}));
 vi.mock("@erpx/commerce-server/public/sales-editor",()=>({salesEditorOptions:servicePostingPorts.editor}));
 vi.mock("@erpx/commerce-server/public/commerce-pages",()=>({commerceSalesDocuments:servicePostingPorts.list}));
@@ -478,22 +479,12 @@ test('Sales metric CRM membership EXISTS is owned by the native command-plan reg
  }
 });
 
-test('Sales contact-note projection prefix is one byte-identical SQL constant across order and customer reads',async()=>{
- const {readFile}=await import('node:fs/promises'),ts=await import('typescript'),source=await readFile(new URL("../../../modules/sales/server/src/adapters/notes.ts",import.meta.url),'utf8');
- const file=ts.createSourceFile('notes.ts',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
- const decls=(name:string)=>file.statements.filter(ts.isVariableStatement).flatMap(s=>[...s.declarationList.declarations]).filter(d=>d.name.getText(file)===name);
- expect(decls('notesProjection')).toHaveLength(1);
- const value=(name:string)=>{const code=ts.transpileModule(`const ${decls(name)[0].getText(file)};`,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;return new Function(`${code}\nreturn ${name};`)() as string;};
- const projection=value('notesProjection'),scopeValue=value('scope');
- expect(projection).toBe('SELECT n.* FROM customer_contact_notes n');
- expect(source.match(/SELECT n\.\* FROM customer_contact_notes n/g)).toHaveLength(1);
- expect(source).not.toContain('SELECT n.* FROM customer_contact_notes n ');
- expect(source.match(/\$\{notesProjection\} /g)).toHaveLength(2);
- const templates:string[]=[];const visit=(node:import('typescript').Node)=>{if(ts.isCallExpression(node)&&node.expression.getText(file).endsWith('prepare')){const arg=node.arguments[0];if(arg&&(ts.isTemplateExpression(arg)||ts.isNoSubstitutionTemplateLiteral(arg))&&arg.getText(file).includes('${notesProjection}'))templates.push(arg.getText(file));}ts.forEachChild(node,visit);};visit(file);
- expect(templates).toHaveLength(2);
- const orders='<commerce_orders>',rendered=templates.map(text=>new Function('notesProjection','commerceProjectionSources','scope',`return ${text};`)(projection,{commerce_orders:orders},scopeValue) as string);
- expect(rendered[0]).toBe(`SELECT n.* FROM customer_contact_notes n JOIN (${orders}) o ON o.id=n.order_id AND o.company_id=n.company_id WHERE n.order_id=? AND ${scopeValue} ORDER BY n.created_at DESC,n.id DESC`);
- expect(rendered[1]).toBe(`SELECT n.* FROM customer_contact_notes n LEFT JOIN (${orders}) o ON o.id=n.order_id AND o.company_id=n.company_id WHERE n.company_id=? AND n.customer_id=? AND (n.order_id IS NULL AND ?::text IS NULL AND ?::text IS NULL OR n.order_id IS NOT NULL AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)) ORDER BY n.created_at DESC,n.id DESC`);
+test('Sales contact-note reads are native-owned with no TypeScript SQL projection',async()=>{
+ const {readFile}=await import('node:fs/promises'),source=await readFile(new URL("../../../modules/sales/server/src/adapters/notes.ts",import.meta.url),'utf8');
+ expect(source).not.toContain('customer_contact_notes');
+ expect(source).not.toMatch(/\bSELECT\b/);
+ expect(source).toContain("import {readCustomerNotes} from './native-lane-30/client'");
+ expect(source.match(/readCustomerNotes\(a,kind,id\)/g)).toHaveLength(2);
 });
 
 test('final-root Sales projections reuse the one owner fixed SQL for notices and follow-ups',async()=>{

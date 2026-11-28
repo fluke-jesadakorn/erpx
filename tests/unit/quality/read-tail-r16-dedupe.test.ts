@@ -61,9 +61,9 @@ describe('quality executive evidence join family dedupe (r16)', () => {
     expect(inspectionEvidenceSource(detail)).toBe(`SELECT ${detail}${join}`);
     for (const projection of [list, detail]) expect(inspectionEvidenceSource(projection)).toMatch(/^SELECT /);
   });
-  test('the executive evidence readers share the join with no inline copies', () => {
+  test('the retained evidence reader shares the join with no inline copies', () => {
     const text = read('adapters/executive-main-evidence-sources.ts');
-    expect(text.match(/inspectionEvidenceSource\(/g)).toHaveLength(2);
+    expect(text.match(/inspectionEvidenceSource\(/g)).toHaveLength(1);
     expect(text).not.toContain(`SELECT ${list}`);
     expect(text).not.toContain('SELECT i.id,i.hold_id,i.result,i.evidence,i.inspected_by');
     expect(read('adapters/inspection-evidence-source-sql.ts').match(/SELECT /g)).toHaveLength(1);

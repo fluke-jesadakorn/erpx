@@ -22,7 +22,7 @@ describe("architecture enforcement", () => {
     expect(serviceOwnership.owners.filter((owner) => owner.kind === "business").map((owner) => owner.id).sort()).toEqual([...moduleIds].sort());
     for (const owner of serviceOwnership.owners) {
       for (const source of owner.source.filter((source) => !source.includes("*"))) expect(ownersForSource(source).map((entry) => entry.id)).toEqual([owner.id]);
-      if(owner.kind==="business")expect(fs.existsSync(path.join(root,"packages",`server-${owner.id}`,"src/index.ts"))||fs.existsSync(path.join(root,"packages",`server-${owner.id}`,"src/lib.rs"))).toBe(true);
+      if(owner.kind==="business"){const dir=owner.id.replaceAll("_","-");expect(fs.existsSync(path.join(root,"modules",dir,"server","src/index.ts"))||fs.existsSync(path.join(root,"modules",dir,"server","src/lib.rs"))).toBe(true);}
       for(const capability of owner.capabilities??[]){
         expect(["legacy","partial","clean"]).toContain(capability.migration);
         expect(capability.regression.length).toBeGreaterThan(0);
@@ -38,6 +38,11 @@ describe("architecture enforcement", () => {
     expect(ownershipPatternMatches("src/server/a.ts", "src/server/aXts")).toBe(false);
   });
   test("owns portable rules and rejects private helper imports across owners", () => {
+    const helperSpecifier = (helper: string) => helper
+      .replace(/^modules\/([^/]+)\/ui\/src\/(.+)\.ts$/, (_, id: string, path: string) => `@erpx/${id}-ui/${path}`)
+      .replace(/^platform\/([^/]+)\/ui\/src\/(.+)\.ts$/, (_, id: string, path: string) => `@erpx/platform-${id}-ui/${path}`);
+    const facadeSpecifier = (owner: string, facade: string) =>
+      owner === "runtime" ? `@erpx/platform-runtime-server/public/rules/${facade}` : `@erpx/${owner.replaceAll("_", "-")}-server/public/rules/${facade}`;
     for (const [owner, helper, facade] of [
       ["organization", "modules/organization/ui/src/lib/organization-domain.ts", "organization-domain"],
       ["people_payroll", "modules/people-payroll/ui/src/lib/people-roster-domain.ts", "people-roster-domain"],
@@ -46,8 +51,8 @@ describe("architecture enforcement", () => {
       ["runtime", "platform/runtime/ui/src/lib/executive/canvas-domain.ts", "canvas-domain"],
     ]) {
       expect(ownersForSource(helper).map((entry) => entry.id)).toEqual([owner]);
-      expect(rules(application, `import {rule} from "${helper.replace(/^packages\/([^/]+)\/src\/(.+)\.ts$/, "@erpx/$1/$2")}";`)).toContain("owner-private-import");
-      expect(rules(application, `import {rule} from "@erpx/server-${owner}/public/rules/${facade}";`)).toEqual([]);
+      expect(rules(application, `import {rule} from "${helperSpecifier(helper)}";`)).toContain("owner-private-import");
+      expect(rules(application, `import {rule} from "${facadeSpecifier(owner, facade)}";`)).toEqual([]);
     }
   });
   test("rejects SQL and persistence types inside a core regardless of import style", () => {
@@ -298,7 +303,7 @@ describe("architecture enforcement", () => {
     expect(rules(application, 'import {post} from "@/server/modules/finance";')).toContain("core-runtime-facade");
   });
   test("permits narrow shared ports and type-only owner contracts", () => {
-    expect(rules(application, 'import type {Clock} from "@/server/modules/shared"; import type {PersistedInvoiceLine} from "@erpx/finance-server/public/finance-invoice-lines";')).toEqual([]);
+    expect(rules(application, 'import type {Clock} from "@erpx/platform-shared-server"; import type {PersistedInvoiceLine} from "@erpx/finance-server/public/finance-invoice-lines";')).toEqual([]);
     expect(rules(application, 'import {type PersistedInvoiceLine} from "@erpx/finance-server/public/finance-invoice-lines";')).toEqual([]);
     expect(rules("src/app/example.ts",'import {missing} from "@erpx/finance-server/public/missing";')).toContain("public-entry-missing");
   });
@@ -312,7 +317,7 @@ describe("architecture enforcement", () => {
       'type Facts=import("file:///Users/operator/erpx/src/server/contracts").Facts;',
       'type Facts=import("/Users/operator/erpx/src/server/contracts").Facts;',
     ])expect(rules(adapter,text)).toContain("nonportable-source-import");
-    expect(rules(application,'type Clock=import("@/server/modules/shared").Clock;')).toEqual([]);
+    expect(rules(application,'type Clock=import("@erpx/platform-shared-server").Clock;')).toEqual([]);
     expect(rules(application,'type Facts=import("@erpx/finance-server/adapters/repository").Facts;')).toContain("module-private-import");
     const issues=inspectSource(root,adapter,'type Facts=import("/Users/operator/erpx/src/server/contracts").Facts;');
     expect(evaluateBaseline(issues,issues.map(issue=>issue.id)).violations).toHaveLength(1);
@@ -332,7 +337,7 @@ describe("architecture enforcement", () => {
   test("allows public rule contracts only when their complete dependency closure stays pure",()=>{
     const temporary=fs.mkdtempSync(path.join(os.tmpdir(),"erpx-pure-rule-"));
     try{
-      for(const folder of ["brand/application","sales/public/rules","sales/domain","sales/adapters"]){const [owner,...parts]=folder.split("/");fs.mkdirSync(path.join(temporary,"packages",`server-${owner}`,"src",...parts),{recursive:true});}
+      for(const folder of ["modules/brand/server/src/application","modules/sales/server/src/public/rules","modules/sales/server/src/domain","modules/sales/server/src/adapters"])fs.mkdirSync(path.join(temporary,...folder.split("/")),{recursive:true});
       fs.mkdirSync(path.join(temporary,"src/lib"),{recursive:true});
       fs.writeFileSync(path.join(temporary,"modules/brand/server/src/application/policy.ts"),'import {calculate} from "@erpx/sales-server/public/rules/policy"; export const run=()=>calculate(4);');
       const facade=path.join(temporary,"modules/sales/server/src/public/rules/policy.ts");
@@ -350,11 +355,11 @@ describe("architecture enforcement", () => {
   test("a core violation is never grandfathered and exact legacy imports cannot grow", () => {
     const core = inspectSource(root, domain, 'import {holdingResources} from "@/server/runtime";');
     expect(evaluateBaseline(core, core.map((issue) => issue.id)).violations.length).toBeGreaterThan(0);
-    const old = inspectSource(root, "src/server/benefits.ts", 'import {learningWorkspace} from "@/lib/people_payroll/people-roster-domain";');
-    expect(evaluateBaseline(old, old.map((issue) => issue.id)).violations).toEqual([]);
-    const extra = inspectSource(root, "src/server/benefits.ts", 'import {learningWorkspace,createLearningCourse} from "@/lib/people_payroll/people-roster-domain";');
-    expect(evaluateBaseline(extra, old.map((issue) => issue.id)).violations).toHaveLength(1);
-    expect(evaluateBaseline([], old.map((issue) => issue.id)).stale).toEqual(old.map((issue) => issue.id));
+    const legacy = {id:"src/server/benefits.ts :: owner-private-import :: legacy",source:"src/server/benefits.ts",target:"legacy",rule:"owner-private-import",line:1,grandfatherable:true};
+    expect(evaluateBaseline([legacy], [legacy.id]).violations).toEqual([]);
+    const extra = {...legacy, id: `${legacy.id}:extra`};
+    expect(evaluateBaseline([legacy, extra], [legacy.id]).violations).toEqual([extra]);
+    expect(evaluateBaseline([], [legacy.id]).stale).toEqual([legacy.id]);
   });
   test("rejects wildcard module exports and local dynamic private imports", () => {
     expect(rules("modules/brand/server/src/index.ts", 'export * from "../../brand-identity";')).toContain("public-wildcard-export");

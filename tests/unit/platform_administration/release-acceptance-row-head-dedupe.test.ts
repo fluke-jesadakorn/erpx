@@ -29,8 +29,9 @@ describe('Platform Administration release-acceptance row SELECT-head family dedu
     const predicate = source('adapters/release-predicate.ts');
     const acceptance = source('adapters/release-acceptance.ts');
     const finance = source('adapters/attachments-finance-facts.ts');
-    const head = 'FROM ${table} WHERE ${predicate}${suffix}';
-    expect(predicate.split(head).length - 1).toBe(1);
+    const heads = JSON.parse(source('adapters/platform-read-head-sources.json')) as { selectRowByPredicate: string };
+    expect(heads.selectRowByPredicate).toBe('SELECT {columns} FROM {table} WHERE {predicate}{suffix}');
+    expect(predicate).toContain('fillReadHead(platformReadHeads.selectRowByPredicate, { columns, predicate, suffix, table });');
     expect(predicate.match(/export function releaseAcceptanceRowSql/g)).toHaveLength(1);
     expect(predicate.match(/export function latestReleaseRowSql/g)).toHaveLength(1);
     expect(acceptance).toContain("releaseAcceptanceRowSql('version,revoked_at','company_id=? AND id=?')");

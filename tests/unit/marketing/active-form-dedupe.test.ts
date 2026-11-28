@@ -15,7 +15,7 @@ describe('marketing active-form point read family (native lane 40)', () => {
     expect(form).not.toMatch(/id,company_id,name,version,preview_json,configuration_json FROM marketing_assets/);
     expect(source).toContain('LANE40_ACTIVE_FORM_SOURCE');
     expect(source).toContain('readMarketingLane40(LANE40_ACTIVE_FORM_SOURCE,a,');
-    expect(form).toContain('nativeMarketingReadFirst<PublicMarketingForm>(MARKETING_RD_FORM_PUBLIC');
+    expect(form).toContain('readNativePublicFormSource(holdingSlug,id)');
     expect(form).not.toContain('nativeMarketingReadConfigured');
   });
 

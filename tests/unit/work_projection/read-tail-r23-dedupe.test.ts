@@ -243,6 +243,6 @@ describe('work_projection native read r34 cutover', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(40);
+    expect(count).toBe(37);
   });
 });

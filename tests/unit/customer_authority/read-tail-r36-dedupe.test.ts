@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { resolve } from 'node:path';
 import { pointRead } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r36-sources';
 
@@ -28,15 +28,9 @@ describe('Customer Authority read-tail r36 point-read family', () => {
     expect(shared).toContain('export const pointRead');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
-    const portal = src('portal-support.ts');
-    expect(portal.match(/pointRead\(/g) ?? []).toHaveLength(2);
-    expect(portal).not.toContain(RESPONSE);
-    expect(portal).not.toContain(REQUEST);
-    // Locks, native kinds and eligibility helpers stay byte-identical.
-    expect(portal).toContain('LOCK TABLE company_package_grants IN SHARE ROW EXCLUSIVE MODE');
-    expect(portal).toContain('customerPortalSourceReadLocks(database)');
-    expect(portal).toContain('portalSupportSourceReadLocks(database)');
-    expect(portal).toContain("'quote','sales'");
+    // Portal support thread reads and their command plane are native-owned;
+    // the former TypeScript adapter is retired rather than deduplicated.
+    expect(existsSync(resolve(srcRoot, 'adapters', 'portal-support.ts'))).toBe(false);
 
     const access = src('portal-access.ts');
     expect(access).toContain('CA_RD_PORTAL_BINDING_LOCK');

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 const route = (path: string) =>
@@ -17,36 +18,14 @@ const sqlMarkers = [
 ];
 
 describe('native exec.work routes carry no SQL', () => {
-  for (const path of [
-    'work/card-preferences/route.ts',
-    'navigation/route.ts',
-    'page-layouts/[pageKey]/route.ts',
-  ]) {
-    it(`${path} only delegates execution`, async () => {
-      const source = await read(path);
-      for (const marker of sqlMarkers) expect(source).not.toContain(marker);
-    });
-  }
+  it.each(['work/card-preferences/route.ts', 'navigation/route.ts'])(
+    '%s is retired to the native owner ingress',
+    path => expect(existsSync(route(path))).toBe(false),
+  );
 
-  it('card-preferences delegates to the native owner client and wraps only {data}', async () => {
-    const source = await read('work/card-preferences/route.ts');
-    expect(source).toContain('readNativeWorkCardPreferences');
-    expect(source).toContain('saveNativeWorkCardPreferences');
-    expect(source).toContain('canonicalDestinationLinks({ data:');
-    expect(source).not.toMatch(/\{\s*data:[^}]*,\s*context:/);
-  });
-
-  it('navigation delegates both reads and the read-home command', async () => {
-    const source = await read('navigation/route.ts');
-    expect(source).toContain('navigationSnapshot');
-    expect(source).toContain('markHomeRead');
-    expect(source).toContain('unreadHomeCount');
-    expect(source).toContain("searchParams.get(\"include\") === \"attention\"");
-    expect(source).toContain('canonicalDestinationLinks({ data }');
-  });
-
-  it('page-layouts is a pre-cutover shell over the owner request', async () => {
+  it('page-layouts only delegates execution', async () => {
     const source = await read('page-layouts/[pageKey]/route.ts');
+    for (const marker of sqlMarkers) expect(source).not.toContain(marker);
     expect(source).toContain('pageLayoutRequest');
     expect(source).toContain('export { handle as GET, handle as POST }');
   });

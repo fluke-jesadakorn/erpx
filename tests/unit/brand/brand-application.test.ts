@@ -102,13 +102,13 @@ describe("Brand residual read tail", () => {
     const read = (name: string) =>
       readFile(new URL(`../../../modules/brand/server/src/adapters/${name}`, import.meta.url), "utf8");
     const source = await read("attachment-read.ts");
-    expect(source.match(/SELECT/g)).toHaveLength(0);
+    expect(source.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(source).toContain("brandAttachmentScopeProbeSql(currentScope.where)");
     expect(source).toContain(
       ".bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args)",
     );
     const helper = await read("attachment-scope-head.ts");
-    expect(helper.match(/SELECT/g)).toHaveLength(0);
+    expect(helper.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(helper).toContain('import contract from "./attachment-scope-head-sources.json" with { type: "json" }');
     expect(helper).toContain("heads.scopeHead");
     const contract = JSON.parse(await read("attachment-scope-head-sources.json")) as { scopeHead: string };
@@ -176,9 +176,17 @@ describe("native Brand pure-read cutover", () => {
   });
 
   it("executes the owner workspace-choice read through the native lane 39 client", async () => {
-    const laneEnv = "ERPX_NATIVE_BRAND_LANE39_CONFIG";
-    const prior = process.env[laneEnv];
-    process.env[laneEnv] = JSON.stringify({
+    const { createLane39BrandClient } = await import("../../../modules/brand/server/src/adapters/native-lane-39/client");
+    const transport = vi.fn(async (_url: URL, init: RequestInit) => {
+      expect(_url.toString()).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/branding/lane39-workspace-choice");
+      expect(String(init.body)).toBe(JSON.stringify({ companyIds: ["co-a", "co-b"] }));
+      expect(new Headers(init.headers).get("x-erpx-context-company")).toBe("acme-co");
+      return new Response(JSON.stringify({ brands: [
+        { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
+        { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
+      ] }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    const client = createLane39BrandClient(JSON.stringify({
       privateBaseUrl: "http://127.0.0.1:3198",
       timeoutMs: 10000,
       holdings: [
@@ -186,25 +194,12 @@ describe("native Brand pure-read cutover", () => {
         { origin: "https://northstar.jesadakorn.com", host: "northstar.jesadakorn.com", holdingId: "h002", holdingSlug: "northstar" },
         { origin: "https://erpx-internal.jesadakorn.com", host: "erpx-internal.jesadakorn.com", holdingId: "h003", holdingSlug: "erpx" },
       ],
-    });
-    vi.stubGlobal("fetch", vi.fn(async (_url: URL, init: RequestInit) => {
-      expect(_url.toString()).toBe("http://127.0.0.1:3198/api/v1/holdings/acme/branding/lane39-workspace-choice");
-      expect(String(init.body)).toBe(JSON.stringify({ companyIds: ["co-a", "co-b"] }));
-      return new Response(JSON.stringify({ brands: [
-        { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
-        { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
-      ] }), { status: 200, headers: { "content-type": "application/json" } });
-    }));
-    try {
-      const { workspaceChoiceBrands } = await import("../../../modules/brand/server/src/adapters/workspace-choice-brand");
-      expect(await workspaceChoiceBrands({} as never, ["co-a", "co-b"], { holdingId: "h001", holdingSlug: "acme" })).toEqual([
-        { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
-        { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
-      ]);
-    } finally {
-      if (prior === undefined) delete process.env[laneEnv];
-      else process.env[laneEnv] = prior;
-    }
+    }), transport);
+    expect(await client.workspaceChoices(["co-a", "co-b"], { holdingId: "h001", holdingSlug: "acme" })).toEqual([
+      { scope_kind: "holding", scope_id: "holding-1", primary_publication_id: "pub-1" },
+      { scope_kind: "branch", scope_id: "branch-1", primary_publication_id: null },
+    ]);
+    expect(transport).toHaveBeenCalledOnce();
   });
 
   it("executes evidence search on the native lane 39 owner with no TS statement", async () => {

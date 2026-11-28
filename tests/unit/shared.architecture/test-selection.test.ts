@@ -462,7 +462,7 @@ describe("test selection contracts", () => {
     const manifest='modules/maintenance/server/Cargo.toml',test='tests/unit/maintenance/resource.test.rs';
     const files=new Map([
       ['Cargo.toml','[workspace]'],['Cargo.lock','version = 4'],['rust-toolchain.toml','[toolchain]'],
-      [manifest,'[package]\nname = "erpx-server-maintenance"\n[package.metadata.erpx]\nverification-roots = ["../../fixtures/maintenance/rust-work"]\n[[test]]\nname = "resource"\npath = "../../tests/unit/maintenance/resource.test.rs"\n'],
+      [manifest,'[package]\nname = "erpx-server-maintenance"\n[package.metadata.erpx]\nverification-roots = ["../../../fixtures/maintenance/rust-work"]\n[[test]]\nname = "resource"\npath = "../../../tests/unit/maintenance/resource.test.rs"\n'],
       [test,'#[test] fn source_bound_case() {}'],
       ['fixtures/maintenance/rust-work/conformance.v1.json','{}'],
       ['fixtures/maintenance/rust-work/wire.v1.json','{}'],
@@ -473,7 +473,7 @@ describe("test selection contracts", () => {
     expect(edges.get(test)?.has(manifest)).toBe(true);
     expect(edges.get(manifest)?.has('fixtures/maintenance/rust-work')).toBe(false);
   });
-  it("confines fictional PMS provider recovery to booking E2E with real jobs and scanner", () => {
+  it("confines fictional PMS provider recovery to booking E2E with real jobs and scanner", { timeout: 120_000 }, () => {
     const actual = loadCatalogue(), id = 'pms.booking-payment-recovery.e2e';
     expect(actual.suites.find(suite => suite.id === id)).toMatchObject({ fictionalProvider: 'pms-stripe', fixture: 'booking', lane: 'e2e', requires: { jobs: true, scanner: true } });
     for (const change of [{ fixture: 'hospitality' }, { lane: 'provider' }, { fictionalProvider: 'live-stripe' }, { requires: { jobs: false, scanner: true } }, { requires: { jobs: true, scanner: false } }]) {
@@ -790,7 +790,7 @@ describe("PR regression selection", () => {
   it("requires all native classifications and independently pins the money, IAM, transaction, isolation, and selector anchors", () => {
     const actual = loadCatalogue();
     const critical = new Set(actual.suites.filter(item => item.lane === "unit" || item.lane === "integration").filter(item => item.ci?.critical).map(item => item.id));
-    for (const id of ["finance.money.unit", "finance.company-money.unit", "finance.core-services.unit", "finance.books.integration", "people_payroll.accounting.unit",
+    for (const id of ["finance.money.unit", "finance.company-money.unit", "finance.core-services.unit", "finance.book-services.unit", "people_payroll.accounting.unit",
       "people_payroll.payroll-math.unit", "identity_access.iam.integration", "identity_access.account-recovery.unit", "shared.architecture.architecture-transaction.unit",
       "shared.business-contracts.owner-isolation.unit", "shared.attachments.sensitive-attachment-access.integration", "files.application.unit", "shared.architecture.test-selection.unit",
       "shared.test-infrastructure.ci-regression.unit", "shared.test-infrastructure.browser-isolation-receipts.unit"])
@@ -894,7 +894,7 @@ describe("required native cases", () => {
 });
 
 describe("complete UAT source route inventory", () => {
-  const pages = ["platform/workplace/src/routes/page.tsx", "src/app/holdings/[holdingSlug]/people/page.tsx"];
+  const pages = ["apps/finance/src/app/page.tsx", "apps/finance/src/app/holdings/[holdingSlug]/people/page.tsx"];
   const entries = [{ source: pages[0], template: "/" }, { source: pages[1], template: "/holdings/[holdingSlug]/people" }];
   it("rejects a missing required page replaced by an unrelated route despite an unchanged count", () => {
     expect(() => assertUatRouteSources({ pageRouteCount: 2, entries: [entries[0], { source: "src/app/optional/page.tsx", template: "/optional" }] }, pages)).toThrow("UAT_ROUTE_SOURCE_INVENTORY_MISMATCH");

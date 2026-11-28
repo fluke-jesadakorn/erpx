@@ -211,7 +211,7 @@ describe('native Commerce lane 14 workflow order reads', () => {
       path.join(root, '.scratch/wave0/briefs/lane_14.md'), 'utf8',
     );
     const files = [...brief.matchAll(/^- `(packages\/server-commerce\/src\/adapters\/[^`]+\.ts)`$/gm)]
-      .map(match => match[1]);
+      .map(match => match[1].replace('packages/server-commerce/src/adapters/', 'modules/commerce/server/src/adapters/'));
     let count = 0;
     for (const file of files) {
       const absolute = path.join(root, file);

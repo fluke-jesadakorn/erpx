@@ -322,6 +322,7 @@ it('keeps an actual Work purchase request title when product navigation is held 
   if(name.endsWith("@erpx/work-projection-ui/lib/context-switch"))return contextSwitch;
   if(name.endsWith("@erpx/platform-ui/components/dialog"))return{Dialog:newWorkDialog};
   if(name.endsWith("@erpx/platform-ui/components/button"))return buttons;
+  if(name.endsWith("@erpx/platform-ui/components/use-hydrated"))return{useHydrated:()=>true};
   throw Error('Unexpected actual ProductNavigationBoundary import '+name);
  });
  const attributes=new Map<string,string>(),rootListeners=new Map<string,Set<(event:{target:unknown})=>void>>(),root={

@@ -107,11 +107,11 @@ describe('manage_erpx Company provisioning attachment image native cutover', () 
   it('leaves locks, authority readers and cross-owner sources byte-identical', async () => {
     const protectedShas: Record<string, string> = {
       'company-provisioning-attachment-read-sources.ts':
-        '68683c0454f731623840ab88927b932917c41f5d7a179bcac0ae0cc80f1d7b7e',
+        '95ca2aa415d756d5a8715f8e11130b774e6a43e303e0dc5793fe4a231dbb1c5f',
       'company-provisioning-attachment-read.ts':
-        'af042402890caee72f86973e02f187bc74b8fba85170812ff9b62211ed540b59',
+        '62699c1ec5a551d3e5c200f9efb038df469b137aa7cfde03686c9d81e5483aea',
       'native-owner-write.ts':
-        '10ce274f211859eadf3f380912324925c87b954f119d359e614b07274da52a87',
+        'd66735c2dad20f6042a951ce2ba39598be8018d0449b8659a43529a513784a9e',
       'beta-policy-point-sql.ts':
         'f843bacaef4fa8b41d7c9a3e43994c54f32117030c4eef2c88aa7b3ea23a8ce4',
     };

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 const src = (relative: string) =>
-  new URL(`../../../packages/${relative}`, import.meta.url);
+  new URL(`../../../${relative}`, import.meta.url);
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 /** The retired TypeScript literal after inlining its two fixed fragments:
@@ -18,14 +18,14 @@ const NATIVE_SQL =
 
 describe('native Work index history (read-tail r20 sibling)', () => {
   it('keeps the owner SQL byte-identical to the retired TypeScript literal', async () => {
-    const rust = await readFile(src('server-work_projection/src/adapters/calendar_read.rs'), 'utf8');
+    const rust = await readFile(src('modules/work-projection/server/src/adapters/calendar_read.rs'), 'utf8');
     expect(rust).toContain(`pub const CALENDAR_HISTORY_SQL: &str = "${NATIVE_SQL}"`);
     expect(rust).toContain('READ_69');
     expect(hash(NATIVE_SQL)).toBe('541bb31b09d37dd5208fbee258d95432c615d588051cb398505c245f1c17b104');
   });
 
   it('removes every fragment of the TypeScript SQL from the index facts adapter', async () => {
-    const facts = await readFile(src('server-work_projection/src/adapters/calendar-index-facts.ts'), 'utf8');
+    const facts = await readFile(src('modules/work-projection/server/src/adapters/calendar-index-facts.ts'), 'utf8');
     expect(facts).not.toContain('SELECT');
     expect(facts).not.toContain('calendarPeopleProjectionSources');
     expect(facts).not.toContain('inList(');
@@ -34,7 +34,7 @@ describe('native Work index history (read-tail r20 sibling)', () => {
   });
 
   it('pins the client wire kind, positional values and strict row shape', async () => {
-    const client = await readFile(src('feature-work_projection/src/lib/native-calendar-read.ts'), 'utf8');
+    const client = await readFile(src('modules/work-projection/ui/src/lib/native-calendar-read.ts'), 'utf8');
     expect(client).toContain("read('wp_cal_read_69', [facts.value1, facts.value2], facts.value1)");
     expect(client).toContain('record_id: string; action: string; actor: string; at: number');
     expect(client).toContain('Object.keys(row).length !== 4');

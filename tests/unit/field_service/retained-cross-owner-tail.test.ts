@@ -31,7 +31,7 @@ const IMPORTERS: Record<string, string[]> = {
 describe('field_service retained cross-owner records/finance tail', () => {
   test('the retained caller-unit ports have exactly the known importers', () => {
     const observed: Record<string, string[]> = {};
-    for (const file of [...walk('packages'), ...walk('apps'), ...walk('tests')]) {
+    for (const file of [...walk('modules'), ...walk('platform'), ...walk('apps'), ...walk('tests')]) {
       if (file.startsWith('modules/field-service/server/') || file.startsWith('tests/unit/field_service/')) continue;
       let source: string;
       try {

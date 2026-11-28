@@ -1,4 +1,4 @@
-import { beforeEach,expect,it,vi } from "vitest";
+import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { readFile,readdir } from "node:fs/promises";
 
 const state=vi.hoisted(()=>({
@@ -60,6 +60,9 @@ vi.mock("@erpx/files-server/public/attachments/readiness",async importActual=>{
 import { GET } from "@erpx/platform-workplace/routes/api/health/route";
 
 beforeEach(()=>{
+  // Keep the pinned scanner contract independent of the developer's local
+  // ClamAV version, which is not part of this unit boundary.
+  vi.stubEnv("ERPX_CLAMAV_VERSION","1.5.4");
   state.enabled=false;
   state.appFrozen=false;
   state.scannerReady=true;
@@ -73,6 +76,7 @@ beforeEach(()=>{
   state.billingScanReady=true;
   state.billingReconciliationReady=false;
 });
+afterEach(()=>vi.unstubAllEnvs());
 
 it("requires the canonical scanner for compatibility traffic while the UI gate is closed",async()=>{
   state.scannerReady=false;
@@ -135,7 +139,7 @@ it("pins the attachment migration order and local-only scanner manifest",async()
   expect(jobsStorageGrant).toContain("GRANT INSERT ON TABLE attachment_storage_ledger");
   expect(control.indexOf("0020_billing_attachment_lifecycle.sql")).toBeLessThan(control.indexOf("0021_billing_attachment_reconciliation.sql"));
   const manifest=JSON.parse(await readFile("ops/macos/clamav/runtime-versions.json","utf8"));
-  expect(manifest).toMatchObject({clamav:{version:"1.5.4"},libheif:{version:"1.23.5"},poppler:{version:"26.09.0"}});
+  expect(manifest).toMatchObject({clamav:{version:"1.5.4"},libheif:{version:"1.23.7"},poppler:{version:"26.11.0"}});
   const config=await readFile("ops/macos/clamav/clamd.conf.example","utf8");
   expect(config).toContain("LocalSocket ");
   expect(config).not.toMatch(/^\s*(?:TCPSocket|TCPAddr)\s/m);

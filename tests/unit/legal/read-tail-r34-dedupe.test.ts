@@ -40,7 +40,8 @@ describe('legal read-tail r34 id+key point-read family', () => {
     expect(shared.match(/export const legalPointByIdAndKeySql/g) ?? []).toHaveLength(1);
     expect(purchases).toContain('legalPointByIdAndKeySql("1","legal_portal_receipts","user_id")');
     expect(portal).toContain('legalPointByIdAndKeySql("request_hash,result_json","legal_portal_receipts","user_id")');
-    expect(processing).toContain('legalPointByIdAndKeySql("id,item_id,document_id,state,result_json,error,attempts","legal_processing_jobs","company_id")');
+    expect(processing).not.toContain('legalPointByIdAndKeySql');
+    expect(processing).not.toContain('FROM legal_processing_jobs WHERE id=?');
     expect(features).toContain('legalPointByIdAndKeySql("owner_id",spec.table,"item_id")');
     for (const [c, t, k] of members) {
       const inline = `SELECT ${c} FROM ${t} WHERE id=? AND ${k}=?`;

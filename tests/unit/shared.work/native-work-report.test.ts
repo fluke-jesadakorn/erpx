@@ -91,13 +91,18 @@ describe('native Work report transport', () => {
     expect(compact.rows).toEqual([{id: 'one'}]);
   });
 
-  it('reports configuration presence for the consumer switch', () => {
+  it('reports configuration presence for either consumer switch', () => {
     vi.stubEnv('ERPX_NATIVE_WORK_PROJECTION_OWNER_READ_CONFIG', config);
     expect(nativeWorkReportConfigured()).toBe(true);
+    vi.stubEnv('ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG', config);
+    expect(nativeWorkReportConfigured()).toBe(true);
     vi.unstubAllEnvs();
-    expect(
-      process.env.ERPX_NATIVE_WORK_PROJECTION_OWNER_READ_CONFIG === undefined &&
-        nativeWorkReportConfigured(),
-    ).toBe(false);
+    vi.stubEnv('ERPX_NATIVE_WORK_PROJECTION_OWNER_READ_CONFIG', undefined);
+    vi.stubEnv('ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG', undefined);
+    try{
+      expect(nativeWorkReportConfigured()).toBe(false);
+    }finally{
+      vi.unstubAllEnvs();
+    }
   });
 });

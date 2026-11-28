@@ -158,8 +158,8 @@ describe("Brand attachment probe / Files consumer verification", () => {
     };
     walk(resolve(root, "modules/brand/server/src"));
     expect(reads).toBe(0);
-    expect(read("modules/brand/server/src/adapters/attachment-read.ts").match(/SELECT /g)).toHaveLength(0);
-    expect(read("modules/brand/server/src/adapters/attachment-scope-head.ts").match(/SELECT /g)).toHaveLength(0);
+    expect(read("modules/brand/server/src/adapters/attachment-read.ts").match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(read("modules/brand/server/src/adapters/attachment-scope-head.ts").match(/SELECT /g) ?? []).toHaveLength(0);
     const writers = read("modules/files/server/src/adapters/attachments/service.ts").match(/attachmentServiceBrandFacts/g) ?? [];
     expect(writers).toHaveLength(0);
   });

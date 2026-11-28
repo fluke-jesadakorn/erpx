@@ -44,7 +44,7 @@ describe('marketing settlement source dedupe', () => {
     expect(source).toContain('LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_campaign_costs,marketing_touches,marketing_public_receipts,marketing_public_limits,command_receipts IN SHARE MODE');
     for (const owner of ['crm', 'finance']) {
       const consumer = await readFile(
-        new URL(`../../../packages/server-${owner}/src/adapters/marketing-package-obligations.ts`, import.meta.url),
+        new URL(`../../../modules/${owner}/server/src/adapters/marketing-package-obligations.ts`, import.meta.url),
         'utf8',
       );
       expect(consumer).toContain('marketingPackageSettlementSources as marketing');

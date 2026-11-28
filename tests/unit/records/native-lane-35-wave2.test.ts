@@ -83,7 +83,7 @@ describe('wave 2 oracles and KPI pins', () => {
 
   test('KPI before/after pins are exact and strictly lower for records', () => {
     const ownerCount = (owner: string) => {
-      const base = resolve(root, `packages/server-${owner}/src`);
+      const base = resolve(root, `modules/${owner.replaceAll('_', '-')}/server/src`);
       let total = 0;
       const walk = (dir: string) => {
         for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -175,6 +175,7 @@ vi.mock('next/headers',()=>({headers:async()=>new Headers({host:sourcePage.host,
 vi.mock("@erpx/identity-access-server/public/authorization",()=>({requireWorkContext:async()=>sourcePage.learningActor??sourceActor,publicScope:(value:WorkContext)=>value.scope}));
 vi.mock("@erpx/platform-workplace/lib/native-learning",()=>({nativeLearningDetailPage:sourcePage.learning,nativeLearningWorkspacePage:sourcePage.learning}));
 vi.mock("@erpx/talent-server/public/talent",()=>({talentDetail:sourcePage.talent}));
+vi.mock("@erpx/talent-server/public/native-talent-lifecycle-page",()=>({nativeTalentLifecycleAvailable:()=>false,nativeTalentLifecycleCommand:vi.fn()}));
 vi.mock("@erpx/people-payroll-server/public/people-handoffs",async()=>({...await import('@erpx/people-payroll-server/domain/people-handoffs'),changeCandidatePrivacy:sourcePage.privacyCommand}));
 vi.mock("@erpx/people-payroll-server/public/hire-handoff-workspace",()=>({hireHandoffWorkspace:sourcePage.hire}));
 vi.mock("@erpx/talent-server/public/candidate-privacy-workspace",()=>({candidatePrivacyWorkspace:sourcePage.privacy}));
