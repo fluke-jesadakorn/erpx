@@ -1,0 +1,32 @@
+{
+  "schema": "erpx-ezze-demo-defaults/v1",
+  "status": "demo_default_pending_restaurant_confirmation",
+  "editable": true,
+  "sourceEvidence": "fixtures/pos/ezze-catalogue.json unchanged; see its unresolved entries",
+  "provenance": "Clearly labelled demonstration defaults. Not published restaurant facts. The restaurant may edit them in POS settings.",
+  "defaults": [
+    {
+      "sku": "EZZE-APPETIZERS-FRIED-CALAMARI",
+      "field": "priceMinor",
+      "value": 1095,
+      "currency": "USD",
+      "label": "Demo default",
+      "confirmation": "pending restaurant confirmation"
+    },
+    {
+      "field": "happyHourSchedule",
+      "value": {
+        "daysOfWeek": ["mon", "tue", "wed", "thu", "fri"],
+        "fromLocal": "15:00",
+        "untilLocal": "18:00"
+      },
+      "timezoneSource": "pos_settings.timezone",
+      "label": "Demo default",
+      "confirmation": "pending restaurant confirmation"
+    }
+  ],
+  "unresolvedNotDefaulted": [
+    "Tuesday opening conflict remains explicit in the source fixture.",
+    "Lunch Set D $1 roll surcharge scope remains explicit in the source fixture."
+  ]
+}
