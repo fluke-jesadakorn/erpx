@@ -55,9 +55,11 @@ describe('Inventory read-tail r18 parameterized EXISTS/agg-family dedupe', () =>
     expect(shared.split('COALESCE((SELECT SUM(${metric}) ${from} WHERE ${where}),0)')).toHaveLength(2);
   });
 
-  test('active quality-hold EXISTS is composed, never inlined, in every named adapter', () => {
+  test('active quality-hold EXISTS is composed, never inlined, in every adapter that still owns the read', () => {
+    // inventory-consumption.ts is now a native lane-17 transport; it keeps no
+    // owner-local quality-hold composition.
     const owners = [
-      ['inventory-consumption.ts', 1],
+      ['inventory-consumption.ts', 0],
       ['inventory-read-projections.ts', 1],
       ['inventory-transfers.ts', 1],
       ['production-command-sources.ts', 1],

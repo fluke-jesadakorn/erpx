@@ -129,7 +129,9 @@ describe('Inventory read-tail r54 stock-head dedupe', () => {
     // 300. r54 folds the three byte-identical package-obligation stock heads
     // (initial-physical-stock, stock-invalid, invalid-stock) into one
     // kind-parameterized owner-local renderer: 3 source tokens -> 1, i.e. 300 -> 298.
-    expect(total).toBe(276);
+    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // authorities in inventory-transfers.ts: 276 -> 274.
+    expect(total).toBe(274);
     expect(total).toBeLessThan(299);
   });
 });

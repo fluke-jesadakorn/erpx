@@ -95,8 +95,10 @@ describe('support read-tail r45 byte-identical active-assignment EXISTS head', (
     expect(existsSync(resolve(srcRoot, 'adapters', 'read-tail-r44-sql.ts'))).toBe(false);
   });
 
-  test('retirement:ts-statements is 18 after the customer purchase-scope fragment cut', () => {
-    expect(totalSelects()).toBe(18);
+  test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
+    // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
+    // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
+    expect(totalSelects()).toBe(19);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

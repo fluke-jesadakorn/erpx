@@ -64,7 +64,9 @@ describe('Support read-tail r32 ticket-identity parameterized family', () => {
     });
 
     test('retirement:ts-statements is strictly below the r32 BEFORE=46 baseline', () => {
-        expect(selectCount()).toBe(18);
+        // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
+        // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
+        expect(selectCount()).toBe(20);
         expect(selectCount()).toBeLessThan(44);
     });
 });

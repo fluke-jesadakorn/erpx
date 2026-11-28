@@ -106,7 +106,9 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
             }
         };
         walk(srcRoot);
-        expect(total).toBe(18);
+        // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
+        // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
+        expect(total).toBe(20);
         expect(total).toBeLessThan(50);
     });
 });

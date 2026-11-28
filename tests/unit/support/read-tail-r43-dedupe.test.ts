@@ -90,8 +90,10 @@ describe('support read-tail r43 byte-identical column-projection head', () => {
     expect(src('ticket-portal-sources.ts')).toContain('SUPPORT_RD_TICKET_PORTAL_VALID_BINDINGS');
   });
 
-  test('retirement:ts-statements is 18 after the customer purchase-scope fragment cut', () => {
-    expect(totalSelects()).toBe(18);
+  test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
+    // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
+    // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
+    expect(totalSelects()).toBe(19);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

@@ -118,7 +118,9 @@ describe('Inventory read-tail r56 lot-allocation head dedupe', () => {
     // 297. r56 folds the byte-identical lot-allocation projection head shared
     // by the commerce return-lot and transfer-lot reads into one owner-local
     // renderer: 2 source tokens -> 1, i.e. 297 -> 296.
-    expect(total).toBe(276);
+    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // authorities in inventory-transfers.ts: 276 -> 274.
+    expect(total).toBe(274);
     expect(total).toBeLessThan(296);
   });
 });

@@ -113,7 +113,9 @@ describe('Inventory read-tail r58 count-line stock head dedupe', () => {
     // r56 at 296 and r57 at 295. r58 folds the byte-identical count-line stock
     // projection head shared by the count-line and transfer-line detail reads
     // into one owner-local renderer: 2 source tokens -> 1, i.e. 295 -> 294.
-    expect(total).toBe(276);
+    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // authorities in inventory-transfers.ts: 276 -> 274.
+    expect(total).toBe(274);
     expect(total).toBeLessThan(294);
   });
 });

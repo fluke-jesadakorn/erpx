@@ -300,6 +300,8 @@ describe("native lane 17 slice evidence", () => {
       }
     };
     walk(resolve(ROOT, "modules/inventory/server/src"));
-    expect(total).toBe(276);
+    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // authorities in inventory-transfers.ts: 276 -> 274.
+    expect(total).toBe(274);
   });
 });

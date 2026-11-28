@@ -22,7 +22,7 @@ const KIND = 'inventory_rd_landed_cost_detail_lines';
 
 describe('r52 landed-cost detail-lines native read', () => {
   it('single-token template resolves byte-identically to the expected SQL with one bind', () => {
-    const projection = src('../../server-commerce/src/adapters/inventory-read-projections.ts');
+    const projection = src('../../../commerce/server/src/adapters/inventory-read-projections.ts');
     expect(projection).toContain(`lineProduct: "${LINE_PRODUCT}"`);
     expect(HEAD_TEMPLATE.replace('${inventorycommerceProjection.lineProduct}', LINE_PRODUCT)).toBe(EXPECTED_SQL);
     expect(selectCount(EXPECTED_SQL)).toBe(1);
@@ -81,7 +81,9 @@ describe('r52 landed-cost detail-lines native read', () => {
     // r52 retires the single landed-cost detail-lines read: 303 -> 302.
     // r53 folds 3 byte-identical count-list projection heads into one helper: 302 -> 300.
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
-    expect(total).toBe(276);
+    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // authorities in inventory-transfers.ts: 276 -> 274.
+    expect(total).toBe(274);
     expect(total).toBeLessThan(299);
   });
 });

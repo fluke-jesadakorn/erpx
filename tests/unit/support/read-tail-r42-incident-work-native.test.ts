@@ -100,8 +100,10 @@ describe('Support read-tail r42 incident work native kind', () => {
     });
 
     test('retirement:ts-statements drops 35->31 and the registry grows 49->50', () => {
-        expect(countSelect(true)).toBe(18);
-        expect(countSelect(false)).toBe(18);
+        // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
+        // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
+        expect(countSelect(true)).toBe(19);
+        expect(countSelect(false)).toBe(20);
         expect(registry).toContain('assert_eq!(STATEMENTS.len(), 55);');
     });
 });
