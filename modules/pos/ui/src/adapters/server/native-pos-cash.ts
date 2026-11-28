@@ -43,12 +43,12 @@ export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; s
  * retained TypeScript POS application until their public ports exist. */
 export const NATIVE_POS_COMMANDS = new Set([
   'shift.open', 'shift.close', 'shift.review', 'cash.approve',
-  'sale.create', 'sale.add', 'sale.update_line', 'sale.customer', 'sale.move_table', 'sale.remove',
+  'sale.create', 'sale.add', 'sale.update_line', 'sale.customer', 'sale.guests', 'sale.move_table', 'sale.remove',
   'sale.discount', 'sale.merge', 'sale.split', 'payment.create', 'payment.verify_transfer',
   'payment.cancel_transfer', 'sale.complete',
   'sale.hold', 'sale.resume', 'sale.cancel', 'sale.approve_discount',
   'refund.request', 'refund.approve', 'refund.reject',
-  'settings.operations', 'settings.schedules', 'accounting.approve', 'table.create',
+  'settings.operations', 'settings.schedules', 'settings.service_policy', 'accounting.approve', 'table.create',
   'settings.save','accounting.prepare','register.save','catalog.save',
 ]);
 /** Day-close commands are served by the dedicated native axum day router. */
@@ -612,7 +612,7 @@ function commandReceipt(operation: string, value: unknown, input:unknown, compan
   const invalid=()=>failure('NATIVE_POS_CASH_RESPONSE_INVALID');
   const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=200;
   const extra:Record<string,string[]>={
-    'settings.save':['state'],'accounting.prepare':['state'],'accounting.approve':['state'],
+    'settings.save':['state'],'accounting.prepare':['state'],'settings.service_policy':['state'],'accounting.approve':['state'],
     'payment.create':['saleId'],'payment.verify_transfer':['saleId','state','bankTransactionId'],
     'payment.cancel_transfer':['saleId','state'],'sale.complete':['state','invoiceId'],
   };
@@ -623,9 +623,14 @@ function commandReceipt(operation: string, value: unknown, input:unknown, compan
   const generated=['shift.open','sale.create','sale.split','refund.request','payment.create','table.create'].includes(operation)||(operation==='register.save'&&!input.id);
   if(generated&&!uuidPattern.test(value.id))return invalid();
   if(['sale.hold','sale.resume','sale.cancel'].includes(operation)&&value.version===undefined)return invalid();
-  if(operation==='settings.save'||operation==='accounting.prepare'){
+  if(operation==='settings.save'||operation==='accounting.prepare'||operation==='settings.service_policy'){
+    if(operation==='settings.service_policy'&&!integer(input.expectedVersion,1))return invalid();
     if(value.id!==companyId||value.state!=='prepared'||value.version!==Number(input.expectedVersion)+1)return invalid();
     return {id:value.id,version:Number(value.version),state:'prepared'};
+  }
+  if(operation==='sale.guests'){
+    if(value.id!==input.id||!integer(input.expectedVersion,1)||value.version!==input.expectedVersion+1)return invalid();
+    return {id:value.id,version:Number(value.version)};
   }
   if(operation==='accounting.approve'){
     if(value.id!==companyId||value.state!=='approved'||value.version!==Number(input.expectedVersion)+1)return invalid();
@@ -709,7 +714,7 @@ export function createNativePosCashClient(
       !keyPattern.test(key)
     )
       return failure('NATIVE_POS_CASH_REQUEST_INVALID');
-    const permission = ['settings.save','accounting.prepare'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations','settings.schedules', 'table.create','register.save','catalog.save'].includes(operation)
+    const permission = ['settings.save','accounting.prepare','settings.service_policy'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations','settings.schedules', 'table.create','register.save','catalog.save'].includes(operation)
       ? 'pos.configure'
       : ['shift.review', 'cash.approve', 'refund.approve', 'refund.reject', 'sale.approve_discount'].includes(operation)
         ? 'pos.approve'

@@ -6,6 +6,7 @@ import {
   nativePosCashConfiguration,
   NativePosCashError,
   type NativePosCashActor,
+  type NativePosCashTransport,
 } from '../../../modules/pos/ui/src/adapters/server/native-pos-cash';
 import {
   nativePosWorkspace,
@@ -240,10 +241,10 @@ describe('native POS cash command transport',()=>{
     await import('../../../modules/pos/ui/src/adapters/server/native-pos-cash');
   expect([...NATIVE_POS_COMMANDS]).toEqual([
     'shift.open','shift.close','shift.review','cash.approve',
-    'sale.create','sale.add','sale.update_line','sale.customer','sale.move_table','sale.remove',
+    'sale.create','sale.add','sale.update_line','sale.customer','sale.guests','sale.move_table','sale.remove',
     'sale.discount','sale.merge','sale.split','payment.create','payment.verify_transfer','payment.cancel_transfer','sale.complete','sale.hold','sale.resume','sale.cancel','sale.approve_discount',
     'refund.request','refund.approve','refund.reject',
-    'settings.operations','settings.schedules','accounting.approve','table.create',
+    'settings.operations','settings.schedules','settings.service_policy','accounting.approve','table.create',
     'settings.save','accounting.prepare','register.save','catalog.save',
   ]);
   expect(nativePosCommandCapability('shift.open')).toEqual({capability:'pos.shifts',purpose:'new-work'});
@@ -252,7 +253,7 @@ describe('native POS cash command transport',()=>{
   expect(nativePosCommandCapability('sale.create')).toEqual({capability:'pos.sales',purpose:'new-work'});
   expect(nativePosCommandCapability('sale.add')).toEqual({capability:'pos.sales',purpose:'new-work'});
   expect(nativePosCommandCapability('sale.update_line')).toEqual({capability:'pos.sales',purpose:'new-work'});
-  for (const operation of ['sale.customer','sale.move_table','sale.remove','sale.discount','sale.merge','sale.split'])
+  for (const operation of ['sale.customer','sale.guests','sale.move_table','sale.remove','sale.discount','sale.merge','sale.split'])
     expect(nativePosCommandCapability(operation)).toEqual({capability:'pos.sales',purpose:'new-work'});
   expect(nativePosCommandCapability('sale.cancel')).toEqual({capability:'pos.sales',purpose:'settle-existing'});
   expect(nativePosCommandCapability('refund.request')).toEqual({capability:'pos.refunds',purpose:'settle-existing'});
@@ -269,6 +270,9 @@ describe('native POS cash command transport',()=>{
   expect(nativePosWorkflowOperation('refund.approve')).toBe(true);
   expect(nativePosWorkflowOperation('connection.oauth')).toBe(false);
   expect(nativePosWorkflowOperation('settings.save')).toBe(true);
+  expect(nativePosWorkflowOperation('settings.service_policy')).toBe(true);
+  expect(nativePosWorkflowOperation('sale.guests')).toBe(true);
+  expect(nativePosCommandCapability('settings.service_policy')).toEqual({capability:'pos.sales',purpose:'new-work'});
   const previous=process.env.ERPX_NATIVE_POS_CASH_CONFIG;
   delete process.env.ERPX_NATIVE_POS_CASH_CONFIG;
   expect(nativePosCommandAvailable()).toBe(false);
@@ -332,9 +336,11 @@ it('preserves captured cashier and accounting acknowledgements across exact nati
   ['payment.cancel_transfer',{id:paymentId,expectedVersion:1},{id:paymentId,version:2,saleId:'sale',state:'cancelled'},'pos.sell'],
   ['accounting.approve',{expectedVersion:1},{id:'company',version:2,state:'approved'},'pos.accounting.approve'],
   ['accounting.prepare',{expectedVersion:0},{id:'company',version:1,state:'prepared'},'pos.accounting.prepare'],
+  ['settings.service_policy',{expectedVersion:3,policy:{enabled:false}},{id:'company',version:4,state:'prepared'},'pos.accounting.prepare'],
+  ['sale.guests',{id:'sale',expectedVersion:2,guests:6},{id:'sale',version:3},'pos.sell'],
  ];
  for(const [op,input,data,permission] of cases){
-  const company=op.startsWith('accounting.');const a={...actor,...(company?{branchId:null,assignmentScope:'holding',scope:{kind:'holding'} as const}:{}),iam:{permissions:[permission]}};
+  const company=op.startsWith('accounting.')||op==='settings.service_policy';const a={...actor,...(company?{branchId:null,assignmentScope:'holding',scope:{kind:'holding'} as const}:{}),iam:{permissions:[permission]}};
   const responseContext={...context,...(company?{branchId:null,branchSlug:null,assignmentScopeKind:'holding'}:{}),permissions:[permission]};
   const transport=vi.fn(async()=>ok({data,context:responseContext}));const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
   const bytes=JSON.stringify(input),key='exact-ack-command-0001';
@@ -362,4 +368,17 @@ it('requires the exact accounting and Finance approval duties before transport',
  const seller={...actor,iam:{permissions:['pos.sell','pos.approve']}};
  for(const op of ['accounting.approve','payment.verify_transfer'])await expect(client.command(incoming(),seller,op,'forbidden-ack-command-0001','{"id":"sale","expectedVersion":1}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
  expect(transport).not.toHaveBeenCalled();
+});
+
+it('policy transport requires preparation duty and refuses wrong prepared or guest acknowledgements',async()=>{
+ const preparer={...actor,branchId:null,assignmentScope:'holding',scope:{kind:'holding'},iam:{permissions:['pos.accounting.prepare']}} as NativePosCashActor;
+ const preparedContext={...context,branchId:null,branchSlug:null,assignmentScopeKind:'holding',permissions:['pos.accounting.prepare']};
+ const denied=vi.fn();await expect(createNativePosCashClient(nativePosCashConfiguration(config()),denied).command(incoming(),actor,'settings.service_policy','policy-permission-0001','{"expectedVersion":3}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});expect(denied).not.toHaveBeenCalled();
+ const policyBody=JSON.stringify({expectedVersion:3,policy:{version:1,enabled:false}});
+ for(const data of [{id:'company',version:4},{id:'company',version:4,state:'approved'},{id:'foreign',version:4,state:'prepared'},{id:'company',version:5,state:'prepared'},{id:'company',version:4,state:'prepared',accountId:'private'}]){
+  const transport=vi.fn<NativePosCashTransport>(async()=>ok({data,context:preparedContext}));await expect(createNativePosCashClient(nativePosCashConfiguration(config()),transport).command(incoming(),preparer,'settings.service_policy','policy-shape-0001',policyBody)).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});expect(transport.mock.calls[0][3]).toBe(policyBody);
+ }
+ for(const data of [{id:'sale'},{id:'foreign',version:3},{id:'sale',version:4},{id:'sale',version:3,state:'prepared'}]){
+  await expect(createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn(async()=>ok({data,context}))).command(incoming(),actor,'sale.guests','guest-shape-0001','{"id":"sale","expectedVersion":2,"guests":6}')).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
+ }
 });
