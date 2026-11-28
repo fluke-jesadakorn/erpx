@@ -99,6 +99,7 @@ import PosHistoryScreen from '@erpx/platform-workplace/routes/front/[holdingSlug
 import FrontEntryScreen from '@erpx/platform-workplace/routes/front/[holdingSlug]/[companySlug]/[app]/_screens/standard-front-base-entry';
 import { ProductLinkEnvironment } from '@erpx/platform-workplace/components/product-link-context';
 import { ContextSwitchProvider } from '@erpx/platform-workplace/components/context-switch-provider';
+import { pmsReadConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
 const actor: WorkContext = {
   userId: 'current-account', name: 'Current operator', email: 'operator@example.test', assignmentId: 'current-assignment',
@@ -106,6 +107,24 @@ const actor: WorkContext = {
   holdingSlug: 'fictional-holding', holdingName: 'Fictional Holding', assignmentScope: 'holding', inherited: false,
   scope: { kind: 'holding', holdingId: 'isolated', holdingSlug: 'fictional-holding', holdingName: 'Fictional Holding', companyId: 'original-company' },
   modules: ['pms', 'pos'], assignments: [], workspaces: [], authority: { sessionId: 'current-session', revision: 7, assignmentVersion: 2 },
+  iam: { permissions: ['pms.read', 'pms.housekeeping', 'pms.cashier', 'pms.reservations', 'pms.frontdesk', 'pos.read', 'pos.sell', 'pos.kitchen', 'pos.approve'], grantablePermissions: [], roleRevision: 1, identityVersion: 1, principalId: 'current-assignment', personId: null, freshUntil: null },
+};
+let server: NativeTransport;
+const nativeContext = () => ({
+  userId: actor.userId, holdingId: actor.holdingId, companyId: actor.companyId, branchId: actor.branchId,
+  departmentId: actor.departmentId, branchSlug: null, departmentSlug: null, assignmentId: actor.assignmentId,
+  assignmentVersion: actor.authority!.assignmentVersion, revision: actor.authority!.revision, role: actor.role,
+  assignmentScopeKind: actor.assignmentScope, modules: actor.modules, permissions: actor.iam!.permissions,
+  expiresAt: 9_007_199_254_740_991,
+});
+const replyNative = (data: unknown) => server.enqueueJson({ data, context: nativeContext() });
+const lastNative = () => {
+  const request = server.requests.at(-1);
+  if (!request) throw Error('The native PMS transport request is required.');
+  return { request, params: new URL(request.url, 'http://native.local').searchParams };
+};
+const expectNativeHeaders = (request: { headers: Record<string, string | string[] | undefined> }) => {
+  expect(request.headers.host).toBe('pms-dev-erpx.jesadakorn.com');
 };
 const company: FrontCompanyApp = {
   holdingId: actor.holdingId, holdingSlug: actor.holdingSlug, companyId: actor.companyId, companySlug: 'original-company',
@@ -128,7 +147,9 @@ const pos: PosWorkspace = {
   frontSetup: { hasProducts: true, blockedRegisters: [] }, frontReady: true,
 };
 const fetcher = vi.fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => { throw Error('SSR must use its original owner seed, without HTTP reads or commands.'); });
-beforeEach(() => {
+beforeEach(async () => {
+  server = await startNativeTransport();
+  vi.stubEnv('ERPX_NATIVE_PMS_CONFIG', pmsReadConfig(server, [{ origin: 'https://pms-dev-erpx.jesadakorn.com', holdingSlug: actor.holdingSlug, holdingId: actor.holdingId }]));
   vi.clearAllMocks(); owner.cookies.clear(); owner.shells.length = 0; owner.pickers.length = 0; owner.homes.length = 0; owner.consoles.length = 0;
   owner.sourceDetail=null;owner.sourceId='';
   owner.actions.mockReturnValue([]);
@@ -141,7 +162,7 @@ beforeEach(() => {
   owner.quick.mockResolvedValue({ pinnedIds: [], version: 0 });
   vi.stubGlobal('fetch', fetcher);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(async () => { await server.close(); vi.unstubAllGlobals(); });
 type Screen = 'today' | 'sale' | 'history';
 async function renderScreen(screen: Screen, picker = false) {
   owner.app = screen === 'today' ? 'pms' : 'pos';
@@ -214,7 +235,11 @@ function canonicalPmsRedirect(error:unknown){
  expect(error).toHaveProperty('digest');const digest=(error as {digest:string}).digest;expect(digest).toMatch(/^NEXT_REDIRECT;replace;.*;307;$/);return new URL(digest.slice('NEXT_REDIRECT;replace;'.length,-';307;'.length));
 }
 function originalPmsWorkspace():import("@erpx/pms-server/public/pms").PmsWorkspace{
- return {bookingDelivery:[],transferRequests:[],chargeCorrections:[],stripeConnectionReady:false,stripePayments:[],counterRefunds:[],bookingRefunds:[],transferBankEvidence:[],defaultDate:'2026-10-16',properties:[],snapshot:null,readiness:[],frontReady:false,canReviewBookingMedia:false,bookingReadiness:{email:false,accounting:false,onlineAccounting:false,fees:false,connect:false},canManageSetup:false,permissions:['pms.read','pms.housekeeping','pms.cashier','pms.reservations'],availablePaymentMethods:['cash'],userId:actor.userId,branches:[],staff:[],accounts:[],charts:[],parties:[],products:[],warehouses:[],documents:[],ledger:null,controlBalances:null,dayControls:null};
+ const workspace:import("@erpx/pms-server/public/pms").PmsWorkspace={bookingDelivery:[],transferRequests:[],chargeCorrections:[],stripeConnectionReady:false,stripePayments:[],counterRefunds:[],bookingRefunds:[],transferBankEvidence:[],defaultDate:'2026-10-16',properties:[],snapshot:null,readiness:[],frontReady:false,canReviewBookingMedia:false,bookingReadiness:{email:false,accounting:false,onlineAccounting:false,fees:false,connect:false},canManageSetup:false,permissions:['pms.read','pms.housekeeping','pms.cashier','pms.reservations'],availablePaymentMethods:['cash'],userId:actor.userId,branches:[],staff:[],accounts:[],charts:[],parties:[],products:[],warehouses:[],documents:[],ledger:null,controlBalances:null,dayControls:null};
+ // The native workspace envelope is a closed key set; transferBankEvidence is
+ // not part of the owner response contract and must not be replayed.
+ const {transferBankEvidence:_transferBankEvidence,...native}=workspace;
+ return native as typeof workspace;
 }
 it.each(['legacy','product'] as const)('keeps actual canonical Housekeeping record selection through the %s daily redirect and typed current owner read',async kind=>{
  const {default:CanonicalRecordPage}=await import('@erpx/pms-ui/routes/holdings/[holdingSlug]/pms/housekeeping/records/pms_record/[id]/[recordSection]/page'),{default:FrontHousekeepingPage}=await import('@erpx/platform-workplace/routes/front/[holdingSlug]/[companySlug]/[app]/_screens/standard-pms-daily-entry'),{StandardPmsFrontWorkspace:PmsWorkspaceView}=await import('@erpx/pms-ui/components/standard-pms-front-workspace'),{isValidElement}=await import('react');
@@ -222,8 +247,14 @@ it.each(['legacy','product'] as const)('keeps actual canonical Housekeeping reco
  owner.app='pms';owner.frontHref.mockResolvedValue(root);let caught:unknown;try{await CanonicalRecordPage({params:Promise.resolve({holdingSlug:actor.holdingSlug,id,recordSection:'overview'}),searchParams:Promise.resolve(query)});}catch(error){caught=error;}
  const target=canonicalPmsRedirect(caught);expect(target.origin).toBe(origin);expect(target.pathname).toBe(`/${actor.holdingSlug}/${company.companySlug}/holding/housekeeping`);expect(target.searchParams.get('detailKind')).toBe('pms_record');expect(target.searchParams.get('detailId')).toBe(id);expect(target.searchParams.get('detailMode')).toBe('page');expect(target.searchParams.get('returnTo')).toBe(query.returnTo);expect(target.searchParams.getAll('floor')).toEqual(['2','3']);expect(target.searchParams.get('property')).toBe('original-hotel');expect(target.searchParams.has('token')).toBe(false);expect(target.searchParams.has('return')).toBe(false);expect(owner.work.mock.calls).toEqual([[actor.holdingSlug]]);expect(owner.frontHref.mock.calls).toEqual([[actor,'pms']]);expect(owner.pms).not.toHaveBeenCalled();
  const values:Record<string,string|string[]>={};for(const name of new Set(target.searchParams.keys())){const all=target.searchParams.getAll(name);values[name]=all.length===1?all[0]:all;}
- owner.query=target.searchParams.toString();owner.path=target.pathname;const workspace=originalPmsWorkspace();owner.pms.mockResolvedValue(workspace);const node=await FrontHousekeepingPage({params:Promise.resolve({holdingSlug:actor.holdingSlug,companySlug:company.companySlug,app:'pms',path:['holding','housekeeping']}),searchParams:Promise.resolve(values)});
- expect(owner.pms.mock.calls).toEqual([[actor,'original-hotel',false,true,{view:'list',section:'housekeeping',page:0,q:'review',status:'',building:'',floor:'',typeId:'',selectedId:id}]]);
+ owner.query=target.searchParams.toString();owner.path=target.pathname;const workspace=originalPmsWorkspace();owner.pms.mockResolvedValue(workspace);replyNative(workspace);const node=await FrontHousekeepingPage({params:Promise.resolve({holdingSlug:actor.holdingSlug,companySlug:company.companySlug,app:'pms',path:['holding','housekeeping']}),searchParams:Promise.resolve(values)});
+ const {request:nativeRequest,params:nativeParams}=lastNative();
+ expect(nativeRequest.path).toBe('/api/v1/holdings/fictional-holding/pms/rooms');
+ expect(nativeParams.get('section')).toBe('housekeeping');
+ expect(nativeParams.get('property')).toBe('original-hotel');
+ expect(nativeParams.get('q')).toBe('review');
+ expect(nativeParams.get('selectedId')).toBe(id);
+ expectNativeHeaders(nativeRequest);
  const found:ComponentProps<typeof PmsWorkspaceView>[]=[];const walk=(value:import('react').ReactNode):void=>{if(Array.isArray(value)){value.forEach(walk);return;}if(!isValidElement<{children?:import('react').ReactNode}>(value))return;if(value.type===PmsWorkspaceView)found.push(value.props as ComponentProps<typeof PmsWorkspaceView>);walk(value.props.children);};walk(node);expect(found).toHaveLength(1);expect(found[0]).toMatchObject({initial:workspace,section:'housekeeping',selectedRecord:id,frontMode:true});expect(owner.role.mock.calls).toEqual([[actor.holdingSlug,actor.companyId,'pms','holding']]);expect(fetcher).not.toHaveBeenCalled();
 });
 it.each(['legacy','product'] as const)('retains the canonical Guest Account entry drawer identity and current close target on the %s daily redirect',async kind=>{
@@ -250,16 +281,23 @@ it.each([['room','housekeeping'],['stay','front-desk'],['entry','guest-accounts'
   stay:{id:'original-stay',kind:'stay',version:4,updatedAt:100,data:{reservationId:'original-reservation',guestId:'original-guest',typeId:'original-type',rateId:'original-rate',roomId:'original-room',arrival:'2026-10-15',departure:'2026-10-17',adults:1,state:'in_house',guestAccountId:'original-guest-account',prices:[],segments:[]}},
   entry:{id:'original-entry',kind:'entry',version:5,updatedAt:100,data:{guestAccountId:'original-guest-account',stayId:'original-stay',date:'2026-10-16',kind:'charge',description:'Original room night',net:10000,service:0,tax:700,total:10700,method:'night',reference:'Original night',sourceKey:'night:original-night',originalId:'',shiftId:'',actorId:actor.userId,at:100}},
  },row=rows[kind],snapshot=newProperty('original-hotel',actor.companyId,'original-branch','Original source hotel','2026-10-16');
- snapshot.records.push(row);const workspace=originalPmsWorkspace();workspace.snapshot=snapshot;workspace.permissions.push('pms.frontdesk');
+ snapshot.records.push(row);if(kind==='stay')Object.assign(snapshot,{listMeta:{section:'front-desk',kind:'stay',ids:[row.id],from:'2026-10-05',to:'2027-01-03',page:0,q:'',status:'',building:'',floor:'',typeId:'',hasNext:false,selectedId:row.id}});const workspace=originalPmsWorkspace();workspace.snapshot=snapshot;workspace.properties.push({id:snapshot.property.id,name:snapshot.property.name,branchId:snapshot.property.branchId,state:snapshot.property.state,businessDate:snapshot.property.businessDate} as never);workspace.permissions.push('pms.frontdesk');
  owner.sourceDetail=workspace;owner.sourceId=row.id;owner.path=`/holdings/${actor.holdingSlug}/pms/dashboard/records/pms_hotel_record/${row.id}/overview`;owner.query='property=original-hotel';
  const stream=await renderToReadableStream(createElement(PmsHotelSources,{api:`/api/v1/holdings/${actor.holdingSlug}/pms-home`,frontHref:`/${actor.holdingSlug}/${company.companySlug}/holding/`}));await stream.allReady;const html=await new Response(stream).text(),match=/href="([^"]+)"[^>]*>Open full hotel record<\/a>/.exec(html);
  expect(match,'The actual authorized source drawer must render its full-record link.').not.toBeNull();const url=new URL(match![1].replaceAll('&amp;','&'),'https://pms-dev-erpx.jesadakorn.com'),target=frontProductLaunchTarget('pms',url.pathname+url.search);
  expect(target,'The real rendered link must be a closed registered Front destination.').not.toBeNull();expect(url.pathname).toBe(`/${actor.holdingSlug}/${company.companySlug}/holding/${section}`);expect(url.searchParams.get('property')).toBe(snapshot.property.id);expect(url.searchParams.get('record')).toBe(row.id);
  expect(url.searchParams.get('guestAccount')).toBe(kind==='room'?null:'original-guest-account');
- owner.sourceDetail=null;owner.path=url.pathname;owner.query=url.searchParams.toString();owner.pms.mockResolvedValue(workspace);
+ owner.sourceDetail=null;owner.path=url.pathname;owner.query=url.searchParams.toString();owner.pms.mockResolvedValue(workspace);replyNative(workspace);
  const {default:FrontOwnerPage}=await import('@erpx/platform-workplace/routes/front/[holdingSlug]/[companySlug]/[app]/_screens/standard-pms-daily-entry');
  const node=await FrontOwnerPage({params:Promise.resolve({holdingSlug:actor.holdingSlug,companySlug:company.companySlug,app:'pms',path:['holding',section]}),searchParams:Promise.resolve(Object.fromEntries(url.searchParams))});
- expect(owner.pms.mock.calls).toEqual([[actor,snapshot.property.id,false,true,{view:'list',section,page:0,q:'',status:'',building:'',floor:'',typeId:'',selectedId:row.id}]]);
+ if(section==='housekeeping'||section==='front-desk'){
+  const {request:nativeRequest,params:nativeParams}=lastNative();
+  expect(nativeRequest.path).toBe(`/api/v1/holdings/fictional-holding/pms/${section==='front-desk'?'front-desk':'rooms'}`);
+  expect(nativeParams.get('property')).toBe(snapshot.property.id);
+  if(section!=='front-desk')expect(nativeParams.get('section')).toBe(section);
+  expect(nativeParams.get('selectedId')).toBe(row.id);
+  expectNativeHeaders(nativeRequest);
+ }else expect(owner.pms.mock.calls).toEqual([[actor,snapshot.property.id,false,true,{view:'list',section,page:0,q:'',status:'',building:'',floor:'',typeId:'',selectedId:row.id}]]);
  const views:ComponentProps<typeof PmsWorkspaceView>[]=[];const walk=(value:import('react').ReactNode):void=>{if(Array.isArray(value)){value.forEach(walk);return;}if(!isValidElement<{children?:import('react').ReactNode}>(value))return;if(value.type===PmsWorkspaceView)views.push(value.props as ComponentProps<typeof PmsWorkspaceView>);walk(value.props.children);};walk(node);
  expect(views).toHaveLength(1);expect(views[0]).toMatchObject({initial:workspace,section,selectedRecord:row.id,frontMode:true,...(kind==='room'?{}:{selectedGuestAccount:'original-guest-account'})});expect(owner.role).toHaveBeenCalledExactlyOnceWith(actor.holdingSlug,actor.companyId,'pms','holding');expect(fetcher).not.toHaveBeenCalled();
 });
@@ -288,12 +326,20 @@ it.each(nativePmsDailyRecordRoutes)('retains the actual %s record route, native 
  const {default:Page}=await load(),{StandardPmsFrontWorkspace:PmsWorkspaceView}=await import('@erpx/pms-ui/components/standard-pms-front-workspace'),{isValidElement}=await import('react');
  const id='selected-native-source',query={property:'original-hotel',record:'superseded-source',guestAccount:'original-guest-account',queue:'arrivals',q:'review',page:'2',floor:'3',detailMode:'page',returnTo:'/'+actor.holdingSlug+'/'+company.companySlug+'/holding/'+section};
  owner.app='pms';owner.path='/'+actor.holdingSlug+'/'+company.companySlug+'/holding/'+section+'/records/pms_record/'+id+'/overview';owner.query=new URLSearchParams(query).toString();
- const workspace=originalPmsWorkspace();workspace.permissions.push('pms.frontdesk');owner.pms.mockResolvedValue(workspace);
+ const workspace=originalPmsWorkspace();workspace.permissions.push('pms.frontdesk');owner.pms.mockResolvedValue(workspace);replyNative(workspace);
  const routed=await Page({params:Promise.resolve({holdingSlug:actor.holdingSlug,companySlug:company.companySlug,app:'pms',recordKind:'pms_record',id,recordSection:'overview'}),searchParams:Promise.resolve(query)});
  if(!isValidElement<ComponentProps<typeof StandardPmsDailyEntry>>(routed))throw Error('The actual route must return its native server entry.');
  expect(routed.type).toBe(StandardPmsDailyEntry);
  const node=await StandardPmsDailyEntry(routed.props);
- expect(owner.pms.mock.calls).toEqual([[actor,'original-hotel',false,true,{view:'list',section,page:2,q:'review',status:section==='front-desk'?'arrivals':'',building:'',floor:'3',typeId:'',selectedId:id}]]);
+ if(section==='front-desk'||section==='rooms'||section==='housekeeping'){
+  const {request:nativeRequest,params:nativeParams}=lastNative();
+  expect(nativeRequest.path).toBe(`/api/v1/holdings/fictional-holding/pms/${section==='front-desk'?'front-desk':'rooms'}`);
+  expect(nativeParams.get('property')).toBe('original-hotel');
+  if(section!=='front-desk')expect(nativeParams.get('section')).toBe(section);
+  if(section==='front-desk')expect(nativeParams.get('status')).toBe('arrivals');
+  expect(nativeParams.get('selectedId')).toBe(id);
+  expectNativeHeaders(nativeRequest);
+ }else expect(owner.pms.mock.calls).toEqual([[actor,'original-hotel',false,true,{view:'list',section,page:2,q:'review',status:'',building:'',floor:'3',typeId:'',selectedId:id}]]);
  expect(owner.role.mock.calls).toEqual([[actor.holdingSlug,actor.companyId,'pms','holding']]);expect(owner.work.mock.calls).toEqual([[{kind:'holding',holdingSlug:actor.holdingSlug}]]);
  const views:ComponentProps<typeof PmsWorkspaceView>[]=[];const walk=(value:import('react').ReactNode):void=>{if(Array.isArray(value)){value.forEach(walk);return;}if(!isValidElement<{children?:import('react').ReactNode}>(value))return;if(value.type===PmsWorkspaceView)views.push(value.props as ComponentProps<typeof PmsWorkspaceView>);walk(value.props.children);};walk(node);
  expect(views).toHaveLength(1);expect(views[0]).toMatchObject({initial:workspace,section,selectedRecord:id,selectedGuestAccount:'original-guest-account',initialQueue:'arrivals',frontMode:true});

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import {
@@ -7,14 +7,19 @@ import {
   nativePosChildTailCompletedLineStatement,
   nativePosChildTailRefundPaymentStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-child-tail';
+import { posOwnerConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
-const config = () => JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:44997', timeoutMs: 1000 });
 const previous = process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
+let server: NativeTransport;
+
+beforeEach(async () => {
+  server = await startNativeTransport();
+});
 const rows = [{ id: 'row' }];
 const facts = { fulfillment_id: 'ful-1', id: 'line-1', user: 'user-1' };
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+afterEach(async () => {
+  await server.close();
   if (previous === undefined) delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
   else process.env.ERPX_NATIVE_POS_OWNER_CONFIG = previous;
 });
@@ -72,23 +77,18 @@ const invoke = (item: (typeof cases)[number], db: unknown) =>
 
 describe('native POS child-tail read bridge (round 30)', () => {
   it.each(cases)('requests the $name from the native owner registry only', async (item) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql: item.sql, values: [...item.values] } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    server.enqueueJson({ data: { sql: item.sql, values: [...item.values] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     expect(await invoke(item, mockDb(seen))).toEqual(rows[0]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44997/api/v1/companies//pos/owner-write');
-    expect(init.method).toBe('POST');
-    expect(init.headers['x-erpx-context-company']).toBe('');
-    expect(init.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(JSON.parse(init.body)).toEqual({ company: '', kind: item.kind, values: [...item.values] });
+    expect(server.requests).toHaveLength(1);
+    const [request] = server.requests;
+    expect(request!.url).toBe('/api/v1/companies/system/pos/owner-write');
+    expect(request!.headers.host).toBe(new URL(server.baseUrl).host);
+    expect(request!.method).toBe('POST');
+    expect(request!.headers['x-erpx-context-company']).toBe('system');
+    expect(request!.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(request!.json()).toEqual({ company: 'system', kind: item.kind, values: [...item.values] });
     expect(seen.sql).toBe(item.sql);
     expect(seen.values).toEqual([...item.values]);
     expect(seen.sql).toMatch(/^SELECT /);
@@ -98,10 +98,8 @@ describe('native POS child-tail read bridge (round 30)', () => {
 
   it.each(cases)('fails closed for $name when the native owner service is unconfigured', async (item) => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(invoke(item, {})).rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps no retired child-tail SQL literal in the TS adapters', () => {

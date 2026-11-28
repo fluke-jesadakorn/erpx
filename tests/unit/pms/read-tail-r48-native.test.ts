@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { nativePmsReadAll, PMS_RD_SECTION_RELATED_RECORDS } from '../../../modules/pms/server/src/adapters/native-pms-read';
+import { pmsReadConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
 const dir = new URL('../../../modules/pms/server/src/', import.meta.url);
 const src = (name: string) => readFile(new URL(name, dir), 'utf8');
@@ -31,18 +32,16 @@ async function tsFiles(directory: URL): Promise<string[]> {
 }
 const envKey = 'ERPX_NATIVE_PMS_CONFIG';
 const originalEnv = process.env[envKey];
+let server: NativeTransport;
 
-beforeEach(() => {
-  process.env[envKey] = JSON.stringify({
-    privateBaseUrl: 'http://127.0.0.1:44995',
-    timeoutMs: 1000,
-    holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001' }],
-  });
+beforeEach(async () => {
+  server = await startNativeTransport();
+  process.env[envKey] = pmsReadConfig(server);
 });
-afterEach(() => {
+afterEach(async () => {
+  await server.close();
   if (originalEnv === undefined) delete process.env[envKey];
   else process.env[envKey] = originalEnv;
-  vi.unstubAllGlobals();
 });
 
 describe('pms read-tail r48 native read retirement', () => {
@@ -73,7 +72,7 @@ describe('pms read-tail r48 native read retirement', () => {
     expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(67);
     const bridge = await src('adapters/native-pms-read.ts');
     expect(bridge).toContain("export const PMS_RD_SECTION_RELATED_RECORDS = 'pms_rd_section_related_records';");
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(67);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(65);
   });
 
   it('routes sectionRelatedRecords through the native transport and removes the inline SQL', async () => {
@@ -111,13 +110,11 @@ describe('pms read-tail r48 native read retirement', () => {
 
   it('plans the section read in Rust and runs it on the caller unit with the 29 binds in order', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
+    server.enqueue(request => {
+      const body = request.json<{ kind: string; values: unknown[] }>();
       bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: HEAD.sectionRelatedRecords, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+      return { status: 200, body: JSON.stringify({ data: { statements: [{ sql: HEAD.sectionRelatedRecords, values: body.values }] } }) };
+    });
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -131,6 +128,9 @@ describe('pms read-tail r48 native read retirement', () => {
     expect(bound).toEqual([[...VALUES]]);
     expect(prepared).toEqual([HEAD.sectionRelatedRecords]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
   });
 
   it('lowers the pms owner SELECT KPI from 275 to 255', async () => {

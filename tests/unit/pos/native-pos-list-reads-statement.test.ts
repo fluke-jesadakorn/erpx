@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import {
@@ -9,14 +9,19 @@ import {
   nativePosExceptionJobsListStatement,
   nativePosRecordSupplementSalesStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-list-reads';
+import { posOwnerConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
-const config = () => JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:44997', timeoutMs: 1000 });
 const previous = process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
+let server: NativeTransport;
+
+beforeEach(async () => {
+  server = await startNativeTransport();
+});
 const rows = [{ id: 'row' }];
 const scope = { company: 'co', branch: 'br', branch2: null };
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+afterEach(async () => {
+  await server.close();
   if (previous === undefined) delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
   else process.env.ERPX_NATIVE_POS_OWNER_CONFIG = previous;
 });
@@ -83,27 +88,22 @@ const cases = [
 
 describe('native POS list-read bridge (round 31)', () => {
   it.each(cases)('requests the $name from the native owner registry only', async (item) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql: item.sql, values: [...item.values] } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    server.enqueueJson({ data: { sql: item.sql, values: [...item.values] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const result = await (item.bridge as (db: never, arg: never) => Promise<unknown>)(
       mockDb(seen) as never,
       item.arg as never,
     );
     expect(result).toEqual(item.list ? rows : rows[0]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0] as [string, RequestInit & { body: string; headers: Record<string, string> }];
-    expect(url).toBe('http://127.0.0.1:44997/api/v1/companies/co/pos/owner-write');
-    expect(init.method).toBe('POST');
-    expect(init.headers['x-erpx-context-company']).toBe('co');
-    expect(init.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(JSON.parse(init.body)).toEqual({ company: 'co', kind: item.kind, values: [...item.values] });
+    expect(server.requests).toHaveLength(1);
+    const [request] = server.requests;
+    expect(request!.url).toBe('/api/v1/companies/co/pos/owner-write');
+    expect(request!.headers.host).toBe(new URL(server.baseUrl).host);
+    expect(request!.method).toBe('POST');
+    expect(request!.headers['x-erpx-context-company']).toBe('co');
+    expect(request!.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(request!.json()).toEqual({ company: 'co', kind: item.kind, values: [...item.values] });
     expect(seen.sql).toBe(item.sql);
     expect(seen.values).toEqual([...item.values]);
     expect(seen.sql).toMatch(/^SELECT /);
@@ -113,34 +113,27 @@ describe('native POS list-read bridge (round 31)', () => {
 
   it.each(cases)('fails closed for $name when the native owner service is unconfigured', async (item) => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(
       (item.bridge as (db: never, arg: never) => Promise<unknown>)({} as never, item.arg as never),
     ).rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the POS-owned record-supplement sale ids from the owner registry', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT DISTINCT s.id FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (s.id=? OR EXISTS(SELECT 1 FROM pos_lines l WHERE l.sale_id=s.id AND l.fulfillment_id=?) OR EXISTS(SELECT 1 FROM pos_refunds r WHERE r.sale_id=s.id AND r.id=?))';
     const values = ['co', 'br', 'br', 'sale', 'line', 'refund'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const result = await nativePosRecordSupplementSalesStatement(mockDb(seen) as never, {
       companyId: 'co', branchId: 'br', branchId2: 'br',
       sourceId: 'sale', sourceId2: 'line', sourceId3: 'refund',
     });
     expect(result.results).toEqual(rows);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0] as [string, RequestInit & { body: string }];
-    expect(url).toBe('http://127.0.0.1:44997/api/v1/companies/co/pos/owner-write');
-    expect(JSON.parse(init.body)).toEqual({ company: 'co', kind: 'pos_list_record_supplement_sales', values });
+    expect(server.requests).toHaveLength(1);
+    const [request] = server.requests;
+    expect(request!.url).toBe('/api/v1/companies/co/pos/owner-write');
+    expect(request!.json()).toEqual({ company: 'co', kind: 'pos_list_record_supplement_sales', values });
     expect(seen.sql).toBe(sql);
     expect(seen.values).toEqual(values);
     expect(seen.sql!.match(/\?/g)).toHaveLength(values.length);

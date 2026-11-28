@@ -74,12 +74,12 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
 
   it('confirms each oracle is the exact text replaced at its HEAD call site', () => {
     const atHead = (p: string) => execFileSync('git', ['show', `5d67645ce:${p}`], { encoding: 'utf8' });
-    expect(atHead('modules/pms/server/src/adapters/property-purchase-boundary.ts')).toContain(HEAD.receipts);
-    expect(atHead('modules/pms/server/src/adapters/property-purchase-boundary.ts')).toContain(HEAD.changes);
-    const emHead = atHead('modules/pms/server/src/adapters/executive-metric-projections.ts');
+    expect(atHead('packages/server-pms/src/adapters/property-purchase-boundary.ts')).toContain(HEAD.receipts);
+    expect(atHead('packages/server-pms/src/adapters/property-purchase-boundary.ts')).toContain(HEAD.changes);
+    const emHead = atHead('packages/server-pms/src/adapters/executive-metric-projections.ts');
     expect(emHead).toContain(HEAD.branchN);
     expect(emHead).toContain(HEAD.branchN2);
-    const rfHead = atHead('modules/pms/server/src/adapters/pms-booking-refunds.ts');
+    const rfHead = atHead('packages/server-pms/src/adapters/pms-booking-refunds.ts');
     expect(rfHead).toContain(HEAD.refundById);
     expect(rfHead).toContain(HEAD.refundByState);
   });

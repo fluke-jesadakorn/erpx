@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
   nativePosShiftsStatement,
@@ -46,13 +46,18 @@ import { pmsBookingChangeFacts } from '../../../modules/pos/server/src/adapters/
 import { pmsBookingPosFacts } from '../../../modules/pos/server/src/adapters/pms-booking-facts';
 import { pmsCounterPaymentFacts } from '../../../modules/pos/server/src/adapters/pms-counter-payment-facts';
 import { stripeEntrypointFacts } from '../../../modules/pos/server/src/adapters/stripe-entrypoint-facts';
+import { posOwnerConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 
-const config = () => JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:44994', timeoutMs: 1000 });
 const previous = process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
+let server: NativeTransport;
+
+beforeEach(async () => {
+  server = await startNativeTransport();
+});
 const scope = { company: 'company', branch: 'branch', branch2: 'branch' };
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+afterEach(async () => {
+  await server.close();
   if (previous === undefined) delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
   else process.env.ERPX_NATIVE_POS_OWNER_CONFIG = previous;
 });
@@ -69,16 +74,8 @@ function mockDb(seen: { sql?: string; values?: unknown[] }, rows: unknown[] = []
   };
 }
 
-function stubFetch(sql: string) {
-  const fetch = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify({ data: { sql, values: ['company', 'branch', 'branch'] } }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    }),
-  );
-  vi.stubGlobal('fetch', fetch);
-  return fetch;
-}
+const reply = (sql: string, values: unknown[] = ['company', 'branch', 'branch']) =>
+  server.enqueueJson({ data: { sql, values } });
 
 describe('native POS core workspace read bridge (shifts family)', () => {
   it.each([
@@ -87,15 +84,15 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     ['pos_core_cash_movements', nativePosCashMovementsStatement, 'SELECT m.*,s.register_id FROM pos_cash_movements m'],
     ['pos_core_startup_registers', nativePosStartupRegistersStatement, 'SELECT id,branch_id,warehouse_id,name,mode,active,version FROM pos_registers WHERE company_id=?'],
   ] as const)('requests the owner kind %s with Company/branch scope only', async (kind, bridge, sql) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
-    const fetch = stubFetch(sql);
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    reply(sql);
     const seen: { sql?: string; values?: unknown[] } = {};
     const rows = [{ id: 'row' }];
     const result = await bridge(mockDb(seen, rows) as never, scope);
     expect(result).toEqual(rows);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(init.method).toBe('POST');
     expect(init.headers['x-erpx-context-company']).toBe('company');
     expect(init.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
@@ -112,15 +109,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the Commerce attachment image witness from the owner registry', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT jsonb_build_object('catalog',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.product_id=? AND c.company_id=?),'registers',(SELECT jsonb_agg(jsonb_build_object('selection',to_jsonb(s),'register',to_jsonb(r)) ORDER BY s.register_id) FROM pos_register_catalog s JOIN pos_registers r ON r.id=s.register_id AND r.company_id=? WHERE s.product_id=?))::text image";
     const values = ['product', 'company', 'company', 'product'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const expectedRows = [{ id: 'row' }];
     const db = {
@@ -133,8 +125,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosCommerceAttachmentImageStatement(db as never, 'company', 'product');
     expect(result).toEqual(expectedRows[0]);
-    const [url, init] = fetch.mock.calls[0] as [string, RequestInit & { body: string }];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    const [url, init] = wireRequests(server)[0] as [string, RequestInit & { body: string }];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({ company: 'company', kind: 'pos_core_keyed_commerce_attachment_image', values });
     expect(seen.sql).toBe(sql);
     expect(seen.values).toEqual(values);
@@ -152,25 +144,23 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosShiftsStatement(mockDb({}) as never, scope)).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('serves the hospitality-setup tables read from the native registry, not local SQL', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT t.* FROM pos_tables t JOIN pos_registers r ON r.id=t.register_id';
-    const fetch = stubFetch(sql);
+    reply(sql);
     const seen: { sql?: string; values?: unknown[] } = {};
     const db = mockDb(seen, [{ id: 'table' }]);
     const prepare = vi.spyOn(db, 'prepare');
     const rows = await pmsHospitalitySetupPosFacts(db as never).tables({ company: 'company', branch: 'branch' });
     expect(rows).toEqual([{ id: 'table' }]);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
       company: 'company',
       kind: 'pos_core_tables',
       values: ['company', 'branch', 'branch'],
@@ -183,13 +173,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('serves the hospitality-setup settings read from the native registry, not local SQL', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT enabled,currency FROM pos_settings WHERE company_id=?';
     const values = ['company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { enabled: true, currency: 'THB' };
     const db = {
@@ -203,8 +190,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await pmsHospitalitySetupPosFacts(db as never).settings({ company: 'company' });
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
       company: 'company',
       kind: 'core_readpossettingsenabledcurrency_537',
       values,
@@ -214,21 +201,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('serves the hospitality-setup restaurant registers read from the native registry, not local SQL', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT id,name,warehouse_id,mode FROM pos_registers WHERE company_id=? AND branch_id=? AND active=true AND mode='restaurant'";
     const values = ['company', 'branch'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const rows = [{ id: 'register', name: 'Main', warehouse_id: 'wh', mode: 'restaurant' }];
     const db = mockDb(seen, rows);
     const prepare = vi.spyOn(db, 'prepare');
     const result = await pmsHospitalitySetupPosFacts(db as never).registers({ company: 'company', branch: 'branch' });
     expect(result).toEqual(rows);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
       company: 'company',
       kind: 'core_readposrestaurantregisters_538',
       values,
@@ -240,8 +224,6 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for both hospitality-setup reads when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     const facts = pmsHospitalitySetupPosFacts({} as never);
     await expect(facts.settings({ company: 'company' })).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
@@ -251,17 +233,14 @@ describe('native POS core workspace read bridge (shifts family)', () => {
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the executive-evidence sale row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT s.id source_id,s.id sale_id,'sale' source_type,s.number receipt_number,s.business_date FROM pos_sales s WHERE s.id=? AND s.company_id=?";
     const values = ['sale', 'company', 'branch', 'branch', 'THB', '2026-01-01', '2026-01-31'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { sale_id: 'sale', amount_minor: '100' };
     const db = {
@@ -279,8 +258,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosSalesEvidenceStatement(db as never, facts);
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
       company: 'company',
       kind: 'core_readpossales3_520',
       values,
@@ -291,8 +270,6 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the evidence read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     const facts = {
       id: 'sale', company: 'company', branch: null, branch2: null,
       currency: 'THB', from: '2026-01-01', to: '2026-01-31',
@@ -301,17 +278,14 @@ describe('native POS core workspace read bridge (shifts family)', () => {
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the by-id sale row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT * FROM pos_sales WHERE id=?';
     const values = ['sale-1'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { id: 'sale-1', number: 'S-1', state: 'completed' };
     const db = {
@@ -325,9 +299,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosSaleByIdStatement(db as never, 'sale-1');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      company: '',
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
+      company: 'system',
       kind: 'core_readpossalesbyid_521',
       values,
     });
@@ -337,23 +311,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the by-id sale read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosSaleByIdStatement({} as never, 'sale-1')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the settings-currency row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT currency FROM pos_settings WHERE company_id=?';
     const values = ['company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { currency: 'THB' };
     const db = {
@@ -367,8 +336,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosSettingsCurrencyStatement(db as never, 'company');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
       company: 'company',
       kind: 'core_readpossettingscurrency_522',
       values,
@@ -379,23 +348,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the settings-currency read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosSettingsCurrencyStatement({} as never, 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the posting-journal id from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT journal_id FROM pos_postings WHERE source_key=?';
     const values = ['posting-1'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { journal_id: 'journal-1' };
     const db = {
@@ -409,9 +373,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosPostingJournalStatement(db as never, 'posting-1');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      company: '',
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
+      company: 'system',
       kind: 'core_readpospostingsjournal_523',
       values,
     });
@@ -421,23 +385,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the posting-journal read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosPostingJournalStatement({} as never, 'posting-1')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the register-catalog membership row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT rc.product_id FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=? AND r.branch_id=? AND r.company_id=?';
     const values = ['product-1', 'branch-1', 'company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { product_id: 'product-1' };
     const db = {
@@ -451,9 +410,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosRegisterCatalogStatement(db as never, 'product-1', 'branch-1', 'company');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({
       company: 'company',
       kind: 'core_readposregistercatalog_524',
@@ -465,23 +424,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the register-catalog read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosRegisterCatalogStatement({} as never, 'product-1', 'branch-1', 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the settings accounts row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT accounts_json FROM pos_settings WHERE company_id=?';
     const values = ['company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { accounts_json: '{"bank":"bank-1"}' };
     const db = {
@@ -495,9 +449,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosSettingsAccountsStatement(db as never, 'company');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({
       company: 'company',
       kind: 'core_readpossettingsaccounts_525',
@@ -509,23 +463,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the settings accounts read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosSettingsAccountsStatement({} as never, 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the by-company connection row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT * FROM pos_connections WHERE company_id=?';
     const values = ['company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { company_id: 'company', account_id: 'acct_1', state: 'ready' };
     const db = {
@@ -539,9 +488,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     };
     const result = await nativePosConnectionsStatement(db as never, 'company');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({
       company: 'company',
       kind: 'stripe_readposconnections_526',
@@ -553,13 +502,11 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the connections read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosConnectionsStatement({} as never, 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it.each([
@@ -567,12 +514,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     ['booking', () => pmsBookingPosFacts, 'readPosSettings1'],
     ['counter-payment', () => pmsCounterPaymentFacts, 'readPosSettings'],
   ] as const)('serves the PMS %s accounts read from the native registry, not local SQL', async (_name, factory, method) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT accounts_json FROM pos_settings WHERE company_id=?';
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values: ['company'] } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values: ['company'] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { accounts_json: '{"bank":"bank-1"}' };
     const db = {
@@ -589,7 +533,7 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     // registry statement returned by the native service, never a local literal.
     const facts = (factory()(db as never) as Record<string, (arg: { companyId: string }) => Promise<unknown>>)[method];
     await expect(facts({ companyId: 'company' })).resolves.toEqual(row);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
       company: 'company',
       kind: 'core_readpossettingsaccounts_525',
       values: ['company'],
@@ -600,13 +544,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the Stripe by-id payment row from the native registry with the FOR UPDATE lock', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT * FROM pos_payments WHERE id=? FOR UPDATE';
     const values = ['payment-1'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { id: 'payment-1', state: 'pending' };
     const db = {
@@ -621,9 +562,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosPaymentByIdStatement(db as never, 'payment-1');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      company: '',
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
+      company: 'system',
       kind: 'stripe_readpospaymentsbyid_527',
       values,
     });
@@ -635,13 +576,11 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the by-id payment read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosPaymentByIdStatement({} as never, 'payment-1')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps all four Stripe by-id payment reads on the native registry with no local SQL', async () => {
@@ -652,13 +591,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the plain by-id payment row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT * FROM pos_payments WHERE id=?';
     const values = ['payment-1'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { id: 'payment-1', state: 'succeeded' };
     const db = {
@@ -673,9 +609,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosPaymentByIdPlainStatement(db as never, 'payment-1');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
-      company: '',
+    expect(server.requests).toHaveLength(1);
+    expect(JSON.parse(wireRequests(server)[0][1].body)).toEqual({
+      company: 'system',
       kind: 'core_readpospaymentbyid_541',
       values,
     });
@@ -698,13 +634,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the PMS booking connection row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT * FROM pos_connections WHERE company_id=? AND state='ready' AND charges_enabled=true AND payouts_enabled=true";
     const values = ['company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { account_id: 'acct_1', livemode: false, card_enabled: true, promptpay_enabled: false };
     const db = {
@@ -719,9 +652,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosBookingConnectionStatement(db as never, 'company');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({
       company: 'company',
@@ -735,22 +668,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the booking connection read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosBookingConnectionStatement({} as never, 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('serves both PMS booking connection reads from the native registry with no local SQL', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT * FROM pos_connections WHERE company_id=? AND state='ready' AND charges_enabled=true AND payouts_enabled=true";
-    const fetch = vi.fn().mockImplementation(() => Promise.resolve(
-      new Response(JSON.stringify({ data: { sql, values: ['company'] } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    ));
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values: ['company'] } });
+    server.enqueueJson({ data: { sql, values: ['company'] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { account_id: 'acct_1', livemode: false, card_enabled: true, promptpay_enabled: false };
     const db = {
@@ -765,8 +694,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     await expect(pmsBookingChangeFacts(db as never).readPosConnections({ companyId: 'company' })).resolves.toEqual(row);
     await expect(pmsBookingPosFacts(db as never).readPosConnections1({ companyId: 'company' })).resolves.toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    for (const call of fetch.mock.calls)
+    expect(server.requests).toHaveLength(2);
+    for (const call of wireRequests(server))
       expect(JSON.parse(call[1].body)).toEqual({
         company: 'company',
         kind: 'stripe_readposbookingconnection_528',
@@ -788,14 +717,11 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the Stripe entrypoint jobs rows from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = "SELECT id,kind,state,last_error,payload_json FROM pos_jobs WHERE company_id=? AND kind IN ('connect','connect_refresh') ORDER BY created_at DESC LIMIT 10";
     const values = ['company'];
     const rows = [{ id: 'job', kind: 'connect', state: 'completed', last_error: null, payload_json: '{}' }];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const db = {
       prepare: (text: string) => ({
@@ -809,9 +735,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosStripeEntrypointJobsStatement(db as never, 'company');
     expect(result.results).toEqual(rows);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({ company: 'company', kind: 'stripe_readposjobsentrypoint_529', values });
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(seen.sql).toBe(sql);
@@ -820,29 +746,21 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the Stripe entrypoint jobs read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosStripeEntrypointJobsStatement({} as never, 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('serves both Stripe entrypoint reads from the native registry with no local SQL', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const connectionSql = 'SELECT * FROM pos_connections WHERE company_id=?';
     const jobsSql = "SELECT id,kind,state,last_error,payload_json FROM pos_jobs WHERE company_id=? AND kind IN ('connect','connect_refresh') ORDER BY created_at DESC LIMIT 10";
     const connectionRow = { company_id: 'company', account_id: 'acct_1', state: 'ready' };
     const jobRows = [{ id: 'job', kind: 'connect', state: 'completed', last_error: null, payload_json: '{}' }];
-    const fetch = vi.fn().mockImplementation((...args: unknown[]) => {
-      const kind = String(JSON.parse(String((args[1] as { body: string }).body)).kind);
-      const data = kind === 'stripe_readposjobsentrypoint_529'
-        ? { sql: jobsSql, values: ['company'] }
-        : { sql: connectionSql, values: ['company'] };
-      return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    });
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql: connectionSql, values: ['company'] } });
+    server.enqueueJson({ data: { sql: jobsSql, values: ['company'] } });
     const seen: { sql?: string; values?: unknown[] }[] = [];
     const db = {
       prepare: (text: string) => ({
@@ -859,8 +777,8 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     await expect(facts.connection('company')).resolves.toEqual(connectionRow);
     const jobs = await facts.jobs('company');
     expect(jobs.results).toEqual(jobRows);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    const kinds = fetch.mock.calls.map((call: unknown[]) => String(JSON.parse(String((call[1] as { body: string }).body)).kind));
+    expect(server.requests).toHaveLength(2);
+    const kinds = wireRequests(server).map((call: unknown[]) => String(JSON.parse(String((call[1] as { body: string }).body)).kind));
     expect(kinds).toEqual(['stripe_readposconnections_526', 'stripe_readposjobsentrypoint_529']);
     expect(seen.map(entry => entry.sql)).toEqual([connectionSql, jobsSql]);
     expect(seen.map(entry => entry.values)).toEqual([['company'], ['company']]);
@@ -876,14 +794,11 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the presentation movement-sale projection from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT l.sale_id FROM pos_stock_moves m JOIN pos_lines l ON l.fulfillment_id=m.fulfillment_id JOIN pos_sales s ON s.id=l.sale_id WHERE m.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) ORDER BY s.created_at LIMIT 1';
     const values = ['movement', 'company', null, null];
     const rows = [{ sale_id: 'sale' }];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const db = {
       prepare: (text: string) => ({
@@ -897,9 +812,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosMovementSaleStatement(db as never, 'movement', 'company', null);
     expect(result).toEqual(rows[0]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({ company: 'company', kind: 'pos_readposmovementsale_530', values });
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(seen.sql).toBe(sql);
@@ -908,13 +823,11 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the movement-sale read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosMovementSaleStatement({} as never, 'movement', 'company', null)).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps no byte-identical movement-sale SQL literal in the TS adapter', async () => {
@@ -925,13 +838,10 @@ describe('native POS core workspace read bridge (shifts family)', () => {
   });
 
   it('requests the product-image catalog guard row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT product_id,version FROM pos_catalog WHERE product_id=? AND company_id=?';
     const values = ['product-1', 'company'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { product_id: 'product-1', version: 3 };
     const db = {
@@ -946,9 +856,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosCatalogStatement(db as never, 'product-1', 'company');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({ company: 'company', kind: 'images_readposcatalog_531', values });
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(seen.sql).toBe(sql);
@@ -957,23 +867,18 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the product-image catalog guard read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosCatalogStatement({} as never, 'product-1', 'company')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('requests the product-image attachment-source guard row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT attachment_source_id FROM pos_product_images WHERE id=? AND company_id=? AND product_id=?';
     const values = ['image-1', 'company', 'product-1'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { attachment_source_id: 'source-1' };
     const db = {
@@ -988,9 +893,9 @@ describe('native POS core workspace read bridge (shifts family)', () => {
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosProductImagesStatement(db as never, 'image-1', 'company', 'product-1');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(JSON.parse(init.body)).toEqual({ company: 'company', kind: 'images_readposproductimages_532', values });
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(seen.sql).toBe(sql);
@@ -999,13 +904,11 @@ describe('native POS core workspace read bridge (shifts family)', () => {
 
   it('fails closed for the product-image attachment-source guard read when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosProductImagesStatement({} as never, 'image-1', 'company', 'product-1')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps no byte-identical product-image guard SQL literal in the TS adapter', async () => {
@@ -1055,11 +958,8 @@ describe('native POS PMS/counter connection read bridge (SELECT-only family)', (
   ] as const;
 
   it.each(cases)('requests the $name from the native owner registry only', async ({ kind, sql, values, bridge, args }) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { account_id: 'acct_1', livemode: false };
     const db = {
@@ -1074,9 +974,9 @@ describe('native POS PMS/counter connection read bridge (SELECT-only family)', (
     const prepare = vi.spyOn(db, 'prepare');
     const result = await (bridge as (db: never, ...rest: string[]) => Promise<unknown>)(db as never, ...args);
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies/company/pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/company/pos/owner-write`);
     expect(init.method).toBe('POST');
     expect(init.headers['x-erpx-context-company']).toBe('company');
     expect(JSON.parse(init.body)).toEqual({ company: 'company', kind, values });
@@ -1088,30 +988,23 @@ describe('native POS PMS/counter connection read bridge (SELECT-only family)', (
 
   it.each(cases)('fails closed for $name when the native owner service is unconfigured', async ({ bridge, args }) => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect((bridge as (db: never, ...rest: string[]) => Promise<unknown>)({} as never, ...args)).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('serves all three PMS command connection probes from the native registry', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const byKind: Record<string, { sql: string; values: unknown[] }> = {
       pms_readposconnectionspromptpay_533: { sql: "SELECT 1 FROM pos_connections WHERE company_id=? AND state='ready' AND promptpay_enabled=true AND thb_bank_ready=true AND payout_interval='daily'", values: ['company'] },
       pms_readposconnectionscharge_534: { sql: "SELECT 1 FROM pos_connections WHERE company_id=? AND state='ready' AND charges_enabled=true AND payouts_enabled=true AND (card_enabled=true OR promptpay_enabled=true) AND (livemode=false OR ?='true')", values: ['company', 'false'] },
       pms_readposconnectionsaccount_535: { sql: "SELECT account_id,livemode FROM pos_connections WHERE company_id=? AND state='ready' AND charges_enabled=true AND payouts_enabled=true AND (card_enabled=true OR promptpay_enabled=true)", values: ['company'] },
     };
-    const fetch = vi.fn().mockImplementation((_url: string, init: { body: string }) => {
-      const { kind } = JSON.parse(init.body) as { kind: string };
-      const data = byKind[kind];
-      return Promise.resolve(
-        new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } }),
-      );
-    });
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: byKind.pms_readposconnectionspromptpay_533! });
+    server.enqueueJson({ data: byKind.pms_readposconnectionscharge_534! });
+    server.enqueueJson({ data: byKind.pms_readposconnectionsaccount_535! });
     const seen: string[] = [];
     const db = {
       prepare: (text: string) => ({
@@ -1125,7 +1018,12 @@ describe('native POS PMS/counter connection read bridge (SELECT-only family)', (
     await facts.readPosConnections({ companyId: 'company' });
     await facts.readPosConnections2({ companyId: 'company', fact1: 'false' });
     await facts.readPosConnections3({ companyId: 'company' });
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(server.requests).toHaveLength(3);
+    expect(server.requests.map(request => request.json<{ kind: string }>().kind)).toEqual([
+      'pms_readposconnectionspromptpay_533',
+      'pms_readposconnectionscharge_534',
+      'pms_readposconnectionsaccount_535',
+    ]);
     expect(seen).toEqual([
       byKind.pms_readposconnectionspromptpay_533.sql,
       byKind.pms_readposconnectionscharge_534.sql,
@@ -1150,13 +1048,10 @@ describe('native POS PMS/counter connection read bridge (SELECT-only family)', (
 
 describe('native POS by-id register read (byte-identical SELECT-only family)', () => {
   it('requests the by-id register row from the native owner registry only', async () => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
     const sql = 'SELECT * FROM pos_registers WHERE id=?';
     const values = ['register-1'];
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql, values } }), { status: 200, headers: { 'content-type': 'application/json' } }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    server.enqueueJson({ data: { sql, values } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const row = { id: 'register-1', name: 'Main' };
     const db = {
@@ -1171,11 +1066,11 @@ describe('native POS by-id register read (byte-identical SELECT-only family)', (
     const prepare = vi.spyOn(db, 'prepare');
     const result = await nativePosRegisterByIdStatement(db as never, 'register-1');
     expect(result).toEqual(row);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('http://127.0.0.1:44994/api/v1/companies//pos/owner-write');
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/system/pos/owner-write`);
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body)).toEqual({ company: '', kind: 'core_readposregisterbyid_539', values });
+    expect(JSON.parse(init.body)).toEqual({ company: 'system', kind: 'core_readposregisterbyid_539', values });
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(seen.sql).toBe(sql);
     expect(seen.values).toEqual(values);
@@ -1184,13 +1079,11 @@ describe('native POS by-id register read (byte-identical SELECT-only family)', (
 
   it('fails closed when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(nativePosRegisterByIdStatement({} as never, 'register-1')).rejects.toMatchObject({
       code: 'NATIVE_POS_OWNER_UNAVAILABLE',
       status: 503,
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps no byte-identical by-id register SELECT literal in the TS adapters', async () => {
@@ -1292,27 +1185,21 @@ describe('native POS keyed register/shift/table reads (core read family)', () =>
   }
 
   it.each(cases)('requests the $name from the native core registry only', async (item) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql: item.sql, values: [...item.values] } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    server.enqueueJson({ data: { sql: item.sql, values: [...item.values] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const db = keyedDb(seen, [...item.rows]);
     const result = await (item.bridge as (db: never, ...rest: unknown[]) => Promise<unknown>)(
       db as never, ...item.args,
     );
     expect(result).toEqual(item.all ? [...item.rows] : item.rows[0]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe(`http://127.0.0.1:44994/api/v1/companies/${item.company}/pos/owner-write`);
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/${item.company || 'system'}/pos/owner-write`);
     expect(init.method).toBe('POST');
-    expect(init.headers['x-erpx-context-company']).toBe(item.company);
+    expect(init.headers['x-erpx-context-company']).toBe(item.company || 'system');
     expect(init.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
-    expect(JSON.parse(init.body)).toEqual({ company: item.company, kind: item.kind, values: [...item.values] });
+    expect(JSON.parse(init.body)).toEqual({ company: item.company || 'system', kind: item.kind, values: [...item.values] });
     expect(seen.sql).toBe(item.sql);
     expect(seen.values).toEqual([...item.values]);
     expect(seen.sql).toMatch(/^SELECT /);
@@ -1322,12 +1209,10 @@ describe('native POS keyed register/shift/table reads (core read family)', () =>
 
   it.each(cases)('fails closed for $name when the native owner service is unconfigured', async (item) => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(
       (item.bridge as (db: never, ...rest: unknown[]) => Promise<unknown>)({} as never, ...item.args),
     ).rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps the retired keyed SQL literals out of the TS core adapter', async () => {
@@ -1454,25 +1339,19 @@ describe('native POS keyed core settings/receipt/day-close/reversal reads (core_
   }
 
   it.each(cases)('requests the $name from the native keyed core registry only', async (item) => {
-    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = config();
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: { sql: item.sql, values: [...item.values] } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetch);
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    server.enqueueJson({ data: { sql: item.sql, values: [...item.values] } });
     const seen: { sql?: string; values?: unknown[] } = {};
     const result = await (item.bridge as (db: never, ...rest: unknown[]) => Promise<unknown>)(
       keyedDb(seen, [...item.rows]) as never, ...item.args,
     );
     expect(result).toEqual(item.rows[0]);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe(`http://127.0.0.1:44994/api/v1/companies/${item.company}/pos/owner-write`);
+    expect(server.requests).toHaveLength(1);
+    const [url, init] = wireRequests(server)[0];
+    expect(url).toBe(`${server.baseUrl}/api/v1/companies/${item.company || 'system'}/pos/owner-write`);
     expect(init.method).toBe('POST');
-    expect(init.headers['x-erpx-context-company']).toBe(item.company);
-    expect(JSON.parse(init.body)).toEqual({ company: item.company, kind: item.kind, values: [...item.values] });
+    expect(init.headers['x-erpx-context-company']).toBe(item.company || 'system');
+    expect(JSON.parse(init.body)).toEqual({ company: item.company || 'system', kind: item.kind, values: [...item.values] });
     expect(seen.sql).toBe(item.sql);
     expect(seen.values).toEqual([...item.values]);
     expect(seen.sql).toMatch(/^SELECT /);
@@ -1482,12 +1361,10 @@ describe('native POS keyed core settings/receipt/day-close/reversal reads (core_
 
   it.each(cases)('fails closed for $name when the native owner service is unconfigured', async (item) => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
     await expect(
       (item.bridge as (db: never, ...rest: unknown[]) => Promise<unknown>)({} as never, ...item.args),
     ).rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(server.requests).toHaveLength(0);
   });
 
   it('keeps the retired keyed core literals out of the TS adapters', async () => {

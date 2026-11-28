@@ -42,7 +42,7 @@ describe('PMS import-batch list Next route retirement', () => {
     const view = read('modules/pms/server/src/domain/import_batches.rs');
     expect(view).toContain('pub report: serde_json::Value');
     expect(read('platform/composition/src/native_lane_mounts.rs')).toContain(
-      'erpx_server_pms::public::import_batches::router_for_holdings(',
+      'erpx_pms_server::public::import_batches::router_for_holdings(',
     );
   });
 

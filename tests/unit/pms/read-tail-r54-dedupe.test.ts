@@ -97,7 +97,7 @@ describe('pms read-tail r54 owner-local booking-payment head dedupe', () => {
     expect((rust.match(/^pub const PMS_RD_/gm) ?? []).length).toBe(67);
     expect(rust).toContain('const SQL_STAY_COMMAND: &str = "WITH scope AS (');
     const bridge = await src('adapters/native-pms-read.ts');
-    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(67);
+    expect((bridge.match(/^export const PMS_RD_/gm) ?? []).length).toBe(65);
     // The pms_properties family has cross-owner consumers and stays inline (r53 deferred it).
     expect(await src('adapters/pms-read-tail-r20-sql.ts')).toContain('export const PMS_PROPERTIES_PROJECTION_SQL = "SELECT');
     expect(await src(R29)).toContain('export const PMS_PROPERTIES_TEN_COL_JOIN_SQL = "JOIN (SELECT');

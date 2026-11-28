@@ -69,6 +69,7 @@ import {
 } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { readPmsInventoryCommand } from '../../../modules/pms/server/src/adapters/pms/read-repository';
 import { pmsAttachmentReadSourceImage } from '../../../modules/pms/server/src/adapters/attachment-read-sources';
+import { pmsReadConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 
 const envKey = 'ERPX_NATIVE_PMS_CONFIG';
 const original = process.env[envKey];
@@ -77,27 +78,34 @@ WHERE property_id=? AND kind IN (\'room_type\',\'room\',\'rate\',\'block\',\'ite
 UNION ALL SELECT id,kind,data_json,version,updated_at FROM pms_records \
 WHERE property_id=? AND kind=\'stay\' AND data_json::jsonb->>\'state\' IN (\'reserved\',\'in_house\') \
 ORDER BY id';
-const stubFetch = (payload: unknown, status = 200) => {
-  const fetchMock = vi.fn(async () => ({
-    status,
-    body: { cancel: vi.fn(async () => undefined) },
-    json: async () => payload,
-  }));
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
+let server: NativeTransport;
+
+const echo = (sql: string | ((kind: string) => string), bodies?: { kind: string; values: unknown[] }[]) => {
+  const respond = (request: { json<T>(): T }) => {
+    const body = request.json<{ kind: string; values: unknown[] }>();
+    bodies?.push(body);
+    return {
+      status: 200,
+      body: JSON.stringify({ data: { statements: [{ sql: typeof sql === 'string' ? sql : sql(body.kind), values: body.values }] } }),
+    };
+  };
+  // The retired fetch stubs answered every call; keep the same shape for
+  // multi-read planners without falling back to fetch.
+  const persistent = (request: { json<T>(): T }) => {
+    server.enqueue(persistent);
+    return respond(request);
+  };
+  server.enqueue(persistent);
 };
 
-beforeEach(() => {
-  process.env[envKey] = JSON.stringify({
-    privateBaseUrl: 'http://127.0.0.1:44995',
-    timeoutMs: 1000,
-    holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001' }],
-  });
+beforeEach(async () => {
+  server = await startNativeTransport();
+  process.env[envKey] = pmsReadConfig(server);
 });
-afterEach(() => {
+afterEach(async () => {
+  await server.close();
   if (original === undefined) delete process.env[envKey];
   else process.env[envKey] = original;
-  vi.unstubAllGlobals();
 });
 
 const fakeDb = () => {
@@ -124,14 +132,17 @@ describe('native PMS caller-unit read plan', () => {
   });
 
   it('plans the owner read in Rust and runs it on the caller unit', async () => {
-    const fetchMock = stubFetch({ data: { statements: [{ sql: plannedSql, values: ['property-1', 'property-1'] }] } });
+    server.enqueueJson({ data: { statements: [{ sql: plannedSql, values: ['property-1', 'property-1'] }] } });
     const { db, prepared, bound } = fakeDb();
     const rows = await nativePmsReadAll<{ id: string }>(PMS_RD_INVENTORY_COMMAND, ['property-1', 'property-1'], db as never);
     expect(rows.results[0]?.id).toBe('room-1');
     expect(prepared).toEqual([plannedSql]);
     expect(bound).toEqual([['property-1', 'property-1']]);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
     expect(body.kind).toBe('pms_rd_inventory_command');
     expect(body.values).toEqual(['property-1', 'property-1']);
@@ -139,7 +150,7 @@ describe('native PMS caller-unit read plan', () => {
   });
 
   it('switched adapter carries no SQL and returns the planned rows', async () => {
-    stubFetch({ data: { statements: [{ sql: plannedSql, values: ['property-1', 'property-1'] }] } });
+    server.enqueueJson({ data: { statements: [{ sql: plannedSql, values: ['property-1', 'property-1'] }] } });
     const { db, prepared } = fakeDb();
     const facts = await readPmsInventoryCommand(db as never, 'property-1');
     expect(facts).toHaveLength(1);
@@ -179,15 +190,8 @@ describe('native PMS booking-change read retirement', () => {
 
   it('plans change/pending/payment reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_BOOKING_CHANGE ? changeSql
-        : body.kind === PMS_RD_BOOKING_CHANGE_PENDING ? pendingSql : paymentSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_BOOKING_CHANGE ? changeSql
+        : kind === PMS_RD_BOOKING_CHANGE_PENDING ? pendingSql : paymentSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -231,14 +235,7 @@ describe('native PMS posting-journal read retirement', () => {
 
   it('plans the posting reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_POSTING_CHARGE ? chargeSql : byRecordSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_POSTING_CHARGE ? chargeSql : byRecordSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -282,14 +279,7 @@ describe('native PMS charge-correction pending read retirement', () => {
 
   it('plans the pending charge-correction reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_CHARGE_CORRECTION_PENDING ? ccPendingSql : ccPendingCountSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_CHARGE_CORRECTION_PENDING ? ccPendingSql : ccPendingCountSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -328,13 +318,7 @@ describe('native PMS guest command record read retirement', () => {
 
   it('plans the guest command record read in Rust and runs it on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: guestCommandRecordSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(guestCommandRecordSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -372,13 +356,7 @@ describe('native PMS document point-read retirement', () => {
 
   it('plans the retained snapshot read in Rust and runs it on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: documentSnapshotSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(documentSnapshotSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -413,13 +391,7 @@ describe('native PMS property config read retirement', () => {
 
   it('plans the property config read in Rust and runs it on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: propertyConfigSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(propertyConfigSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -459,14 +431,7 @@ describe('native PMS day-control count-read retirement', () => {
 
   it('plans both count reads in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_PENDING_HOTEL_TRANSFERS ? pendingTransfersSql : unpostedBookingReceiptsSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_PENDING_HOTEL_TRANSFERS ? pendingTransfersSql : unpostedBookingReceiptsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -506,13 +471,7 @@ describe('native PMS unposted counter receipts read retirement', () => {
 
   it('plans the unposted counter receipts read in Rust and runs it on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: unpostedCounterReceiptsSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(unpostedCounterReceiptsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -550,13 +509,7 @@ describe('native PMS hospitality-setup property list read retirement', () => {
 
   it('plans the property-list read in Rust and runs it on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: hospitalitySetupPropertiesSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(hospitalitySetupPropertiesSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -597,14 +550,7 @@ describe('native PMS attachment read-source image retirement', () => {
 
   it('plans both attachment images in Rust and runs them on the caller unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_ATTACHMENT_PROPERTY_IMAGE ? attachmentPropertyImageSql : attachmentRecordImageSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_ATTACHMENT_PROPERTY_IMAGE ? attachmentPropertyImageSql : attachmentRecordImageSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -671,14 +617,7 @@ describe('native PMS pos-guest-account read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_POS_GUEST_HOTELS ? posGuestHotelsSql : posGuestChoicesSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_POS_GUEST_HOTELS ? posGuestHotelsSql : posGuestChoicesSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -734,14 +673,7 @@ describe('native PMS pos-stripe byte-identical read retirement', () => {
 
   it('plans both byte-identical reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_POS_STRIPE_PAYMENT ? posStripePaymentSql : posBookingPaymentSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_POS_STRIPE_PAYMENT ? posStripePaymentSql : posBookingPaymentSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -816,15 +748,11 @@ describe('native PMS pms-stripe byte-identical plain read retirement', () => {
 
   it('plans the three byte-identical reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = stripePlainKindSql[body.kind];
+    echo(kind => {
+      const sql = stripePlainKindSql[kind];
       expect(sql).toBeTruthy();
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+      return sql!;
+    }, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -918,16 +846,11 @@ describe('native PMS scoped-records read retirement', () => {
 
   it('plans all four reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    const fetchMock = vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = scopedKindSql[body.kind];
+    echo(kind => {
+      const sql = scopedKindSql[kind];
       expect(sql).toBeTruthy();
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    });
-    vi.stubGlobal('fetch', fetchMock);
+      return sql!;
+    }, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -951,8 +874,11 @@ describe('native PMS scoped-records read retirement', () => {
     expect(bound).toEqual(bodies.map(b => b.values));
     expect(prepared).toEqual([stayCommandSql, cashierCommandSql, posCommandSql, nightCommandSql]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -986,14 +912,7 @@ describe('native PMS guest booking-document read retirement', () => {
   });
 
   it('plans the document read in Rust and runs it on the caller transaction unit', async () => {
-    const fetchMock = vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      expect(body.kind).toBe(PMS_RD_GUEST_BOOKING_DOCUMENT);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: guestDocumentSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    echo(guestDocumentSql);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1004,8 +923,11 @@ describe('native PMS guest booking-document read retirement', () => {
     expect(doc).toMatchObject({ kind: 'invoice' });
     expect(prepared).toEqual([guestDocumentSql]);
     expect(bound).toEqual([['doc-1', 'prop-1', 'res-1']]);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
     expect(body.values).toEqual(['doc-1', 'prop-1', 'res-1']);
     expect(JSON.stringify(body)).not.toContain('SELECT');
@@ -1067,13 +989,7 @@ describe('native PMS hotelMetrics read retirement', () => {
 
   it('plans the property-scope read in Rust and runs it on the caller unit with the same five binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: hotelMetricsSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(hotelMetricsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1086,8 +1002,11 @@ describe('native PMS hotelMetrics read retirement', () => {
     expect(bound).toEqual([['company-1', 'north', 'north', null, null]]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_HOTEL_METRICS]);
     expect(bodies.map(b => b.values)).toEqual([['company-1', 'north', 'north', null, null]]);
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(JSON.stringify(JSON.parse(init.body as string))).not.toContain('SELECT');
   });
 });
@@ -1131,14 +1050,7 @@ describe('native PMS booking-receipt point-read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_BOOKING_RECEIPT_BY_KEY ? receiptByKeySql : receiptByAttemptSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_BOOKING_RECEIPT_BY_KEY ? receiptByKeySql : receiptByAttemptSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1154,8 +1066,11 @@ describe('native PMS booking-receipt point-read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_RECEIPT_BY_KEY, PMS_RD_BOOKING_RECEIPT_BY_ATTEMPT]);
     expect(bodies.map(b => b.values)).toEqual([['receipt-1'], ['reservation-1', 'attempt-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1200,14 +1115,7 @@ describe('native PMS booking companion read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller transaction unit', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_BOOKING_DOCUMENTS ? bookingDocumentsSql : changePaymentPendingSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_BOOKING_DOCUMENTS ? bookingDocumentsSql : changePaymentPendingSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1223,8 +1131,11 @@ describe('native PMS booking companion read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_DOCUMENTS, PMS_RD_CHANGE_PAYMENT_PENDING]);
     expect(bodies.map(b => b.values)).toEqual([['prop-1', 'prop-1', 'res-1'], ['res-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1270,14 +1181,7 @@ describe('native PMS refund allocation companion read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same bind', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_BOOKING_ALLOCATIONS ? bookingAllocationsSql : refundRequestAllocationsSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_BOOKING_ALLOCATIONS ? bookingAllocationsSql : refundRequestAllocationsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1293,8 +1197,11 @@ describe('native PMS refund allocation companion read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_ALLOCATIONS, PMS_RD_REFUND_REQUEST_ALLOCATIONS]);
     expect(bodies.map(b => b.values)).toEqual([['payment-1'], ['payment-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1338,14 +1245,7 @@ describe('native PMS transfer/document companion read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_TRANSFER_REQUESTS ? transferRequestsSql : guestDocumentsSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_TRANSFER_REQUESTS ? transferRequestsSql : guestDocumentsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1361,8 +1261,11 @@ describe('native PMS transfer/document companion read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_TRANSFER_REQUESTS, PMS_RD_GUEST_DOCUMENTS]);
     expect(bodies.map(b => b.values)).toEqual([['company-1', 'property-1'], ['property-1', 'guest-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1405,14 +1308,7 @@ describe('native PMS allocation/pending-job read retirement', () => {
 
   it('plans both reads in Rust and runs them on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      const sql = body.kind === PMS_RD_BOOKING_ALLOCATION_EXISTS ? allocationExistsSql : pendingJobsSql;
-      return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => kind === PMS_RD_BOOKING_ALLOCATION_EXISTS ? allocationExistsSql : pendingJobsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1428,8 +1324,11 @@ describe('native PMS allocation/pending-job read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_ALLOCATION_EXISTS, PMS_RD_PENDING_JOBS]);
     expect(bodies.map(b => b.values)).toEqual([['guest-1', 'guest-2'], ['prop-1', 'prop-1', 'job-1', 'job-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1488,13 +1387,7 @@ describe('native PMS booking property/records variant retirement', () => {
       [PMS_RD_BOOKING_RECORDS_SEARCH]: bookingRecordsSearchSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1513,8 +1406,11 @@ describe('native PMS booking property/records variant retirement', () => {
     expect(bound).toEqual([['prop-1', 'company-1'], ['prop-1', 'company-1', 'north'], ['prop-1'], ['prop-1', '2026-11-10', '2026-11-01']]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_PROPERTY_SCOPE, PMS_RD_BOOKING_PROPERTY_SCOPE_BRANCH, PMS_RD_BOOKING_RECORDS, PMS_RD_BOOKING_RECORDS_SEARCH]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1575,13 +1471,7 @@ describe('native PMS guest-account/correction read retirement', () => {
       [PMS_RD_CHARGE_CORRECTIONS_FRONT]: correctionsFrontSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1598,8 +1488,11 @@ describe('native PMS guest-account/correction read retirement', () => {
     expect(bound).toEqual([['prop-1'], ['company-1', 'prop-1'], ['company-1', 'prop-1', 'req-1']]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_GUEST_ACCOUNT_SUMS, PMS_RD_CHARGE_CORRECTIONS, PMS_RD_CHARGE_CORRECTIONS_FRONT]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1650,13 +1543,7 @@ describe('native PMS r46 two-column point-read retirement', () => {
       [PMS_RD_PROPERTY_SCOPE]: twoColumnPropertyScopeSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1673,8 +1560,11 @@ describe('native PMS r46 two-column point-read retirement', () => {
     expect(bound).toEqual([['hash-1', 1000], ['payment-1'], ['prop-1']]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_BOOKING_TOKEN, PMS_RD_STRIPE_PAYMENT_KEY, PMS_RD_PROPERTY_SCOPE]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1711,13 +1601,7 @@ describe('native PMS failed-counter-refund read retirement', () => {
 
   it('plans the count in Rust and runs it on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: failedCounterRefundsSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(failedCounterRefundsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1731,8 +1615,11 @@ describe('native PMS failed-counter-refund read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_FAILED_COUNTER_REFUNDS]);
     expect(bodies.map(b => b.values)).toEqual([['prop-1', 'company-1', 'Asia/Bangkok', '2026-11-24']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1787,13 +1674,7 @@ describe('native PMS reservation-property/rollout-probe read retirement', () => 
       [PMS_RD_ROLLOUT_SETUP_READY]: rolloutSetupReadySql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1809,8 +1690,11 @@ describe('native PMS reservation-property/rollout-probe read retirement', () => 
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_RESERVATION_PROPERTY, PMS_RD_ROLLOUT_SETUP_READY]);
     expect(bodies.map(b => b.values)).toEqual([['res-1'], ['company-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1861,13 +1745,7 @@ describe('native PMS attachment owner read retirement', () => {
       [PMS_RD_ATTACHMENT_PROPERTY_OWNER]: attachmentPropertyOwnerSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1882,8 +1760,11 @@ describe('native PMS attachment owner read retirement', () => {
     expect(bound).toEqual([['target-1', 'company-1'], ['target-1', 'company-1']]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_ATTACHMENT_OWNER_FACT, PMS_RD_ATTACHMENT_PROPERTY_OWNER]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -1933,13 +1814,7 @@ describe('native PMS dashboard records read retirement', () => {
 
   it('plans the dashboard read in Rust and runs it on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: dashboardRecordsSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(dashboardRecordsSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -1953,8 +1828,11 @@ describe('native PMS dashboard records read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_DASHBOARD_RECORDS]);
     expect(bodies.map(b => b.values)).toEqual([['prop-1', '2026-11-04', '2026-11-05', 'prop-1']]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -2020,13 +1898,7 @@ describe('native PMS record detail/choices read retirement', () => {
       [PMS_RD_PMS_CHOICES_BLOCK]: pmsChoicesBlockSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -2040,8 +1912,11 @@ describe('native PMS record detail/choices read retirement', () => {
     expect(prepared).toEqual([recordDetailSql, pmsChoicesSql, pmsChoicesBlockSql]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_RECORD_DETAIL, PMS_RD_PMS_CHOICES, PMS_RD_PMS_CHOICES_BLOCK]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -2083,13 +1958,7 @@ describe('native PMS operation related records read retirement', () => {
 
   it('plans the read in Rust and runs it on the caller unit with the same binds', async () => {
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: operationRelatedSql, values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(operationRelatedSql, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -2104,8 +1973,11 @@ describe('native PMS operation related records read retirement', () => {
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_OPERATION_RELATED_RECORDS]);
     expect(bodies.map(b => b.values)).toEqual([values]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });
@@ -2160,13 +2032,7 @@ describe('native PMS paged list read retirement', () => {
       [PMS_RD_SECTION_PAGE]: sectionPageSql,
     };
     const bodies: { kind: string; values: unknown[] }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      bodies.push(body);
-      return new Response(JSON.stringify({ data: { statements: [{ sql: sqlByKind[body.kind], values: body.values }] } }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }));
+    echo(kind => sqlByKind[kind]!, bodies);
     const prepared: string[] = [], bound: unknown[][] = [];
     const db = {
       prepare(sql: string) { prepared.push(sql); return { bind(...values: unknown[]) { bound.push(values); return this; } }; },
@@ -2183,8 +2049,11 @@ describe('native PMS paged list read retirement', () => {
     expect(bound).toEqual([operationsValues, sectionValues]);
     expect(bodies.map(b => b.kind)).toEqual([PMS_RD_OPERATIONS_PAGE, PMS_RD_SECTION_PAGE]);
     for (const body of bodies) expect(JSON.stringify(body)).not.toContain('SELECT');
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as unknown as [URL, RequestInit];
-    expect(String(url)).toContain('/api/v1/holdings/acme/pms/command-plan');
+    const [url, init] = wireRequests(server)[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe(`${server.baseUrl}/api/v1/holdings/acme/pms/command-plan`);
+    expect(server.requests[0]?.path).toBe('/api/v1/holdings/acme/pms/command-plan');
+    expect(server.requests[0]?.headers.host).toBe('acme.example.com');
+    expect(server.requests[0]?.headers.origin).toBe('https://acme.example.com');
     expect(init.headers).toMatchObject({ 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-cache' });
   });
 });

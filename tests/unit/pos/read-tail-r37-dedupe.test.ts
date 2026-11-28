@@ -84,7 +84,7 @@ describe('POS read-tail r37 owner-local lock-head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(147);
+    expect(total).toBe(146);
     expect(total).toBeLessThan(182);
   });
 });

@@ -84,6 +84,7 @@ export type NativePmsBoardSearch = Readonly<{
   selectedId?: string;
   record?: string;
   detailId?: string;
+  detailKind?: string;
   from?: string;
   to?: string;
 }>;
@@ -121,8 +122,8 @@ export async function nativePmsRoomBoard(
     ...(search.floor ? { floor: search.floor } : {}),
     ...(search.typeId ? { typeId: search.typeId } : {}),
     ...(pageIndex !== undefined ? { page: pageIndex } : {}),
-    ...(search.selectedId ?? search.record ?? search.detailId
-      ? { selectedId: search.selectedId ?? search.record ?? search.detailId }
+    ...(search.selectedId ?? (search.detailKind === 'pms_record' ? search.detailId : search.record ?? search.detailId)
+      ? { selectedId: search.selectedId ?? (search.detailKind === 'pms_record' ? search.detailId : search.record ?? search.detailId) }
       : {}),
     ...(search.from ? { from: search.from } : {}),
     ...(search.to ? { to: search.to } : {}),
@@ -150,6 +151,7 @@ export async function nativePmsRoomBoardFromSearch(
     selectedId: value('selectedId'),
     record: value('record'),
     detailId: value('detailId'),
+    detailKind: value('detailKind'),
     from: value('from'),
     to: value('to'),
   });
@@ -164,6 +166,7 @@ export type NativePmsFrontDeskSearch = Readonly<{
   selectedId?: string;
   record?: string;
   detailId?: string;
+  detailKind?: string;
   guestAccount?: string;
   from?: string;
   to?: string;
@@ -205,10 +208,10 @@ export async function nativePmsFrontDesk(
     ...(status !== undefined ? { status } : {}),
     ...(search.q ? { q: search.q } : {}),
     ...(pageIndex !== undefined ? { page: pageIndex } : {}),
-    ...(search.selectedId ?? search.record ?? search.detailId ?? search.guestAccount
+    ...(search.selectedId ?? (search.detailKind === 'pms_record' ? search.detailId : search.record ?? search.detailId ?? search.guestAccount)
       ? {
           selectedId:
-            search.selectedId ?? search.record ?? search.detailId ?? search.guestAccount,
+            search.selectedId ?? (search.detailKind === 'pms_record' ? search.detailId : search.record ?? search.detailId ?? search.guestAccount),
         }
       : {}),
     ...(search.from ? { from: search.from } : {}),
@@ -234,6 +237,7 @@ export async function nativePmsFrontDeskFromSearch(
     selectedId: value('selectedId'),
     record: value('record'),
     detailId: value('detailId'),
+    detailKind: value('detailKind'),
     guestAccount: value('guestAccount'),
     from: value('from'),
     to: value('to'),

@@ -623,7 +623,8 @@ async function actualAttachmentPanelSetActivity(retryUploads:{current:Map<string
  if(!callback)throw Error('The actual AttachmentPanel activity callback is required.');
  const emitted=ts.transpileModule(`return (${callback.getText(file)});`,{compilerOptions:{esModuleInterop: false, target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,busyRef={current:false},mounted={current:true},setBusy=vi.fn();
  const {pendingFieldWithdrawal}=await import('@erpx/files-ui/lib/native-field-withdraw'),{pendingFieldBind}=await import('@erpx/files-ui/lib/native-field-bind');
- return new Function('busyRef','mounted','setBusy','onActivityChange','retryUploads','pendingFieldWithdrawal','pendingFieldBind','withdrawalScope',emitted)(busyRef,mounted,setBusy,onActivityChange,retryUploads,pendingFieldWithdrawal,pendingFieldBind,'pms-test-scope') as (active:boolean)=>void;
+ const fieldUpload={pending:()=>false};
+ return new Function('busyRef','mounted','setBusy','onActivityChange','retryUploads','pendingFieldWithdrawal','pendingFieldBind','withdrawalScope','fieldUpload',emitted)(busyRef,mounted,setBusy,onActivityChange,retryUploads,pendingFieldWithdrawal,pendingFieldBind,'pms-test-scope',fieldUpload) as (active:boolean)=>void;
 }
 function pmsLifetimeBrowser(f:Awaited<ReturnType<typeof actualPmsWorkspaceSend>>,withNavigation=true){
  const url=new URL('https://pms-dev-erpx.jesadakorn.com/acme/acme-co/holding/housekeeping?property=original-hotel&page=1');
@@ -944,7 +945,7 @@ async function mountPmsEditAckDrawer(f:Awaited<ReturnType<typeof actualPmsWorksp
   if(name==='react')return hooks.react;if(name==='react/jsx-runtime')return require(name);if(name==='react-dom')return{createPortal:(node:React.ReactNode)=>node};
   if(name.endsWith("@erpx/platform-ui/components/workspace"))return{WorkspaceDetail:'WorkspaceDetail'};if(name.endsWith("@erpx/platform-ui/components/workspace-overlay"))return{useWorkspaceOverlay:()=>({editors:0})};if(name==="@erpx/records-ui/components/record-workspace")return{useRecordWorkspace:()=>({host:null})};
   if(name.endsWith("@erpx/platform-shared-ui/lib/destination-search"))return{useSearchParams:()=>new URLSearchParams(window.location.search)};if(name.endsWith("@erpx/platform-shared-ui/lib/destination-router"))return{useRouter:()=>router};
-  if(name.endsWith("@erpx/platform-ui/components/dialog"))return{Dialog:'Dialog'};if(name.endsWith("@erpx/platform-ui/components/button"))return{Button:'Button'};if(name==="@erpx/platform-ui/components/record-context")return{EmbeddedRecord:'EmbeddedRecord'};
+  if(name.endsWith("@erpx/platform-ui/components/navigation-context"))return{NavigationLink:()=>null};if(name.endsWith("@erpx/platform-ui/components/dialog"))return{Dialog:'Dialog'};if(name.endsWith("@erpx/platform-ui/components/button"))return{Button:'Button'};if(name==="@erpx/platform-ui/components/record-context")return{EmbeddedRecord:'EmbeddedRecord'};
   if(name==='@erpx/records-ui/lib/record-drawer')return{recordDrawerHref:pmsAckRecordDrawerHref,withoutRecordDrawer:pmsAckWithoutRecordDrawer};if(name.endsWith("@erpx/work-projection-ui/lib/context-switch"))return{registerUnsavedWork:setupRegisterUnsavedWork};if(name.endsWith('.css'))return{};
   throw Error('Unexpected actual RecordDrawer import '+name);
  };

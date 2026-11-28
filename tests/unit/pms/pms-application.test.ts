@@ -356,7 +356,7 @@ it("the actual PMS worker uses Booking for newly reconciled guest mail while pre
   if(name.endsWith('/pms'))return {drainPms:drain};
   throw Error('Unexpected worker module: '+name);
  };
- const run=new Function('activeSlots','registeredResources','applicationOrigin','holdingRoutingEnabled','holdingHosts','modules',code+';return pmsWork;')(async()=>[{id:'H001',beta:false}],()=>({write:db}),applicationOrigin,holdingRoutingEnabled,holdingHosts,modules) as (env:Record<string,unknown>)=>Promise<void>;
+ const run=new Function('activeSlots','registeredResources','applicationOrigin','holdingRoutingEnabled','holdingHosts','modules','withHolding',code+';return pmsWork;')(async()=>[{id:'H001',beta:false}],()=>({write:db}),applicationOrigin,holdingRoutingEnabled,holdingHosts,modules,<T>(_holdingId:string,work:()=>T):T=>work()) as (env:Record<string,unknown>)=>Promise<void>;
  const legacy='https://console-dev-erpx.jesadakorn.com';
  try{
   vi.stubEnv('ERPX_PUBLIC_ORIGIN',legacy);vi.stubEnv('ERPX_ENVIRONMENT','local');vi.stubEnv('ERPX_PRODUCT_ENVIRONMENT','development');vi.stubEnv('ERPX_PRODUCT_ROUTING','enabled');vi.stubEnv('ERPX_PRODUCT_SSO','enabled');
