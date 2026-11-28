@@ -4,16 +4,16 @@
 //! persisted readback. They do not prove a Next/browser journey, the retained
 //! history pagination/report/accounting reads, provider effects or composition
 //! mounting.
-use erpx_pos_server::public::read::{
-    PgPosWorkspaceRead, PosReadActor, PosWorkspace, PosWorkspaceEntitlements, PosWorkspaceQuery,
-    PosWorkspaceRepository, PosWorkspaceTab, pos_workspace,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabaseConfig, DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, PoolLimits,
     TransactionOptions, connect_pool, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{
     BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis,
+};
+use erpx_pos_server::public::read::{
+    PgPosWorkspaceRead, PosReadActor, PosWorkspace, PosWorkspaceEntitlements, PosWorkspaceQuery,
+    PosWorkspaceRepository, PosWorkspaceTab, pos_workspace,
 };
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgConnectOptions};
 use std::{
@@ -45,7 +45,8 @@ fn actor(company: &str, branch: Option<&str>) -> PosReadActor {
 }
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -714,6 +715,89 @@ fn company_timezone_drives_workspace_and_commands_across_dst() {
                 .unwrap();
             assert_eq!(date, BUSINESS_DATE);
             transaction.rollback().await.unwrap();
+        })
+    });
+}
+
+#[test]
+fn backoffice_owned_reads_real_settings_catalogue_tables_and_redacted_jobs_by_company_branch() {
+    with_database(|pool| {
+        Box::pin(async move {
+            setup(&pool).await;
+            sqlx::raw_sql("INSERT INTO pos_catalog(product_id,company_id,category,kind,recipe_json,modifiers_json,schedule_json) VALUES ('product','company','Lunch','recipe','[]','[]','{\"demoDefault\":true,\"provenance\":\"Pending restaurant confirmation\"}'),('product-f','foreign','Private','stock','[]','[]','{}'); INSERT INTO pos_register_catalog(register_id,product_id,enabled) VALUES ('register','product',true),('register-b','product',true); INSERT INTO pos_tables(id,register_id,name,seats) VALUES ('table','register','Table 1',4),('table-b','register-b','Table B',2),('table-f','register-f','Private',2); INSERT INTO pos_jobs(id,company_id,kind,record_id,state,last_error,payload_json,created_at) VALUES ('job','company','connect','source','exception','Needs review','{\"secret\":\"must never leave the owner\"}',1),('job-f','foreign','connect','source-f','exception','Foreign','{}',1)").execute(pool.raw()).await.unwrap();
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let mut current = actor("company", Some("branch"));
+            current.permissions = vec!["pos.configure".into(), "pos.approve".into()];
+            let source = PgPosWorkspaceRead::new(&mut tx)
+                .backoffice_owned(&current, PosWorkspaceTab::Settings, &[])
+                .await
+                .unwrap();
+            assert_eq!(source.registers.len(), 1);
+            assert_eq!(source.registers[0]["id"], "register");
+            assert_eq!(source.catalogue.len(), 1);
+            assert_eq!(source.catalogue[0]["category"], "Lunch");
+            assert_eq!(source.catalogue[0]["register_ids_json"], "[\"register\"]");
+            assert_eq!(source.tables.len(), 1);
+            assert_eq!(source.tables[0]["id"], "table");
+            assert!(source.jobs.is_empty());
+            assert_eq!(source.settings.unwrap()["version"], 3);
+            current.branch_id = None;
+            let source = PgPosWorkspaceRead::new(&mut tx)
+                .backoffice_owned(&current, PosWorkspaceTab::Settings, &[])
+                .await
+                .unwrap();
+            assert_eq!(source.registers.len(), 2);
+            assert_eq!(source.jobs.len(), 1);
+            assert!(source.jobs[0].get("payload_json").is_none());
+            assert_eq!(source.jobs[0]["id"], "job");
+            tx.rollback().await.unwrap();
+        })
+    });
+}
+
+#[test]
+fn backoffice_reports_allocate_costs_returns_and_exclude_real_room_charge_keys() {
+    with_database(|pool| {
+        Box::pin(async move {
+            setup(&pool).await;
+            sqlx::raw_sql("UPDATE pos_fulfillments SET cost_minor=50000 WHERE id='fulfillment'; UPDATE pos_lines SET refunded_minor=1000,refunded_tax_minor=70,returned_cost_minor=2000 WHERE id='line'").execute(pool.raw()).await.unwrap();
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let current = actor("company", Some("branch"));
+            let source = PgPosWorkspaceRead::new(&mut tx)
+                .backoffice_owned(&current, PosWorkspaceTab::Reports, &[])
+                .await
+                .unwrap();
+            assert_eq!(source.reports.len(), 1);
+            let row = &source.reports[0];
+            assert_eq!(row["bills"], 1);
+            assert_eq!(row["cost_minor"], 48000);
+            assert_eq!(row["refunds_minor"], 1000);
+            assert_eq!(row["gross_profit_minor"], 51070);
+            assert_eq!(source.payment_mix.len(), 1);
+            assert_eq!(source.payment_mix[0]["received_minor"], 107000);
+            assert_eq!(source.day_closes.len(), 2);
+            assert!(source.settlements.is_empty());
+            assert!(source.catalogue.is_empty());
+            let excluded = PgPosWorkspaceRead::new(&mut tx)
+                .backoffice_owned(
+                    &current,
+                    PosWorkspaceTab::Reports,
+                    &["pos:sale-completed:sale-completed".into()],
+                )
+                .await
+                .unwrap();
+            assert!(excluded.reports.is_empty());
+            tx.rollback().await.unwrap();
         })
     });
 }

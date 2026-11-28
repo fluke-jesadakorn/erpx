@@ -15,6 +15,11 @@ use erpx_identity_access_server::public::{
     },
     work_context::HoldingWorkspaceRequest,
 };
+use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router};
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use erpx_pos_server::public::commands::PosActor;
 use erpx_pos_server::public::day_close::{DayReportFacts, PgPosDayClose};
 use erpx_pos_server::public::day_close_http::{
@@ -26,9 +31,6 @@ use erpx_pos_server::public::day_report::{
     PgPosDayReportSources, PosDayForeignFacts, PosDayOwnedSources, PosDayPmsSaleFact,
     assemble_day_report,
 };
-use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router};
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Row};
@@ -85,31 +87,29 @@ impl DayCloseConfiguration {
     }
 }
 
-/// Asia/Bangkok business date for the supplied epoch millis, matching the
-/// retained `businessDate()` clock port (UTC+07:00, no DST).
-fn business_today(now_ms: i64) -> String {
-    let days = (now_ms / 1000 + 7 * 3600).div_euclid(86_400);
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let mut year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = mp + if mp < 10 { 3 } else { -9 };
-    if month <= 2 {
-        year += 1;
-    }
-    format!("{year:04}-{month:02}-{day:02}")
+/// Shared source assembly for reads and close commands. Both use the same
+/// actual cross-owner witnesses and historical digest representation.
+pub(crate) async fn read_current_day_report(
+    connection: &mut PgConnection,
+    company: &str,
+    branch: &str,
+    date: &str,
+) -> Result<erpx_pos_server::public::day_report::DayReport, Error> {
+    let owned = PgPosDayReportSources::new(connection)
+        .load(company, branch, date)
+        .await?;
+    let foreign = foreign_facts(connection, company, branch, date, &owned).await?;
+    Ok(assemble_day_report(
+        company,
+        branch,
+        date,
+        owned,
+        foreign,
+        |value| hex::encode(Sha256::digest(value.as_bytes())),
+    )?)
 }
 
-fn json_string(value: Option<&str>) -> Result<String, Error> {
-    serde_json::to_string(&value).map_err(|_| BusinessError::from(unavailable()).into())
-}
-
-/// Foreign facts are read from the same caller-owned transaction, using the
-/// retained SQL. No fact is taken from the browser command.
+/// Gather current owner witnesses on the one authorized serializable unit.
 async fn foreign_facts(
     connection: &mut PgConnection,
     company: &str,
@@ -117,142 +117,75 @@ async fn foreign_facts(
     date: &str,
     owned: &PosDayOwnedSources,
 ) -> Result<PosDayForeignFacts, Error> {
-    let branch_exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$2 AND kind='branch')",
+    let branch_exists = erpx_organization_server::public::pos_issuer::pos_branch_exists(
+        connection, company, branch,
     )
-    .bind(branch)
-    .bind(company)
-    .fetch_one(&mut *connection)
     .await?;
-
-    let mut pms_by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let rows =
-        sqlx::query("SELECT source_key,record_id FROM pms_sources WHERE source_key LIKE 'pos:%'")
-            .fetch_all(&mut *connection)
-            .await?;
-    for row in rows {
-        let key: String = row.try_get("source_key")?;
-        let record_id: String = row.try_get("record_id")?;
-        pms_by_key.entry(key).or_default().push(record_id);
-    }
-    let mut pms_sales = Vec::with_capacity(owned.sales.len());
+    let company_id = CompanyId::new(company).map_err(|_| BusinessError::from(unavailable()))?;
+    let commerce_warehouse_ids =
+        erpx_commerce_server::public::pos_catalog::read_pos_day_warehouse_ids(
+            connection,
+            &company_id,
+            branch,
+        )
+        .await?;
+    let mut ids = Vec::with_capacity(owned.sales.len());
     for sale in &owned.sales {
         let value: Value =
             serde_json::from_str(&sale.row_json).map_err(|_| BusinessError::from(unavailable()))?;
-        let id = value
-            .get("id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| BusinessError::from(unavailable()))?;
-        let key = format!("pos:{id}:{id}");
-        let mut ids = pms_by_key.remove(&key).unwrap_or_default();
-        ids.sort();
-        pms_sales.push(PosDayPmsSaleFact {
-            sale_id: id.to_owned(),
-            room_charge_ids: ids,
-        });
+        ids.push(
+            value["id"]
+                .as_str()
+                .ok_or_else(|| BusinessError::from(unavailable()))?
+                .to_owned(),
+        );
     }
-    if !pms_by_key.is_empty() {
-        // A stale PMS binding for a sale outside this report cannot be hashed
-        // into the snapshot; fail closed instead of dropping it silently.
-        return Err(BusinessError::from(unavailable()).into());
+    let keys = ids
+        .iter()
+        .map(|id| format!("pos:{id}:{id}"))
+        .collect::<Vec<_>>();
+    let bindings=erpx_pms_server::public::native_r3_hospitality_setup_properties::read_pos_day_sale_bindings(connection,company,branch,&keys).await?;
+    let mut by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for binding in bindings {
+        by_key
+            .entry(binding.source_key)
+            .or_default()
+            .push(binding.record_id);
     }
-
-    let commerce_warehouse_ids = sqlx::query_scalar::<_, String>(
-        "SELECT id FROM commerce_warehouses WHERE company_id=$1 AND branch_id=$2",
+    let pms_sales = ids
+        .into_iter()
+        .map(|id| {
+            let key = format!("pos:{id}:{id}");
+            PosDayPmsSaleFact {
+                sale_id: id,
+                room_charge_ids: by_key.remove(&key).unwrap_or_default(),
+            }
+        })
+        .collect();
+    let accounts = erpx_pos_server::public::read::PgPosWorkspaceRead::new(connection)
+        .day_report_accounts(company)
+        .await?;
+    let finance = erpx_finance_server::public::pos_sources::read_pos_day_finance(
+        connection,
+        company,
+        branch,
+        date,
+        accounts.get("cogs").map(String::as_str),
+        accounts.get("waste").map(String::as_str),
+        accounts.get("stripe").map(String::as_str),
     )
-    .bind(company)
-    .bind(branch)
-    .fetch_all(&mut *connection)
     .await?;
-
-    let journal_rows = sqlx::query(
-        "SELECT j.id,j.status,j.entry_date,j.source_id,j.memo,j.version \
-         FROM finance_journals j WHERE j.company_id=$1 AND j.entry_date=$2 AND j.source_type='pos' \
-         AND EXISTS(SELECT 1 FROM finance_journal_lines l WHERE l.journal_id=j.id \
-         AND l.dimension_json::jsonb->>'branchId'=$3) ORDER BY j.id",
-    )
-    .bind(company)
-    .bind(date)
-    .bind(branch)
-    .fetch_all(&mut *connection)
-    .await?;
-    let mut finance_journals = Vec::with_capacity(journal_rows.len());
-    for row in journal_rows {
-        let id: String = row.try_get("id")?;
-        let status: String = row.try_get("status")?;
-        let entry_date: String = row.try_get("entry_date")?;
-        let source_id: Option<String> = row.try_get("source_id")?;
-        let memo: Option<String> = row.try_get("memo")?;
-        let version: i64 = row.try_get("version")?;
-        // Preserve the retained JS property order for byte-stable hashing.
-        finance_journals.push(format!(
-            "{{\"id\":{},\"status\":{},\"entry_date\":{},\"source_id\":{},\"memo\":{},\"version\":{}}}",
-            json_string(Some(id.as_str()))?,
-            json_string(Some(status.as_str()))?,
-            json_string(Some(entry_date.as_str()))?,
-            json_string(source_id.as_deref())?,
-            json_string(memo.as_deref())?,
-            version
-        ));
-    }
-
-    let settings_join = "JOIN pos_settings c ON c.company_id=j.company_id";
-    let sum_sql = |account: &'static str, company_clause: bool| {
-        let clause = if company_clause {
-            "j.company_id=$1 AND j.entry_date=$2 AND j.status='posted' AND j.source_type='pos' AND l.dimension_json::jsonb->>'branchId'=$3"
-        } else {
-            "j.company_id=$1 AND j.status='posted'"
-        };
-        format!(
-            "SELECT COALESCE(SUM(l.{}-l.{}),0) n FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id {} WHERE {} AND l.account_id=c.accounts_json::jsonb->>'{}'",
-            if company_clause {
-                "debit_minor"
-            } else {
-                "base_debit_minor"
-            },
-            if company_clause {
-                "credit_minor"
-            } else {
-                "base_credit_minor"
-            },
-            settings_join,
-            clause,
-            account
-        )
-    };
-    // The dynamic fragment is assembled only from fixed account keys and fixed
-    // boolean flags; every user-supplied value stays a bound parameter.
-    let cost_sql = sum_sql("cogs", true);
-    let cost_minor = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(cost_sql))
-        .bind(company)
-        .bind(date)
-        .bind(branch)
-        .fetch_one(&mut *connection)
-        .await?;
-    let waste_sql = sum_sql("waste", true);
-    let waste_minor = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(waste_sql))
-        .bind(company)
-        .bind(date)
-        .bind(branch)
-        .fetch_one(&mut *connection)
-        .await?;
-    let stripe_sql = sum_sql("stripe", false);
-    let stripe_clearing_minor = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(stripe_sql))
-        .bind(company)
-        .fetch_one(&mut *connection)
-        .await?;
-
     Ok(PosDayForeignFacts {
-        company_id: company.to_owned(),
-        branch_id: branch.to_owned(),
-        business_date: date.to_owned(),
+        company_id: company.into(),
+        branch_id: branch.into(),
+        business_date: date.into(),
         branch_exists,
         pms_sales,
         commerce_warehouse_ids,
-        finance_journals,
-        cost_minor,
-        waste_minor,
-        stripe_clearing_minor,
+        finance_journals: finance.journal_rows,
+        cost_minor: finance.cost_minor,
+        waste_minor: finance.waste_minor,
+        stripe_clearing_minor: finance.stripe_clearing_minor,
     })
 }
 
@@ -345,11 +278,7 @@ impl DayCloseWitness for CurrentDayWitness<'_> {
         })
     }
 
-    fn same_person<'a>(
-        &'a self,
-        left: &'a str,
-        right: &'a str,
-    ) -> DayFuture<'a, bool, Error> {
+    fn same_person<'a>(&'a self, left: &'a str, right: &'a str) -> DayFuture<'a, bool, Error> {
         Box::pin(async move { Ok(left == right || self.current.same_person_user_raw(right)) })
     }
 
@@ -499,30 +428,12 @@ impl<C: Clock + Send + Sync + 'static> DayCloseService<C> {
                             let mut lock = PgPosDayClose::new(connection);
                             lock.lock_company(company.as_str()).await?;
                         }
-                        let owned = PgPosDayReportSources::new(connection)
-                            .load(company.as_str(), &branch_id, &business_date)
-                            .await?;
-                        let foreign = foreign_facts(
-                            connection,
-                            company.as_str(),
-                            &branch_id,
-                            &business_date,
-                            &owned,
-                        )
-                        .await?;
-                        let report = assemble_day_report(
-                            company.as_str(),
-                            &branch_id,
-                            &business_date,
-                            owned,
-                            foreign,
-                            |value| hex::encode(Sha256::digest(value.as_bytes())),
-                        )?;
+                        let report=read_current_day_report(connection,company.as_str(),&branch_id,&business_date).await?;
                         let report = report_facts(&report)?;
                         let witness = CurrentDayWitness {
                             current,
                             report,
-                            today: business_today(now.get()),
+                            today: erpx_pos_server::public::read::PosWorkspaceRepository::business_date(&mut erpx_pos_server::public::read::PgPosWorkspaceRead::new(connection),&company,now).await?,
                         };
                         let mut store = PgPosDayClose::new(connection);
                         let (id, state) =

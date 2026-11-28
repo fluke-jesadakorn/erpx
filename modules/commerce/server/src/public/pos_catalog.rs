@@ -13,3 +13,7 @@ pub use crate::adapters::pos_catalog::{
 pub use crate::adapters::pos_catalog::update_pos_catalog_price;
 
 pub use crate::adapters::pos_catalog::read_pos_catalogue_settings_products;
+
+pub use crate::adapters::pos_catalog::read_pos_backoffice_settings;
+
+pub use crate::adapters::pos_catalog::read_pos_day_warehouse_ids;

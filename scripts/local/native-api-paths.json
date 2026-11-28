@@ -130,6 +130,14 @@
     {
       "method": "GET",
       "path": "pos/catalogue-settings"
+    },
+    {
+      "method": "GET",
+      "path": "pos/backoffice-workspace"
+    },
+    {
+      "method": "GET",
+      "path": "pos/day-report"
     }
   ],
   "platform": [

@@ -83,6 +83,60 @@ impl PosWorkspaceHttpBackend for Probe {
         self.company.unwrap_or("company")
     }
 
+    fn read_backoffice<'a>(
+        &'a self,
+        request: erpx_pos_server::public::read::PosBackofficeHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, erpx_pos_server::public::read::PosBackofficeWorkspaceHttpResponse>
+    {
+        Box::pin(async move {
+            self.seen.lock().unwrap().push(format!(
+                "backoffice|{}|{}",
+                request.host,
+                request.query.tab.unwrap().as_str()
+            ));
+            if let Some(error) = self.fail.clone() {
+                return Err(error);
+            }
+            let mut data = erpx_pos_server::public::read::assemble_backoffice(
+                &backoffice_actor(&["pos.configure"]),
+                request.query.tab.unwrap(),
+                Default::default(),
+                erpx_pos_server::public::read::PosBackofficeExternalSources {
+                    company_name: "Company".into(),
+                    ..Default::default()
+                },
+                serde_json::Value::Null,
+                false,
+            )?;
+            if self.wrong_company {
+                data.company_id = "wrong".into();
+            }
+            Ok(
+                erpx_pos_server::public::read::PosBackofficeWorkspaceHttpResponse {
+                    data,
+                    context: serde_json::json!({"companyId":"company"}),
+                },
+            )
+        })
+    }
+    fn read_day_report<'a>(
+        &'a self,
+        request: erpx_pos_server::public::read::PosDayReportHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, PosWorkspaceHttpResponse> {
+        Box::pin(async move {
+            self.seen.lock().unwrap().push(format!(
+                "day-report|{}|{}",
+                request.branch_id, request.business_date
+            ));
+            if let Some(error) = self.fail.clone() {
+                return Err(error);
+            }
+            Ok(PosWorkspaceHttpResponse {
+                data: serde_json::json!({"companyId":if self.wrong_company{"wrong"}else{"company"},"branchId":request.branch_id,"businessDate":request.business_date}),
+                context: serde_json::json!({"companyId":"company"}),
+            })
+        })
+    }
     fn read<'a>(
         &'a self,
         request: PosWorkspaceHttpRequest<'a>,
@@ -468,5 +522,224 @@ fn front_endpoint_never_substitutes_the_bounded_workspace() {
                 .unwrap();
         assert_eq!(body["error"]["code"], "POS_FRONT_WORKSPACE_UNAVAILABLE");
         assert!(probe.seen.lock().unwrap().is_empty());
+    });
+}
+
+fn backoffice_actor(permissions: &[&str]) -> erpx_pos_server::public::read::PosReadActor {
+    erpx_pos_server::public::read::PosReadActor {
+        user_id: "configurator".into(),
+        company_id: erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),
+        branch_id: None,
+        department_id: None,
+        permissions: permissions.iter().map(|p| (*p).to_owned()).collect(),
+        modules: vec!["pos".into()],
+        expires_at: i64::MAX,
+    }
+}
+#[test]
+fn backoffice_configurator_has_no_accounting_authority_and_does_not_need_pos_read() {
+    use erpx_pos_server::public::read::*;
+    let owned = PosBackofficeOwnedSource {
+        settings: Some(
+            serde_json::json!({"enabled":true,"currency":"USD","timezone":"America/Los_Angeles","accounts_json":"private mappings"}),
+        ),
+        ..Default::default()
+    };
+    let sources = PosBackofficeExternalSources {
+        company_name: "Ezze".into(),
+        accounts: vec![serde_json::json!({"id":"private-account"})],
+        charts: vec![serde_json::json!({"id":"private-chart"})],
+        commerce: Some(serde_json::json!({"chart_id":"private-chart"})),
+        ..Default::default()
+    };
+    let data = assemble_backoffice(
+        &backoffice_actor(&["pos.configure"]),
+        PosWorkspaceTab::Settings,
+        owned,
+        sources,
+        serde_json::Value::Null,
+        false,
+    )
+    .unwrap();
+    assert!(!data.permissions["pos.read"]);
+    assert!(data.permissions["pos.configure"]);
+    assert!(data.accounts.is_empty());
+    assert!(data.charts.is_empty());
+    assert!(data.commerce.is_none());
+    assert!(data.settings.unwrap().get("accounts_json").is_none());
+    for permissions in [vec![], vec!["pos.read"], vec!["pos.sell"]] {
+        assert_eq!(
+            assemble_backoffice(
+                &backoffice_actor(&permissions),
+                PosWorkspaceTab::Settings,
+                Default::default(),
+                PosBackofficeExternalSources {
+                    company_name: "Company".into(),
+                    ..Default::default()
+                },
+                serde_json::Value::Null,
+                false
+            )
+            .unwrap_err()
+            .code,
+            "PERMISSION_REQUIRED"
+        );
+    }
+}
+#[test]
+fn backoffice_redacts_recipes_by_duty_and_preserves_counted_options() {
+    use erpx_pos_server::public::read::*;
+    for (permissions, recipe_visible) in [
+        (vec!["pos.configure"], true),
+        (vec!["pos.accounting.prepare"], false),
+    ] {
+        let owned = PosBackofficeOwnedSource {
+            catalogue: vec![
+                serde_json::json!({"product_id":"product","recipe_json":"[{\"productId\":\"fish\",\"quantityMilli\":50}]","modifiers_json":"[{\"id\":\"extra\",\"quantity\":2,\"ingredients\":[{\"productId\":\"fish\",\"quantityMilli\":10}]}]","version":3}),
+            ],
+            ..Default::default()
+        };
+        let source = PosBackofficeExternalSources {
+            company_name: "Company".into(),
+            products: vec![
+                serde_json::json!({"id":"product","company_id":"company","name":"Sushi","price_minor":1095}),
+            ],
+            ..Default::default()
+        };
+        let data = assemble_backoffice(
+            &backoffice_actor(&permissions),
+            PosWorkspaceTab::Settings,
+            owned,
+            source,
+            serde_json::Value::Null,
+            false,
+        )
+        .unwrap();
+        let product = &data.products[0];
+        assert_eq!(product.get("recipe_json").is_some(), recipe_visible);
+        let options: serde_json::Value =
+            serde_json::from_str(product["modifiers_json"].as_str().unwrap()).unwrap();
+        assert_eq!(options[0]["quantity"], 2);
+        assert_eq!(options[0].get("ingredients").is_some(), recipe_visible);
+    }
+}
+#[test]
+fn backoffice_rejects_secret_source_payloads_and_unsafe_report_money() {
+    use erpx_pos_server::public::read::*;
+    for row in [
+        serde_json::json!({"payload_json":"secret"}),
+        serde_json::json!({"total_minor":9007199254740992_i64}),
+    ] {
+        let owned = PosBackofficeOwnedSource {
+            reports: vec![row],
+            ..Default::default()
+        };
+        assert!(
+            assemble_backoffice(
+                &backoffice_actor(&["pos.reports"]),
+                PosWorkspaceTab::Reports,
+                owned,
+                PosBackofficeExternalSources {
+                    company_name: "Company".into(),
+                    ..Default::default()
+                },
+                serde_json::Value::Null,
+                false
+            )
+            .is_err()
+        );
+    }
+}
+#[test]
+fn backoffice_and_day_report_http_reject_bad_scope_query_and_preserve_denials() {
+    sqlx::test_block_on(async {
+        let probe = Arc::new(Probe::default());
+        let state = PosWorkspaceHttpState::new(vec![target(probe.clone())]).unwrap();
+        let headers = headers(&[]);
+        assert_eq!(
+            state
+                .read_backoffice(&headers, "acme", Some("tab=settings"))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        for query in [
+            "tab=sale",
+            "tab=settings&sale=%00",
+            "tab=settings&finance=invalid",
+            "tab=reports&tab=settings",
+        ] {
+            assert_eq!(
+                state
+                    .read_backoffice(&headers, "acme", Some(query))
+                    .await
+                    .status(),
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
+        assert_eq!(
+            state
+                .read_day_report(&headers, "acme", Some("branch=branch&date=2026-11-28"))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        for query in [
+            "branch=branch&date=2026-02-30",
+            "branch=branch&date=2026-11-28&date=2026-11-29",
+            "branch=branch",
+            "branch=branch&date=2026-11-28&company=other",
+        ] {
+            assert_eq!(
+                state
+                    .read_day_report(&headers, "acme", Some(query))
+                    .await
+                    .status(),
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
+        assert_eq!(probe.seen.lock().unwrap().len(), 2);
+        let denied = PosWorkspaceHttpState::new(vec![target(Arc::new(Probe {
+            fail: Some(BusinessError::new(
+                FailureKind::Forbidden,
+                "PERMISSION_REQUIRED",
+                "No current grant.",
+            )),
+            ..Default::default()
+        }))])
+        .unwrap();
+        assert_eq!(
+            denied
+                .read_backoffice(&headers, "acme", Some("tab=settings"))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            denied
+                .read_day_report(&headers, "acme", Some("branch=branch&date=2026-11-28"))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        let wrong = PosWorkspaceHttpState::new(vec![target(Arc::new(Probe {
+            wrong_company: true,
+            ..Default::default()
+        }))])
+        .unwrap();
+        assert_eq!(
+            wrong
+                .read_backoffice(&headers, "acme", Some("tab=settings"))
+                .await
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            wrong
+                .read_day_report(&headers, "acme", Some("branch=branch&date=2026-11-28"))
+                .await
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
     });
 }

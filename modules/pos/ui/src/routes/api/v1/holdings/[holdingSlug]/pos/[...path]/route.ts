@@ -10,7 +10,7 @@ import {posCommand} from '@erpx/pos-server/public/pos-core';
 import {requirePosPurchased} from '@erpx/pos-server/public/purchase-boundary';
 import {NATIVE_POS_COMMANDS,NATIVE_POS_DAY_COMMANDS,nativePosCashActor,nativePosCashAvailable,nativePosCommandScope,nativePosDayCommandScope,nativePosWorkflowOperation,nativePosCashConfiguration,createNativePosCashClient,nativePosCashFailure} from '@erpx/pos-ui/adapters/server/native-pos-cash';
 import {finishPosOAuth,oauthUrl} from '@erpx/pos-server/public/pos-stripe';
-import { posDayReport } from "@erpx/pos-server/public/pos-daily";
+import {nativePosDayReport} from '@erpx/pos-ui/public/native-pos-workspace';
 import { posProductImage,uploadPosProductImage } from "@erpx/pos-server/public/pos-images";
 type Context={params:Promise<{holdingSlug:string;path:string[]}>};
 export async function POST(request:Request,{params}:Context){
@@ -77,8 +77,9 @@ export async function GET(request:Request,{params}:Context){
   const {holdingSlug,path}=await params;
   if(path[0]==='images'&&path.length===2)return posProductImage(await requireWorkContext(holdingSlug),path[1],new URL(request.url).searchParams.get('original')==='1');
   if(path.join('/')==='day/report'){
-   const actor=await requireWorkContext(holdingSlug),db=(await holdingResources(actor.holdingId)).write,url=new URL(request.url);
-   const data=await posDayReport(db,actor,z.string().min(1).parse(actor.branchId??url.searchParams.get('branch')),z.iso.date().parse(url.searchParams.get('date')));
+   const actor=await requireWorkContext(holdingSlug),url=new URL(request.url);
+   const query=new URLSearchParams({branch:z.string().min(1).parse(actor.branchId??url.searchParams.get('branch')),date:z.iso.date().parse(url.searchParams.get('date'))});
+   const data=await nativePosDayReport(actor,request.headers,query,request.signal);
    return Response.json(canonicalDestinationLinks({data}),{headers:{'Cache-Control':'private, no-store'}});
   }
   if(path.join('/')!=='connect/callback')throw new ApiError(404,'NOT_FOUND','Not found.');

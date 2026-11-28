@@ -949,8 +949,7 @@ function MenuScheduleFields({value,onChange,busy,allowProfile=true}:{value:PosMe
  </fieldset>;
 }
 
-/** This editor's version, timezone and profiles come only from the native read.
- * It does not overlay native fields onto the retained backoffice workspace. */
+/** The editor rechecks the full native settings version before saving profiles. */
 function MenuScheduleSettings({api,companyId,busy,send}:{api:string;companyId:string;busy:boolean;send:Send}){
  type Snapshot={version:number;timezone:string;profiles:Record<string,PosMenuSchedule>};
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[error,setError]=useState(''),[editing,setEditing]=useState(false),[profileId,setProfileId]=useState(''),[originalId,setOriginalId]=useState(''),[rule,setRule]=useState<PosMenuSchedule>({}),[loading,setLoading]=useState(false);
@@ -958,7 +957,7 @@ function MenuScheduleSettings({api,companyId,busy,send}:{api:string;companyId:st
  const load=useCallback(async(signal?:AbortSignal)=>{
   const request=++generation.current;setLoading(true);setError('');
   try{
-   const response=await workFetch(`${api}/workspace?tab=settings`,{signal,cache:'no-store'}),body:unknown=await response.json();
+   const response=await workFetch(`${api}/backoffice-workspace?tab=settings`,{signal,cache:'no-store'}),body:unknown=await response.json();
    if(!response.ok)throw Error('Menu hours could not be read. Reload the native settings.');
    const value=body as {data?:{companyId?:unknown;settings?:{version?:unknown;timezone?:unknown;catalogue_schedules_json?:unknown}}},settings=value.data?.settings,profiles=parsePosMenuProfiles(settings?.catalogue_schedules_json);
    if(value.data?.companyId!==companyId||!settings||!Number.isSafeInteger(settings.version)||Number(settings.version)<1||typeof settings.timezone!=='string'||!settings.timezone||!profiles)throw Error('The native menu settings do not match this Company.');
@@ -1056,9 +1055,9 @@ export function Settings({
   const missingMappings = accountKeys.filter((key) => !isMappingValid(key));
   const activeRegisters = data.registers.filter((row) => Boolean(row.active));
   const barcodedProducts = data.products.filter((row) => s(row, "barcode").trim()).length;
-  const accountingSummary = chart
-    ? `${s(chart, "name")} · ${accountKeys.length - missingMappings.length}/${accountKeys.length} mappings ready`
-    : "Select a chart of accounts";
+  const accountingSummary = !data.permissions["pos.accounting.prepare"]&&!data.permissions["pos.accounting.approve"]
+    ? stored?.accounting_approved_by ? "Accounting approved" : "Awaiting Finance approval"
+    : chart ? `${s(chart, "name")} · ${accountKeys.length - missingMappings.length}/${accountKeys.length} mappings ready` : "Select a chart of accounts";
   const registerSummary = data.registers.length
     ? `${activeRegisters.length} active · ${data.registers.length} total`
     : "No registers configured";

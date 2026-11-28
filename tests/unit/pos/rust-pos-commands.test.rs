@@ -1,19 +1,19 @@
 //! Native POS register-session, bill, void and refund command ordering.
 #![allow(clippy::field_reassign_with_default)]
-use erpx_pos_server::public::commands::{
-    CashApproveInput, PosActor, PosCashMovement, PosCommand, PosCommandRepository, PosFinancePort,
-    PosFulfillment, PosFulfillmentInsert, PosFuture, PosHospitalityPort, PosJournalRequest, PosLine,
-    PosBankTransaction, PosConsumptionPart, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts,
-    PosFulfillmentStock, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
-    PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow, PosOperation,
-    PosOrganizationPort, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt,
-    PosReceiptRequest, PosRefund, PosRefundDetail, PosRefundLineRow, PosRefundPaymentRequest,
-    PosReturnPart, PosSaleMoneyRequest, PosSettledPayment, PosStockRow,
-    PosRegister, PosResult, PosSale, PosSettings, PosShift, execute_pos_command,
-};
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
     TimestampMillis, UserId,
+};
+use erpx_pos_server::public::commands::{
+    CashApproveInput, PosActor, PosBankTransaction, PosCashMovement, PosCommand,
+    PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFulfillment, PosFulfillmentInsert,
+    PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock, PosFuture,
+    PosHospitalityPort, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
+    PosJournalRequest, PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow,
+    PosOperation, PosOrganizationPort, PosPayment, PosPaymentInsert, PosPaymentRefundRow,
+    PosReceipt, PosReceiptRequest, PosRefund, PosRefundDetail, PosRefundLineRow,
+    PosRefundPaymentRequest, PosRegister, PosResult, PosReturnPart, PosSale, PosSaleMoneyRequest,
+    PosSettings, PosSettledPayment, PosShift, PosStockRow, execute_pos_command,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -27,7 +27,11 @@ fn actor() -> PosActor {
         branch_id: RecordId::new("branch").ok(),
         department_id: None,
         assignment_id: AssignmentId::new("assignment").unwrap(),
-        permissions: vec!["pos.sell".into(), "pos.approve".into(), "finance.approve".into()],
+        permissions: vec![
+            "pos.sell".into(),
+            "pos.approve".into(),
+            "finance.approve".into(),
+        ],
         modules: vec!["pos".into()],
         expires_at: NOW.get() + 60_000,
     }
@@ -519,22 +523,46 @@ impl PosCommandRepository for Probe {
         Box::pin(async move { Ok(self.reject) })
     }
 
-    fn refund_detail<'a>(&'a mut self, _: &'a CompanyId, _: &'a str) -> PosFuture<'a, Option<PosRefundDetail>> {
+    fn refund_detail<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosRefundDetail>> {
         Box::pin(async { Ok(None) })
     }
-    fn sale_succeeded_payments<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, Vec<PosPaymentRefundRow>> {
+    fn sale_succeeded_payments<'a>(
+        &'a mut self,
+        _: &'a str,
+    ) -> PosFuture<'a, Vec<PosPaymentRefundRow>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn sale_settled_payments<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, Vec<PosSettledPayment>> {
+    fn sale_settled_payments<'a>(
+        &'a mut self,
+        _: &'a str,
+    ) -> PosFuture<'a, Vec<PosSettledPayment>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn refund_line<'a>(&'a mut self, _: &'a str, _: &'a str) -> PosFuture<'a, Option<PosRefundLineRow>> {
+    fn refund_line<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosRefundLineRow>> {
         Box::pin(async { Ok(None) })
     }
-    fn fulfillment_return_facts<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, Option<PosFulfillmentReturnFacts>> {
+    fn fulfillment_return_facts<'a>(
+        &'a mut self,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosFulfillmentReturnFacts>> {
         Box::pin(async { Ok(None) })
     }
-    fn update_line_return<'a>(&'a mut self, _: &'a str, _: i64, _: i64, _: i64, _: i64) -> PosFuture<'a, ()> {
+    fn update_line_return<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
     #[allow(clippy::too_many_arguments)]
@@ -554,25 +582,50 @@ impl PosCommandRepository for Probe {
     ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn insert_refund_payment<'a>(&'a mut self, _: &'a str, _: &'a str, _: &'a str, _: i64) -> PosFuture<'a, ()> {
+    fn insert_refund_payment<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: i64,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn bump_payment_refunded<'a>(&'a mut self, _: &'a str, _: i64, _: TimestampMillis) -> PosFuture<'a, ()> {
+    fn bump_payment_refunded<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: i64,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn complete_refund<'a>(&'a mut self, _: &'a str, _: &'a str, _: TimestampMillis) -> PosFuture<'a, bool> {
+    fn complete_refund<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, bool> {
         Box::pin(async { Ok(true) })
     }
     fn company_hotel_registers<'a>(&'a mut self, _: &'a CompanyId) -> PosFuture<'a, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn payment<'a>(&'a mut self, _: &'a CompanyId, _: &'a str) -> PosFuture<'a, Option<PosPayment>> {
+    fn payment<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosPayment>> {
         Box::pin(async { Ok(None) })
     }
     fn cancel_payment<'a>(&'a mut self, _: &'a str, _: TimestampMillis) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn reopen_sale<'a>(&'a mut self, _: &'a str, _: &'a str, _: TimestampMillis) -> PosFuture<'a, bool> {
+    fn reopen_sale<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, bool> {
         Box::pin(async { Ok(true) })
     }
     fn sale_paid_total<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, i64> {
@@ -615,7 +668,10 @@ impl PosCommandRepository for Probe {
     fn sale_gross<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, i64> {
         Box::pin(async { Ok(0) })
     }
-    fn sale_fulfillment_stock<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, Vec<PosFulfillmentStock>> {
+    fn sale_fulfillment_stock<'a>(
+        &'a mut self,
+        _: &'a str,
+    ) -> PosFuture<'a, Vec<PosFulfillmentStock>> {
         Box::pin(async { Ok(Vec::new()) })
     }
     fn insert_payment<'a>(&'a mut self, _: &'a PosPaymentInsert) -> PosFuture<'a, ()> {
@@ -627,37 +683,86 @@ impl PosCommandRepository for Probe {
     fn attach_finance_payment<'a>(&'a mut self, _: &'a str, _: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn reserve_stock<'a>(&'a mut self, _: &'a str, _: &'a str, _: &'a str, _: i64) -> PosFuture<'a, ()> {
+    fn reserve_stock<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: i64,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
     fn mark_fulfillment_reserved<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn bump_payment_pending<'a>(&'a mut self, _: &'a str, _: TimestampMillis) -> PosFuture<'a, bool> {
+    fn bump_payment_pending<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, bool> {
         Box::pin(async { Ok(true) })
     }
-    fn sale_line_split<'a>(&'a mut self, _: &'a str, _: &'a str) -> PosFuture<'a, Option<PosLineSplitRow>> {
+    fn sale_line_split<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosLineSplitRow>> {
         Box::pin(async { Ok(None) })
     }
-    fn fulfillment_split<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, Option<PosFulfillmentSplitFacts>> {
+    fn fulfillment_split<'a>(
+        &'a mut self,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosFulfillmentSplitFacts>> {
         Box::pin(async { Ok(None) })
     }
-    fn create_split_sale<'a>(&'a mut self, _: &'a str, _: &'a str, _: &'a str, _: &'a str, _: TimestampMillis) -> PosFuture<'a, ()> {
+    fn create_split_sale<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
     fn move_line_to_sale<'a>(&'a mut self, _: &'a str, _: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn create_split_fulfillment<'a>(&'a mut self, _: &'a str, _: &'a str, _: i64, _: TimestampMillis) -> PosFuture<'a, ()> {
+    fn create_split_fulfillment<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: i64,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
     fn reduce_fulfillment<'a>(&'a mut self, _: &'a str, _: i64) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn create_split_line<'a>(&'a mut self, _: &'a str, _: &'a str, _: &'a str, _: &'a str, _: i64, _: i64, _: i64, _: i64, _: i64) -> PosFuture<'a, ()> {
+    fn create_split_line<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn reduce_line<'a>(&'a mut self, _: &'a str, _: i64, _: i64, _: i64, _: i64, _: i64) -> PosFuture<'a, ()> {
+    fn reduce_line<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
     fn move_lines<'a>(&'a mut self, _: &'a str, _: &'a str) -> PosFuture<'a, ()> {
@@ -669,7 +774,14 @@ impl PosCommandRepository for Probe {
     fn sale_lines_discount<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, Vec<PosLineDiscountRow>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn update_line_discount<'a>(&'a mut self, _: &'a str, _: i64, _: i64, _: i64, _: i64) -> PosFuture<'a, ()> {
+    fn update_line_discount<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
     fn set_sale_party<'a>(&'a mut self, _: &'a str, _: Option<&'a str>) -> PosFuture<'a, ()> {
@@ -699,7 +811,15 @@ impl PosCommandRepository for Probe {
     fn update_fulfillment<'a>(&'a mut self, _: &'a str, _: i64, _: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn update_line<'a>(&'a mut self, _: &'a str, _: i64, _: i64, _: i64, _: i64, _: &'a str) -> PosFuture<'a, ()> {
+    fn update_line<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: &'a str,
+    ) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
 }
@@ -707,6 +827,7 @@ impl PosCommandRepository for Probe {
 #[derive(Default)]
 struct Finance {
     journal: Option<String>,
+    branches: Vec<Option<String>>,
     party: bool,
     calls: Vec<String>,
 }
@@ -719,6 +840,8 @@ impl PosFinancePort for Finance {
         &'a mut self,
         request: &'a PosJournalRequest,
     ) -> PosFuture<'a, Option<String>> {
+        self.branches
+            .push(request.branch_id.as_ref().map(|b| b.as_str().to_owned()));
         self.calls.push(format!(
             "journal:{}:{}:{}",
             request.source_key, request.lines[0].debit, request.lines[1].credit
@@ -747,12 +870,19 @@ impl PosFinancePort for Finance {
     fn attach_bank_payment<'a>(&'a mut self, _: &'a str, _: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
-    fn record_refund_payment<'a>(&'a mut self, request: &'a PosRefundPaymentRequest) -> PosFuture<'a, ()> {
-        self.calls.push(format!("refund-payment:{}", request.amount_minor));
+    fn record_refund_payment<'a>(
+        &'a mut self,
+        request: &'a PosRefundPaymentRequest,
+    ) -> PosFuture<'a, ()> {
+        self.calls
+            .push(format!("refund-payment:{}", request.amount_minor));
         Box::pin(async { Ok(()) })
     }
     fn capture_sale_money<'a>(&'a mut self, request: &'a PosSaleMoneyRequest) -> PosFuture<'a, ()> {
-        self.calls.push(format!("sale-money:{}:{}", request.source_id, request.amount_units));
+        self.calls.push(format!(
+            "sale-money:{}:{}",
+            request.source_id, request.amount_units
+        ));
         Box::pin(async { Ok(()) })
     }
     fn allocate_invoice<'a>(
@@ -772,10 +902,7 @@ struct Inventory {
     calls: Vec<String>,
 }
 impl PosInventoryPort for Inventory {
-    fn queue_consumption<'a>(
-        &'a mut self,
-        parts: &'a [PosConsumptionPart],
-    ) -> PosFuture<'a, i64> {
+    fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64> {
         self.calls.push(format!("consume:{}", parts.len()));
         Box::pin(async move { Ok(parts.iter().map(|part| part.expected_value_minor).sum()) })
     }
@@ -853,7 +980,11 @@ fn configure_actor() -> PosActor {
     actor.permissions = vec!["pos.sell".into(), "pos.configure".into()];
     actor
 }
-fn run_as(actor: &PosActor, probe: &mut Probe, command: &PosCommand) -> Result<PosResult, BusinessError> {
+fn run_as(
+    actor: &PosActor,
+    probe: &mut Probe,
+    command: &PosCommand,
+) -> Result<PosResult, BusinessError> {
     sqlx::test_block_on(execute_pos_command(
         actor,
         command,
@@ -1735,7 +1866,20 @@ fn day_close_record() -> PreparedDayClose {
 }
 #[test]
 fn preparation_requires_scoped_unblocked_existing_shifts_and_non_future_day() {
-    assert_eq!(validate_prepare(&day_close_actor(), NOW, "branch", "2026-02-29", "2026-11-15", false, &day_close_report()).unwrap_err().code, "POS_REQUEST_INVALID");
+    assert_eq!(
+        validate_prepare(
+            &day_close_actor(),
+            NOW,
+            "branch",
+            "2026-02-29",
+            "2026-11-15",
+            false,
+            &day_close_report()
+        )
+        .unwrap_err()
+        .code,
+        "POS_REQUEST_INVALID"
+    );
     assert!(
         validate_prepare(
             &day_close_actor(),
@@ -1828,7 +1972,19 @@ fn preparation_requires_scoped_unblocked_existing_shifts_and_non_future_day() {
 fn confirmation_requires_independent_person_and_unchanged_sources() {
     let mut same_user = day_close_record();
     same_user.prepared_by = "reviewer".into();
-    assert_eq!(validate_confirm(&day_close_actor(), NOW, &same_user, 1, false, &day_close_report()).unwrap_err().code, "POS_INDEPENDENT_REVIEW");
+    assert_eq!(
+        validate_confirm(
+            &day_close_actor(),
+            NOW,
+            &same_user,
+            1,
+            false,
+            &day_close_report()
+        )
+        .unwrap_err()
+        .code,
+        "POS_INDEPENDENT_REVIEW"
+    );
     assert!(
         validate_confirm(
             &day_close_actor(),
@@ -1904,7 +2060,21 @@ fn confirmation_requires_independent_person_and_unchanged_sources() {
 fn day_report_preserves_full_totals_blockers_and_legacy_digest_order() {
     use erpx_pos_server::public::day_report::{DayReportInput, calculate_day_report};
     let sources = r#"{"sales":[{"id":"s1","number":"1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1"},{"id":"s2","number":"2","state":"open"}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]}"#;
-    let result = calculate_day_report(DayReportInput {company_id:"company".into(),branch_id:"branch".into(),business_date:"2026-11-15".into(),currency:"THB".into(),sources_json:sources.into(),cost_minor:400,waste_minor:10,pending_payouts:serde_json::json!([]),stripe_clearing_minor:23}, |_| "sha256-test".into()).unwrap();
+    let result = calculate_day_report(
+        DayReportInput {
+            company_id: "company".into(),
+            branch_id: "branch".into(),
+            business_date: "2026-11-15".into(),
+            currency: "THB".into(),
+            sources_json: sources.into(),
+            cost_minor: 400,
+            waste_minor: 10,
+            pending_payouts: serde_json::json!([]),
+            stripe_clearing_minor: 23,
+        },
+        |_| "sha256-test".into(),
+    )
+    .unwrap();
     assert_eq!(result.value["totals"]["grossMinor"], 1000);
     assert_eq!(result.value["totals"]["refundTaxMinor"], 7);
     assert_eq!(result.value["totals"]["netTaxMinor"], 63);
@@ -1913,7 +2083,10 @@ fn day_report_preserves_full_totals_blockers_and_legacy_digest_order() {
     assert_eq!(result.value["blockers"][0]["code"], "OPEN_SALE");
     assert_eq!(result.value["pendingPayouts"], serde_json::json!([]));
     let totals = r#"{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}}"#;
-    assert_eq!(result.digest_input, format!("{{\"sources\":{sources},\"totals\":{totals}}}"));
+    assert_eq!(
+        result.digest_input,
+        format!("{{\"sources\":{sources},\"totals\":{totals}}}")
+    );
 }
 
 #[test]
@@ -1923,44 +2096,170 @@ fn day_report_matches_typescript_golden_with_unicode_and_row_key_order() {
     let sources = r###"{"sales":[{"id":"s1","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1"},{"id":"s2","number":"สอง","state":"open"}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]}"###;
     let expected_input = r###"{"sources":{"sales":[{"id":"s1","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1"},{"id":"s2","number":"สอง","state":"open"}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]},"totals":{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}}}"###;
     let expected: serde_json::Value = serde_json::from_str(r###"{"companyId":"company","branchId":"branch","businessDate":"2026-11-15","currency":"THB","totals":{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"refundTaxMinor":7,"netTaxMinor":63,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}},"blockers":[{"code":"OPEN_SALE","id":"s2","message":"จัดการบิล สอง ให้เสร็จ"}],"sources":{"sales":[{"id":"s1","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1"},{"id":"s2","number":"สอง","state":"open"}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]},"pendingPayouts":[],"stripeClearingMinor":23,"digest":"53021fe9cfa679a6b0294d789c74f4f2c18ba2dac4676974472dd53b862a73e9"}"###).unwrap();
-    let result = calculate_day_report(DayReportInput {company_id:"company".into(),branch_id:"branch".into(),business_date:"2026-11-15".into(),currency:"THB".into(),sources_json:sources.into(),cost_minor:400,waste_minor:10,pending_payouts:serde_json::json!([]),stripe_clearing_minor:23}, |input| { assert_eq!(input, expected_input); "53021fe9cfa679a6b0294d789c74f4f2c18ba2dac4676974472dd53b862a73e9".into() }).unwrap();
+    let result = calculate_day_report(
+        DayReportInput {
+            company_id: "company".into(),
+            branch_id: "branch".into(),
+            business_date: "2026-11-15".into(),
+            currency: "THB".into(),
+            sources_json: sources.into(),
+            cost_minor: 400,
+            waste_minor: 10,
+            pending_payouts: serde_json::json!([]),
+            stripe_clearing_minor: 23,
+        },
+        |input| {
+            assert_eq!(input, expected_input);
+            "53021fe9cfa679a6b0294d789c74f4f2c18ba2dac4676974472dd53b862a73e9".into()
+        },
+    )
+    .unwrap();
     assert_eq!(result.value, expected);
 }
 
 #[test]
 fn assembled_day_report_matches_legacy_owner_snapshot_and_rejects_missing_witnesses() {
- use erpx_pos_server::public::day_report::{assemble_day_report,PosDayForeignFacts,PosDayPmsSaleFact,PosDayOwnedSources,PosDaySaleSource};
- // Expected output and digest input obtained from retained createPosDay().posDayReport.
- let owned = || PosDayOwnedSources { sales:vec![PosDaySaleSource{row_json:r###"{"id":"s1","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1"}"###.into(),reversal_entry_id:None},PosDaySaleSource{row_json:r###"{"id":"s2","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"สอง","state":"open"}"###.into(),reversal_entry_id:None}],shifts:vec![r###"{"id":"shift","state":"reviewed","variance_minor":5}"###.into()],payments:vec![r###"{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}"###.into()],refunds:vec![r###"{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}"###.into()],refund_payments:vec![r###"{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}"###.into()],stock_move_candidates:vec![],kitchen:vec![],pending_cash:vec![],pending_payouts:vec![],currency:Some("THB".into())};
- let foreign = || PosDayForeignFacts {company_id:"company".into(),branch_id:"branch".into(),business_date:"2026-11-15".into(),branch_exists:true,pms_sales:vec![PosDayPmsSaleFact{sale_id:"s1".into(),room_charge_ids:vec![]},PosDayPmsSaleFact{sale_id:"s2".into(),room_charge_ids:vec![]}],commerce_warehouse_ids:vec![],finance_journals:vec![],cost_minor:400,waste_minor:10,stripe_clearing_minor:23};
- let expected_input = r###"{"sources":{"sales":[{"id":"s1","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1","room_charge_id":null,"reversal_entry_id":null},{"id":"s2","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"สอง","state":"open","room_charge_id":null,"reversal_entry_id":null}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]},"totals":{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}}}"###;
- let expected:serde_json::Value = serde_json::from_str(r###"{"companyId":"company","branchId":"branch","businessDate":"2026-11-15","currency":"THB","totals":{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"refundTaxMinor":7,"netTaxMinor":63,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}},"blockers":[{"code":"OPEN_SALE","id":"s2","message":"จัดการบิล สอง ให้เสร็จ"}],"sources":{"sales":[{"id":"s1","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1","room_charge_id":null,"reversal_entry_id":null},{"id":"s2","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"สอง","state":"open","room_charge_id":null,"reversal_entry_id":null}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]},"pendingPayouts":[],"stripeClearingMinor":23,"digest":"1055cef28d9879cf5a515eb2c9fca45ccad7b6b426cef75e80efba850e5334e4"}"###).unwrap();
- let report=assemble_day_report("company","branch","2026-11-15",owned(),foreign(),|input| {assert_eq!(input,expected_input); "1055cef28d9879cf5a515eb2c9fca45ccad7b6b426cef75e80efba850e5334e4".into()}).unwrap();
- assert_eq!(report.value,expected);
- let mut missing=foreign(); missing.pms_sales.pop();
- assert_eq!(assemble_day_report("company","branch","2026-11-15",owned(),missing,|_|"hash".into()).err().unwrap().code,"POS_SOURCE_INVALID");
- let mut ambiguous=foreign(); ambiguous.pms_sales[0].room_charge_ids=vec!["room-1".into(),"room-2".into()];
- assert_eq!(assemble_day_report("company","branch","2026-11-15",owned(),ambiguous,|_|"hash".into()).err().unwrap().code,"POS_DAY_SOURCE_AMBIGUOUS");
- let mut branch=foreign();branch.branch_exists=false;
- assert_eq!(assemble_day_report("company","branch","2026-11-15",owned(),branch,|_|"hash".into()).err().unwrap().code,"POS_NOT_FOUND");
+    use erpx_pos_server::public::day_report::{
+        PosDayForeignFacts, PosDayOwnedSources, PosDayPmsSaleFact, PosDaySaleSource,
+        assemble_day_report,
+    };
+    // Expected output and digest input obtained from retained createPosDay().posDayReport.
+    let owned = || {
+        PosDayOwnedSources { sales:vec![PosDaySaleSource{row_json:r###"{"id":"s1","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1"}"###.into(),reversal_entry_id:None},PosDaySaleSource{row_json:r###"{"id":"s2","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"สอง","state":"open"}"###.into(),reversal_entry_id:None}],shifts:vec![r###"{"id":"shift","state":"reviewed","variance_minor":5}"###.into()],payments:vec![r###"{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}"###.into()],refunds:vec![r###"{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}"###.into()],refund_payments:vec![r###"{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}"###.into()],stock_move_candidates:vec![],kitchen:vec![],pending_cash:vec![],pending_payouts:vec![],currency:Some("THB".into())}
+    };
+    let foreign = || PosDayForeignFacts {
+        company_id: "company".into(),
+        branch_id: "branch".into(),
+        business_date: "2026-11-15".into(),
+        branch_exists: true,
+        pms_sales: vec![
+            PosDayPmsSaleFact {
+                sale_id: "s1".into(),
+                room_charge_ids: vec![],
+            },
+            PosDayPmsSaleFact {
+                sale_id: "s2".into(),
+                room_charge_ids: vec![],
+            },
+        ],
+        commerce_warehouse_ids: vec![],
+        finance_journals: vec![],
+        cost_minor: 400,
+        waste_minor: 10,
+        stripe_clearing_minor: 23,
+    };
+    let expected_input = r###"{"sources":{"sales":[{"id":"s1","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1","room_charge_id":null,"reversal_entry_id":null},{"id":"s2","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"สอง","state":"open","room_charge_id":null,"reversal_entry_id":null}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]},"totals":{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}}}"###;
+    let expected:serde_json::Value = serde_json::from_str(r###"{"companyId":"company","branchId":"branch","businessDate":"2026-11-15","currency":"THB","totals":{"bills":1,"grossMinor":1000,"discountMinor":100,"salesMinor":900,"taxMinor":70,"refundMinor":100,"refundTaxMinor":7,"netTaxMinor":63,"netMinor":870,"costMinor":400,"wasteMinor":10,"cashVarianceMinor":5,"roomChargeMinor":0,"received":{"cash":970},"returned":{"cash":100}},"blockers":[{"code":"OPEN_SALE","id":"s2","message":"จัดการบิล สอง ให้เสร็จ"}],"sources":{"sales":[{"id":"s1","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"บิล №1","state":"completed","subtotal_minor":900,"discount_minor":100,"tax_minor":70,"total_minor":970,"invoice_id":"i1","room_charge_id":null,"reversal_entry_id":null},{"id":"s2","company_id":"company","branch_id":"branch","business_date":"2026-11-15","number":"สอง","state":"open","room_charge_id":null,"reversal_entry_id":null}],"shifts":[{"id":"shift","state":"reviewed","variance_minor":5}],"payments":[{"id":"p1","method":"cash","state":"succeeded","finance_payment_id":"fp","amount_minor":970}],"refunds":[{"id":"r1","state":"completed","kind":"sale","amount_minor":100,"tax_minor":7}],"refundPayments":[{"id":"rp","method":"cash","state":"succeeded","amount_minor":100}],"stockMoves":[],"journals":[],"kitchen":[],"pendingCash":[]},"pendingPayouts":[],"stripeClearingMinor":23,"digest":"1055cef28d9879cf5a515eb2c9fca45ccad7b6b426cef75e80efba850e5334e4"}"###).unwrap();
+    let report = assemble_day_report(
+        "company",
+        "branch",
+        "2026-11-15",
+        owned(),
+        foreign(),
+        |input| {
+            assert_eq!(input, expected_input);
+            "1055cef28d9879cf5a515eb2c9fca45ccad7b6b426cef75e80efba850e5334e4".into()
+        },
+    )
+    .unwrap();
+    assert_eq!(report.value, expected);
+    let mut missing = foreign();
+    missing.pms_sales.pop();
+    assert_eq!(
+        assemble_day_report("company", "branch", "2026-11-15", owned(), missing, |_| {
+            "hash".into()
+        })
+        .err()
+        .unwrap()
+        .code,
+        "POS_SOURCE_INVALID"
+    );
+    let mut ambiguous = foreign();
+    ambiguous.pms_sales[0].room_charge_ids = vec!["room-1".into(), "room-2".into()];
+    assert_eq!(
+        assemble_day_report(
+            "company",
+            "branch",
+            "2026-11-15",
+            owned(),
+            ambiguous,
+            |_| "hash".into()
+        )
+        .err()
+        .unwrap()
+        .code,
+        "POS_DAY_SOURCE_AMBIGUOUS"
+    );
+    let mut branch = foreign();
+    branch.branch_exists = false;
+    assert_eq!(
+        assemble_day_report("company", "branch", "2026-11-15", owned(), branch, |_| {
+            "hash".into()
+        })
+        .err()
+        .unwrap()
+        .code,
+        "POS_NOT_FOUND"
+    );
 }
 
 #[test]
 fn day_receipt_identity_preserves_raw_order_and_legacy_guest_account_replay() {
- use erpx_pos_server::public::day_receipt::PosDayReceiptIdentity;
- // Golden captured from the retained JS canonicalGuestAccount and JSON.stringify.
- let raw=r###"{"2":"สอง","extra":{"folioId":"f","1":1e21,"z":-0},"branchId":"branch","businessDate":"2026-11-15","x":1.0}"###; let canonical=r###"{"user":"reviewer","assignment":"assignment","company":"company","branch":"branch","operation":"day.prepare","input":{"2":"สอง","extra":{"1":1e+21,"guestAccountId":"f","z":0},"branchId":"branch","businessDate":"2026-11-15","x":1}}"###; let legacy=r###"{"user":"reviewer","assignment":"assignment","company":"company","branch":"branch","operation":"day.prepare","input":{"2":"สอง","extra":{"1":1e+21,"folioId":"f","z":0},"branchId":"branch","businessDate":"2026-11-15","x":1}}"###;
- let hash=|v:&str| if v==canonical {"fd1644a821d899d9f9073c2ee136755d840e067bf9ab7b4a997ee273302d4d2a".to_owned()} else if v==legacy {"de64346a9b5f349ae8433002ff54dded07cfa6f93f4ef17d7d1f8b5be03fefd2".to_owned()} else {"mismatch".to_owned()};
- let command=PosDayReceiptIdentity::parse(&day_close_actor(),"day.prepare","command-key-01",raw).unwrap();
- assert_eq!(command.canonical_identity,canonical);
- assert_eq!(command.legacy_identity().unwrap(),legacy);
- let stored=r###"{"id":"close","state":"prepared","folioId":"legacy-id","extra":{"2":2,"1":1}}"###;
- assert_eq!(command.replay("de64346a9b5f349ae8433002ff54dded07cfa6f93f4ef17d7d1f8b5be03fefd2",stored,hash).unwrap().as_str(),r###"{"id":"close","state":"prepared","guestAccountId":"legacy-id","extra":{"1":1,"2":2}}"###);
- assert_eq!(command.replay("different",stored,hash).err().unwrap().code,"IDEMPOTENCY_CONFLICT");
- let altered=PosDayReceiptIdentity::parse(&day_close_actor(),"day.prepare","command-key-01",r###"{"branchId":"branch","businessDate":"2026-11-15","2":"สอง","extra":{"folioId":"f","1":1e21,"z":-0},"x":1.0}"###).unwrap();
- assert_ne!(altered.canonical_identity,canonical);
- assert_eq!(altered.replay("fd1644a821d899d9f9073c2ee136755d840e067bf9ab7b4a997ee273302d4d2a",stored,hash).err().unwrap().code,"IDEMPOTENCY_CONFLICT");
- assert!(PosDayReceiptIdentity::parse(&day_close_actor(),"day.prepare","bad",raw).is_err());
+    use erpx_pos_server::public::day_receipt::PosDayReceiptIdentity;
+    // Golden captured from the retained JS canonicalGuestAccount and JSON.stringify.
+    let raw = r###"{"2":"สอง","extra":{"folioId":"f","1":1e21,"z":-0},"branchId":"branch","businessDate":"2026-11-15","x":1.0}"###;
+    let canonical = r###"{"user":"reviewer","assignment":"assignment","company":"company","branch":"branch","operation":"day.prepare","input":{"2":"สอง","extra":{"1":1e+21,"guestAccountId":"f","z":0},"branchId":"branch","businessDate":"2026-11-15","x":1}}"###;
+    let legacy = r###"{"user":"reviewer","assignment":"assignment","company":"company","branch":"branch","operation":"day.prepare","input":{"2":"สอง","extra":{"1":1e+21,"folioId":"f","z":0},"branchId":"branch","businessDate":"2026-11-15","x":1}}"###;
+    let hash = |v: &str| {
+        if v == canonical {
+            "fd1644a821d899d9f9073c2ee136755d840e067bf9ab7b4a997ee273302d4d2a".to_owned()
+        } else if v == legacy {
+            "de64346a9b5f349ae8433002ff54dded07cfa6f93f4ef17d7d1f8b5be03fefd2".to_owned()
+        } else {
+            "mismatch".to_owned()
+        }
+    };
+    let command =
+        PosDayReceiptIdentity::parse(&day_close_actor(), "day.prepare", "command-key-01", raw)
+            .unwrap();
+    assert_eq!(command.canonical_identity, canonical);
+    assert_eq!(command.legacy_identity().unwrap(), legacy);
+    let stored =
+        r###"{"id":"close","state":"prepared","folioId":"legacy-id","extra":{"2":2,"1":1}}"###;
+    assert_eq!(
+        command
+            .replay(
+                "de64346a9b5f349ae8433002ff54dded07cfa6f93f4ef17d7d1f8b5be03fefd2",
+                stored,
+                hash
+            )
+            .unwrap()
+            .as_str(),
+        r###"{"id":"close","state":"prepared","guestAccountId":"legacy-id","extra":{"1":1,"2":2}}"###
+    );
+    assert_eq!(
+        command
+            .replay("different", stored, hash)
+            .err()
+            .unwrap()
+            .code,
+        "IDEMPOTENCY_CONFLICT"
+    );
+    let altered=PosDayReceiptIdentity::parse(&day_close_actor(),"day.prepare","command-key-01",r###"{"branchId":"branch","businessDate":"2026-11-15","2":"สอง","extra":{"folioId":"f","1":1e21,"z":-0},"x":1.0}"###).unwrap();
+    assert_ne!(altered.canonical_identity, canonical);
+    assert_eq!(
+        altered
+            .replay(
+                "fd1644a821d899d9f9073c2ee136755d840e067bf9ab7b4a997ee273302d4d2a",
+                stored,
+                hash
+            )
+            .err()
+            .unwrap()
+            .code,
+        "IDEMPOTENCY_CONFLICT"
+    );
+    assert!(PosDayReceiptIdentity::parse(&day_close_actor(), "day.prepare", "bad", raw).is_err());
 }
 
 #[test]
@@ -2441,4 +2740,38 @@ fn menu_schedule_parsers_reject_unknown_invalid_or_recursive_profile_configurati
     }
     assert!(parse_menu_schedule_profiles(r#"{"a":{"profileId":"b"},"b":{}}"#).is_err());
     assert!(parse_menu_schedule_profiles(r#"{"unknown":null}"#).is_err());
+}
+
+#[test]
+fn company_reviewer_journal_keeps_the_actual_shift_branch() {
+    let mut probe = Probe::default();
+    probe.shift = Some(PosShift {
+        state: "closed".into(),
+        counted_minor: Some(101000),
+        expected_minor: Some(100000),
+        variance_minor: Some(1000),
+        closed_by: Some("cashier".into()),
+        version: 2,
+        ..shift("closed", 2)
+    });
+    let mut finance = Finance::default();
+    let actor = company_actor();
+    assert!(actor.branch_id.is_none());
+    sqlx::test_block_on(execute_pos_command(
+        &actor,
+        &command(
+            PosOperation::ShiftReview,
+            serde_json::json!({"id":"shift","expectedVersion":2,"reason":"Company reviewer"}),
+        ),
+        &mut probe,
+        None,
+        None,
+        &mut finance,
+        &mut Inventory::default(),
+        &mut Hospitality::default(),
+        &mut Organization,
+        NOW,
+    ))
+    .unwrap();
+    assert_eq!(finance.branches, vec![Some("branch".into())]);
 }

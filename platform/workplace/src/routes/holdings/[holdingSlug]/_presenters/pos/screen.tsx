@@ -1,3 +1,5 @@
+import {headers} from 'next/headers';
+import {nativePosBackofficeWorkspace} from '@erpx/pos-ui/public/native-pos-workspace';
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import { posMovementSaleForPresentation } from "@erpx/pos-server/public/movement-presentation-query";
 import { requireWorkContext,publicScope } from "@erpx/identity-access-server/public/authorization";
@@ -18,7 +20,8 @@ export default async function PosPage({params,searchParams}:{params:Promise<{hol
   for(const [key,value] of Object.entries({sale:search.sale,detailKind:search.detailKind,detailId:search.detailId,movement:search.movement,q:search.q,cursor:search.cursor}))if(value)query.set(key,value);
   redirect(`${frontHref}?${query}`);
  }
- const financial=!hasPermission(actor,"pos.read"),section=financial?(search.tab==='settings'?'settings':'reports'):search.tab??'sale';
- const movement=search.movement?await posMovementSaleForPresentation(actor, search.movement):null;
- const data=await posWorkspace(actor,(search.detailKind === "pos_sale" ? search.detailId : search.sale)??(movement?String(movement.sale_id):undefined),search.q??'',section,search.cursor,false,financial);return <PosConsole key={`${actor.companyId}:${actor.branchId}:${actor.assignmentId}:${search.tab??'sale'}:${search.sale??''}`} initial={data} base={workspaceBase(publicScope(actor))} initialTab={section} financeMode={financial} initialRead={{sale:(search.detailKind === "pos_sale" ? search.detailId : search.sale)??(movement?String(movement.sale_id):undefined),q:search.q,tab:search.tab,cursor:search.cursor}} frontHref={frontHref??undefined}/>;
+ const financial=!hasPermission(actor,"pos.read")&&!hasPermission(actor,"pos.configure")&&hasPermission(actor,"finance.read"),section=financial?(search.tab==='settings'?'settings':'reports'):search.tab??'sale';
+ const nativeBackoffice=['settings','reports'].includes(section);
+ const movement=!nativeBackoffice&&search.movement?await posMovementSaleForPresentation(actor, search.movement):null;
+ const data=nativeBackoffice?await nativePosBackofficeWorkspace(actor,await headers(),new URLSearchParams({tab:section,...(financial?{finance:"1"}:{}),...(search.sale?{sale:search.sale}:{}),...(search.detailKind==='pos_sale'&&search.detailId?{sale:search.detailId}:{}),...(search.movement?{movement:search.movement}:{}),...(search.q?{q:search.q}:{}),...(search.cursor?{cursor:search.cursor}:{})})):await posWorkspace(actor,(search.detailKind === "pos_sale" ? search.detailId : search.sale)??(movement?String(movement.sale_id):undefined),search.q??'',section,search.cursor,false,financial);return <PosConsole key={`${actor.companyId}:${actor.branchId}:${actor.assignmentId}:${search.tab??'sale'}:${search.sale??''}`} initial={data} base={workspaceBase(publicScope(actor))} initialTab={section} financeMode={financial} initialRead={{sale:(search.detailKind === "pos_sale" ? search.detailId : search.sale)??(movement?String(movement.sale_id):undefined),q:search.q,tab:search.tab,cursor:search.cursor}} frontHref={frontHref??undefined}/>;
 }

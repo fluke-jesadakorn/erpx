@@ -8,10 +8,10 @@ import { workFetch } from "@erpx/work-projection-ui/lib/work-fetch";
 import { createLatestRead } from "@erpx/platform-shared-ui/lib/latest-read";
 import { useFrontLanguage } from "@erpx/platform-front/components/front-language";
 import type { PosWorkspace } from "@erpx/pos-server/public/pos";
-import type { posDayReport } from "@erpx/pos-server/public/pos-daily";
+import type {PosDayReport} from "@erpx/pos-ui/public/native-pos-workspace";
 import type { PosSend } from "@erpx/pos-ui/components/pos-sales";
 import styles from "@erpx/pos-ui/components/pos.module.css";
-type Report = Awaited<ReturnType<typeof posDayReport>>;
+type Report = PosDayReport;
 
 export function CashDenominationCount({
   fieldName = "counted",
@@ -107,7 +107,7 @@ export function PosDayClosePanel({
   const language = useFrontLanguage(),
     t = (th: string, en: string) => (language === "th" ? th : en);
   const [branch, setBranch] = useState(data.branchId ?? String(data.branches[0]?.id ?? "")),
-    [date, setDate] = useState(businessDate()),
+    [date, setDate] = useState(businessDate(String(data.settings?.timezone??"UTC"))),
     [read, setRead] = useState<{
       branch: string;
       date: string;
@@ -171,7 +171,7 @@ export function PosDayClosePanel({
           {t("วันธุรกิจ", "Business date")}
           <TextInput
             type="date"
-            max={businessDate()}
+            max={businessDate(String(data.settings?.timezone??"UTC"))}
             value={date}
             onChange={(e) => setDate(e.target.value)}
             required

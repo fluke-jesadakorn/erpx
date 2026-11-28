@@ -8,11 +8,9 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use erpx_pos_server::public::commands_http::{
-    PosCommandHttpTarget, pos_command_router,
-};
 use erpx_platform_composition::field_service_reservation_read_http::FieldServiceReadScopeHeaders;
 use erpx_platform_composition::pos::{PosBackend, PosConfiguration, PosService};
+use erpx_pos_server::public::commands_http::{PosCommandHttpTarget, pos_command_router};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -45,18 +43,16 @@ fn request_with(
 }
 
 fn request_op(p: &review::Prepared, path: &str, body: &str, key: &str) -> Request<Body> {
-    request_with(
-        &p.maker_token,
-        "finance-fixture-a",
-        "4",
-        path,
-        body,
-        key,
-    )
+    request_with(&p.maker_token, "finance-fixture-a", "4", path, body, key)
 }
 
 fn request(p: &review::Prepared, body: &str, key: &str) -> Request<Body> {
-    request_op(p, "/api/v1/holdings/acme/pos/commands/sale.create", body, key)
+    request_op(
+        p,
+        "/api/v1/holdings/acme/pos/commands/sale.create",
+        body,
+        key,
+    )
 }
 
 fn review_request(p: &review::Prepared, body: &str, key: &str) -> Request<Body> {
@@ -87,6 +83,7 @@ async fn grant_pos_with_configuration(p: &review::Prepared, configure: bool) {
         "pos.read",
         "pos.sell",
         "pos.approve",
+        "pos.reports",
         "pos.manage",
         "pos.accounting.prepare",
         "module.pos.read",
@@ -160,9 +157,18 @@ fn router(p: &review::Prepared) -> axum::Router {
         origin: "https://acme.example.test".into(),
         backend: backend.clone(),
     }])
-    .unwrap().merge(erpx_pos_server::public::read_http::pos_workspace_router(vec![erpx_pos_server::public::read_http::PosWorkspaceHttpTarget {
-        host:"acme.example.test".into(),holding_slug:"acme".into(),origin:"https://acme.example.test".into(),backend,
-    }]).unwrap())
+    .unwrap()
+    .merge(
+        erpx_pos_server::public::read_http::pos_workspace_router(vec![
+            erpx_pos_server::public::read_http::PosWorkspaceHttpTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+                origin: "https://acme.example.test".into(),
+                backend,
+            },
+        ])
+        .unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -288,6 +294,7 @@ async fn pos_http_creates_a_retail_sale_with_real_organization_and_finance_sourc
         assert_eq!(status, StatusCode::OK, "{paid}");
         assert_eq!(paid["data"]["saleId"], id);
         let payment_id = paid["data"]["id"].as_str().unwrap().to_owned();
+
         let payment: (String, i64, Option<String>) = sqlx::query_as(
             "SELECT state,amount_minor,finance_payment_id FROM pos_payments WHERE id=$1 AND company_id='company'",
         )
@@ -357,6 +364,13 @@ async fn pos_http_creates_a_retail_sale_with_real_organization_and_finance_sourc
         assert_eq!(sale.3, 10_700);
         let invoice_id = sale.2.expect("invoice attached");
         assert_eq!(completed["data"]["invoiceId"],invoice_id);
+        let response=app.clone().oneshot(native_read_request(&p,&format!("/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports&sale={id}&q=receipt&cursor=read-identity"))).await.unwrap();let status=response.status();let selected=json(response).await;assert_eq!(status,StatusCode::OK,"{selected}");assert_eq!(selected["data"]["sale"]["id"],id);assert_eq!(selected["data"]["taxDocumentInvoiceId"],invoice_id);assert_eq!(selected["data"]["lines"].as_array().unwrap().len(),1);assert_eq!(selected["data"]["payments"][0]["sale_id"],id);
+        let movement:String=sqlx::query_scalar("SELECT id FROM pos_stock_moves WHERE company_id='company' ORDER BY id LIMIT 1").fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        let response=app.clone().oneshot(native_read_request(&p,&format!("/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports&movement={movement}"))).await.unwrap();let status=response.status();let selected=json(response).await;assert_eq!(status,StatusCode::OK,"{selected}");assert_eq!(selected["data"]["sale"]["id"],id);
+
+        let response=app.clone().oneshot(native_read_request(&p,"/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports")).await.unwrap();let status=response.status();let report=json(response).await;assert_eq!(status,StatusCode::OK,"{report}");let rows=report["data"]["reports"].as_array().unwrap();assert_eq!(rows.len(),1);assert_eq!(rows[0]["bills"],1);assert_eq!(rows[0]["total_minor"],10700);assert_eq!(report["data"]["paymentMix"][0]["received_minor"],10700);
+        let response=app.clone().oneshot(native_read_request(&p,"/api/v1/holdings/acme/pos/day-report?branch=branch&date=2027-01-15")).await.unwrap();let status=response.status();let report=json(response).await;assert_eq!(status,StatusCode::OK,"{report}");assert_eq!(report["data"]["totals"]["netMinor"],10700);assert!(report["data"]["sources"]["journals"].as_array().unwrap().iter().any(|j|j["id"]==format!("journal-sale:{id}")));
+
         let invoice: (String, i64, String, String) = sqlx::query_as(
             "SELECT status,total_minor,journal_id,source_type FROM finance_invoices WHERE id=$1",
         )
@@ -508,6 +522,11 @@ async fn pos_http_creates_a_retail_sale_with_real_organization_and_finance_sourc
         .await
         .unwrap();
         assert_eq!(refund_finance, (10_700, "refund".into()));
+        let missing:i64=sqlx::query_scalar("SELECT count(*) FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id='company' AND j.source_type='pos' AND l.dimension_json::jsonb->>'branchId' IS DISTINCT FROM 'branch'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(missing,0,"Every fresh native sale/payment/consumption/refund journal must retain its actual branch.");
+
+        let response=app.clone().oneshot(native_read_request(&p,"/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports")).await.unwrap();let status=response.status();let report=json(response).await;assert_eq!(status,StatusCode::OK,"{report}");assert_eq!(report["data"]["reports"][0]["refunds_minor"],10700);assert_eq!(report["data"]["paymentMix"][0]["refunded_minor"],10700);
+        let response=app.oneshot(native_read_request(&p,"/api/v1/holdings/acme/pos/day-report?branch=branch&date=2027-01-15")).await.unwrap();let status=response.status();let report=json(response).await;assert_eq!(status,StatusCode::OK,"{report}");assert_eq!(report["data"]["totals"]["refundMinor"],10700);assert_eq!(report["data"]["totals"]["netMinor"],0);assert_eq!(report["data"]["totals"]["returned"]["cash"],10700);
+
     })
     .await;
 }
@@ -668,6 +687,7 @@ async fn pos_http_verifies_and_cancels_a_bank_transfer() {
         let paid = json(paid).await;
         assert_eq!(status, StatusCode::OK, "{paid}");
         let payment_id = paid["data"]["id"].as_str().unwrap().to_owned();
+        let response=app.clone().oneshot(native_read_request(&p,&format!("/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports&sale={sale_id}"))).await.unwrap();let status=response.status();let evidence=json(response).await;assert_eq!(status,StatusCode::OK,"{evidence}");assert_eq!(evidence["data"]["transferEvidence"][0]["id"],"bank-tx");assert_eq!(evidence["data"]["transferEvidence"][0]["external_id"],"BANK-REF-1");
         let pending: (String, i64) = sqlx::query_as(
             "SELECT state,version FROM pos_payments WHERE id=$1",
         )
@@ -1277,4 +1297,185 @@ async fn native_catalogue_configuration_denies_read_only_and_branch_scopes() {
         let response=app.clone().oneshot(read()).await.unwrap();let status=response.status();let data=json(response).await;assert_eq!(status,StatusCode::OK,"Configurator needs no cash selling or accounting grant: {data}");
         let mut branch=read();branch.headers_mut().insert("x-erpx-workspace-branch",axum::http::HeaderValue::from_static("branch"));let response=app.oneshot(branch).await.unwrap();let status=response.status();let data=json(response).await;assert_eq!(status,StatusCode::FORBIDDEN,"{data}");assert!(data.get("data").is_none());
     }).await;
+}
+
+fn native_read_request(p: &review::Prepared, path: &str) -> Request<Body> {
+    let mut request = request_op(p, path, "", "native-read");
+    *request.method_mut() = axum::http::Method::GET;
+    request
+}
+async fn publish_pos_read_permissions(
+    p: &review::Prepared,
+    revision: i64,
+    permissions: serde_json::Value,
+) {
+    sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_finance_review',$1,$2::jsonb,'[]','[\"holding\",\"branch\"]','fixture',0)").bind(revision).bind(permissions.to_string()).execute(p.system.holdings[0].raw()).await.unwrap();
+    sqlx::query("UPDATE iam_roles SET published_revision=$1 WHERE company_id='*' AND id='custom_finance_review'").bind(revision).execute(p.system.holdings[0].raw()).await.unwrap();
+}
+#[tokio::test]
+async fn backoffice_settings_composes_real_owner_labels_and_current_role_redaction_without_pos_read()
+ {
+    review::account::with_system(|system|async move{
+        let p=review::setup_with_finance(system,false).await;grant_pos_with_configuration(&p,true).await;seed_pos(&p).await;
+        sqlx::raw_sql("INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id) VALUES ('company','chart','THB','receivable','advance','revenue','inventory','advance','cogs','outputTax','outputTax','cash'); UPDATE finance_accounts SET control_kind='bank',currency='THB' WHERE id='bank'; INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,created_by,updated_at) VALUES('hotel','company','branch','Linked Hotel','2027-01-15','open','{}','fixture',0); INSERT INTO pos_tables(id,register_id,name,seats) VALUES('table','register','Table 1',4)").execute(p.system.holdings[0].raw()).await.unwrap();
+        publish_pos_read_permissions(&p,3,serde_json::json!(["pos.configure","module.pos.read"])).await;
+        let app=router(&p);let path="/api/v1/holdings/acme/pos/backoffice-workspace?tab=settings";
+        let response=app.clone().oneshot(native_read_request(&p,path)).await.unwrap();let status=response.status();let body=json(response).await;assert_eq!(status,StatusCode::OK,"{body}");let data=&body["data"];
+        assert_eq!(data["permissions"]["pos.configure"],true);assert_eq!(data["permissions"]["pos.read"],false);assert!(data["settings"].get("accounts_json").is_none());assert_eq!(data["accounts"],serde_json::json!([]));assert_eq!(data["charts"],serde_json::json!([]));assert!(data["commerce"].is_null());assert_eq!(data["products"][0]["name"],"Sale add product");assert!(data["products"][0].get("recipe_json").is_some());assert_eq!(data["warehouses"][0]["name"],"Retail warehouse");assert_eq!(data["registers"][0]["warehouse_name"],"Retail warehouse");assert_eq!(data["hotelLinks"][0]["name"],"Linked Hotel");assert_eq!(data["tables"][0]["name"],"Table 1");assert!(data["stock"].as_array().unwrap().iter().any(|r|r["product_id"]=="product"&&r["quantity_milli"]==5000));
+        let denied=app.clone().oneshot(native_read_request(&p,&format!("{path}&sale=unknown-sale"))).await.unwrap();assert_eq!(denied.status(),StatusCode::FORBIDDEN);
+        publish_pos_read_permissions(&p,4,serde_json::json!(["pos.accounting.prepare","module.pos.read"])).await;
+        let response=app.clone().oneshot(native_read_request(&p,path)).await.unwrap();let status=response.status();let body=json(response).await;assert_eq!(status,StatusCode::OK,"{body}");let data=&body["data"];
+        assert_eq!(data["commerce"]["chart_id"],"chart");assert!(data["accounts"].as_array().unwrap().iter().any(|r|r["id"]=="cash"&&r["name"]=="Cash"));assert!(data["charts"].as_array().unwrap().iter().any(|r|r["id"]=="chart"));assert_eq!(data["bankAccounts"][0]["id"],"bank");assert!(data["settings"]["accounts_json"].as_str().unwrap().contains("cashDifference"));assert!(data["products"][0].get("recipe_json").is_none());assert_eq!(data["hotelLinks"],serde_json::json!([]));
+        publish_pos_read_permissions(&p,5,serde_json::json!(["pos.read","module.pos.read"])).await;
+        let response=app.oneshot(native_read_request(&p,path)).await.unwrap();assert_eq!(response.status(),StatusCode::FORBIDDEN);assert!(json(response).await.get("data").is_none());
+    }).await;
+}
+#[tokio::test]
+async fn native_backoffice_reports_and_daily_report_require_current_duty_and_exact_branch() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos(&p).await;
+        seed_pos(&p).await;
+        publish_pos_read_permissions(&p, 3, serde_json::json!(["pos.reports", "module.pos.read"]))
+            .await;
+        // An unrelated historic PMS source must not poison this date's digest.
+        sqlx::raw_sql("INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,created_by,updated_at) VALUES('historic-hotel','company','branch','Hotel','2027-01-15','open','{}','fixture',0); INSERT INTO pms_records(id,property_id,kind,data_json,updated_at) VALUES('historic-entry','historic-hotel','entry','{}',0); INSERT INTO pms_sources(property_id,source_key,record_id) VALUES('historic-hotel','pos:old-sale:old-sale','historic-entry')").execute(p.system.holdings[0].raw()).await.unwrap();
+        let app = router(&p);
+        let path = "/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports";
+        let response = app
+            .clone()
+            .oneshot(native_read_request(&p, path))
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = json(response).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["branches"][0]["id"], "branch");
+        assert_eq!(body["data"]["products"], serde_json::json!([]));
+        let report_path = "/api/v1/holdings/acme/pos/day-report?branch=branch&date=2027-01-15";
+        let response = app
+            .clone()
+            .oneshot(native_read_request(&p, report_path))
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = json(response).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let data = &body["data"];
+        assert_eq!(data["branchId"], "branch");
+        assert_eq!(data["businessDate"], "2027-01-15");
+        assert_eq!(data["currency"], "THB");
+        assert_eq!(data["digest"].as_str().unwrap().len(), 64);
+        assert_eq!(data["sources"]["shifts"].as_array().unwrap().len(), 2);
+        assert!(
+            data["blockers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["code"] == "SHIFT_REVIEW")
+        );
+        let mut wrong = native_read_request(
+            &p,
+            "/api/v1/holdings/acme/pos/day-report?branch=other&date=2027-01-15",
+        );
+        wrong.headers_mut().insert(
+            "x-erpx-workspace-branch",
+            axum::http::HeaderValue::from_static("branch"),
+        );
+        let response = app.clone().oneshot(wrong).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(json(response).await.get("data").is_none());
+        publish_pos_read_permissions(&p, 4, serde_json::json!(["pos.read", "module.pos.read"]))
+            .await;
+        assert_eq!(
+            app.clone()
+                .oneshot(native_read_request(&p, path))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            app.clone().oneshot(native_read_request(&p, report_path))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        publish_pos_read_permissions(&p,5,serde_json::json!(["finance.read","module.pos.read"])).await;
+        assert_eq!(app.clone().oneshot(native_read_request(&p,path)).await.unwrap().status(),StatusCode::FORBIDDEN);
+        let finance=app.oneshot(native_read_request(&p,&format!("{path}&finance=1"))).await.unwrap();let status=finance.status();let body=json(finance).await;assert_eq!(status,StatusCode::OK,"{body}");assert_eq!(body["data"]["permissions"]["pos.reports"],false);assert_eq!(body["data"]["permissions"]["finance.read"],true);
+
+    })
+    .await;
+}
+#[tokio::test]
+async fn native_day_close_uses_company_los_angeles_date_before_midnight() {
+    use erpx_platform_composition::pos_day_close_http::{
+        DayCloseBackend, DayCloseConfiguration, DayCloseService, pos_day_close_router,
+    };
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos(&p).await;
+        seed_pos(&p).await;
+        publish_pos_read_permissions(
+            &p,
+            3,
+            serde_json::json!(["pos.reports", "pos.approve", "module.pos.read"]),
+        )
+        .await;
+        sqlx::query(
+            "UPDATE pos_settings SET timezone='America/Los_Angeles' WHERE company_id='company'",
+        )
+        .execute(p.system.holdings[0].raw())
+        .await
+        .unwrap();
+        // 2027-01-15 07:59:59.999 UTC is still Jan 14 in Los Angeles.
+        struct BeforeMidnightClock;
+        impl erpx_platform_shared_server::public::Clock for BeforeMidnightClock {
+            fn now(&self) -> erpx_platform_shared_server::public::TimestampMillis {
+                erpx_platform_shared_server::public::TimestampMillis::new(1799999999999)
+            }
+        }
+        let service = DayCloseService::new(
+            p.authorizer.clone(),
+            DayCloseConfiguration::new(
+                erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),
+                erpx_platform_shared_server::public::CompanyId::new("company").unwrap(),
+            ),
+            Arc::new(BeforeMidnightClock),
+        );
+        let backend = DayCloseBackend::new(
+            Arc::new(review::account::fixture::account::policy()),
+            Arc::new(FieldServiceReadScopeHeaders),
+            Arc::new(service),
+        );
+        let app = pos_day_close_router(
+            "acme.example.test",
+            "acme",
+            "https://acme.example.test",
+            Arc::new(backend),
+        )
+        .unwrap();
+        let response = app
+            .oneshot(request_op(
+                &p,
+                "/api/v1/holdings/acme/pos/day/prepare",
+                r#"{"branchId":"branch","businessDate":"2027-01-15"}"#,
+                "la-before-midnight-close",
+            ))
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = json(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["error"]["code"], "POS_FUTURE_DATE");
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM pos_day_closes WHERE company_id='company'")
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
+        assert_eq!(count, 0);
+    })
+    .await;
 }

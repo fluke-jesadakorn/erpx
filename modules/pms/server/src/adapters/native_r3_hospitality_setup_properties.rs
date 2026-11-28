@@ -109,8 +109,7 @@ pub trait SetupPropertiesRead: Send + Sync {
 
 /// Byte-for-byte the retired TypeScript literal, with `?` translated only to
 /// `$n`. No predicate or projection changed.
-pub const SETUP_PROPERTIES_SQL: &str =
-    "SELECT id,name,state,business_date FROM pms_properties WHERE company_id=$1 AND branch_id=$2 ORDER BY name";
+pub const SETUP_PROPERTIES_SQL: &str = "SELECT id,name,state,business_date FROM pms_properties WHERE company_id=$1 AND branch_id=$2 ORDER BY name";
 
 pub struct PgSetupPropertiesRead {
     pool: DatabasePool,
@@ -146,9 +145,15 @@ impl SetupPropertiesRead for PgSetupPropertiesRead {
                     rows.into_iter()
                         .map(|row| {
                             Ok(SetupProperty {
-                                id: row.try_get::<String, _>("id").map_err(|_| unavailable.clone())?,
-                                name: row.try_get::<String, _>("name").map_err(|_| unavailable.clone())?,
-                                state: row.try_get::<String, _>("state").map_err(|_| unavailable.clone())?,
+                                id: row
+                                    .try_get::<String, _>("id")
+                                    .map_err(|_| unavailable.clone())?,
+                                name: row
+                                    .try_get::<String, _>("name")
+                                    .map_err(|_| unavailable.clone())?,
+                                state: row
+                                    .try_get::<String, _>("state")
+                                    .map_err(|_| unavailable.clone())?,
                                 business_date: row
                                     .try_get::<String, _>("business_date")
                                     .map_err(|_| unavailable.clone())?,
@@ -186,9 +191,7 @@ pub struct ProbeSetupPropertiesRead<F> {
 
 impl<F> ProbeSetupPropertiesRead<F>
 where
-    F: for<'a> Fn(&'a str, &'a str) -> SetupPropertiesFuture<'a, Vec<SetupProperty>>
-        + Send
-        + Sync,
+    F: for<'a> Fn(&'a str, &'a str) -> SetupPropertiesFuture<'a, Vec<SetupProperty>> + Send + Sync,
 {
     pub fn new(load: F) -> Self {
         Self { load }
@@ -197,9 +200,7 @@ where
 
 impl<F> SetupPropertiesRead for ProbeSetupPropertiesRead<F>
 where
-    F: for<'a> Fn(&'a str, &'a str) -> SetupPropertiesFuture<'a, Vec<SetupProperty>>
-        + Send
-        + Sync,
+    F: for<'a> Fn(&'a str, &'a str) -> SetupPropertiesFuture<'a, Vec<SetupProperty>> + Send + Sync,
 {
     fn load<'a>(
         &'a self,
@@ -503,7 +504,10 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(status, 422);
-        assert_eq!(body["error"]["code"], "PMS_SETUP_PROPERTIES_REQUEST_INVALID");
+        assert_eq!(
+            body["error"]["code"],
+            "PMS_SETUP_PROPERTIES_REQUEST_INVALID"
+        );
     }
 
     #[test]
@@ -516,20 +520,17 @@ mod tests {
             holding_slug: "acme".to_owned(),
         };
         assert!(router_with_readers(vec![(target(), reader.clone())]).is_ok());
-        assert!(router_with_readers(vec![
-            (target(), reader.clone()),
-            (target(), reader.clone())
-        ])
-        .is_err());
+        assert!(
+            router_with_readers(vec![(target(), reader.clone()), (target(), reader.clone())])
+                .is_err()
+        );
         assert!(router_with_readers(vec![]).is_err());
     }
 
     #[test]
     fn sql_and_result_oracles() {
         let retired = "SELECT id,name,state,business_date FROM pms_properties WHERE company_id=? AND branch_id=? ORDER BY name";
-        let translated = retired
-            .replacen("?", "$1", 1)
-            .replacen("?", "$2", 1);
+        let translated = retired.replacen("?", "$1", 1).replacen("?", "$2", 1);
         assert_eq!(SETUP_PROPERTIES_SQL, translated);
         assert_eq!(
             sha(SETUP_PROPERTIES_SQL),
@@ -544,4 +545,74 @@ mod tests {
             "85548943b71e719b597de9b106cdecf2f0e0ee451251d17e72dc55984e4ac61d"
         );
     }
+}
+
+/// Same-transaction PMS source for POS setup. No nested transaction/pool read
+/// and no caller SQL plan; Company and optional branch remain bound values.
+pub async fn read_pos_setup_properties(
+    connection: &mut sqlx::PgConnection,
+    company: &str,
+    branch: Option<&str>,
+) -> Result<Vec<serde_json::Value>, PgTransactionError<BusinessError>> {
+    use sqlx::Connection;
+    if !connection.is_in_transaction() {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PMS_SETUP_TRANSACTION_REQUIRED",
+            "PMS setup needs the current transaction.",
+        )
+        .into());
+    }
+    Ok(sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,name,branch_id FROM pms_properties WHERE company_id=$1 AND ($2::text IS NULL OR branch_id=$2) ORDER BY name,id LIMIT 101) r").bind(company).bind(branch).fetch_all(connection).await?)
+}
+/// Canonical POS room-charge source keys, scoped through the owning property.
+/// Reports use this witness to exclude room charges already recognized by PMS.
+pub async fn read_pos_room_charge_sales(
+    connection: &mut sqlx::PgConnection,
+    company: &str,
+    branch: Option<&str>,
+) -> Result<Vec<String>, PgTransactionError<BusinessError>> {
+    use sqlx::Connection;
+    if !connection.is_in_transaction() {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PMS_SETUP_TRANSACTION_REQUIRED",
+            "PMS setup needs the current transaction.",
+        )
+        .into());
+    }
+    let keys:Vec<String>=sqlx::query_scalar("SELECT s.source_key FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE p.company_id=$1 AND ($2::text IS NULL OR p.branch_id=$2) AND s.source_key LIKE 'pos:%' ORDER BY s.source_key LIMIT 100001").bind(company).bind(branch).fetch_all(connection).await?;
+    if keys.len() > 100000 {
+        return Err(configuration_unavailable().into());
+    }
+    Ok(keys)
+}
+
+pub struct PosDaySaleBinding {
+    pub source_key: String,
+    pub record_id: String,
+}
+/// Only bindings for this report's actual sale keys can enter its digest.
+pub async fn read_pos_day_sale_bindings(
+    connection: &mut sqlx::PgConnection,
+    company: &str,
+    branch: &str,
+    keys: &[String],
+) -> Result<Vec<PosDaySaleBinding>, PgTransactionError<BusinessError>> {
+    use sqlx::Connection;
+    if !connection.is_in_transaction() {
+        return Err(configuration_unavailable().into());
+    }
+    let rows=sqlx::query("SELECT s.source_key,s.record_id FROM pms_sources s JOIN pms_properties p ON p.id=s.property_id WHERE p.company_id=$1 AND p.branch_id=$2 AND s.source_key=ANY($3::text[]) ORDER BY s.source_key,s.record_id LIMIT 10001").bind(company).bind(branch).bind(keys).fetch_all(connection).await?;
+    if rows.len() > 10000 {
+        return Err(configuration_unavailable().into());
+    }
+    rows.into_iter()
+        .map(|row| {
+            Ok(PosDaySaleBinding {
+                source_key: row.try_get("source_key")?,
+                record_id: row.try_get("record_id")?,
+            })
+        })
+        .collect()
 }

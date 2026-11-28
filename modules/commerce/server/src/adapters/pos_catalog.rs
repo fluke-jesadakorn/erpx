@@ -10,7 +10,7 @@ type Error = PgTransactionError<BusinessError>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosCatalogProduct {
-    pub schedule_json:String,
+    pub schedule_json: String,
     pub id: String,
     pub name: String,
     pub price_minor: i64,
@@ -81,7 +81,7 @@ pub async fn read_pos_catalog_product(
     .await?;
     let Some(row) = row else { return Ok(None) };
     let product = PosCatalogProduct {
-        schedule_json:row.try_get("schedule_json")?,
+        schedule_json: row.try_get("schedule_json")?,
         id: row.try_get("id")?,
         name: row.try_get("name")?,
         price_minor: row.try_get("price_minor")?,
@@ -262,4 +262,32 @@ pub async fn read_pos_catalogue_settings_products(
             })
         })
         .collect()
+}
+
+/// The posting configuration belongs to Commerce. It is exposed only to
+/// accounting duties by composition, on the same authorized transaction.
+pub async fn read_pos_backoffice_settings(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+) -> Result<Option<serde_json::Value>, Error> {
+    if !connection.is_in_transaction() {
+        return Err(transaction_required().into());
+    }
+    Ok(sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id FROM commerce_settings WHERE company_id=$1) r")
+        .bind(company.as_str()).fetch_optional(connection).await?)
+}
+
+pub async fn read_pos_day_warehouse_ids(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    branch: &str,
+) -> Result<Vec<String>, Error> {
+    if !connection.is_in_transaction() {
+        return Err(transaction_required().into());
+    }
+    let ids=sqlx::query_scalar("SELECT id FROM commerce_warehouses WHERE company_id=$1 AND branch_id=$2 ORDER BY id LIMIT 1001").bind(company.as_str()).bind(branch).fetch_all(connection).await?;
+    if ids.len() > 1000 {
+        return Err(changed().into());
+    }
+    Ok(ids)
 }

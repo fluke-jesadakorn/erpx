@@ -18,13 +18,13 @@ use erpx_finance_server::public::pos_sources::attach_pos_bank_payment;
 use erpx_inventory_server::public::pos_consumption::{
     PosConsumptionPart as InventoryConsumptionPart, consume_pos_parts, return_pos_parts,
 };
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_shared_server::public::{BusinessError, Clock};
 use erpx_pos_server::public::commands::{
     PgPosCommandRepository, PosCommandRepository, PosConsumptionPart, PosInvoiceAllocationRequest,
     PosInvoiceRequest, PosJournalRequest, PosReceiptRequest, PosRefundPaymentRequest,
     PosReturnPart, PosSaleMoneyRequest,
 };
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock};
 use sqlx::PgConnection;
 
 type Error = PgTransactionError<BusinessError>;
@@ -111,6 +111,18 @@ pub async fn flush_pos_effects<C: Clock + Sync>(
             memo: format!("POS {}", request.source_key),
             source_key: request.source_key.clone(),
             source_id: request.source_id.clone(),
+            branch_id: request
+                .branch_id
+                .as_ref()
+                .ok_or_else(|| {
+                    erpx_platform_shared_server::public::BusinessError::new(
+                        erpx_platform_shared_server::public::FailureKind::Unavailable,
+                        "POS_FINANCE_BRANCH_REQUIRED",
+                        "The current POS source branch is required.",
+                    )
+                })?
+                .as_str()
+                .to_owned(),
             lines: request
                 .lines
                 .iter()

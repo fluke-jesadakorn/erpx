@@ -109602,6 +109602,54 @@
       "packages": []
     },
     {
+      "id": "pos.native-backoffice-workspace.unit",
+      "lane": "unit",
+      "owner": "pos",
+      "modules": [
+        "pos"
+      ],
+      "files": [
+        "tests/unit/pos/native-pos-backoffice-workspace.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Native backoffice settings/report transport must fail closed on missing configuration, partial or leaked payloads, unsafe money and changed Company/context."
+      },
+      "apps": [
+        "pos"
+      ],
+      "packages": []
+    },
+    {
+      "id": "pos.native-day-report.unit",
+      "lane": "unit",
+      "owner": "pos",
+      "modules": [
+        "pos"
+      ],
+      "files": [
+        "tests/unit/pos/native-pos-day-report-transport.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Native day-report transport must preserve the owner digest and sources while rejecting partial, cross-branch, changed-context or provider-secret payloads."
+      },
+      "apps": [
+        "pos"
+      ],
+      "packages": []
+    },
+    {
       "id": "pos.counted-options.unit",
       "lane": "unit",
       "owner": "pos",

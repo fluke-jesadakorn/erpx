@@ -6,3 +6,5 @@ export {
   nativePosWorkspaceEligible,
   type PosFrontWorkspace,
 } from '../adapters/server/native-pos-workspace';
+
+export {nativePosBackofficeWorkspace,nativePosDayReport,validPosBackofficeWorkspace,validPosDayReport,type PosDayReport} from '../adapters/server/native-pos-workspace';

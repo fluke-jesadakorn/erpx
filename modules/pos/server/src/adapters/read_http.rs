@@ -47,6 +47,26 @@ pub struct PosCatalogueSettingsHttpResponse {
     pub context: serde_json::Value,
 }
 
+#[derive(Clone, Debug)]
+pub struct PosBackofficeWorkspaceHttpResponse {
+    pub data: crate::domain::read::PosBackofficeWorkspace,
+    pub context: serde_json::Value,
+}
+pub struct PosBackofficeHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub query: PosWorkspaceQuery,
+    pub finance_mode: bool,
+    pub movement_id: Option<String>,
+    pub headers: &'a HeaderMap,
+}
+pub struct PosDayReportHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub branch_id: String,
+    pub business_date: String,
+    pub headers: &'a HeaderMap,
+}
 impl PosWorkspaceHttpResponse {
     pub fn value(self) -> serde_json::Value {
         serde_json::json!({ "data": self.data, "context": self.context })
@@ -60,6 +80,30 @@ pub trait PosWorkspaceHttpBackend: Send + Sync {
     /// chooses this backend; normal Account authorization still admits reads.
     fn company_id(&self) -> &str;
 
+    fn read_backoffice<'a>(
+        &'a self,
+        _: PosBackofficeHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, PosBackofficeWorkspaceHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_BACKOFFICE_WORKSPACE_UNAVAILABLE",
+                "POS settings and reports are unavailable.",
+            ))
+        })
+    }
+    fn read_day_report<'a>(
+        &'a self,
+        _: PosDayReportHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, PosWorkspaceHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_DAY_REPORT_UNAVAILABLE",
+                "The POS day report is unavailable.",
+            ))
+        })
+    }
     fn read_catalogue<'a>(
         &'a self,
         _: PosWorkspaceHttpRequest<'a>,
@@ -384,7 +428,7 @@ impl PosWorkspaceHttpState {
         query: Option<&str>,
     ) -> Response {
         match self
-            .read_inner(headers, holding_slug, query, false, false)
+            .read_inner(headers, holding_slug, query, false, false, false)
             .await
         {
             Ok(value) => bounded(value),
@@ -399,7 +443,7 @@ impl PosWorkspaceHttpState {
         query: Option<&str>,
     ) -> Response {
         match self
-            .read_inner(headers, holding_slug, query, true, false)
+            .read_inner(headers, holding_slug, query, true, false, false)
             .await
         {
             Ok(value) => bounded(value),
@@ -414,12 +458,115 @@ impl PosWorkspaceHttpState {
         query: Option<&str>,
     ) -> Response {
         match self
-            .read_inner(headers, holding_slug, query, false, true)
+            .read_inner(headers, holding_slug, query, false, true, false)
             .await
         {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
+    }
+    pub async fn read_backoffice(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        query: Option<&str>,
+    ) -> Response {
+        match self
+            .read_inner(headers, holding_slug, query, false, false, true)
+            .await
+        {
+            Ok(value) => bounded(value),
+            Err(error) => error_response(error),
+        }
+    }
+    pub async fn read_day_report(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        query: Option<&str>,
+    ) -> Response {
+        match self
+            .read_day_report_inner(headers, holding_slug, query)
+            .await
+        {
+            Ok(value) => bounded(value),
+            Err(error) => error_response(error),
+        }
+    }
+    async fn read_day_report_inner(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        query: Option<&str>,
+    ) -> Result<serde_json::Value, BusinessError> {
+        let host = unique_header(headers, header::HOST.as_str())?
+            .filter(|v| !v.is_empty())
+            .ok_or_else(missing)?;
+        let company = unique_header(headers, "x-erpx-context-company")?
+            .filter(|v| CompanyId::new(*v).is_ok())
+            .ok_or_else(request_invalid)?;
+        let target = self
+            .targets
+            .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
+            .ok_or_else(missing)?;
+        if unique_header(headers, header::ORIGIN.as_str())?.is_some_and(|v| v != target.origin) {
+            return Err(origin_forbidden());
+        }
+        let query = query
+            .filter(|q| q.len() <= MAX_QUERY_BYTES)
+            .ok_or_else(request_invalid)?;
+        let mut branch = None;
+        let mut date = None;
+        for pair in query.split('&') {
+            let (key, value) = pair.split_once('=').ok_or_else(request_invalid)?;
+            let key = decode(key)?;
+            let value = decode(value)?;
+            match key.as_str() {
+                "branch" if branch.is_none() => branch = Some(value),
+                "date" if date.is_none() => date = Some(value),
+                _ => return Err(request_invalid()),
+            }
+        }
+        let branch = branch
+            .filter(|b| erpx_platform_shared_server::public::RecordId::new(b.as_str()).is_ok())
+            .ok_or_else(request_invalid)?;
+        let date = date
+            .filter(|d| valid_report_date(d))
+            .ok_or_else(request_invalid)?;
+        let response = target
+            .backend
+            .read_day_report(PosDayReportHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                branch_id: branch.clone(),
+                business_date: date.clone(),
+                headers,
+            })
+            .await?;
+        if response
+            .data
+            .get("companyId")
+            .and_then(serde_json::Value::as_str)
+            != Some(company)
+            || response
+                .data
+                .get("branchId")
+                .and_then(serde_json::Value::as_str)
+                != Some(branch.as_str())
+            || response
+                .data
+                .get("businessDate")
+                .and_then(serde_json::Value::as_str)
+                != Some(date.as_str())
+            || response
+                .context
+                .get("companyId")
+                .and_then(serde_json::Value::as_str)
+                != Some(company)
+        {
+            return Err(source_invalid());
+        }
+        Ok(response.value())
     }
     async fn read_inner(
         &self,
@@ -428,6 +575,7 @@ impl PosWorkspaceHttpState {
         query: Option<&str>,
         front: bool,
         catalogue: bool,
+        backoffice: bool,
     ) -> Result<serde_json::Value, BusinessError> {
         let host = unique_header(headers, header::HOST.as_str())?
             .filter(|value| !value.is_empty())
@@ -447,7 +595,11 @@ impl PosWorkspaceHttpState {
         if catalogue && query.is_some_and(|query| !query.is_empty()) {
             return Err(request_invalid());
         }
-        let query = parse_query(query)?;
+        let (query, finance_mode, movement_id) = if backoffice {
+            parse_backoffice_query(query)?
+        } else {
+            (parse_query(query)?, false, None)
+        };
         if front
             && !matches!(
                 query.tab,
@@ -461,13 +613,37 @@ impl PosWorkspaceHttpState {
         {
             return Err(request_invalid());
         }
+        if backoffice
+            && !matches!(
+                query.tab,
+                Some(PosWorkspaceTab::Settings | PosWorkspaceTab::Reports)
+            )
+        {
+            return Err(request_invalid());
+        }
         let request = PosWorkspaceHttpRequest {
             host: &target.host,
             holding_slug: &target.holding_slug,
             query,
             headers,
         };
-        let response = if catalogue {
+        let response = if backoffice {
+            let response = target
+                .backend
+                .read_backoffice(PosBackofficeHttpRequest {
+                    host: request.host,
+                    holding_slug: request.holding_slug,
+                    query: request.query,
+                    finance_mode,
+                    movement_id,
+                    headers: request.headers,
+                })
+                .await?;
+            PosWorkspaceHttpResponse {
+                data: serde_json::to_value(response.data).map_err(|_| source_invalid())?,
+                context: response.context,
+            }
+        } else if catalogue {
             let response = target.backend.read_catalogue(request).await?;
             PosWorkspaceHttpResponse {
                 data: serde_json::to_value(response.data).map_err(|_| source_invalid())?,
@@ -482,7 +658,7 @@ impl PosWorkspaceHttpState {
         } else {
             target.backend.read(request).await?
         };
-        if (!front && !catalogue && !valid_data(&response.data))
+        if (!front && !catalogue && !backoffice && !valid_data(&response.data))
             || !response.context.is_object()
             || response
                 .data
@@ -537,6 +713,14 @@ fn bounded(value: serde_json::Value) -> Response {
 pub fn pos_workspace_router(targets: Vec<PosWorkspaceHttpTarget>) -> Result<Router, BusinessError> {
     Ok(Router::new()
         .route(
+            "/api/v1/holdings/{holding_slug}/pos/backoffice-workspace",
+            get(read_backoffice_workspace),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pos/day-report",
+            get(read_day_report),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/pos/catalogue-settings",
             get(read_catalogue_settings),
         )
@@ -579,4 +763,109 @@ async fn read_catalogue_settings(
     state
         .read_catalogue(request.headers(), &slug, request.uri().query())
         .await
+}
+
+fn valid_report_date(value: &str) -> bool {
+    let b = value.as_bytes();
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !b
+            .iter()
+            .enumerate()
+            .all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit())
+    {
+        return false;
+    }
+    let y: u32 = value[..4].parse().unwrap_or(0);
+    let m: usize = value[5..7].parse().unwrap_or(0);
+    let d: u32 = value[8..].parse().unwrap_or(0);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = [
+        0,
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    y >= 1 && (1..=12).contains(&m) && d >= 1 && d <= days[m]
+}
+async fn read_backoffice_workspace(
+    State(state): State<Arc<PosWorkspaceHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    state
+        .read_backoffice(request.headers(), &slug, request.uri().query())
+        .await
+}
+async fn read_day_report(
+    State(state): State<Arc<PosWorkspaceHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    state
+        .read_day_report(request.headers(), &slug, request.uri().query())
+        .await
+}
+
+fn parse_backoffice_query(
+    raw: Option<&str>,
+) -> Result<(PosWorkspaceQuery, bool, Option<String>), BusinessError> {
+    let raw = raw
+        .filter(|q| q.len() <= MAX_QUERY_BYTES)
+        .ok_or_else(request_invalid)?;
+    let mut finance = None;
+    let mut cursor_seen = false;
+    let mut movement = None;
+    let mut others = Vec::new();
+    for pair in raw.split('&') {
+        let (key, value) = pair.split_once('=').ok_or_else(request_invalid)?;
+        match decode(key)?.as_str() {
+            "finance" => {
+                if finance.is_some() {
+                    return Err(request_invalid());
+                }
+                finance = Some(match decode(value)?.as_str() {
+                    "1" => true,
+                    "0" => false,
+                    _ => return Err(request_invalid()),
+                });
+            }
+            "cursor" => {
+                if cursor_seen {
+                    return Err(request_invalid());
+                }
+                cursor_seen = true;
+                let value = decode(value)?;
+                if value.len() > MAX_QUERY_BYTES || value.chars().any(char::is_control) {
+                    return Err(request_invalid());
+                }
+            }
+            "movement" => {
+                if movement.is_some() {
+                    return Err(request_invalid());
+                }
+                let value = decode(value)?;
+                if erpx_platform_shared_server::public::RecordId::new(value.as_str()).is_err() {
+                    return Err(request_invalid());
+                }
+                movement = Some(value);
+            }
+            _ => others.push(pair),
+        }
+    }
+    Ok((
+        parse_query(Some(&others.join("&")))?,
+        finance.unwrap_or(false),
+        movement,
+    ))
 }

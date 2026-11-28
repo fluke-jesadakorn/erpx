@@ -15,5 +15,16 @@ pub use crate::domain::read::{
     PosFrontStockRow, PosFrontWorkspace,
 };
 
-pub use crate::domain::read::{PosCatalogueSettings,PosCatalogueSettingsOwned,assemble_catalogue_settings};
 pub use crate::adapters::read_http::PosCatalogueSettingsHttpResponse;
+pub use crate::domain::read::{
+    PosCatalogueSettings, PosCatalogueSettingsOwned, assemble_catalogue_settings,
+};
+
+pub use crate::domain::read::{
+    PosBackofficeExternalSources, PosBackofficeOwnedSource, PosBackofficeWorkspace,
+    assemble_backoffice,
+};
+
+pub use crate::adapters::read_http::{PosBackofficeWorkspaceHttpResponse, PosDayReportHttpRequest};
+
+pub use crate::adapters::read_http::PosBackofficeHttpRequest;

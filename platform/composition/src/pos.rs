@@ -28,6 +28,12 @@ use erpx_inventory_server::public::availability_read::{
 use erpx_organization_server::public::pos_issuer::{
     lock_pos_issuer_source, read_company_display_name,
 };
+use erpx_platform_runtime_server::public::http_support::HeaderMap;
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
+    TimestampMillis, UserId,
+};
 use erpx_pos_server::public::cash_movement::{
     CashMovementActor, CreateCashMovement, PgCashMovementCommand, create_cash_movement,
 };
@@ -36,12 +42,12 @@ use erpx_pos_server::public::cash_movement_http::{
     CashMovementHttpResponse, CashMovementHttpTarget,
 };
 use erpx_pos_server::public::commands::{
-    SettingsSaveInput, PgPosCommandRepository, PosActor, PosBankTransaction as PosDomainBankTransaction,
+    PgPosCommandRepository, PosActor, PosBankTransaction as PosDomainBankTransaction,
     PosCatalogProduct as PosCatalogSnapshotProduct, PosCatalogSnapshot, PosCommand,
     PosCommandInput, PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFuture,
     PosHospitalityPort, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
     PosJournalRequest, PosOrganizationPort, PosReceiptRequest, PosRefundPaymentRequest, PosResult,
-    PosReturnPart, PosSaleMoneyRequest, PosStockRow, execute_pos_command,
+    PosReturnPart, PosSaleMoneyRequest, PosStockRow, SettingsSaveInput, execute_pos_command,
 };
 use erpx_pos_server::public::commands_http::{
     PosCommandHttpBackend, PosCommandHttpFuture, PosCommandHttpRequest, PosCommandHttpResponse,
@@ -54,12 +60,6 @@ use erpx_pos_server::public::read::{
 use erpx_pos_server::public::read_http::{
     PosWorkspaceHttpBackend, PosWorkspaceHttpFuture, PosWorkspaceHttpRequest,
     PosWorkspaceHttpResponse, PosWorkspaceHttpTarget,
-};
-use erpx_platform_runtime_server::public::http_support::HeaderMap;
-use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{
-    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
-    TimestampMillis, UserId,
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -153,14 +153,30 @@ struct PosWarehouseSetup {
 #[derive(Default)]
 struct PosInventoryQueue {
     products_setup: Option<PosProductSetup>,
-    price_updates:Vec<(CompanyId,String,i64,i64)>,
+    price_updates: Vec<(CompanyId, String, i64, i64)>,
     warehouse_setup: Option<PosWarehouseSetup>,
     parts: Vec<PosConsumptionPart>,
     returns: Vec<PosReturnPart>,
 }
 
 impl PosInventoryPort for PosInventoryQueue {
-    fn update_catalog_price<'a>(&'a mut self,company:&'a CompanyId,product_id:&'a str,price_minor:i64,expected_version:i64)->PosFuture<'a,()>{Box::pin(async move {self.price_updates.push((company.clone(),product_id.to_owned(),price_minor,expected_version));Ok(())})}
+    fn update_catalog_price<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        product_id: &'a str,
+        price_minor: i64,
+        expected_version: i64,
+    ) -> PosFuture<'a, ()> {
+        Box::pin(async move {
+            self.price_updates.push((
+                company.clone(),
+                product_id.to_owned(),
+                price_minor,
+                expected_version,
+            ));
+            Ok(())
+        })
+    }
 
     fn setup_products<'a>(
         &'a mut self,
@@ -788,6 +804,191 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
             .await
     }
 
+    /// Complete backoffice settings/report read. The current IAM role is
+    /// evaluated in the same Holding transaction as every owner source.
+    pub async fn backoffice_workspace<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        query: PosWorkspaceQuery,
+        finance_mode: bool,
+        movement_id: Option<String>,
+    ) -> Result<erpx_pos_server::public::read::PosBackofficeWorkspaceHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        use erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement;
+        use erpx_pos_server::public::read::{PosBackofficeExternalSources, assemble_backoffice};
+        let tab = query.tab.ok_or_else(|| {
+            BusinessError::invalid("POS_REQUEST_INVALID", "Select settings or reports.")
+        })?;
+        let required = if finance_mode {
+            vec!["finance.read"]
+        } else {
+            match tab {
+                PosWorkspaceTab::Settings => vec![
+                    "pos.configure",
+                    "pos.accounting.prepare",
+                    "pos.accounting.approve",
+                    "pos.payments.configure",
+                ],
+                PosWorkspaceTab::Reports => vec!["pos.reports"],
+                _ => {
+                    return Err(BusinessError::invalid(
+                        "POS_REQUEST_INVALID",
+                        "Select settings or reports.",
+                    )
+                    .into());
+                }
+            }
+        };
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer.execute_with_sources_deferred(host,proof,self.input(input),WorkAuthorizationRequest{permission:WorkPermissionRequirement::AnyOf(required.into_iter().map(str::to_owned).collect()),module:Some("pos".into()),destination:"pos".into(),api:true},PosWorkspaceSources,move|connection,current|{
+            let holding=holding.clone();let company=company.clone();let clock=clock.clone();let mut query=query.clone();let movement_id=movement_id.clone();Box::pin(async move{
+                if current.holding_id()!=&holding||current.selection().workspace().company_id!=company{return Err(scope().into());}
+                let workspace=current.selection().workspace();
+                let actor=PosReadActor{user_id:current.user_id().as_str().into(),company_id:company.clone(),branch_id:workspace.branch_id.clone(),department_id:workspace.department_id.clone(),permissions:current.command_iam_metadata().permissions.clone(),modules:current.modules().to_vec(),expires_at:current.expires_at()};
+                if actor.department_id.is_some(){return Err(BusinessError::new(FailureKind::Forbidden,"POS_BRANCH_REQUIRED","Select a Company or Branch to read POS reports.").into());}
+                let branch=actor.branch_id.as_ref().map(|b|b.as_str());
+                let accounting=actor.permissions().get("pos.accounting.prepare")==Some(&true)||actor.permissions().get("pos.accounting.approve")==Some(&true);
+                let configure=actor.permissions().get("pos.configure")==Some(&true);
+                let report=tab==PosWorkspaceTab::Reports;
+                let entitlements=workspace_entitlements(connection,&holding,&company,Some(tab),clock.now()).await?;
+                if finance_mode {
+                    if entitlements.package_enforced && !["finance.accounting","finance.pos-posting"].iter().any(|c|entitlements.purchases().get(*c).and_then(|v|v.get("history")).and_then(Value::as_bool)==Some(true)){return Err(BusinessError::new(FailureKind::Forbidden,"PACKAGE_REQUIRED","This package does not permit POS accounting.").into());}
+                }else{entitlements.require_capability(Some(tab))?;}
+                let room_charge_sales=if report {erpx_pms_server::public::native_r3_hospitality_setup_properties::read_pos_room_charge_sales(connection,company.as_str(),branch).await?}else{vec![]};
+                let mut owned=PgPosWorkspaceRead::new(connection).backoffice_owned(&actor,tab,&room_charge_sales).await?;
+                if (query.sale_id.is_some()||movement_id.is_some())&&!["pos.read","pos.reports","finance.read"].iter().any(|p|actor.permissions().get(*p)==Some(&true)){return Err(BusinessError::new(FailureKind::Forbidden,"PERMISSION_REQUIRED","A sale-reading duty is required.").into());}
+                if query.sale_id.is_none(){if let Some(movement)=movement_id{query.sale_id=PgPosWorkspaceRead::new(connection).movement_sale(&actor,&movement).await?;}}
+                if query.sale_id.is_some(){
+                    let selection=PgPosWorkspaceRead::new(connection).front_owned(&actor,&query,false,false,clock.now()).await?;
+                    let sale=selection.sale.ok_or_else(||BusinessError::new(FailureKind::NotFound,"POS_NOT_FOUND","The selected sale is outside this workspace."))?;
+                    if owned.registers.iter().any(|r|r["id"]==sale["register_id"]&&!r["property_id"].is_null()){return Err(BusinessError::new(FailureKind::Unavailable,"POS_HOTEL_WORKSPACE_UNAVAILABLE","The selected sale needs the hotel reader.").into());}
+                    if current.require_permission("finance.approve").is_ok(){
+                        if let Some(payment)=selection.payments.iter().find(|p|p["method"]=="transfer"&&p["state"]=="pending"){
+                            let accounts:Value=serde_json::from_str(sale["accounts_json"].as_str().ok_or_else(unavailable)?).map_err(|_|unavailable())?;
+                            owned.transfer_evidence=erpx_finance_server::public::pos_sources::read_pos_transfer_evidence(connection,company.as_str(),accounts["bank"].as_str().ok_or_else(unavailable)?,sale["currency"].as_str().ok_or_else(unavailable)?,payment["amount_minor"].as_i64().ok_or_else(unavailable)?,payment["reference"].as_str().ok_or_else(unavailable)?,sale["business_date"].as_str().ok_or_else(unavailable)?).await?;
+                        }
+                    }
+                    owned.sale=Some(sale);owned.lines=selection.lines;owned.payments=selection.payments;owned.refunds=selection.refunds;owned.receipt=selection.receipt;
+                }
+                let products=if !report {erpx_commerce_server::public::pos_catalog::read_pos_catalogue_settings_products(connection,&company).await?.iter().map(|p|p.to_wire()).collect()}else{vec![]};
+                let warehouses=if !report {erpx_commerce_server::public::pos_catalog::read_pos_front_warehouses(connection,&company,branch).await?.iter().map(|w|w.to_wire()).collect::<Vec<_>>()}else{vec![]};
+                let warehouse_names=warehouses.iter().map(|w|(w["id"].as_str().unwrap_or_default(),w["name"].clone())).collect::<std::collections::BTreeMap<_,_>>();
+                for register in &mut owned.registers{let name=warehouse_names.get(register["warehouse_id"].as_str().unwrap_or_default()).cloned().unwrap_or(Value::Null);register.as_object_mut().ok_or_else(scope)?.insert("warehouse_name".into(),name);}
+                let stock=if !report {read_availability(connection,company.as_str(),branch).await?.iter().map(|s|serde_json::json!({"warehouse_id":s.warehouse_id,"product_id":s.product_id,"quantity_milli":s.quantity_milli,"reserved_milli":s.reserved_milli,"quarantined_milli":s.quarantined_milli,"available_milli":s.available_milli,"quality_held":s.quarantined_milli>0})).collect()}else{vec![]};
+                let commerce=if accounting {erpx_commerce_server::public::pos_catalog::read_pos_backoffice_settings(connection,&company).await?}else{None};
+                let finance=erpx_finance_server::public::pos_sources::read_pos_backoffice_finance(connection,company.as_str(),accounting,report&&branch.is_none()).await?;
+                let hotel_links=if configure&&!report {erpx_pms_server::public::native_r3_hospitality_setup_properties::read_pos_setup_properties(connection,company.as_str(),branch).await?}else{vec![]};
+                if hotel_links.len()>100{return Err(BusinessError::new(FailureKind::Unavailable,"POS_WORKSPACE_LIMIT","Too many hotel choices.").into());}
+                let branches=if report {erpx_organization_server::public::pos_issuer::read_pos_branches(connection,company.as_str(),branch).await?}else{vec![]};
+                let currency=erpx_commerce_server::public::pos_catalog::read_pos_setup_currency(connection,&company).await?;
+                let company_name=read_company_display_name(connection,company.as_str()).await?;
+                let sources=PosBackofficeExternalSources{products,warehouses,stock,hotel_links,branches,accounts:finance.accounts,charts:finance.charts,bank_accounts:finance.bank_accounts,bank_transactions:finance.bank_transactions,commerce,currency,company_name};
+                let data=assemble_backoffice(&actor,tab,owned,sources,entitlements.purchases(),finance_mode)?;
+                Ok(erpx_pos_server::public::read::PosBackofficeWorkspaceHttpResponse{data,context:context(current)})
+            })
+        }).await
+    }
+
+    pub async fn day_report<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        branch: String,
+        date: String,
+    ) -> Result<PosWorkspaceHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                WorkAuthorizationRequest {
+                    permission: "pos.reports".into(),
+                    module: Some("pos".into()),
+                    destination: "pos".into(),
+                    api: true,
+                },
+                PosWorkspaceSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let branch = branch.clone();
+                    let date = date.clone();
+                    Box::pin(async move {
+                        let workspace = current.selection().workspace();
+                        if current.holding_id() != &holding || workspace.company_id != company {
+                            return Err(scope().into());
+                        }
+                        if workspace.department_id.is_some()
+                            || workspace
+                                .branch_id
+                                .as_ref()
+                                .is_some_and(|b| b.as_str() != branch)
+                        {
+                            return Err(BusinessError::new(
+                                FailureKind::NotFound,
+                                "POS_NOT_FOUND",
+                                "Branch is outside the current workspace.",
+                            )
+                            .into());
+                        }
+                        let entitlements = workspace_entitlements(
+                            connection,
+                            &holding,
+                            &company,
+                            Some(PosWorkspaceTab::Reports),
+                            clock.now(),
+                        )
+                        .await?;
+                        if entitlements.package_enforced
+                            && !["pos.sales", "finance.accounting", "finance.pos-posting"]
+                                .iter()
+                                .any(|c| {
+                                    entitlements
+                                        .purchases()
+                                        .get(*c)
+                                        .and_then(|v| v.get("history"))
+                                        .and_then(Value::as_bool)
+                                        == Some(true)
+                                })
+                        {
+                            return Err(BusinessError::new(
+                                FailureKind::Forbidden,
+                                "PACKAGE_REQUIRED",
+                                "This package does not permit POS reporting.",
+                            )
+                            .into());
+                        }
+                        let report = crate::pos_day_close_http::read_current_day_report(
+                            connection,
+                            company.as_str(),
+                            &branch,
+                            &date,
+                        )
+                        .await?;
+                        Ok(PosWorkspaceHttpResponse {
+                            data: report.value,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
     pub async fn catalogue_settings<Input>(
         &self,
         host: &str,
@@ -825,9 +1026,17 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let clock = self.clock.clone();
         let permission = match command.operation() {
             "settings.save" | "accounting.prepare" => "pos.accounting.prepare",
-            "catalog.save" | "register.save" | "settings.operations" | "settings.schedules" | "table.create" => "pos.configure",
+            "catalog.save"
+            | "register.save"
+            | "settings.operations"
+            | "settings.schedules"
+            | "table.create" => "pos.configure",
             "accounting.approve" => "pos.accounting.approve",
-            "sale.approve_discount" | "shift.review" | "cash.approve" | "refund.approve" | "refund.reject" => "pos.approve",
+            "sale.approve_discount"
+            | "shift.review"
+            | "cash.approve"
+            | "refund.approve"
+            | "refund.reject" => "pos.approve",
             "payment.verify_transfer" => "finance.approve",
             _ => "pos.sell",
         };
@@ -1321,6 +1530,44 @@ impl<C: Clock + Send + Sync + 'static> CashMovementHttpBackend for PosBackend<C>
 }
 
 impl<C: Clock + Send + Sync + 'static> PosWorkspaceHttpBackend for PosBackend<C> {
+    fn read_backoffice<'a>(
+        &'a self,
+        request: erpx_pos_server::public::read::PosBackofficeHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, erpx_pos_server::public::read::PosBackofficeWorkspaceHttpResponse>
+    {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .backoffice_workspace(
+                    request.host,
+                    proof,
+                    move || Ok(selection),
+                    request.query,
+                    request.finance_mode,
+                    request.movement_id,
+                )
+                .await
+                .map_err(business)
+        })
+    }
+    fn read_day_report<'a>(
+        &'a self,
+        request: erpx_pos_server::public::read::PosDayReportHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, PosWorkspaceHttpResponse> {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .day_report(
+                    request.host,
+                    proof,
+                    move || Ok(selection),
+                    request.branch_id,
+                    request.business_date,
+                )
+                .await
+                .map_err(business)
+        })
+    }
     fn read_catalogue<'a>(
         &'a self,
         request: PosWorkspaceHttpRequest<'a>,

@@ -170,3 +170,108 @@ pub async fn read_pos_front_customers(
         })
         .collect()
 }
+
+/// Finance labels needed by POS configuration and reconciliation. Explicit
+/// projections exclude credentials, bank imports and provider payloads.
+#[derive(Default)]
+pub struct PosBackofficeFinanceSource {
+    pub accounts: Vec<serde_json::Value>,
+    pub charts: Vec<serde_json::Value>,
+    pub bank_accounts: Vec<serde_json::Value>,
+    pub bank_transactions: Vec<serde_json::Value>,
+}
+pub async fn read_pos_backoffice_finance(
+    c: &mut PgConnection,
+    company: &str,
+    accounting: bool,
+    reconciliation: bool,
+) -> Result<PosBackofficeFinanceSource, Error> {
+    if !c.is_in_transaction() || company.is_empty() {
+        return Err(PersistenceError::new("POS_FINANCE_SOURCE_INVALID").into());
+    }
+    let mut source = PosBackofficeFinanceSource::default();
+    if accounting {
+        source.accounts=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,code,name,chart_id,category,currency,control_kind FROM finance_accounts WHERE company_id=$1 AND status='active' ORDER BY code,id LIMIT 1001) r")
+            .bind(company).fetch_all(&mut *c).await?;
+        source.charts=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,name,base_currency,status FROM finance_charts WHERE company_id=$1 ORDER BY name,id LIMIT 1001) r")
+            .bind(company).fetch_all(&mut *c).await?;
+        source.bank_accounts = source
+            .accounts
+            .iter()
+            .filter(|r| r["category"] == "asset" && r["control_kind"] == "bank")
+            .cloned()
+            .collect();
+    }
+    if reconciliation {
+        source.bank_transactions=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,transaction_date,description,amount_minor,currency,version FROM finance_bank_transactions WHERE company_id=$1 AND match_status IN ('unmatched','proposed') ORDER BY transaction_date DESC,id LIMIT 200) r")
+            .bind(company).fetch_all(&mut *c).await?;
+    }
+    Ok(source)
+}
+
+/// Ordered Finance witnesses for the POS immutable daily digest. Account IDs
+/// come from POS's current settings; Finance executes its own bounded queries.
+pub struct PosDayFinanceSource {
+    pub journal_rows: Vec<String>,
+    pub cost_minor: i64,
+    pub waste_minor: i64,
+    pub stripe_clearing_minor: i64,
+}
+pub async fn read_pos_day_finance(
+    c: &mut PgConnection,
+    company: &str,
+    branch: &str,
+    date: &str,
+    cogs: Option<&str>,
+    waste: Option<&str>,
+    stripe: Option<&str>,
+) -> Result<PosDayFinanceSource, Error> {
+    use sqlx::Row;
+    if !c.is_in_transaction() {
+        return Err(PersistenceError::new("POS_FINANCE_TRANSACTION_REQUIRED").into());
+    }
+    let rows=sqlx::query("SELECT j.id,j.status,j.entry_date,j.source_id,j.memo,j.version FROM finance_journals j WHERE j.company_id=$1 AND j.entry_date=$2 AND j.source_type='pos' AND EXISTS(SELECT 1 FROM finance_journal_lines l WHERE l.journal_id=j.id AND l.dimension_json::jsonb->>'branchId'=$3) ORDER BY j.id LIMIT 10001").bind(company).bind(date).bind(branch).fetch_all(&mut *c).await?;
+    if rows.len() > 10000 {
+        return Err(PersistenceError::new("POS_DAY_SOURCE_LIMIT").into());
+    }
+    let mut journal_rows = Vec::with_capacity(rows.len());
+    for row in rows {
+        let text = |key: &str| -> Result<String, Error> {
+            let value: Option<String> = row.try_get(key)?;
+            serde_json::to_string(&value)
+                .map_err(|_| PersistenceError::new("POS_FINANCE_SOURCE_INVALID").into())
+        };
+        let version: i64 = row.try_get("version")?;
+        journal_rows.push(format!("{{\"id\":{},\"status\":{},\"entry_date\":{},\"source_id\":{},\"memo\":{},\"version\":{}}}",text("id")?,text("status")?,text("entry_date")?,text("source_id")?,text("memo")?,version));
+    }
+    let mut amounts = Vec::new();
+    for account in [cogs, waste] {
+        // PostgreSQL SUM(bigint) is numeric. Cast the verified integral sum
+        // explicitly; SQLx must not attempt to decode numeric as an int8.
+        amounts.push(sqlx::query_scalar::<_,i64>("SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0)::bigint FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=$1 AND j.entry_date=$2 AND j.status='posted' AND j.source_type='pos' AND l.dimension_json::jsonb->>'branchId'=$3 AND l.account_id=$4").bind(company).bind(date).bind(branch).bind(account).fetch_one(&mut *c).await?);
+    }
+    let stripe_clearing_minor=sqlx::query_scalar("SELECT COALESCE(SUM(l.base_debit_minor-l.base_credit_minor),0)::bigint FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.company_id=$1 AND j.status='posted' AND l.account_id=$2").bind(company).bind(stripe).fetch_one(c).await?;
+    Ok(PosDayFinanceSource {
+        journal_rows,
+        cost_minor: amounts[0],
+        waste_minor: amounts[1],
+        stripe_clearing_minor,
+    })
+}
+
+/// Exact pending-transfer candidates, scoped to the sale's captured bank and
+/// reference. Finance approval is enforced by the current caller authority.
+pub async fn read_pos_transfer_evidence(
+    c: &mut PgConnection,
+    company: &str,
+    bank: &str,
+    currency: &str,
+    amount: i64,
+    reference: &str,
+    date: &str,
+) -> Result<Vec<serde_json::Value>, Error> {
+    if !c.is_in_transaction() {
+        return Err(PersistenceError::new("POS_FINANCE_TRANSACTION_REQUIRED").into());
+    }
+    Ok(sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT t.id,t.transaction_date,t.external_id,t.amount_minor,t.currency,t.version FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=$1 AND s.bank_account=$2 AND t.currency=$3 AND t.amount_minor=$4 AND t.external_id=$5 AND t.transaction_date>=$6 AND t.match_status IN ('unmatched','proposed') ORDER BY t.transaction_date DESC,t.id LIMIT 10) r").bind(company).bind(bank).bind(currency).bind(amount).bind(reference).bind(date).fetch_all(c).await?)
+}

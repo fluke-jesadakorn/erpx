@@ -26,6 +26,7 @@ use crate::domain::commands::{
     source_invalid, valid_uuid, version_conflict,
 };
 use crate::domain::options::{modifier_recipe_parts, select_modifiers};
+use erpx_platform_shared_server::public::RecordId;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use std::future::Future;
 
@@ -921,6 +922,7 @@ async fn post_pair<R, F>(
     finance: &mut F,
     actor: &PosActor,
     settings: &PosSettings,
+    branch_id: &str,
     business_date: &str,
     source_key: &str,
     source_id: &str,
@@ -937,7 +939,7 @@ where
     let accounts = accounts(settings).map_err(R::Error::from)?;
     let request = PosJournalRequest {
         company_id: actor.company_id.clone(),
-        branch_id: actor.branch_id.clone(),
+        branch_id: Some(RecordId::new(branch_id).map_err(|_| source_invalid())?),
         chart_id: accounts.chart_id,
         currency: settings.currency.clone(),
         business_date: business_date.to_owned(),
@@ -1356,6 +1358,7 @@ where
             finance,
             actor,
             &settings,
+            &shift.branch_id,
             &shift.business_date,
             &format!("shift:{}", shift.id),
             &shift.id,
@@ -1429,6 +1432,7 @@ where
         finance,
         actor,
         &settings,
+        &shift.branch_id,
         &shift.business_date,
         &format!("cash:{}", movement.id),
         &shift.id,
@@ -2016,7 +2020,10 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult::new(actor.company_id.as_str().to_owned(), Some(input.expected_version + 1)))
+    Ok(PosResult::new(
+        actor.company_id.as_str().to_owned(),
+        Some(input.expected_version + 1),
+    ))
 }
 
 async fn accounting_approve<R>(
@@ -2251,7 +2258,7 @@ where
         .into());
     }
     let product = &snapshot.product;
-    ensure_menu_available(actor,product,repository,now).await?;
+    ensure_menu_available(actor, product, repository, now).await?;
     if input
         .expected_catalog_version
         .is_some_and(|version| version != product.catalog_version)
@@ -2391,10 +2398,22 @@ where
         )
         .into());
     }
-    if input.modifier_ids.is_none()&&input.modifier_selections.is_none()&&input.quantity_milli>line.quantity_milli {
-        let product=&catalog.filter(|snapshot|snapshot.register_id==sale.register_id&&snapshot.product.id==line.product_id)
-            .ok_or_else(||request_invalid("POS_PRODUCT_UNAVAILABLE","This menu is no longer available for additional quantities."))?.product;
-        ensure_menu_available(actor,product,repository,now).await?;
+    if input.modifier_ids.is_none()
+        && input.modifier_selections.is_none()
+        && input.quantity_milli > line.quantity_milli
+    {
+        let product = &catalog
+            .filter(|snapshot| {
+                snapshot.register_id == sale.register_id && snapshot.product.id == line.product_id
+            })
+            .ok_or_else(|| {
+                request_invalid(
+                    "POS_PRODUCT_UNAVAILABLE",
+                    "This menu is no longer available for additional quantities.",
+                )
+            })?
+            .product;
+        ensure_menu_available(actor, product, repository, now).await?;
     }
     if input.modifier_ids.is_some() || input.modifier_selections.is_some() {
         let product = &catalog
@@ -2408,7 +2427,7 @@ where
                 )
             })?
             .product;
-        ensure_menu_available(actor,product,repository,now).await?;
+        ensure_menu_available(actor, product, repository, now).await?;
         if input.expected_price_minor != Some(product.price_minor)
             || input.expected_catalog_version != Some(product.catalog_version)
         {
@@ -3128,7 +3147,9 @@ where
         finance
             .post_journal(&PosJournalRequest {
                 company_id: actor.company_id.clone(),
-                branch_id: actor.branch_id.clone(),
+                branch_id: Some(
+                    RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?,
+                ),
                 chart_id: accounts.chart_id,
                 currency: sale.currency.clone(),
                 business_date: sale.business_date.clone(),
@@ -3362,7 +3383,9 @@ where
                 finance
                     .post_journal(&PosJournalRequest {
                         company_id: actor.company_id.clone(),
-                        branch_id: actor.branch_id.clone(),
+                        branch_id: Some(
+                            RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?,
+                        ),
                         chart_id: settings_chart_id(&settings)?,
                         currency: sale.currency.clone(),
                         business_date: sale.business_date.clone(),
@@ -3399,7 +3422,7 @@ where
     finance
         .post_journal(&PosJournalRequest {
             company_id: actor.company_id.clone(),
-            branch_id: actor.branch_id.clone(),
+            branch_id: Some(RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?),
             chart_id: settings_chart_id(&settings)?,
             currency: sale.currency.clone(),
             business_date: sale.business_date.clone(),
@@ -3436,7 +3459,9 @@ where
         finance
             .post_journal(&PosJournalRequest {
                 company_id: actor.company_id.clone(),
-                branch_id: actor.branch_id.clone(),
+                branch_id: Some(
+                    RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?,
+                ),
                 chart_id: settings_chart_id(&settings)?,
                 currency: sale.currency.clone(),
                 business_date: sale.business_date.clone(),
@@ -3658,7 +3683,7 @@ where
     finance
         .post_journal(&PosJournalRequest {
             company_id: actor.company_id.clone(),
-            branch_id: actor.branch_id.clone(),
+            branch_id: Some(RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?),
             chart_id: accounts.chart_id,
             currency: sale.currency.clone(),
             business_date: sale.business_date.clone(),
@@ -3992,7 +4017,10 @@ where
                     finance
                         .post_journal(&PosJournalRequest {
                             company_id: actor.company_id.clone(),
-                            branch_id: actor.branch_id.clone(),
+                            branch_id: Some(
+                                RecordId::new(sale.branch_id.as_str())
+                                    .map_err(|_| source_invalid())?,
+                            ),
                             chart_id: accounts.chart_id.clone(),
                             currency: sale.currency.clone(),
                             business_date: refund.accounting_date.clone(),
@@ -4053,7 +4081,7 @@ where
     finance
         .post_journal(&PosJournalRequest {
             company_id: actor.company_id.clone(),
-            branch_id: actor.branch_id.clone(),
+            branch_id: Some(RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?),
             chart_id: accounts.chart_id.clone(),
             currency: sale.currency.clone(),
             business_date: refund.accounting_date.clone(),
@@ -4144,7 +4172,9 @@ where
         finance
             .post_journal(&PosJournalRequest {
                 company_id: actor.company_id.clone(),
-                branch_id: actor.branch_id.clone(),
+                branch_id: Some(
+                    RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?,
+                ),
                 chart_id: accounts.chart_id.clone(),
                 currency: sale.currency.clone(),
                 business_date: refund.accounting_date.clone(),

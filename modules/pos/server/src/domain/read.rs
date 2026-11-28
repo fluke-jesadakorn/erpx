@@ -398,7 +398,7 @@ pub struct PosRegisterRow {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosSettingsRow {
-    pub catalogue_schedules_json:String,
+    pub catalogue_schedules_json: String,
     pub enabled: bool,
     pub currency: String,
     pub timezone: String,
@@ -624,7 +624,8 @@ fn valid_register(register: &PosRegisterRow, actor: &PosReadActor) -> bool {
 }
 
 fn valid_settings(settings: &PosSettingsRow) -> bool {
-    crate::domain::schedule::parse_menu_schedule_profiles(&settings.catalogue_schedules_json).is_ok()
+    crate::domain::schedule::parse_menu_schedule_profiles(&settings.catalogue_schedules_json)
+        .is_ok()
         && currency(&settings.currency)
         && text(&settings.timezone, 100)
         && (0..=10_000).contains(&settings.cashier_discount_bps)
@@ -1152,7 +1153,7 @@ fn civil_date(days: i64) -> String {
 /// above keeps its original contract; front consumers use a distinct endpoint.
 #[derive(Clone, Debug)]
 pub struct PosFrontCatalogRow {
-    pub schedule_json:String,
+    pub schedule_json: String,
     pub product_id: String,
     pub barcode: Option<String>,
     pub category: String,
@@ -1168,7 +1169,7 @@ pub struct PosFrontCatalogRow {
 
 #[derive(Clone, Debug, Default)]
 pub struct PosFrontOwnedSource {
-    pub local_time:Option<crate::domain::schedule::PosMenuLocalTime>,
+    pub local_time: Option<crate::domain::schedule::PosMenuLocalTime>,
     pub catalog: Vec<PosFrontCatalogRow>,
     pub tables: Vec<Value>,
     pub kitchen: Vec<Value>,
@@ -1660,4 +1661,316 @@ pub fn assemble_catalogue_settings(
             .map(PosRegisterRow::to_wire)
             .collect(),
     })
+}
+
+/// Full settings/report contract. Empty daily-operation fields are deliberately
+/// unqueried on these tabs, matching tab-specific workspace semantics.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PosBackofficeWorkspace {
+    pub hotel_links: Vec<Value>,
+    pub currency: Option<String>,
+    pub sales_page: Option<Value>,
+    pub permissions: BTreeMap<&'static str, bool>,
+    pub user_id: String,
+    pub settings: Option<Value>,
+    pub commerce: Option<Value>,
+    pub available_tender_methods: Vec<String>,
+    pub room_charge_enabled: bool,
+    pub registers: Vec<Value>,
+    pub products: Vec<Value>,
+    pub warehouses: Vec<Value>,
+    pub shifts: Vec<Value>,
+    pub tables: Vec<Value>,
+    pub sales: Vec<Value>,
+    pub sale: Option<Value>,
+    pub tax_document_invoice_id: Option<String>,
+    pub lines: Vec<Value>,
+    pub payments: Vec<Value>,
+    pub transfer_evidence: Vec<Value>,
+    pub room_charge: Option<Value>,
+    pub room_charge_stays: Vec<Value>,
+    pub kitchen: Vec<Value>,
+    pub refunds: Vec<Value>,
+    pub cash_movements: Vec<Value>,
+    pub stock: Vec<Value>,
+    pub jobs: Vec<Value>,
+    pub reports: Vec<Value>,
+    pub payment_mix: Vec<Value>,
+    pub company_name: String,
+    pub bank_transactions: Vec<Value>,
+    pub customers: Vec<Value>,
+    pub receipt: Option<Value>,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub branches: Vec<Value>,
+    pub day_closes: Vec<Value>,
+    pub accounts: Vec<Value>,
+    pub charts: Vec<Value>,
+    pub bank_accounts: Vec<Value>,
+    pub settlement_connection: Option<Value>,
+    pub connection: Option<Value>,
+    pub settlements: Vec<Value>,
+    pub front_setup: Option<PosFrontSetup>,
+    pub front_ready: Option<bool>,
+    pub purchases: Value,
+}
+
+#[derive(Default)]
+pub struct PosBackofficeOwnedSource {
+    pub transfer_evidence: Vec<Value>,
+    pub sale: Option<Value>,
+    pub lines: Vec<Value>,
+    pub payments: Vec<Value>,
+    pub refunds: Vec<Value>,
+    pub receipt: Option<Value>,
+    pub settings: Option<Value>,
+    pub registers: Vec<Value>,
+    pub catalogue: Vec<Value>,
+    pub tables: Vec<Value>,
+    pub jobs: Vec<Value>,
+    pub reports: Vec<Value>,
+    pub payment_mix: Vec<Value>,
+    pub day_closes: Vec<Value>,
+    pub connection: Option<Value>,
+    pub settlement_connection: Option<Value>,
+    pub settlements: Vec<Value>,
+}
+#[derive(Default)]
+pub struct PosBackofficeExternalSources {
+    pub products: Vec<Value>,
+    pub warehouses: Vec<Value>,
+    pub stock: Vec<Value>,
+    pub hotel_links: Vec<Value>,
+    pub branches: Vec<Value>,
+    pub accounts: Vec<Value>,
+    pub charts: Vec<Value>,
+    pub bank_accounts: Vec<Value>,
+    pub bank_transactions: Vec<Value>,
+    pub commerce: Option<Value>,
+    pub currency: Option<String>,
+    pub company_name: String,
+}
+fn valid_backoffice_value(value: &Value) -> bool {
+    match value {
+        Value::Number(n) => n
+            .as_i64()
+            .is_some_and(|n| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&n)),
+        Value::Array(rows) => rows.len() <= 1000 && rows.iter().all(valid_backoffice_value),
+        Value::Object(map) => map.iter().all(|(key, value)| {
+            !matches!(
+                key.as_str(),
+                "secret_json"
+                    | "payload_json"
+                    | "details_json"
+                    | "access_token"
+                    | "refresh_token"
+                    | "client_secret"
+            ) && valid_backoffice_value(value)
+        }),
+        _ => true,
+    }
+}
+fn backoffice_rows(rows: Vec<Value>) -> Result<Vec<Value>, BusinessError> {
+    if rows.len() > 1000 {
+        return Err(limit_exceeded());
+    }
+    if rows
+        .iter()
+        .any(|r| !r.is_object() || !valid_backoffice_value(r))
+    {
+        return Err(source_invalid());
+    }
+    Ok(rows)
+}
+pub fn assemble_backoffice(
+    actor: &PosReadActor,
+    tab: PosWorkspaceTab,
+    mut owned: PosBackofficeOwnedSource,
+    mut sources: PosBackofficeExternalSources,
+    purchases: Value,
+    finance_mode: bool,
+) -> Result<PosBackofficeWorkspace, BusinessError> {
+    let report = tab == PosWorkspaceTab::Reports;
+    if owned.catalogue.len() > 1000 {
+        return Err(limit_exceeded());
+    }
+    if !matches!(tab, PosWorkspaceTab::Settings | PosWorkspaceTab::Reports) {
+        return Err(request_invalid());
+    }
+    if actor.department_id.is_some() {
+        return Err(branch_required());
+    }
+    let accounting = actor.has("pos.accounting.prepare") || actor.has("pos.accounting.approve");
+    let configure = actor.has("pos.configure");
+    let reports = actor.has("pos.reports") || (finance_mode && actor.has("finance.read"));
+    if (report && !reports)
+        || (!report
+            && !configure
+            && !accounting
+            && !actor.has("pos.payments.configure")
+            && !(finance_mode && actor.has("finance.read")))
+    {
+        return Err(permission_required());
+    }
+    if sources.company_name.is_empty() {
+        return Err(source_invalid());
+    }
+    if sources
+        .products
+        .iter()
+        .chain(&sources.warehouses)
+        .any(|r| r["company_id"].as_str() != Some(actor.company_id.as_str()))
+    {
+        return Err(source_invalid());
+    }
+    if let Some(settings) = owned.settings.as_mut() {
+        if !accounting && !reports {
+            settings
+                .as_object_mut()
+                .ok_or_else(source_invalid)?
+                .remove("accounts_json");
+        }
+    }
+    // Labels and posting configuration are only for accounting duties. A
+    // configurator can still manage operational settings without Finance grants.
+    if !accounting {
+        sources.accounts.clear();
+        sources.charts.clear();
+        sources.bank_accounts.clear();
+        sources.commerce = None;
+    }
+    if report {
+        sources.products.clear();
+        sources.stock.clear();
+        owned.tables.clear();
+    }
+    let catalogue: BTreeMap<_, _> = owned
+        .catalogue
+        .iter()
+        .map(|r| Ok((r["product_id"].as_str().ok_or_else(source_invalid)?, r)))
+        .collect::<Result<_, BusinessError>>()?;
+    let mut products = Vec::new();
+    for mut product in sources.products {
+        let map = product.as_object_mut().ok_or_else(source_invalid)?;
+        let id = map
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(source_invalid)?
+            .to_owned();
+        let row = catalogue.get(id.as_str());
+        for (key, default) in [
+            ("barcode", Value::Null),
+            ("category", json!("")),
+            ("kind", json!("stock")),
+            ("station", json!("Kitchen")),
+            ("recipe_json", json!("[]")),
+            ("modifiers_json", json!("[]")),
+            ("tax_inclusive", json!(false)),
+            ("enabled", json!(false)),
+            ("image_id", Value::Null),
+            ("schedule_json", json!("{}")),
+            ("register_ids_json", json!("[]")),
+        ] {
+            map.insert(
+                key.into(),
+                row.and_then(|r| r.get(key)).cloned().unwrap_or(default),
+            );
+        }
+        map.insert(
+            "catalog_version".into(),
+            row.and_then(|r| r.get("version"))
+                .cloned()
+                .unwrap_or(json!(0)),
+        );
+        map.insert("configured".into(), json!(row.is_some()));
+        if !configure {
+            product = front_public_value(product)?;
+        }
+        products.push(product);
+    }
+    let selected = owned.sale.as_ref();
+    let invoice = selected
+        .filter(|sale| sale["state"] == "completed")
+        .and_then(|sale| sale.get("invoice_id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let public_rows = |rows: Vec<Value>| -> Result<Vec<Value>, BusinessError> {
+        backoffice_rows(
+            rows.into_iter()
+                .map(front_public_value)
+                .collect::<Result<Vec<_>, _>>()?,
+        )
+    };
+    let sale = owned
+        .sale
+        .map(|mut sale| {
+            if !accounting && !reports {
+                sale = front_public_value(sale)?;
+            }
+            Ok::<_, BusinessError>(sale)
+        })
+        .transpose()?;
+    let settings = owned.settings;
+    let currency = settings
+        .as_ref()
+        .and_then(|s| s["currency"].as_str())
+        .map(str::to_owned)
+        .or(sources.currency);
+    let result = PosBackofficeWorkspace {
+        hotel_links: backoffice_rows(sources.hotel_links)?,
+        currency,
+        sales_page: None,
+        permissions: actor.permissions(),
+        user_id: actor.user_id.clone(),
+        settings,
+        commerce: sources.commerce,
+        available_tender_methods: vec![],
+        room_charge_enabled: false,
+        registers: backoffice_rows(owned.registers)?,
+        products: backoffice_rows(products)?,
+        warehouses: backoffice_rows(sources.warehouses)?,
+        shifts: vec![],
+        tables: backoffice_rows(owned.tables)?,
+        sales: vec![],
+        sale,
+        tax_document_invoice_id: invoice,
+        lines: public_rows(owned.lines)?,
+        payments: public_rows(owned.payments)?,
+        transfer_evidence: if actor.has("finance.approve") {
+            backoffice_rows(owned.transfer_evidence)?
+        } else {
+            vec![]
+        },
+        room_charge: None,
+        room_charge_stays: vec![],
+        kitchen: vec![],
+        refunds: public_rows(owned.refunds)?,
+        cash_movements: vec![],
+        stock: backoffice_rows(sources.stock)?,
+        jobs: backoffice_rows(owned.jobs)?,
+        reports: backoffice_rows(owned.reports)?,
+        payment_mix: backoffice_rows(owned.payment_mix)?,
+        company_name: sources.company_name,
+        bank_transactions: backoffice_rows(sources.bank_transactions)?,
+        customers: vec![],
+        receipt: owned.receipt.map(front_public_value).transpose()?,
+        company_id: actor.company_id.as_str().into(),
+        branch_id: actor.branch_id.as_ref().map(|b| b.as_str().into()),
+        branches: backoffice_rows(sources.branches)?,
+        day_closes: backoffice_rows(owned.day_closes)?,
+        accounts: backoffice_rows(sources.accounts)?,
+        charts: backoffice_rows(sources.charts)?,
+        bank_accounts: backoffice_rows(sources.bank_accounts)?,
+        settlement_connection: owned.settlement_connection,
+        connection: owned.connection,
+        settlements: backoffice_rows(owned.settlements)?,
+        front_setup: None,
+        front_ready: None,
+        purchases,
+    };
+    if !valid_backoffice_value(&serde_json::to_value(&result).map_err(|_| source_invalid())?) {
+        return Err(source_invalid());
+    }
+    Ok(result)
 }

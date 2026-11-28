@@ -36,6 +36,7 @@ pub struct PosJournalPosting {
     pub business_date: String,
     pub source_key: String,
     pub source_id: String,
+    pub branch_id: String,
     pub memo: String,
     pub lines: Vec<PosJournalLine>,
 }
@@ -108,6 +109,12 @@ pub async fn post_pos_journal<C: Clock + Sync>(
     clock: &C,
     posting: &PosJournalPosting,
 ) -> Result<String, Error> {
+    if posting.branch_id.is_empty() || posting.branch_id.len() > 200 {
+        return Err(invalid(
+            "POS_FINANCE_BRANCH_REQUIRED",
+            "The POS source branch is required.",
+        ));
+    }
     if !c.is_in_transaction() {
         return Err(
             erpx_platform_runtime_server::public::postgres::PersistenceError::new(
@@ -149,7 +156,10 @@ pub async fn post_pos_journal<C: Clock + Sync>(
                         "The POS posting amount is invalid.",
                     )
                 })?,
-                dimensions: None,
+                dimensions: Some(std::collections::BTreeMap::from([(
+                    "branchId".to_owned(),
+                    posting.branch_id.clone(),
+                )])),
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;

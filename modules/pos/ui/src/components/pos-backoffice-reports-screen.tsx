@@ -128,13 +128,13 @@ export function BackofficePosConsoleReportsScreen({context}: {context: Backoffic
   const {data, api, base, busy, online, send, erpBase, money, currency, can} = context;
   return <FrontLocalizedTree>{(
                 <>
-                  <PosDayClosePanel
+                  {can("pos.reports")&&<PosDayClosePanel
                     data={data}
                     api={api}
                     base={base}
                     busy={busy || !online}
                     send={send}
-                  />
+                  />}
                   <FeatureWidget
                     id="pos-sales-by-date-and-register"
                     title="Sales by date and register"

@@ -4,3 +4,9 @@ pub use crate::adapters::pos_sources::{
     read_open_period_for_date, read_pos_bank_transaction,
 };
 pub use crate::adapters::pos_sources::{PosFrontCustomerSource, read_pos_front_customers};
+
+pub use crate::adapters::pos_sources::{PosBackofficeFinanceSource, read_pos_backoffice_finance};
+
+pub use crate::adapters::pos_sources::{PosDayFinanceSource, read_pos_day_finance};
+
+pub use crate::adapters::pos_sources::read_pos_transfer_evidence;

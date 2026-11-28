@@ -34,14 +34,14 @@ async function readNativePosWorkspace(
   incoming: Pick<Headers, 'get'>,
   query: URLSearchParams,
   signal?: AbortSignal,
-  front = false,
+  front: boolean | "backoffice-workspace" | "day-report" = false,
 ): Promise<unknown | undefined> {
   const raw = process.env.ERPX_NATIVE_POS_CASH_CONFIG;
   if (raw === undefined) {
-    if (front) throw new NativePosCashError('NATIVE_POS_FRONT_WORKSPACE_UNAVAILABLE',503,'The front POS workspace is unavailable.');
+    if (front !== false) throw new NativePosCashError(front==='day-report'?'NATIVE_POS_DAY_REPORT_UNAVAILABLE':front==='backoffice-workspace'?'NATIVE_POS_BACKOFFICE_WORKSPACE_UNAVAILABLE':'NATIVE_POS_FRONT_WORKSPACE_UNAVAILABLE',503,'The POS workspace is unavailable.');
     return undefined;
   }
-  if (WORKSPACE_UNSUPPORTED_QUERY.some((key) => query.get(key) !== null))
+  if (typeof front==='boolean' && WORKSPACE_UNSUPPORTED_QUERY.some((key) => query.get(key) !== null))
     throw new NativePosCashError('NATIVE_POS_WORKSPACE_UNSUPPORTED_QUERY', 422);
   const config = resolveNativePosCashConfiguration(nativePosCashConfiguration(raw));
   const host = incoming.get('host');
@@ -56,10 +56,10 @@ async function readNativePosWorkspace(
   if (origin && origin !== target.origin)
     throw new NativePosCashError('ORIGIN_FORBIDDEN', 403);
   const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/pos/${front ? 'front-workspace' : 'workspace'}`,
+    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/pos/${typeof front==='string'?front:front?'front-workspace':'workspace'}`,
     config.base,
   );
-  for (const key of ['sale', 'q', 'tab', 'limit']) {
+  for (const key of front==='day-report'?['branch','date']:front==='backoffice-workspace'?['tab','finance','sale','q','cursor','movement']:['sale', 'q', 'tab', 'limit']) {
     const value = query.get(key);
     if (value !== null) url.searchParams.set(key, value);
   }
@@ -214,5 +214,70 @@ export async function nativePosFrontWorkspace(actor:WorkContext,incoming:Pick<He
   }
   catch(error){if(error instanceof NativePosCashError)throw new ApiError(error.status??503,error.code,error.message);throw new ApiError(503,'NATIVE_POS_FRONT_WORKSPACE_UNAVAILABLE','The front POS workspace is unavailable.');}
   if(!validPosFrontWorkspace(value)||value.companyId!==actor.companyId||value.userId!==actor.userId||value.branchId!==actor.branchId)throw new ApiError(503,'NATIVE_POS_FRONT_WORKSPACE_RESPONSE_INVALID','The front POS response is incomplete.');
+  return value;
+}
+
+const BACKOFFICE_NULLS=['salesPage','roomCharge','frontSetup','frontReady'] as const;
+const BACKOFFICE_DAILY_ARRAYS=['shifts','sales','roomChargeStays','kitchen','cashMovements','customers'] as const;
+const BACKOFFICE_SECRETS=new Set(['secret_json','payload_json','details_json','access_token','refresh_token','client_secret']);
+function validBackofficeValue(value:unknown):boolean {
+  if(typeof value==='number')return Number.isSafeInteger(value);
+  if(Array.isArray(value))return value.length<=1000&&value.every(validBackofficeValue);
+  if(record(value))return Object.entries(value).every(([key,child])=>!BACKOFFICE_SECRETS.has(key)&&validBackofficeValue(child));
+  return value===null||typeof value==='string'||typeof value==='boolean';
+}
+export function validPosBackofficeWorkspace(value:unknown):value is PosWorkspace {
+  if(!record(value)||!validBackofficeValue(value)||!FRONT_ARRAYS.every(key=>Array.isArray(value[key])&&(value[key] as unknown[]).every(record))||!BACKOFFICE_NULLS.every(key=>value[key]===null)||!BACKOFFICE_DAILY_ARRAYS.every(key=>(value[key] as unknown[]).length===0))return false;
+  if(typeof value.companyId!=='string'||typeof value.userId!=='string'||typeof value.companyName!=='string'||!value.companyName||(value.branchId!==null&&typeof value.branchId!=='string')||(value.currency!==null&&!(typeof value.currency==='string'&&/^[A-Z]{3}$/.test(value.currency)))||value.roomChargeEnabled!==false)return false;
+  if(!record(value.permissions)||!['pos.read','pos.sell','pos.kitchen','pos.approve','pos.configure','pos.accounting.prepare','pos.accounting.approve','pos.payments.configure','pos.reports','finance.read','finance.write','finance.approve','pms.approve'].every(key=>typeof value.permissions==='object'&&typeof (value.permissions as Record<string,unknown>)[key]==='boolean'))return false;
+  if(value.settings!==null&&(!record(value.settings)||typeof value.settings.enabled!=='boolean'||typeof value.settings.currency!=='string'||typeof value.settings.timezone!=='string'||!Number.isSafeInteger(value.settings.version)))return false;
+  if((value.commerce!==null&&!record(value.commerce))||(value.connection!==null&&!record(value.connection))||(value.settlementConnection!==null&&!record(value.settlementConnection)))return false;
+  if(value.sale!==null&&!record(value.sale))return false;
+  if(value.taxDocumentInvoiceId!==null&&typeof value.taxDocumentInvoiceId!=='string')return false;
+  if(value.receipt!==null&&(!record(value.receipt)||value.receipt.schema!==1||!Array.isArray(value.receipt.lines)||!Array.isArray(value.receipt.payments)))return false;
+  const permissions=value.permissions as Record<string,boolean>;
+  const accounting=permissions['pos.accounting.prepare']||permissions['pos.accounting.approve'];
+  const reporting=permissions['pos.reports']||permissions['finance.read'];
+  if(!accounting&&(value.commerce!==null||['accounts','charts','bankAccounts'].some(key=>(value[key] as unknown[]).length>0)))return false;
+  if(!accounting&&!reporting&&record(value.settings)&&'accounts_json' in value.settings)return false;
+  if(!permissions['pos.payments.configure']&&value.connection!==null)return false;
+  if(!permissions['finance.approve']&&(value.transferEvidence as unknown[]).length>0)return false;
+  if(value.branchId!==null&&(['settlements','bankTransactions'].some(key=>(value[key] as unknown[]).length>0)||value.settlementConnection!==null))return false;
+  if(!permissions['pos.configure']){
+    for(const product of value.products as Record<string,unknown>[]){
+      if('recipe_json' in product)return false;
+      if(typeof product.modifiers_json==='string'){
+        try{const parsed:unknown=JSON.parse(product.modifiers_json);const hasIngredients=(item:unknown):boolean=>Array.isArray(item)?item.some(hasIngredients):record(item)?Object.entries(item).some(([key,child])=>key==='ingredients'||hasIngredients(child)):false;if(hasIngredients(parsed))return false;}catch{return false;}
+      }
+    }
+  }
+  return Array.isArray(value.availableTenderMethods)&&value.availableTenderMethods.length===0;
+}
+export async function nativePosBackofficeWorkspace(actor:WorkContext,incoming:Pick<Headers,'get'>,query:URLSearchParams,signal?:AbortSignal):Promise<PosWorkspace>{
+  const tab=query.get('tab');
+  if(!['settings','reports'].includes(tab??''))throw new ApiError(422,'NATIVE_POS_BACKOFFICE_QUERY_INVALID','Choose settings or reports.');
+  let value:unknown;
+  try{value=await readNativePosWorkspace(actor,incoming,query,signal,'backoffice-workspace');}
+  catch(error){if(error instanceof NativePosCashError)throw new ApiError(error.status??503,error.code,error.message);throw new ApiError(503,'NATIVE_POS_BACKOFFICE_WORKSPACE_UNAVAILABLE','POS settings and reports are unavailable.');}
+  if(!validPosBackofficeWorkspace(value)||value.companyId!==actor.companyId||value.userId!==actor.userId||value.branchId!==actor.branchId||(query.get('sale')&&value.sale?.id!==query.get('sale')))throw new ApiError(503,'NATIVE_POS_BACKOFFICE_RESPONSE_INVALID','The POS settings/report response is incomplete.');
+  return value;
+}
+export type PosDayReport={
+  companyId:string;branchId:string;businessDate:string;currency:string;digest:string;
+  totals:{bills:number;grossMinor:number;discountMinor:number;salesMinor:number;taxMinor:number;refundMinor:number;refundTaxMinor:number;netTaxMinor:number;netMinor:number;costMinor:number;wasteMinor:number;cashVarianceMinor:number;roomChargeMinor:number;received:Record<string,number>;returned:Record<string,number>};
+  blockers:Array<{code:string;id:string;message:string}>;
+  sources:Record<'sales'|'shifts'|'payments'|'refunds'|'refundPayments'|'stockMoves'|'journals'|'kitchen'|'pendingCash',import('@erpx/pos-server/public/pos-core').PosRow[]>;
+  pendingPayouts:import('@erpx/pos-server/public/pos-core').PosRow[];stripeClearingMinor:number;
+};
+export function validPosDayReport(value:unknown):value is PosDayReport {
+  if(!record(value)||!validBackofficeValue(value)||!['companyId','branchId','businessDate','currency','digest'].every(key=>typeof value[key]==='string')||!/^[a-f0-9]{64}$/.test(String(value.digest))||!record(value.totals)||!record(value.sources)||!Array.isArray(value.blockers)||!Array.isArray(value.pendingPayouts)||!Number.isSafeInteger(value.stripeClearingMinor))return false;
+  const totals=value.totals,sources=value.sources;
+  return ['bills','grossMinor','discountMinor','salesMinor','taxMinor','refundMinor','refundTaxMinor','netTaxMinor','netMinor','costMinor','wasteMinor','cashVarianceMinor','roomChargeMinor'].every(key=>Number.isSafeInteger(totals[key]))&&['received','returned'].every(key=>record(totals[key])&&Object.values(totals[key]).every(Number.isSafeInteger))&&['sales','shifts','payments','refunds','refundPayments','stockMoves','journals','kitchen','pendingCash'].every(key=>Array.isArray(sources[key])&&sources[key].every(record))&&value.blockers.every(row=>record(row)&&['code','id','message'].every(key=>typeof row[key]==='string'));
+}
+export async function nativePosDayReport(actor:WorkContext,incoming:Pick<Headers,'get'>,query:URLSearchParams,signal?:AbortSignal):Promise<PosDayReport>{
+  let value:unknown;
+  try{value=await readNativePosWorkspace(actor,incoming,query,signal,'day-report');}
+  catch(error){if(error instanceof NativePosCashError)throw new ApiError(error.status??503,error.code,error.message);throw new ApiError(503,'NATIVE_POS_DAY_REPORT_UNAVAILABLE','The POS day report is unavailable.');}
+  if(!validPosDayReport(value)||value.companyId!==actor.companyId||value.branchId!==query.get('branch')||value.businessDate!==query.get('date')||(actor.branchId!==null&&value.branchId!==actor.branchId))throw new ApiError(503,'NATIVE_POS_DAY_REPORT_RESPONSE_INVALID','The POS day report response is incomplete.');
   return value;
 }
