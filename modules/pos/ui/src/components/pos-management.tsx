@@ -4,7 +4,7 @@ import {FormDrawer} from "@erpx/platform-ui/components/dialog";
 import {parsePosOptions,parsePosMenuSchedule,parsePosMenuProfiles,posMenuDays,posPriceMinor,type PosMenuSchedule,parsePosCatalogueSettings,type PosCatalogueSettingsView} from "../lib/pos-options";
 import { FormDisclosure } from "@erpx/platform-ui/components/form-disclosure";
 import { ActionLink as UiActionLink } from "@erpx/platform-ui/components/foundation";
-import { Button as UiButton, Field, Select, TextInput } from "@erpx/platform-ui/components/foundation";
+import { Button as UiButton, Field, Select, TextInput, TextArea } from "@erpx/platform-ui/components/foundation";
 import { FeatureWidget as FeatureWidgetBase } from "@erpx/platform-shared-ui/components/features/feature-page";
 import { accountKeys, type PosAccounts } from "@erpx/pos-server/public/rules/pos";
 import { posCommerceAccountDefaults, posGeneratedAccountSpecs } from "@erpx/pos-ui/lib/pos-bootstrap";
@@ -1476,6 +1476,7 @@ function ServicePolicySettings({data,busy,send,canPrepare}:{data:PosWorkspace;bu
  try{const value:unknown=JSON.parse(s(stored??{},"service_policy_json"));if(value&&typeof value==='object'&&!Array.isArray(value))policy=value as Record<string,unknown>;}catch{}
  if(!stored||!policy)return <p role="status">Pricing policy is unavailable. Reload Company settings before editing.</p>;
  const captured=draft?.policy??policy;
+ const choiceStyle={width:18,height:18,minHeight:18,padding:0,flexShrink:0};
  const accounts:PosAccounts=JSON.parse(s(stored,"accounts_json")||"{}");
  async function save(event:FormEvent<HTMLFormElement>){
   event.preventDefault();setError("");const element=event.currentTarget,form=new FormData(element),image=JSON.stringify(Array.from(form));
@@ -1491,22 +1492,22 @@ function ServicePolicySettings({data,busy,send,canPrepare}:{data:PosWorkspace;bu
   <p>{captured.demoDefault?'Demo default — pending restaurant confirmation. ':''}{String(captured.provenance??'')}</p>
   <p>Changes apply to new bills after independent accounting approval. Open bills keep their captured policy.</p>
   {canPrepare&&<Button type="button" disabled={busy} onClick={()=>{setError("");setDraft({version:n(stored,"version"),policy:{...policy}});setEditing(true);}}>Prepare pricing policy</Button>}
-  {editing&&<FormDrawer appearance="standard" open title="Company gratuity and substitution policy" onClose={()=>{setEditing(false);setDraft(null);}} dismissDisabled={busy}><form className={styles.fields} onSubmit={event=>void save(event)}>
-   <Field appearance="standard"><input name="enabled" type="checkbox" defaultChecked={Boolean(captured.enabled)}/> Enable mandatory gratuity</Field>
+  {editing&&<FormDrawer appearance="standard" open title="Company gratuity and substitution policy" onClose={()=>{setEditing(false);setDraft(null);}} dismissDisabled={busy}><form style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 18rem), 1fr))',gap:'1.25rem',alignItems:'start',minWidth:0}} onSubmit={event=>void save(event)}>
+   <Field appearance="standard" orientation="inline" style={{gridColumn:'1 / -1'}}><TextInput appearance="standard" style={choiceStyle} name="enabled" type="checkbox" defaultChecked={Boolean(captured.enabled)}/> Enable mandatory gratuity</Field>
    <Field appearance="standard">Gratuity percentage<TextInput appearance="standard" name="rate" type="number" min="0" max="100" step="0.01" defaultValue={Number(captured.rateBps)/100} required/></Field>
    <Field appearance="standard">Minimum guests<TextInput appearance="standard" name="guests" type="number" min="1" max="100" step="1" defaultValue={Number(captured.minimumGuests)} required/></Field>
    <Field appearance="standard">Calculation base<Select appearance="standard" name="base" defaultValue={String(captured.base)}><option value="net_items_excluding_tax">Discounted items and options, excluding tax</option><option value="net_items_including_tax">Discounted items and options, including tax</option></Select></Field>
    <Field appearance="standard">Rounding<Select appearance="standard" name="rounding" defaultValue={String(captured.rounding)}><option value="half_up">Nearest cent, half up</option><option value="down">Round down to a cent</option></Select></Field>
-   <Field appearance="standard"><input name="dineInOnly" type="checkbox" defaultChecked={Boolean(captured.dineInOnly)}/> Apply to dine-in bills only</Field>
+   <Field appearance="standard" orientation="inline" style={{gridColumn:'1 / -1'}}><TextInput appearance="standard" style={choiceStyle} name="dineInOnly" type="checkbox" defaultChecked={Boolean(captured.dineInOnly)}/> Apply to dine-in bills only</Field>
    <Field appearance="standard">Gratuity tax percentage<TextInput appearance="standard" name="tax" type="number" min="0" max="100" step="0.01" defaultValue={Number(captured.taxBps)/100} required/></Field>
-   <Field appearance="standard"><input name="taxInclusive" type="checkbox" defaultChecked={Boolean(captured.taxInclusive)}/> Gratuity percentage includes its tax</Field>
+   <Field appearance="standard" orientation="inline" style={{gridColumn:'1 / -1'}}><TextInput appearance="standard" style={choiceStyle} name="taxInclusive" type="checkbox" defaultChecked={Boolean(captured.taxInclusive)}/> Gratuity percentage includes its tax</Field>
    <Field appearance="standard">Separate gratuity revenue account<Select appearance="standard" name="account" defaultValue={String(captured.revenueAccountId??'')}><option value="">Choose when enabling gratuity</option>{data.accounts.filter(a=>a.chart_id===accounts.chartId&&a.category==='revenue'&&a.status==='active'&&a.id!==accounts.revenue).map(a=><option key={s(a,'id')} value={s(a,'id')}>{s(a,'code')} · {s(a,'name')}</option>)}</Select></Field>
-   <Field appearance="standard"><input name="substitutions" type="checkbox" defaultChecked={Boolean(captured.substitutionsEnabled)}/> Enable explicitly configured ingredient substitutions</Field>
+   <Field appearance="standard" orientation="inline" style={{gridColumn:'1 / -1'}}><TextInput appearance="standard" style={choiceStyle} name="substitutions" type="checkbox" defaultChecked={Boolean(captured.substitutionsEnabled)}/> Enable explicitly configured ingredient substitutions</Field>
    <Field appearance="standard">Substitution price ({data.currency})<TextInput appearance="standard" name="substitutionPrice" type="number" min="0" step="0.01" defaultValue={Number(captured.substitutionPriceMinor)/100} required/></Field>
-   <Field appearance="standard"><input name="demoDefault" type="checkbox" defaultChecked={Boolean(captured.demoDefault)}/> Demo default awaiting restaurant confirmation</Field>
-   <Field appearance="standard">Policy source and confirmation notes<TextInput appearance="standard" name="provenance" maxLength={500} defaultValue={String(captured.provenance)} required/></Field>
-   <p>The published menu states 18% for parties of 6 or more and $2 substitutions. Calculation base, tax treatment, service modes and eligible replacements require restaurant review.</p>
-   {error&&<p role="alert">{error}</p>}<Button type="submit" disabled={busy}>Prepare for independent accounting approval</Button>
+   <Field appearance="standard" orientation="inline" style={{gridColumn:'1 / -1'}}><TextInput appearance="standard" style={choiceStyle} name="demoDefault" type="checkbox" defaultChecked={Boolean(captured.demoDefault)}/> Demo default awaiting restaurant confirmation</Field>
+   <Field appearance="standard" style={{gridColumn:'1 / -1'}}>Policy source and confirmation notes<TextArea appearance="standard" name="provenance" rows={4} maxLength={500} defaultValue={String(captured.provenance)} required/></Field>
+   <p style={{gridColumn:'1 / -1'}}>The published menu states 18% for parties of 6 or more and $2 substitutions. Calculation base, tax treatment, service modes and eligible replacements require restaurant review.</p>
+   {error&&<p role="alert" style={{gridColumn:'1 / -1'}}>{error}</p>}<div style={{gridColumn:'1 / -1',display:'flex',justifyContent:'flex-end'}}><Button type="submit" disabled={busy}>Prepare for approval</Button></div>
   </form></FormDrawer>}
  </FeatureWidget>;
 }
