@@ -1111,6 +1111,10 @@ impl<C: Clock + Send + Sync + 'static> PosBackend<C> {
 }
 
 impl<C: Clock + Send + Sync + 'static> PosCommandHttpBackend for PosBackend<C> {
+    fn company_id(&self) -> &str {
+        self.service.company().as_str()
+    }
+
     fn execute<'a>(
         &'a self,
         request: PosCommandHttpRequest<'a>,
@@ -1126,6 +1130,10 @@ impl<C: Clock + Send + Sync + 'static> PosCommandHttpBackend for PosBackend<C> {
 }
 
 impl<C: Clock + Send + Sync + 'static> CashMovementHttpBackend for PosBackend<C> {
+    fn company_id(&self) -> &str {
+        self.service.company().as_str()
+    }
+
     fn create<'a>(
         &'a self,
         request: CashMovementHttpRequest<'a>,
@@ -1150,6 +1158,10 @@ impl<C: Clock + Send + Sync + 'static> CashMovementHttpBackend for PosBackend<C>
 }
 
 impl<C: Clock + Send + Sync + 'static> PosWorkspaceHttpBackend for PosBackend<C> {
+    fn company_id(&self) -> &str {
+        self.service.company().as_str()
+    }
+
     fn read<'a>(
         &'a self,
         request: PosWorkspaceHttpRequest<'a>,

@@ -984,3 +984,97 @@ async fn catalog_save_preserves_flat_and_grouped_options_and_atomic_scope_checks
         assert_eq!(linked,vec![register_id]);
     }).await;
 }
+
+#[tokio::test]
+async fn multi_company_pos_routes_keep_account_authority_and_owner_rows_isolated() {
+    use erpx_pos_server::public::cash_movement_http::{
+        CashMovementHttpTarget, cash_movement_router,
+    };
+    use erpx_pos_server::public::read_http::{PosWorkspaceHttpTarget, pos_workspace_router};
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos_with_configuration(&p, true).await;
+        seed_pos(&p).await;
+        sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status) VALUES('company-two','company','company-two','Second Company',NULL,'company-two','active'),('branch-two','branch','branch-two','Second Branch','company-two','company-two','active');
+            INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES('warehouse-two','company-two','branch-two','TWO','Second warehouse');
+            INSERT INTO pos_registers(id,company_id,branch_id,warehouse_id,name,mode,active,version) VALUES('register-two','company-two','branch-two','warehouse-two','Second register','restaurant',true,1);
+            INSERT INTO pos_settings(company_id,enabled,currency,timezone,accounts_json,version) VALUES('company-two',true,'USD','America/Los_Angeles','{}',1)")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let mut reads = Vec::new();
+        let mut commands = Vec::new();
+        let mut cash = Vec::new();
+        for company in ["company", "company-two"] {
+            let backend = Arc::new(PosBackend::new(
+                Arc::new(review::account::fixture::account::policy()),
+                Arc::new(FieldServiceReadScopeHeaders),
+                Arc::new(PosService::new(p.authorizer.clone(),PosConfiguration::new(
+                    erpx_platform_shared_server::public::HoldingId::new("h001").unwrap(),
+                    erpx_platform_shared_server::public::CompanyId::new(company).unwrap()),p.system.scenario.clock.clone()))));
+            reads.push(PosWorkspaceHttpTarget { host:"acme.example.test".into(),holding_slug:"acme".into(),origin:"https://acme.example.test".into(),backend:backend.clone() });
+            commands.push(PosCommandHttpTarget { host:"acme.example.test".into(),holding_slug:"acme".into(),origin:"https://acme.example.test".into(),backend:backend.clone() });
+            cash.push(CashMovementHttpTarget { host:"acme.example.test".into(),holding_slug:"acme".into(),origin:"https://acme.example.test".into(),backend });
+        }
+        let app = pos_workspace_router(reads).unwrap().merge(pos_command_router(commands).unwrap()).merge(cash_movement_router(cash).unwrap());
+        let workspace_path = "/api/v1/holdings/acme/pos/workspace?tab=sale";
+        let read_request = |company: &'static str| {
+            let mut req = request_op(&p,workspace_path,"","workspace-read");
+            *req.method_mut() = axum::http::Method::GET;
+            req.headers_mut().insert("x-erpx-context-company",axum::http::HeaderValue::from_static(company));
+            req
+        };
+        let response = app.clone().oneshot(read_request("company")).await.unwrap();
+        let status = response.status(); let value = json(response).await;
+        assert_eq!(status,StatusCode::OK,"{value}");
+        assert_eq!(value["context"]["companyId"],"company");
+        assert!(value["data"]["registers"].as_array().unwrap().iter().all(|r|r["company_id"]=="company"));
+        let denied = app.clone().oneshot(read_request("company-two")).await.unwrap();
+        let status = denied.status(); let denied = json(denied).await;
+        assert_ne!(status,StatusCode::OK,"Company selection must not grant an assignment: {denied}");
+        assert!(denied.get("data").is_none());
+        sqlx::raw_sql("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+            SELECT 'pos-second-company',user_id,role,modules_json,'company-two',valid_from,valid_until,version,scope_kind FROM assignments WHERE id='finance-fixture-a';
+            INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at)
+            SELECT session_id,user_id,'company-two','pos-second-company',assignment_version,revision,expires_at,updated_at FROM active_work_contexts WHERE company_id='company' AND assignment_id='finance-fixture-a'")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let response = app.clone().oneshot(read_request("company-two")).await.unwrap();
+        let status = response.status(); let value = json(response).await;
+        assert_eq!(status,StatusCode::OK,"{value}");
+        assert_eq!(value["data"]["companyId"],"company-two");
+        assert_eq!(value["context"]["assignmentId"],"pos-second-company");
+        assert_eq!(value["data"]["registers"].as_array().unwrap().len(),1);
+        assert_eq!(value["data"]["registers"][0]["id"],"register-two");
+        assert_eq!(value["data"]["settings"]["currency"],"USD");
+        let mut command = request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.operations",r#"{"expectedVersion":1,"enabled":true,"cashierDiscountBps":200}"#,"second-company-config");
+        command.headers_mut().insert("x-erpx-context-company",axum::http::HeaderValue::from_static("company-two"));
+        // The first Company's assignment remains invalid even with a valid session
+        // and a configured second Company. No command may use that stale selection.
+        let denied = app.clone().oneshot(command).await.unwrap();
+        assert_ne!(denied.status(),StatusCode::OK);
+        let mut command = request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.operations",r#"{"expectedVersion":1,"enabled":true,"cashierDiscountBps":200}"#,"second-company-config");
+        command.headers_mut().insert("x-erpx-context-company",axum::http::HeaderValue::from_static("company-two"));
+        command.headers_mut().insert("x-erpx-context-assignment",axum::http::HeaderValue::from_static("pos-second-company"));
+        let saved = app.clone().oneshot(command).await.unwrap(); let status = saved.status(); let saved = json(saved).await;
+        assert_eq!(status,StatusCode::OK,"{saved}");
+        assert_eq!(saved["context"]["companyId"],"company-two");
+        let versions: Vec<(String,i64)> = sqlx::query_as("SELECT company_id,version FROM pos_settings ORDER BY company_id").fetch_all(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(versions,vec![("company".into(),1),("company-two".into(),2)]);
+        let mut cash = request_op(&p,"/api/v1/holdings/acme/pos/cash/create",r#"{"id":"shift","expectedVersion":1,"amountMinor":100,"reason":"Opening float"}"#,"second-company-foreign-shift");
+        cash.headers_mut().insert("x-erpx-context-company",axum::http::HeaderValue::from_static("company-two"));
+        let denied = app.clone().oneshot(cash).await.unwrap(); let status = denied.status(); let denied = json(denied).await;
+        assert_eq!(status,StatusCode::NOT_FOUND,"{denied}");
+        assert_eq!(denied["error"]["code"],"POS_NOT_FOUND");
+        let count:i64 = sqlx::query_scalar("SELECT count(*) FROM pos_cash_movements").fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(count,0);
+        let other_holding = review::account::child(&p.system, &p.reviewer_central, review::account::NORTHSTAR).await;
+        let mut cross_session = read_request("company");
+        cross_session.headers_mut().insert("cookie",axum::http::HeaderValue::from_str(&cookie(&other_holding.token)).unwrap());
+        let denied = app.clone().oneshot(cross_session).await.unwrap();
+        let status = denied.status(); let denied = json(denied).await;
+        assert_ne!(status,StatusCode::OK,"Another Holding's Account child session must not be admitted: {denied}");
+        assert!(denied.get("data").is_none());
+        let mut cross_host = read_request("company-two");
+        cross_host.headers_mut().insert("host",axum::http::HeaderValue::from_static("ezze.example.test"));
+        let denied = app.oneshot(cross_host).await.unwrap();
+        assert_eq!(denied.status(),StatusCode::NOT_FOUND);
+    }).await;
+}

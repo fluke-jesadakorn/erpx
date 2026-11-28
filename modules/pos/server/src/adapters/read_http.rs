@@ -14,7 +14,7 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     header, routing::get, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 pub type PosWorkspaceHttpFuture<'a, T> =
@@ -44,6 +44,10 @@ impl PosWorkspaceHttpResponse {
 /// Composition-owned Account session, scope, package admission and owner-unit
 /// adapter. The router never derives a permission, Company, branch or purchase.
 pub trait PosWorkspaceHttpBackend: Send + Sync {
+    /// Configured Company authority for dispatch. The incoming selector only
+    /// chooses this backend; normal Account authorization still admits reads.
+    fn company_id(&self) -> &str;
+
     fn read<'a>(
         &'a self,
         request: PosWorkspaceHttpRequest<'a>,
@@ -60,7 +64,7 @@ pub struct PosWorkspaceHttpTarget {
 }
 
 pub struct PosWorkspaceHttpState {
-    targets: BTreeMap<(String, String), PosWorkspaceHttpTarget>,
+    targets: BTreeMap<(String, String, String), PosWorkspaceHttpTarget>,
 }
 
 fn missing() -> BusinessError {
@@ -312,8 +316,16 @@ impl PosWorkspaceHttpState {
             if target.host.is_empty()
                 || !valid_slug(&target.holding_slug)
                 || !valid_origin(&target.origin)
+                || CompanyId::new(target.backend.company_id()).is_err()
                 || configured
-                    .insert((target.host.clone(), target.holding_slug.clone()), target)
+                    .insert(
+                        (
+                            target.host.clone(),
+                            target.holding_slug.clone(),
+                            target.backend.company_id().to_owned(),
+                        ),
+                        target,
+                    )
                     .is_some()
             {
                 return Err(BusinessError::invalid(
@@ -349,9 +361,12 @@ impl PosWorkspaceHttpState {
         let host = unique_header(headers, header::HOST.as_str())?
             .filter(|value| !value.is_empty())
             .ok_or_else(missing)?;
+        let company = unique_header(headers, "x-erpx-context-company")?
+            .filter(|value| CompanyId::new(*value).is_ok())
+            .ok_or_else(request_invalid)?;
         let target = self
             .targets
-            .get(&(host.to_owned(), holding_slug.to_owned()))
+            .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
             .ok_or_else(missing)?;
         if unique_header(headers, header::ORIGIN.as_str())?
             .is_some_and(|value| value != target.origin)
@@ -368,7 +383,19 @@ impl PosWorkspaceHttpState {
                 headers,
             })
             .await?;
-        if !valid_data(&response.data) || !response.context.is_object() {
+        if !valid_data(&response.data)
+            || !response.context.is_object()
+            || response
+                .data
+                .get("companyId")
+                .and_then(serde_json::Value::as_str)
+                != Some(company)
+            || response
+                .context
+                .get("companyId")
+                .and_then(serde_json::Value::as_str)
+                != Some(company)
+        {
             return Err(source_invalid());
         }
         Ok(response.value())

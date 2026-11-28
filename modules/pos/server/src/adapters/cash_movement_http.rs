@@ -10,7 +10,9 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, header, routing::post, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, RecordId};
+use erpx_platform_shared_server::public::{
+    BusinessError, CommandKey, CompanyId, FailureKind, RecordId,
+};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 8 * 1024;
@@ -46,6 +48,10 @@ impl CashMovementHttpResponse {
 /// Composition-owned Account session, authority and owner-unit adapter.
 /// The router never mints a session, actor, Company scope, purchase or grant.
 pub trait CashMovementHttpBackend: Send + Sync {
+    /// Configured dispatch authority; Account authorization still admits the
+    /// selected Company and branch before any cash movement is written.
+    fn company_id(&self) -> &str;
+
     fn create<'a>(
         &'a self,
         request: CashMovementHttpRequest<'a>,
@@ -62,7 +68,7 @@ pub struct CashMovementHttpTarget {
 }
 
 pub struct CashMovementHttpState {
-    targets: BTreeMap<(String, String), CashMovementHttpTarget>,
+    targets: BTreeMap<(String, String, String), CashMovementHttpTarget>,
 }
 
 struct ParsedTarget<'a> {
@@ -129,8 +135,16 @@ impl CashMovementHttpState {
                         || matches!(byte, b'_' | b'-')
                 })
                 || !valid_origin(&target.origin)
+                || CompanyId::new(target.backend.company_id()).is_err()
                 || configured
-                    .insert((target.host.clone(), target.holding_slug.clone()), target)
+                    .insert(
+                        (
+                            target.host.clone(),
+                            target.holding_slug.clone(),
+                            target.backend.company_id().to_owned(),
+                        ),
+                        target,
+                    )
                     .is_some()
             {
                 return Err(BusinessError::invalid(
@@ -152,9 +166,12 @@ impl CashMovementHttpState {
         let host = unique_header(headers, "host")?
             .filter(|value| !value.is_empty())
             .ok_or_else(missing)?;
+        let company = unique_header(headers, "x-erpx-context-company")?
+            .filter(|value| CompanyId::new(*value).is_ok())
+            .ok_or_else(request_invalid)?;
         let target = self
             .targets
-            .get(&(host.to_owned(), holding_slug.to_owned()))
+            .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
             .ok_or_else(missing)?;
         let origin = unique_header(headers, "origin")?;
         if origin.is_some_and(|value| value != target.origin) {
@@ -220,7 +237,14 @@ impl CashMovementHttpState {
                 headers,
             })
             .await?;
-        if !valid_backend_receipt(&response.data) || !response.context.is_object() {
+        if !valid_backend_receipt(&response.data)
+            || !response.context.is_object()
+            || response
+                .context
+                .get("companyId")
+                .and_then(serde_json::Value::as_str)
+                != Some(target.target.backend.company_id())
+        {
             return Err(BusinessError::new(
                 FailureKind::Unavailable,
                 "POS_CASH_SOURCE_INVALID",

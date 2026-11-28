@@ -1,14 +1,14 @@
 //! Owner-local HTTP adapter tests for the native POS cash-movement command.
 //! The exact owner dispatch is exercised without opening a socket; mounting the
 //! router into the shared composition backend remains an integration step.
-use erpx_pos_server::public::cash_movement_http::{
-    CashMovementHttpBackend, CashMovementHttpFuture, CashMovementHttpRequest,
-    CashMovementHttpResponse, CashMovementHttpState, CashMovementHttpTarget, cash_movement_router,
-};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, StatusCode, body::to_bytes, header, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_pos_server::public::cash_movement_http::{
+    CashMovementHttpBackend, CashMovementHttpFuture, CashMovementHttpRequest,
+    CashMovementHttpResponse, CashMovementHttpState, CashMovementHttpTarget, cash_movement_router,
+};
 use std::sync::{Arc, Mutex};
 
 struct Noop;
@@ -16,6 +16,10 @@ struct Noop;
 struct BadReceipt;
 
 impl CashMovementHttpBackend for BadReceipt {
+    fn company_id(&self) -> &str {
+        "company"
+    }
+
     fn create<'a>(
         &'a self,
         _: CashMovementHttpRequest<'a>,
@@ -23,13 +27,17 @@ impl CashMovementHttpBackend for BadReceipt {
         Box::pin(async {
             Ok(CashMovementHttpResponse {
                 data: serde_json::json!({"id":"not-a-uuid"}),
-                context: serde_json::json!({"userId":"user"}),
+                context: serde_json::json!({"userId":"user","companyId":"company"}),
             })
         })
     }
 }
 
 impl CashMovementHttpBackend for Noop {
+    fn company_id(&self) -> &str {
+        "company"
+    }
+
     fn create<'a>(
         &'a self,
         _: CashMovementHttpRequest<'a>,
@@ -48,9 +56,15 @@ impl CashMovementHttpBackend for Noop {
 struct Probe {
     seen: Arc<Mutex<Vec<String>>>,
     fail: Option<BusinessError>,
+    company: Option<&'static str>,
+    wrong_company: bool,
 }
 
 impl CashMovementHttpBackend for Probe {
+    fn company_id(&self) -> &str {
+        self.company.unwrap_or("company")
+    }
+
     fn create<'a>(
         &'a self,
         request: CashMovementHttpRequest<'a>,
@@ -73,7 +87,7 @@ impl CashMovementHttpBackend for Probe {
                 data: serde_json::json!({
                     "id": "0f8fad5b-d9cb-469f-a165-70867728950e"
                 }),
-                context: serde_json::json!({"userId": "user"}),
+                context: serde_json::json!({"userId": "user","companyId": if self.wrong_company { "wrong" } else { self.company_id() }}),
             })
         })
     }
@@ -95,6 +109,7 @@ fn headers(overrides: &[(&'static str, &'static str)]) -> HeaderMap {
         ("content-type", "application/json"),
         ("idempotency-key", "cash-command-0001"),
         ("origin", "https://acme.example.test"),
+        ("x-erpx-context-company", "company"),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
@@ -155,7 +170,7 @@ fn forwards_the_exact_command_and_returns_private_bounded_json() {
             value,
             serde_json::json!({
                 "data": {"id": "0f8fad5b-d9cb-469f-a165-70867728950e"},
-                "context": {"userId": "user"}
+                "context": {"userId": "user", "companyId": "company"}
             })
         );
         assert_eq!(
@@ -264,6 +279,7 @@ fn maps_owner_failures_to_bounded_statuses() {
             let probe = Probe {
                 seen: Arc::new(Mutex::new(Vec::new())),
                 fail: Some(failure.clone()),
+                ..Probe::default()
             };
             let state = CashMovementHttpState::new(vec![target(Arc::new(probe))]).unwrap();
             let (status, value) = reply(&state, &headers(&[]), None, &request_body()).await;
@@ -315,6 +331,111 @@ fn missing_holder_and_backend_errors_do_not_leak_owner_details() {
 
         let state = CashMovementHttpState::new(vec![target(Arc::new(BadReceipt))]).unwrap();
         let (status, value) = reply(&state, &headers(&[]), None, &request_body()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["error"]["code"], "POS_CASH_SOURCE_INVALID");
+    });
+}
+
+#[test]
+fn company_routing_is_exact_and_never_defaults_to_another_holding() {
+    sqlx::test_block_on(async {
+        let acme = Arc::new(Probe {
+            company: Some("acme-co"),
+            ..Probe::default()
+        });
+        let restaurant = Arc::new(Probe {
+            company: Some("acme-pos-thb"),
+            ..Probe::default()
+        });
+        let ezze = Arc::new(Probe {
+            company: Some("ezze-co"),
+            ..Probe::default()
+        });
+        let state = CashMovementHttpState::new(vec![
+            target(acme.clone()),
+            target(restaurant.clone()),
+            CashMovementHttpTarget {
+                host: "ezze.example.test".into(),
+                holding_slug: "ezze".into(),
+                origin: "https://ezze.example.test".into(),
+                backend: ezze.clone(),
+            },
+        ])
+        .unwrap();
+        for company in ["acme-co", "acme-pos-thb"] {
+            let view = headers(&[("x-erpx-context-company", company)]);
+            let (status, value) = reply(&state, &view, None, &request_body()).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(value["context"]["companyId"], company);
+        }
+        let view = headers(&[
+            ("host", "ezze.example.test"),
+            ("origin", "https://ezze.example.test"),
+            ("x-erpx-context-company", "ezze-co"),
+        ]);
+        assert_eq!(
+            state
+                .create(&view, "ezze", None, &request_body())
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        for company in ["ezze-co", "unknown"] {
+            let view = headers(&[("x-erpx-context-company", company)]);
+            assert_eq!(
+                reply(&state, &view, None, &request_body()).await.0,
+                StatusCode::NOT_FOUND
+            );
+        }
+        assert_eq!(acme.seen.lock().unwrap().len(), 1);
+        assert_eq!(restaurant.seen.lock().unwrap().len(), 1);
+        assert_eq!(ezze.seen.lock().unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn company_selector_and_response_authority_are_required() {
+    sqlx::test_block_on(async {
+        let probe = Arc::new(Probe::default());
+        let state = CashMovementHttpState::new(vec![target(probe.clone())]).unwrap();
+        let mut missing = headers(&[]);
+        missing.remove("x-erpx-context-company");
+        let mut duplicate = headers(&[]);
+        duplicate.append(
+            "x-erpx-context-company",
+            HeaderValue::from_static("company"),
+        );
+        let mut oversized = headers(&[]);
+        oversized.insert(
+            "x-erpx-context-company",
+            HeaderValue::from_str(&"a".repeat(201)).unwrap(),
+        );
+        for view in [
+            missing,
+            duplicate,
+            oversized,
+            headers(&[("x-erpx-context-company", "")]),
+        ] {
+            assert_eq!(
+                reply(&state, &view, None, &request_body()).await.0,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
+        assert!(probe.seen.lock().unwrap().is_empty());
+        assert!(
+            CashMovementHttpState::new(vec![target(Arc::new(Probe {
+                company: Some(""),
+                ..Probe::default()
+            }))])
+            .is_err()
+        );
+        let state = CashMovementHttpState::new(vec![target(Arc::new(Probe {
+            wrong_company: true,
+            ..Probe::default()
+        }))])
+        .unwrap();
+        let view = headers(&[]);
+        let (status, value) = reply(&state, &view, None, &request_body()).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(value["error"]["code"], "POS_CASH_SOURCE_INVALID");
     });

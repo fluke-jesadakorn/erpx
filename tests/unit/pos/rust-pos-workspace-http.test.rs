@@ -1,20 +1,24 @@
 //! Owner-local HTTP adapter tests for the native POS workspace/day read.
 //! The exact owner dispatch is exercised without opening a socket; mounting the
 //! router into the shared composition backend remains an integration step.
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderValue, StatusCode, body::to_bytes, header, serde_json,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_pos_server::public::read::POS_PERMISSION_NAMES;
 use erpx_pos_server::public::read_http::{
     PosWorkspaceHttpBackend, PosWorkspaceHttpFuture, PosWorkspaceHttpRequest,
     PosWorkspaceHttpResponse, PosWorkspaceHttpState, PosWorkspaceHttpTarget, pos_workspace_router,
 };
-use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderValue, StatusCode, body::to_bytes, header, serde_json,
-};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
 
 struct Noop;
 
 impl PosWorkspaceHttpBackend for Noop {
+    fn company_id(&self) -> &str {
+        "company"
+    }
+
     fn read<'a>(
         &'a self,
         _: PosWorkspaceHttpRequest<'a>,
@@ -34,6 +38,8 @@ struct Probe {
     seen: Arc<Mutex<Vec<String>>>,
     fail: Option<BusinessError>,
     broken: bool,
+    company: Option<&'static str>,
+    wrong_company: bool,
 }
 
 fn permissions() -> serde_json::Value {
@@ -73,6 +79,10 @@ fn data() -> serde_json::Value {
 }
 
 impl PosWorkspaceHttpBackend for Probe {
+    fn company_id(&self) -> &str {
+        self.company.unwrap_or("company")
+    }
+
     fn read<'a>(
         &'a self,
         request: PosWorkspaceHttpRequest<'a>,
@@ -96,13 +106,14 @@ impl PosWorkspaceHttpBackend for Probe {
                 return Err(error);
             }
             let mut data = data();
+            data["companyId"] = serde_json::json!(self.company_id());
             if self.broken {
                 data["purchases"] = serde_json::json!({});
                 data.as_object_mut().unwrap().remove("entitlements");
             }
             Ok(PosWorkspaceHttpResponse {
                 data,
-                context: serde_json::json!({"userId": "cashier", "companyId": "company"}),
+                context: serde_json::json!({"userId": "cashier", "companyId": if self.wrong_company { "wrong" } else { self.company_id() }}),
             })
         })
     }
@@ -122,6 +133,7 @@ fn headers(overrides: &[(&'static str, &'static str)]) -> HeaderMap {
     for (name, value) in [
         ("host", "acme.example.test"),
         ("origin", "https://acme.example.test"),
+        ("x-erpx-context-company", "company"),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
@@ -330,5 +342,114 @@ fn partial_or_extended_backend_payload_is_rejected() {
         let (status, value) = reply(&state, &headers(&[]), None).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(value["error"]["code"], "POS_SOURCE_INVALID");
+    });
+}
+
+#[test]
+fn selects_only_the_explicit_company_on_each_registered_holding() {
+    sqlx::test_block_on(async {
+        let acme = Arc::new(Probe {
+            company: Some("acme-co"),
+            ..Probe::default()
+        });
+        let restaurant = Arc::new(Probe {
+            company: Some("acme-pos-thb"),
+            ..Probe::default()
+        });
+        let ezze = Arc::new(Probe {
+            company: Some("ezze-co"),
+            ..Probe::default()
+        });
+        let state = PosWorkspaceHttpState::new(vec![
+            target(acme.clone()),
+            target(restaurant.clone()),
+            PosWorkspaceHttpTarget {
+                host: "ezze.example.test".into(),
+                holding_slug: "ezze".into(),
+                origin: "https://ezze.example.test".into(),
+                backend: ezze.clone(),
+            },
+        ])
+        .unwrap();
+        for company in ["acme-co", "acme-pos-thb"] {
+            let (status, value) = reply(
+                &state,
+                &headers(&[("x-erpx-context-company", company)]),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(value["data"]["companyId"], company);
+            assert_eq!(value["context"]["companyId"], company);
+        }
+        let ezze_headers = headers(&[
+            ("host", "ezze.example.test"),
+            ("origin", "https://ezze.example.test"),
+            ("x-erpx-context-company", "ezze-co"),
+        ]);
+        let response = state.read(&ezze_headers, "ezze", None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(acme.seen.lock().unwrap().len(), 1);
+        assert_eq!(restaurant.seen.lock().unwrap().len(), 1);
+        assert_eq!(ezze.seen.lock().unwrap().len(), 1);
+
+        for company in ["ezze-co", "unknown"] {
+            let (status, _) = reply(
+                &state,
+                &headers(&[("x-erpx-context-company", company)]),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+        let response = state.read(&ezze_headers, "acme", None).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ezze.seen.lock().unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn rejects_missing_duplicate_invalid_or_mismatched_company_authority() {
+    sqlx::test_block_on(async {
+        let probe = Arc::new(Probe::default());
+        let state = PosWorkspaceHttpState::new(vec![target(probe.clone())]).unwrap();
+        let mut missing = headers(&[]);
+        missing.remove("x-erpx-context-company");
+        let mut duplicate = headers(&[]);
+        duplicate.append(
+            "x-erpx-context-company",
+            HeaderValue::from_static("company"),
+        );
+        let mut oversized = headers(&[]);
+        oversized.insert(
+            "x-erpx-context-company",
+            HeaderValue::from_str(&"a".repeat(201)).unwrap(),
+        );
+        for view in [
+            missing,
+            duplicate,
+            headers(&[("x-erpx-context-company", "")]),
+            oversized,
+        ] {
+            let (status, _) = reply(&state, &view, None).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        assert!(probe.seen.lock().unwrap().is_empty());
+
+        let state = PosWorkspaceHttpState::new(vec![target(Arc::new(Probe {
+            wrong_company: true,
+            ..Probe::default()
+        }))])
+        .unwrap();
+        let (status, value) = reply(&state, &headers(&[]), None).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["error"]["code"], "POS_SOURCE_INVALID");
+        assert!(
+            PosWorkspaceHttpState::new(vec![target(Arc::new(Probe {
+                company: Some(""),
+                ..Probe::default()
+            }))])
+            .is_err()
+        );
     });
 }

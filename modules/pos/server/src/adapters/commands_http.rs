@@ -6,7 +6,7 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, header, routing::post, serde_json,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, CompanyId, FailureKind};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 64 * 1024;
@@ -34,6 +34,10 @@ impl PosCommandHttpResponse {
 }
 
 pub trait PosCommandHttpBackend: Send + Sync {
+    /// Configured dispatch authority; the backend still authenticates the
+    /// Account session and current work selection before executing a command.
+    fn company_id(&self) -> &str;
+
     fn execute<'a>(
         &'a self,
         request: PosCommandHttpRequest<'a>,
@@ -48,7 +52,7 @@ pub struct PosCommandHttpTarget {
 }
 
 pub struct PosCommandHttpState {
-    targets: BTreeMap<(String, String), PosCommandHttpTarget>,
+    targets: BTreeMap<(String, String, String), PosCommandHttpTarget>,
 }
 
 fn missing() -> BusinessError {
@@ -109,8 +113,16 @@ impl PosCommandHttpState {
                         || matches!(byte, b'_' | b'-')
                 })
                 || !valid_origin(&target.origin)
+                || CompanyId::new(target.backend.company_id()).is_err()
                 || configured
-                    .insert((target.host.clone(), target.holding_slug.clone()), target)
+                    .insert(
+                        (
+                            target.host.clone(),
+                            target.holding_slug.clone(),
+                            target.backend.company_id().to_owned(),
+                        ),
+                        target,
+                    )
                     .is_some()
             {
                 return Err(BusinessError::invalid(
@@ -131,9 +143,12 @@ impl PosCommandHttpState {
         let host = unique_header(headers, "host")?
             .filter(|value| !value.is_empty())
             .ok_or_else(missing)?;
+        let company = unique_header(headers, "x-erpx-context-company")?
+            .filter(|value| CompanyId::new(*value).is_ok())
+            .ok_or_else(invalid)?;
         let target = self
             .targets
-            .get(&(host.to_owned(), holding_slug.to_owned()))
+            .get(&(host.to_owned(), holding_slug.to_owned(), company.to_owned()))
             .ok_or_else(missing)?;
         if unique_header(headers, "origin")?.is_some_and(|value| value != target.origin) {
             return Err(origin_forbidden());
@@ -198,7 +213,14 @@ impl PosCommandHttpState {
                 headers,
             })
             .await?;
-        if !response.data.is_object() || !response.context.is_object() {
+        if !response.data.is_object()
+            || !response.context.is_object()
+            || response
+                .context
+                .get("companyId")
+                .and_then(serde_json::Value::as_str)
+                != Some(target.backend.company_id())
+        {
             return Err(BusinessError::new(
                 FailureKind::Unavailable,
                 "POS_SOURCE_INVALID",
