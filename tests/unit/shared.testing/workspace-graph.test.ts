@@ -103,22 +103,22 @@ it('reconciles sparse directory and nullable watch events against observed and n
  const root=await realpath(await mkdtemp(join(tmpdir(),'erpx-sparse-style-watch-'))),file='apps/account/src/panel.tsx',initial='export const Panel=()=> <div className="p-4"/>;';
  const changed=new Map<string,(name:string|null)=>void>(),errors=new Map<string,()=>void>(),closed=vi.fn(),refresh=vi.fn(),report=vi.fn();
  const subscribe:WorkspaceStyleSubscription=(directory,callback,failed)=>{changed.set(basename(directory),callback);errors.set(basename(directory),failed);return{close:closed};};
- await mkdir(join(root,'apps/account/src'),{recursive:true});await mkdir(join(root,'packages'),{recursive:true});await writeFile(join(root,file),initial);
+ await mkdir(join(root,'apps/account/src'),{recursive:true});await mkdir(join(root,'platform'),{recursive:true});await writeFile(join(root,file),initial);
  const watcher=watchWorkspaceStyleSources(root,new Map([[file,initial]]),{refresh,report,subscribe,delayMs:1});
  try{
   await watcher.whenSettled();expect(refresh).not.toHaveBeenCalled();
   await writeFile(join(root,file),initial.replace('p-4','p-8'));changed.get('apps')!('account/src');await watcher.whenSettled();expect(refresh).not.toHaveBeenCalled();
   await writeFile(join(root,file),'import "@erpx/platform-ui/new";'+initial);changed.get('apps')!(null);await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(1);
-  const added='platform/ui/src/nested/new.tsx';await mkdir(dirname(join(root,added)),{recursive:true});await writeFile(join(root,added),'export const New=()=>null;');changed.get('packages')!('ui/src/nested');await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(2);
-  await writeFile(join(root,added),'import "./other";');changed.get('packages')!('packages');await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(3);
-  await rm(join(root,'platform/ui/src/nested'),{recursive:true});changed.get('packages')!('ui/src/nested');await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(4);
+  const added='platform/ui/src/nested/new.tsx';await mkdir(dirname(join(root,added)),{recursive:true});await writeFile(join(root,added),'export const New=()=>null;');changed.get('platform')!('ui/src/nested');await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(2);
+  await writeFile(join(root,added),'import "./other";');changed.get('platform')!('platform');await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(3);
+  await rm(join(root,'platform/ui/src/nested'),{recursive:true});changed.get('platform')!('ui/src/nested');await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(4);
   // Ambiguous paths can trigger reconciliation, but never read outside/root
   // private/generated directories or follow a source-directory symlink.
   const outside=await realpath(await mkdtemp(join(tmpdir(),'erpx-style-watch-outside-')));
   try{
    await writeFile(join(outside,'secret.ts'),'export const secret=1;');await symlink(outside,join(root,'apps/account/src/external'));
-   for(const path of ['apps/account/node_modules/owned/src/secret.ts','apps/account/src/.scratch/secret.ts','packages/.env.local/src/secret.ts']){await mkdir(dirname(join(root,path)),{recursive:true});await writeFile(join(root,path),'private');}
-   changed.get('apps')!('../outside');changed.get('packages')!(null);await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(4);expect(report).not.toHaveBeenCalled();
+   for(const path of ['apps/account/node_modules/owned/src/secret.ts','apps/account/src/.scratch/secret.ts','platform/.env.local/src/secret.ts']){await mkdir(dirname(join(root,path)),{recursive:true});await writeFile(join(root,path),'private');}
+   changed.get('apps')!('../outside');changed.get('platform')!(null);await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(4);expect(report).not.toHaveBeenCalled();
   }finally{await rm(outside,{recursive:true,force:true});}
   watcher.close();expect(closed).toHaveBeenCalledTimes(2);changed.get('apps')!(null);errors.get('apps')!();await watcher.whenSettled();expect(refresh).toHaveBeenCalledTimes(4);expect(report).not.toHaveBeenCalled();
  }finally{watcher.close();await rm(root,{recursive:true,force:true});}
@@ -126,8 +126,8 @@ it('reconciles sparse directory and nullable watch events against observed and n
 it('closes a successful source subscription when the next native subscription cannot start',async()=>{
  const root=await realpath(await mkdtemp(join(tmpdir(),'erpx-style-watch-start-failure-'))),close=vi.fn();
  try{
-  await mkdir(join(root,'apps'));await mkdir(join(root,'packages'));
-  const subscribe:WorkspaceStyleSubscription=directory=>{if(basename(directory)==='packages')throw new Error('synthetic native subscription failure');return{close};};
+  await mkdir(join(root,'apps'));await mkdir(join(root,'platform'));
+  const subscribe:WorkspaceStyleSubscription=directory=>{if(basename(directory)==='platform')throw new Error('synthetic native subscription failure');return{close};};
   expect(()=>watchWorkspaceStyleSources(root,new Map(),{subscribe})).toThrow('synthetic native subscription failure');expect(close).toHaveBeenCalledOnce();
  }finally{await rm(root,{recursive:true,force:true});}
 });
@@ -137,7 +137,7 @@ it('updates newly imported sources during a live watch and closes its owned watc
  let css=workspaceStyleSheet(createWorkspaceGraph(inputs),'apps/account');
  const refresh=vi.fn(()=>{const current=new Map(inputs);current.set(file,readFileSync(join(root,file),'utf8'));css=workspaceStyleSheet(createWorkspaceGraph(current),'apps/account');});
  expect(css).not.toContain('platform/ui/src/new.tsx');
- await mkdir(join(root,'apps/account/src'),{recursive:true});await mkdir(join(root,'packages'),{recursive:true});await writeFile(join(root,file),initial);
+ await mkdir(join(root,'apps/account/src'),{recursive:true});await mkdir(join(root,'platform'),{recursive:true});await writeFile(join(root,file),initial);
  let nativeEvents=0;
  const subscribe:WorkspaceStyleSubscription=(directory,changed,failed)=>subscribeWorkspaceStyleSources(directory,name=>{changed(name);nativeEvents++;},failed);
  const watcher=watchWorkspaceStyleSources(root,new Map([[file,initial]]),{refresh,report,subscribe,delayMs:20});
@@ -248,7 +248,7 @@ it('rejects application internals across application and shared-package boundari
   expect(()=>createWorkspaceGraph(files)).toThrow('WORKSPACE_APP_IMPORT_FORBIDDEN');
 });
 it('resolves only declared package subpath exports when a manifest is present',()=>{
- const files=sources();files.set('platform/contracts/package.json',JSON.stringify({exports:{'./finance':'./src/finance.ts','./people':'./src/people.ts'}}));
+ const files=sources();files.set('platform/contracts/package.json',JSON.stringify({name:'@erpx/platform-contracts',exports:{'./finance':'./src/finance.ts','./people':'./src/people.ts'}}));
  expect(createWorkspaceGraph(files).imports.get('apps/finance/src/app/page.tsx')).toContain('platform/contracts/src/finance.ts');
  files.set('apps/finance/src/app/page.tsx','import "@erpx/platform-contracts/money";');
  expect(()=>createWorkspaceGraph(files)).toThrow('WORKSPACE_EXPORT_UNDECLARED');
@@ -619,7 +619,7 @@ describe('runtime owner composition cycles', () => {
    ['modules/support/server/src/adapters/read.ts',new Set(['scripts/local/composition.ts'])],
    ['scripts/local/composition.ts',new Set(['modules/records/server/src/adapters/read.ts'])],
   ])};
-  expect(runtimeOwnerCycles(graph)).toEqual([{owners:['server-records','server-support'],files:[...graph.runtimeImports.keys()].sort()}]);
+  expect(runtimeOwnerCycles(graph)).toEqual([{owners:['records','support'],files:[...graph.runtimeImports.keys()].sort()}]);
  });
  it('allows explicit ports with reciprocal package usage on independent subpaths', () => {
   const graph={runtimeImports:new Map([
@@ -677,7 +677,7 @@ it('retains distinct private contributor action keys and rejects corruption or l
 
 it('keeps full test-import validation strict while deriving an independent runtime build graph',()=>{
  const files=sources();
- files.set('packages/feature-example/package.json',JSON.stringify({exports:{'./client':'./src/client.tsx'}}));
+ files.set('packages/feature-example/package.json',JSON.stringify({name:'@erpx/feature-example',exports:{'./client':'./src/client.tsx'}}));
  files.set('packages/feature-example/src/client.tsx','export const Panel=()=>null;');
  files.set('apps/finance/src/app/page.tsx','import "@erpx/feature-example/client";');
  files.set('tests/integration/example/retired.test.ts','import "@erpx/feature-example/retired";');

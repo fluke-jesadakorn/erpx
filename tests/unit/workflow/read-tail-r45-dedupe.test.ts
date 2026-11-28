@@ -42,9 +42,11 @@ describe('workflow closed projection generator families (r45)', () => {
       readFile(new URL('../../../modules/workflow/server/src/adapters/project-worker-startup-evidence.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/receipt-sql.ts', import.meta.url), 'utf8'),
     ]);
+    const fragments = JSON.parse(await readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8')) as Record<string, string>;
     expect(shared.match(/export const flowRoutesClosedProjectionSql =/g)).toHaveLength(1);
     expect(shared.match(/export const commandReceiptsProjectionSql =/g)).toHaveLength(1);
-    expect(shared.match(/SELECT /g) ?? []).toHaveLength(2);
+    expect(fragments.selectHead).toBe('SELECT ');
+    expect(shared).not.toContain('SELECT');
     expect(collab).not.toContain('SELECT "company_id"');
     expect(collab).toContain("flowRoutesClosedProjectionSql(', ')");
     expect(payroll).not.toContain('SELECT "company_id"');
@@ -57,7 +59,7 @@ describe('workflow closed projection generator families (r45)', () => {
     expect(receipt).toContain('commandReceiptsProjectionSql([column]');
   });
 
-  it('retirement:ts-statements is 33 after the r46/r47 native read cutover and r48 dedupe (46->43->41->37->33)', async () => {
+  it('retirement:ts-statements is 20 after the read-fragment contract move', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -68,6 +70,6 @@ describe('workflow closed projection generator families (r45)', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(46);
-    expect(total).toBe(25);
+    expect(total).toBe(20);
   });
 });

@@ -36,9 +36,14 @@ describe('Runtime read-tail r12 executive_reports mcp dashboards read', () => {
 
   test('the family is one owner literal, composed by every named adapter, never inlined', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('`SELECT ${columns} FROM executive_reports${suffix}`')).toHaveLength(2);
-    const family = shared.slice(shared.indexOf('export const executiveReportsSql'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    const contract = JSON.parse(src('read-tail-sources.json')) as Record<string, string>;
+    expect(contract.executiveReports).toBe('SELECT {columns} FROM executive_reports{suffix}');
+    expect(Object.values(contract).filter(value => value.startsWith('SELECT {columns} FROM executive_reports'))).toHaveLength(1);
+    expect(contract.executiveReports.match(/\{columns\}/g) ?? []).toHaveLength(1);
+    expect(contract.executiveReports.match(/\{suffix\}/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('SELECT');
+    expect(shared).toContain('sources.executiveReports');
+    readOnly(contract.executiveReports);
     let uses = 0;
     for (const [name, count] of callers) {
       const text = src(name);
@@ -54,23 +59,39 @@ describe('Runtime read-tail r12 executive_reports mcp dashboards read', () => {
   test('control-plane lock and migration SQL is untouched', () => {
     const reports = src('executive/reports.ts');
     const migrations = src('runtime/migrations.ts');
+    const controlPlane = src('postgres/control_plane.rs');
     const postgres = src('runtime/postgres.ts');
-    expect(reports).toContain('const REPORT_LOCK_SQL = "SELECT id FROM executive_reports WHERE id=? FOR UPDATE"');
-    expect(reports).toContain('const REPORT_VERSION_GUARD_SQL = "EXISTS(SELECT 1 FROM executive_reports WHERE id=? AND owner_id=? AND version=?)"');
-    expect(migrations).toContain("'SELECT pg_advisory_lock(714928001)'");
-    expect(migrations).toContain("'SELECT pg_advisory_unlock(714928001)'");
+    const contract = JSON.parse(src('read-tail-sources.json')) as Record<string, string>;
+    expect(reports.match(/reportLockSql/g) ?? []).toHaveLength(5);
+    expect(reports.match(/reportVersionGuardSql/g) ?? []).toHaveLength(4);
+    expect(reports).not.toContain('const REPORT_LOCK_SQL');
+    expect(reports).not.toContain('const REPORT_VERSION_GUARD_SQL');
+    expect(contract.reportLock).toBe('SELECT id FROM executive_reports WHERE id=? FOR UPDATE');
+    expect(contract.reportVersionGuard).toBe('EXISTS(SELECT 1 FROM executive_reports WHERE id=? AND owner_id=? AND version=?)');
+    expect(controlPlane).toContain('pub const MIGRATION_LOCK: &str = "SELECT pg_advisory_lock(714928001)"');
+    expect(controlPlane).toContain('pub const MIGRATION_UNLOCK: &str = "SELECT pg_advisory_unlock(714928001)"');
+    expect(migrations).toContain('RD_MIGRATION_LOCK');
+    expect(migrations).toContain('RD_MIGRATION_UNLOCK');
+    expect(migrations).not.toContain('pg_advisory_lock(');
     expect(postgres).not.toContain('executiveReportsSql');
   });
 
   test('r5-r11 families are not re-deduped', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('`SELECT ${columns} FROM holding_bindings${suffix}`')).toHaveLength(2);
-    expect(shared.split('`SELECT ${columns} FROM executive_generation_jobs${suffix}`')).toHaveLength(2);
-    expect(shared.split('`SELECT ${columns} FROM runtime_health${suffix}`')).toHaveLength(2);
-    expect(shared.split('`SELECT ${columns} FROM executive_external_tokens${suffix}`')).toHaveLength(2);
-    expect(shared.split('`SELECT ${columns} FROM executive_report_shares${suffix}`')).toHaveLength(2);
-    expect(shared.split('`SELECT ${columns} FROM executive_report_revisions WHERE report_id=?${suffix}`')).toHaveLength(2);
-    expect(shared.split('`SELECT ${columns} FROM executive_reports${suffix}`')).toHaveLength(2);
+    const contract = JSON.parse(src('read-tail-sources.json')) as Record<string, string>;
+    for (const [key, shape] of [
+      ['holdingBindings', 'SELECT {columns} FROM holding_bindings{suffix}'],
+      ['executiveGenerationJobs', 'SELECT {columns} FROM executive_generation_jobs{suffix}'],
+      ['runtimeHealth', 'SELECT {columns} FROM runtime_health{suffix}'],
+      ['executiveExternalTokens', 'SELECT {columns} FROM executive_external_tokens{suffix}'],
+      ['executiveReportShares', 'SELECT {columns} FROM executive_report_shares{suffix}'],
+      ['executiveReportRevisions', 'SELECT {columns} FROM executive_report_revisions WHERE report_id=?{suffix}'],
+      ['executiveReports', 'SELECT {columns} FROM executive_reports{suffix}'],
+    ]) {
+      expect(contract[key]).toBe(shape);
+      expect(Object.values(contract).filter(value => value === shape)).toHaveLength(1);
+    }
+    expect(shared).not.toContain('SELECT {columns} FROM');
   });
 
   test('retirement:ts-statements stays strictly below the r12 BEFORE=42 baseline', () => {

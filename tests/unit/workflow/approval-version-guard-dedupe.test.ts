@@ -56,12 +56,17 @@ describe('approval record/version guard dedupe (r28)', () => {
   });
   it('shares one byte-identical EXISTS head literal (r50 folds it into closed-projection-sources)', async () => {
     const { readFile } = await import('node:fs/promises');
-    const [src, shared] = await Promise.all([
+    const [src, shared, fragmentsText] = await Promise.all([
       readFile(new URL('../../../modules/workflow/server/src/adapters/approval-planning.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/closed-projection-sources.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
     ]);
-    expect(src.match(/EXISTS\(SELECT 1 FROM \$\{table\} WHERE /g) ?? []).toHaveLength(0);
-    expect(shared.match(/EXISTS\(SELECT 1 FROM \$\{table\} WHERE /g) ?? []).toHaveLength(1);
+    const fragments = JSON.parse(fragmentsText) as Record<string, string>;
+    expect(fragments.tableExistsGuard).toBe('EXISTS(SELECT 1 FROM {table} WHERE {tail}');
+    expect(Object.values(fragments).filter(value => value.includes('EXISTS(SELECT 1 FROM {table}'))).toHaveLength(1);
+    expect(src).not.toContain('EXISTS(SELECT 1 FROM ${table}');
+    expect(shared).not.toContain('EXISTS(SELECT 1 FROM ${table}');
+    expect(shared).toContain('fill(fragments.tableExistsGuard');
     expect(src).toContain('tableExistsGuardSql(table, `id=? AND company_id=? AND ');
   });
 });

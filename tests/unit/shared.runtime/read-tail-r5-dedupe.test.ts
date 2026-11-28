@@ -26,8 +26,8 @@ const pre = [
   "SELECT slug FROM holding_bindings WHERE holding_id=? AND status='active'",
 ];
 
+// runtime.ts now reads holdings through the native lane-33 client.
 const callers = [
-  ['runtime.ts', 1],
   ['runtime/jobs.ts', 2],
   ['platform-owner-projection-sources.ts', 1],
   ['billing-holding-facts.ts', 3],
@@ -54,9 +54,14 @@ describe('Runtime read-tail r5 holding_bindings parameterized family', () => {
 
   test('the family is one owner literal, composed by every named adapter, never inlined', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('`SELECT ${columns} FROM holding_bindings${suffix}`')).toHaveLength(2);
-    const family = shared.slice(shared.indexOf('export const holdingBindingsSql'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    const contract = JSON.parse(src('read-tail-sources.json')) as Record<string, string>;
+    expect(contract.holdingBindings).toBe('SELECT {columns} FROM holding_bindings{suffix}');
+    expect(Object.values(contract).filter(value => value.includes('FROM holding_bindings'))).toHaveLength(1);
+    expect(contract.holdingBindings.match(/\{columns\}/g) ?? []).toHaveLength(1);
+    expect(contract.holdingBindings.match(/\{suffix\}/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('SELECT');
+    expect(shared).toContain('sources.holdingBindings');
+    readOnly(contract.holdingBindings);
     let uses = 0;
     for (const [name, count] of callers) {
       const text = src(name);
@@ -64,7 +69,7 @@ describe('Runtime read-tail r5 holding_bindings parameterized family', () => {
       expect(text.match(/holdingBindingsSql\(/g) ?? []).toHaveLength(count);
       uses += count;
     }
-    expect(uses).toBe(12);
+    expect(uses).toBe(11);
   });
 
   test('retirement:ts-statements stays strictly below the r5 BEFORE=62 baseline', () => {

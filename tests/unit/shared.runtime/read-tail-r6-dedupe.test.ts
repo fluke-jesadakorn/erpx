@@ -37,9 +37,14 @@ describe('Runtime read-tail r6 executive_generation_jobs parameterized family', 
 
   test('the family is one owner literal, composed by every named adapter, never inlined', () => {
     const shared = src('read-tail-sql.ts');
-    expect(shared.split('`SELECT ${columns} FROM executive_generation_jobs${suffix}`')).toHaveLength(2);
-    const family = shared.slice(shared.indexOf('export const executiveGenerationJobsSql'));
-    expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
+    const contract = JSON.parse(src('read-tail-sources.json')) as Record<string, string>;
+    expect(contract.executiveGenerationJobs).toBe('SELECT {columns} FROM executive_generation_jobs{suffix}');
+    expect(Object.values(contract).filter(value => value.includes('FROM executive_generation_jobs'))).toHaveLength(1);
+    expect(contract.executiveGenerationJobs.match(/\{columns\}/g) ?? []).toHaveLength(1);
+    expect(contract.executiveGenerationJobs.match(/\{suffix\}/g) ?? []).toHaveLength(1);
+    expect(shared).not.toContain('SELECT');
+    expect(shared).toContain('sources.executiveGenerationJobs');
+    readOnly(contract.executiveGenerationJobs);
     let uses = 0;
     for (const [name, count] of callers) {
       const text = src(name);
@@ -52,9 +57,13 @@ describe('Runtime read-tail r6 executive_generation_jobs parameterized family', 
 
   test('control-plane lock and migration SQL is untouched', () => {
     const migrations = src('runtime/migrations.ts');
+    const controlPlane = src('postgres/control_plane.rs');
     const postgres = src('runtime/postgres.ts');
-    expect(migrations).toContain("'SELECT pg_advisory_lock(714928001)'");
-    expect(migrations).toContain("'SELECT pg_advisory_unlock(714928001)'");
+    expect(controlPlane).toContain('pub const MIGRATION_LOCK: &str = "SELECT pg_advisory_lock(714928001)"');
+    expect(controlPlane).toContain('pub const MIGRATION_UNLOCK: &str = "SELECT pg_advisory_unlock(714928001)"');
+    expect(migrations).toContain('RD_MIGRATION_LOCK');
+    expect(migrations).toContain('RD_MIGRATION_UNLOCK');
+    expect(migrations).not.toContain('pg_advisory_lock(');
     expect(migrations).not.toContain('executiveGenerationJobsSql');
     expect(postgres).not.toContain('executiveGenerationJobsSql');
   });

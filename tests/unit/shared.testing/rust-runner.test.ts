@@ -15,8 +15,8 @@ function nativeSources() {
   return new Map([
     ['Cargo.toml', '[workspace]\nmembers=["platform/shared/server","platform/runtime/server"]\n[workspace.dependencies]\nerpx-server-shared = { path = "platform/shared/server" }\n'],
     ['Cargo.lock', 'version=4\n'], ['rust-toolchain.toml', '[toolchain]\nchannel="1.99.1"\n'],
-    [shared, '[package]\nname="erpx-server-shared"\n[[test]]\nname="shared_core"\npath="../../tests/unit/shared.architecture/rust-shared-core.test.rs"\n'],
-    [runtime, '[package]\nname="erpx-server-runtime"\n[dependencies]\nerpx-server-shared.workspace = true\n[[test]]\nname="runtime_foundation"\npath="../../tests/unit/shared.architecture/rust-runtime-foundation.test.rs"\n'],
+    [shared, '[package]\nname="erpx-server-shared"\n[[test]]\nname="shared_core"\npath="../../../tests/unit/shared.architecture/rust-shared-core.test.rs"\n'],
+    [runtime, '[package]\nname="erpx-server-runtime"\n[dependencies]\nerpx-server-shared.workspace = true\n[[test]]\nname="runtime_foundation"\npath="../../../tests/unit/shared.architecture/rust-runtime-foundation.test.rs"\n'],
     ['platform/shared/server/src/lib.rs', 'pub mod public;'], ['platform/shared/server/src/domain/money.rs', 'pub struct Amount(i128);'],
     ['platform/runtime/server/src/lib.rs', 'pub mod public;'],
     [sharedTest, '#[test]\nfn exact_money() {}\n'], [runtimeTest, '#[tokio::test]\nasync fn readiness() {}\n'],
@@ -60,7 +60,7 @@ describe('Rust catalogue and source selection', () => {
     const write=(file:string,value:string)=>{mkdirSync(dirname(join(root,file)),{recursive:true});writeFileSync(join(root,file),value);};
     const git=(...args:string[])=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
     for(const[manifest,name,file,target]of[[commercial,'erpx-server-commercial',commercialTest,'package_capabilities'],[legal,'erpx-server-legal',legalTest,'record_policy']]){
-      write(manifest,`[package]\nname="${name}"\n[package.metadata.erpx]\nverification-roots=["licenses"${manifest===commercial?',"../../scripts/testing/declared-generator.mjs"':''}]\n[[test]]\nname="${target}"\npath="../../${file}"\n`);
+      write(manifest,`[package]\nname="${name}"\n[package.metadata.erpx]\nverification-roots=["licenses"${manifest===commercial?',"../../../scripts/testing/declared-generator.mjs"':''}]\n[[test]]\nname="${target}"\npath="../../../${file}"\n`);
       write(manifest.replace('Cargo.toml','licenses/NOTICE.txt'),'retained owner notice');write(file,'#[test] fn real_policy_case() {}');
     }
     const generator='scripts/testing/declared-generator.mjs',transitive='packages/feature-fixture/src/public.ts';
@@ -187,13 +187,13 @@ describe('Rust catalogue and source selection', () => {
 
   it('includes added and removed migrations through declared native resource roots', () => {
     const sources = nativeSources(), migration = 'migrations/postgres/control/0001_init.sql', added = 'migrations/postgres/control/0002_next.sql';
-    sources.set(runtime, sources.get(runtime)! + '[package.metadata.erpx]\nverification-roots = [\n  "../../migrations/postgres",\n]\n');
+    sources.set(runtime, sources.get(runtime)! + '[package.metadata.erpx]\nverification-roots = [\n  "../../../migrations/postgres",\n]\n');
     sources.set(migration, 'CREATE TABLE initial(id int);');
     const before = createWorkspaceGraph(sources), suites = [nativeSuite(), nativeSuite('erpx-server-runtime', 'runtime_foundation', runtimeTest, runtime)];
     const candidate = new Map(sources); candidate.set(added, 'ALTER TABLE initial ADD COLUMN next int;');
     expect(selectCandidateSuites(createWorkspaceGraph(candidate), before, suites, [added]).suites).toEqual([suites[1]]);
     expect(workspaceFingerprint(createWorkspaceGraph(candidate), [runtimeTest])).not.toBe(workspaceFingerprint(before, [runtimeTest]));
-    const invalid = new Map(sources); invalid.set(runtime, sources.get(runtime)!.replace('../../migrations/postgres', '../../../outside'));
+    const invalid = new Map(sources); invalid.set(runtime, sources.get(runtime)!.replace('../../../migrations/postgres', '../../../../outside'));
     expect(() => createWorkspaceGraph(invalid)).toThrow('CARGO_RESOURCE_ROOT_INVALID');
     candidate.delete(migration);
     expect(selectCandidateSuites(createWorkspaceGraph(candidate), before, suites, [migration]).suites).toEqual([suites[1]]);

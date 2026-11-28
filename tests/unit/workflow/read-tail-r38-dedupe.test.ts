@@ -36,7 +36,7 @@ describe('company-scoped flow-event history family (r38 generator, retired by th
     }
   });
 
-  it('retirement:ts-statements is 25 after the r40 native flow-event cut (26->25)', async () => {
+  it('retirement:ts-statements is 20 after the read-fragment contract move', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -53,6 +53,8 @@ describe('company-scoped flow-event history family (r38 generator, retired by th
     // r49 deduped the export-receipt result read onto the closed command-receipt projection (33->32).
     // r53 folded the approver-union bare head onto selectHeadSql (29->28).
     // r40 moved the flow-event history generator onto native read kinds (26->25).
-    expect(total).toBe(25);
+    // The owner reorg moved the remaining fixed assertion/renderer fragments into
+    // workflow-read-fragments-sql.json (25->20).
+    expect(total).toBe(20);
   });
 });

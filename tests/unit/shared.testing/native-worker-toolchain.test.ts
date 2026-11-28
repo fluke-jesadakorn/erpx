@@ -71,9 +71,9 @@ describe('explicit native worker compiler lane',()=>{
  it('requires exactly one approved mode and never forwards arbitrary Cargo flags',()=>{
   for(const mode of ['probe','check','clippy','build','export-env','inspect-linked']){expect(nativeWorkerMode([mode])).toBe(mode);expect(nativeWorkerMode(['--',mode])).toBe(mode);}
   for(const args of [[],['--'],['--','--','clippy'],['clippy','--all-features'],['check','--no-default-features'],['test'],['install'],['build','--release']])expect(()=>nativeWorkerMode(args)).toThrow('EXACT_MODE_REQUIRED');
-  expect(nativeWorkerArguments('check')).toEqual(['check','--locked','-p','erpx-service','--all-targets','--features','files-scan-worker,contracts']);
-  expect(nativeWorkerArguments('clippy')).toEqual(['clippy','--locked','-p','erpx-service','--all-targets','--features','files-scan-worker,contracts','--','-D','warnings']);
-  expect(nativeWorkerArguments('build')).toEqual(['build','--locked','-p','erpx-server-files','--features','preview-provider','--bin','erpx-render-preview']);
+  expect(nativeWorkerArguments('check')).toEqual(['check','--locked','-p','erpx-platform-composition','--all-targets','--features','files-scan-worker,contracts']);
+  expect(nativeWorkerArguments('clippy')).toEqual(['clippy','--locked','-p','erpx-platform-composition','--all-targets','--features','files-scan-worker,contracts','--','-D','warnings']);
+  expect(nativeWorkerArguments('build')).toEqual(['build','--locked','-p','erpx-files-server','--features','preview-provider','--bin','erpx-render-preview']);
  });
  it('constructs finite build-only environment without database, auth or deployment credentials',()=>{
   const env=nativeBuildEnvironment({NODE_ENV:'test',PATH:'/usr/bin',PKG_CONFIG_PATH:'/opt/deps/lib/pkgconfig',DATABASE_URL:'private',ERPX_TEST_ADMIN_URL:'private',STRIPE_SECRET_KEY:'private',CLOUDFLARE_API_TOKEN:'private',BETTER_AUTH_SECRET:'private',RUSTC_WRAPPER:'private'},'/opt/vips');
@@ -104,7 +104,7 @@ describe('explicit native worker compiler lane',()=>{
  });
  it('executes exact real child argv and propagates failure without exposing ambient runtime secrets',async()=>{
   const f=fixture();expect(await runNativeWorker(['check'],{...f.environment,STRIPE_SECRET_KEY:'must-not-reach-build',ERPX_TEST_ADMIN_URL:'must-not-reach-build'},f.root)).toBe(0);
-  expect(JSON.parse(readFileSync(f.argvFile,'utf8'))).toEqual({argv:['check','--locked','-p','erpx-service','--all-targets','--features','files-scan-worker,contracts'],secret:null,database:null});
+  expect(JSON.parse(readFileSync(f.argvFile,'utf8'))).toEqual({argv:['check','--locked','-p','erpx-platform-composition','--all-targets','--features','files-scan-worker,contracts'],secret:null,database:null});
   writeFileSync(f.cargo,`#!${process.execPath}\nif(process.argv[2]==='--version')console.log('cargo 1.99.1 (fixture)');else process.exitCode=9;\n`);
   expect(await runNativeWorker(['clippy'],f.environment,f.root)).toBe(9);expect(JSON.parse(readFileSync(join(f.root,'.scratch/dev/test-suites/native-worker/clippy.json'),'utf8')).status).toBe('failed');
  });

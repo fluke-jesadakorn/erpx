@@ -55,9 +55,12 @@ describe('read-tail r53 approver-union bare-head fold', () => {
       src('adapters/json-each-sources.ts'),
       src('adapters/closed-projection-sources.ts'),
     ]);
+    const fragments = JSON.parse(await src('workflow-read-fragments-sql.json')) as Record<string, string>;
     expect(selectHeadSql).toBe('SELECT ');
+    expect(fragments.selectHead).toBe('SELECT ');
     expect(shared.match(/export const selectHeadSql =/g) ?? []).toHaveLength(1);
-    expect(shared.match(/'SELECT '/g) ?? []).toHaveLength(1);
+    expect(shared).toContain('fragments.selectHead');
+    expect(shared).not.toContain("'SELECT '");
     expect(union).toContain("import { selectHeadSql } from './closed-projection-sources'");
     expect(union.match(/`\$\{selectHeadSql\}\$\{variant/g) ?? []).toHaveLength(1);
     expect(union.match(/`SELECT \$\{variant/g) ?? []).toHaveLength(0);
@@ -86,7 +89,7 @@ describe('read-tail r53 approver-union bare-head fold', () => {
     }
   });
 
-  it('retirement:ts-statements is 25 after the r40 native flow-event cut (26->25)', async () => {
+  it('retirement:ts-statements is 20 after the read-fragment contract move', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -97,6 +100,6 @@ describe('read-tail r53 approver-union bare-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(29);
-    expect(total).toBe(25);
+    expect(total).toBe(20);
   });
 });

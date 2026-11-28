@@ -8,6 +8,17 @@ import {seedWorkspaceProductPackages} from '../../../fixtures/shared/builders/wo
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/adapters/runtime/postgres';
 import type {EngineeringMoneyPeopleBrowser} from '../../../fixtures/finance/builders/engineering-money-people-browser';
 
+// workspace-paths.ts runs under Bun in development. The unit lane executes in
+// Node, so provide the exact-path Glob behavior its workspace manifest scan uses.
+(globalThis as {Bun?: unknown}).Bun ??= {
+  Glob: class {
+    constructor(private pattern: string) {}
+    scanSync({cwd}: {cwd: string}) {
+      return existsSync(join(cwd, this.pattern)) ? [this.pattern] : [];
+    }
+  },
+};
+
 it('refuses product visibility fixtures outside their declared disposable database and profile before SQL',async()=>{
  const run='aaaaaaaaaaaa',owned=`postgres://erpx_test_admin@127.0.0.1:5432/erpx_browser_${run}_h001_db`,transaction=vi.fn();
  const cohort={run,companies:{desktop:{companyId:'synthetic-company'}}} as unknown as EngineeringMoneyPeopleBrowser;
@@ -22,7 +33,7 @@ it('refuses product visibility fixtures outside their declared disposable databa
 async function fixture(){
   const root=await realpath(await mkdtemp(join(tmpdir(),'erpx-workspace-modules-'))),template=join(root,'.runtime/browser/aaaaaaaaaaaa/app'),target=join(root,'.runtime/browser/bbbbbbbbbbbb/app');
   await mkdir(join(template,'platform/ui'),{recursive:true});await mkdir(join(target,'packages'),{recursive:true});
-  for(const app of [template,target])await writeFile(join(app,'package.json'),JSON.stringify({name:'erpx'}));
+  for(const app of [template,target])await writeFile(join(app,'package.json'),JSON.stringify({name:'erpx',workspaces:['platform/ui']}));
   await writeFile(join(template,'platform/ui/package.json'),JSON.stringify({name:'@erpx/platform-ui'}));
   await writeFile(join(template,'platform/ui/component.tsx'),'template source');
   await cp(join(template,'platform/ui'),join(target,'platform/ui'),{recursive:true});

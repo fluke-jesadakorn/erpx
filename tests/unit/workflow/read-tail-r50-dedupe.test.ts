@@ -84,10 +84,13 @@ describe('read-tail r50 table-EXISTS head fold', () => {
       src('adapters/approval-planning.ts'),
       src('adapters/flow-planning-ports.ts'),
     ]);
-    const head = /EXISTS\(SELECT 1 FROM \$\{table\} WHERE /g;
-    expect(shared.match(head) ?? []).toHaveLength(1);
-    expect(approvalSrc.match(head) ?? []).toHaveLength(0);
-    expect(flowSrc.match(head) ?? []).toHaveLength(0);
+    const fragments = JSON.parse(await src('workflow-read-fragments-sql.json')) as Record<string, string>;
+    expect(fragments.tableExistsGuard).toBe('EXISTS(SELECT 1 FROM {table} WHERE {tail}');
+    expect(Object.values(fragments).filter(value => value.includes('EXISTS(SELECT 1 FROM {table}'))).toHaveLength(1);
+    expect(shared).toContain('fill(fragments.tableExistsGuard');
+    expect(shared).not.toContain('EXISTS(SELECT 1 FROM ${table}');
+    expect(approvalSrc).not.toContain('EXISTS(SELECT 1 FROM ${table}');
+    expect(flowSrc).not.toContain('EXISTS(SELECT 1 FROM ${table}');
     expect(shared.match(/export const tableExistsGuardSql =/g) ?? []).toHaveLength(1);
     expect(approvalSrc.match(/tableExistsGuardSql\(/g) ?? []).toHaveLength(1);
     expect(flowSrc.match(/tableExistsGuardSql\(/g) ?? []).toHaveLength(1);
@@ -108,7 +111,7 @@ describe('read-tail r50 table-EXISTS head fold', () => {
     }
   });
 
-  it('retirement:ts-statements is 25 after the r40 native flow-event cut (26->25)', async () => {
+  it('retirement:ts-statements is 20 after the read-fragment contract move', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -119,6 +122,6 @@ describe('read-tail r50 table-EXISTS head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(25);
+    expect(total).toBe(20);
   });
 });
