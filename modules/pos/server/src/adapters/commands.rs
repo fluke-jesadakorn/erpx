@@ -20,11 +20,18 @@ type Fut<'a, T> = PosFuture<'a, T, Error>;
 
 pub struct PgPosCommandRepository<'c> {
     connection: &'c mut PgConnection,
+    sale_documents: Vec<crate::domain::commands::PosSaleDocumentRequest>,
 }
 
 impl<'c> PgPosCommandRepository<'c> {
     pub fn new(connection: &'c mut PgConnection) -> Self {
-        Self { connection }
+        Self {
+            connection,
+            sale_documents: Vec::new(),
+        }
+    }
+    pub fn take_sale_documents(&mut self) -> Vec<crate::domain::commands::PosSaleDocumentRequest> {
+        std::mem::take(&mut self.sale_documents)
     }
     async fn ready(&mut self) -> Result<(), Error> {
         if !self.connection.is_in_transaction()
@@ -209,6 +216,23 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
         })
     }
 
+    fn queue_sale_document<'a>(
+        &'a mut self,
+        request: &'a crate::domain::commands::PosSaleDocumentRequest,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            if !self.sale_documents.is_empty() {
+                return Err(BusinessError::invalid(
+                    "POS_RECEIPT_CAPTURE_INVALID",
+                    "One completed sale document is required.",
+                )
+                .into());
+            }
+            self.sale_documents.push(request.clone());
+            Ok(())
+        })
+    }
     fn settings<'a>(&'a mut self, company: &'a CompanyId) -> Fut<'a, Option<PosSettings>> {
         Box::pin(async move {
             self.ready().await?;
@@ -1129,7 +1153,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .await?;
             row.map(|row| {
                 Ok::<_, Error>(PosLineDetail {
-                    quantity_milli:row.try_get("quantity_milli")?,
+                    quantity_milli: row.try_get("quantity_milli")?,
                     id: row.try_get("id")?,
                     product_id: row.try_get("product_id")?,
                     fulfillment_id: row.try_get("fulfillment_id")?,
@@ -2168,3 +2192,24 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
 // Keep the imported command type visible for public adapter documentation.
 const _: Option<PosCommand> = None;
 const _: Option<CashApproveInput> = None;
+
+impl PgPosCommandRepository<'_> {
+    /// Persist once, after composition has verified the exact Finance invoice
+    /// and customer witness on this unit. Existing documents are never updated.
+    pub async fn persist_sale_document(
+        &mut self,
+        request: &crate::domain::commands::PosSaleDocumentRequest,
+        customer: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, Error> {
+        use serde_json::Value;
+        self.ready().await?;
+        let sale:Value=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,company_id,branch_id,party_id,number,currency,business_date,state,invoice_id,issuer_json,subtotal_minor,discount_minor,tax_minor,total_minor FROM pos_sales WHERE id=$1 AND company_id=$2 AND branch_id=$3) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::commands::not_found)?;
+        let lines=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT l.id,l.sale_id,l.product_id,l.name,l.quantity_milli,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.subtotal_minor,l.tax_minor,l.modifiers_json,l.note FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.sale_id=$1 AND s.company_id=$2 AND s.branch_id=$3 ORDER BY l.id LIMIT 201) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_all(&mut *self.connection).await?;
+        let payments=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT p.id,p.sale_id,p.method,p.state,p.amount_minor,p.tendered_minor,p.reference,p.refunded_minor FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.sale_id=$1 AND p.company_id=$2 AND s.company_id=$2 AND s.branch_id=$3 AND p.state='succeeded' ORDER BY p.created_at,p.id LIMIT 101) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_all(&mut *self.connection).await?;
+        let snapshot = crate::domain::commands::build_pos_sale_document(
+            request, sale, lines, payments, customer,
+        )?;
+        sqlx::query("INSERT INTO pos_sale_documents(sale_id,company_id,branch_id,snapshot_json,created_at) VALUES($1,$2,$3,$4::jsonb,$5)").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).bind(&snapshot).bind(request.now.get()).execute(&mut *self.connection).await?;
+        Ok(snapshot)
+    }
+}

@@ -67,16 +67,14 @@ impl PosActor {
     /// `expires_at` is unbounded because a job is not a user work context.
     pub fn system(holding_id: HoldingId, company_id: CompanyId) -> Self {
         Self {
-            user_id: UserId::new("system:stripe").unwrap_or_else(|_| {
-                panic!("system:stripe is a valid identifier")
-            }),
+            user_id: UserId::new("system:stripe")
+                .unwrap_or_else(|_| panic!("system:stripe is a valid identifier")),
             holding_id,
             company_id,
             branch_id: None,
             department_id: None,
-            assignment_id: AssignmentId::new("system:stripe").unwrap_or_else(|_| {
-                panic!("system:stripe is a valid identifier")
-            }),
+            assignment_id: AssignmentId::new("system:stripe")
+                .unwrap_or_else(|_| panic!("system:stripe is a valid identifier")),
             permissions: vec!["pos.sell".to_owned()],
             modules: vec!["pos".to_owned()],
             expires_at: i64::MAX,
@@ -1114,7 +1112,7 @@ pub struct PosCatalogSnapshot {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosCatalogProduct {
-    pub schedule_json:String,
+    pub schedule_json: String,
     pub id: String,
     pub name: String,
     pub price_minor: i64,
@@ -1187,7 +1185,7 @@ pub struct PosFulfillmentSplitFacts {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosLineDetail {
-    pub quantity_milli:i64,
+    pub quantity_milli: i64,
     pub id: String,
     pub product_id: String,
     pub fulfillment_id: String,
@@ -2096,7 +2094,10 @@ impl PosCommand {
                             .as_str()
                             .filter(|value| !value.is_empty() && value.len() <= 128)
                             .ok_or_else(|| {
-                                request_invalid("POS_CUSTOMER_INVALID", "Customer is not available.")
+                                request_invalid(
+                                    "POS_CUSTOMER_INVALID",
+                                    "Customer is not available.",
+                                )
                             })?
                             .to_owned(),
                     ),
@@ -2216,7 +2217,10 @@ impl PosCommand {
                 let line_id = text(value, "lineId")?;
                 let quantity_milli = integer(value, "quantityMilli")?;
                 if !(1..=999_999_999).contains(&quantity_milli) {
-                    return Err(request_invalid("POS_SPLIT_INVALID", "Review the split quantity."));
+                    return Err(request_invalid(
+                        "POS_SPLIT_INVALID",
+                        "Review the split quantity.",
+                    ));
                 }
                 (
                     PosCommandInput::SaleSplit(SaleSplitInput {
@@ -2236,18 +2240,40 @@ impl PosCommand {
             PosOperation::PaymentCreate => {
                 object(
                     value,
-                    &["id", "expectedVersion", "method", "amountMinor", "tenderedMinor", "reference", "payerEmail"],
-                    &["id", "expectedVersion", "method", "amountMinor", "tenderedMinor"],
+                    &[
+                        "id",
+                        "expectedVersion",
+                        "method",
+                        "amountMinor",
+                        "tenderedMinor",
+                        "reference",
+                        "payerEmail",
+                    ],
+                    &[
+                        "id",
+                        "expectedVersion",
+                        "method",
+                        "amountMinor",
+                        "tenderedMinor",
+                    ],
                 )?;
                 let id = text(value, "id")?;
                 let expected_version = version(integer(value, "expectedVersion")?)?;
                 let method = text(value, "method")?;
-                if !["cash", "transfer", "edc", "stripe_card", "stripe_promptpay"].contains(&method.as_str()) {
-                    return Err(request_invalid("POS_COMMAND_INVALID", "Review the payment method."));
+                if !["cash", "transfer", "edc", "stripe_card", "stripe_promptpay"]
+                    .contains(&method.as_str())
+                {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the payment method.",
+                    ));
                 }
                 let amount_minor = money(integer(value, "amountMinor")?)?;
                 if amount_minor == 0 {
-                    return Err(request_invalid("POS_PAYMENT_AMOUNT", "Review the payment amount."));
+                    return Err(request_invalid(
+                        "POS_PAYMENT_AMOUNT",
+                        "Review the payment amount.",
+                    ));
                 }
                 let tendered_minor = money(integer(value, "tenderedMinor")?)?;
                 let reference = value
@@ -2698,9 +2724,7 @@ impl PosCommand {
                 object(value, &["expectedVersion"], &["expectedVersion"])?;
                 let expected_version = version(integer(value, "expectedVersion")?)?;
                 (
-                    PosCommandInput::AccountingApprove(AccountingApproveInput {
-                        expected_version,
-                    }),
+                    PosCommandInput::AccountingApprove(AccountingApproveInput { expected_version }),
                     canonical(&[("expectedVersion", expected_version.to_string())]),
                 )
             }
@@ -2878,4 +2902,266 @@ pub struct PosLineOptionsUpdate {
     pub modifiers_json: String,
     pub recipe_json: String,
     pub note: String,
+}
+
+/// POS-owned intent captured only by sale.complete. Composition persists the
+/// immutable document after the exact Finance effects on this same unit.
+#[derive(Clone, Debug)]
+pub struct PosSaleDocumentRequest {
+    pub company_id: CompanyId,
+    pub branch_id: RecordId,
+    pub sale_id: String,
+    pub invoice_id: String,
+    pub party_id: Option<String>,
+    pub currency: String,
+    pub business_date: String,
+    pub subtotal_minor: i64,
+    pub discount_minor: i64,
+    pub tax_minor: i64,
+    pub total_minor: i64,
+    pub now: TimestampMillis,
+}
+fn receipt_source_invalid() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "POS_RECEIPT_SOURCE_INVALID",
+        "The immutable receipt source could not be verified.",
+    )
+}
+/// Public receipt values are copied from scoped owner rows, never from live
+/// catalogue/organization masters or a caller-provided receipt document.
+pub fn build_pos_sale_document(
+    request: &PosSaleDocumentRequest,
+    sale: serde_json::Value,
+    lines: Vec<serde_json::Value>,
+    payments: Vec<serde_json::Value>,
+    customer: Option<serde_json::Value>,
+) -> Result<serde_json::Value, BusinessError> {
+    use serde_json::{Value, json};
+    const SAFE: i64 = 9_007_199_254_740_991;
+    let number = |row: &Value, key: &str| {
+        row.get(key)
+            .and_then(Value::as_i64)
+            .filter(|n| (0..=SAFE).contains(n))
+            .ok_or_else(receipt_source_invalid)
+    };
+    if sale["id"] != request.sale_id
+        || sale["company_id"] != request.company_id.as_str()
+        || sale["branch_id"] != request.branch_id.as_str()
+        || sale["state"] != "completed"
+        || sale["invoice_id"] != request.invoice_id
+        || sale["currency"] != request.currency
+        || sale["business_date"] != request.business_date
+        || sale["party_id"].as_str() != request.party_id.as_deref()
+    {
+        return Err(receipt_source_invalid());
+    }
+    for (key, expected) in [
+        ("subtotal_minor", request.subtotal_minor),
+        ("discount_minor", request.discount_minor),
+        ("tax_minor", request.tax_minor),
+        ("total_minor", request.total_minor),
+    ] {
+        if number(&sale, key)? != expected {
+            return Err(receipt_source_invalid());
+        }
+    }
+    if request.subtotal_minor.checked_add(request.tax_minor) != Some(request.total_minor)
+        || lines.len() > 200
+        || payments.len() > 100
+    {
+        return Err(receipt_source_invalid());
+    }
+    let issuer: Value = serde_json::from_str(
+        sale["issuer_json"]
+            .as_str()
+            .ok_or_else(receipt_source_invalid)?,
+    )
+    .map_err(|_| receipt_source_invalid())?;
+    if !issuer.is_object()
+        || ["companyName", "registerName"]
+            .iter()
+            .any(|k| issuer[*k].as_str().is_none_or(|s| s.trim().is_empty()))
+    {
+        return Err(receipt_source_invalid());
+    }
+    let select = |row: &Value, keys: &[&str]| -> Value {
+        Value::Object(
+            keys.iter()
+                .filter_map(|key| row.get(*key).map(|v| ((*key).to_owned(), v.clone())))
+                .collect(),
+        )
+    };
+    let issuer = select(
+        &issuer,
+        &[
+            "companyName",
+            "registerName",
+            "companyId",
+            "branchName",
+            "address",
+            "phone",
+            "taxRegistration",
+        ],
+    );
+    let customer = match (request.party_id.as_deref(), customer) {
+        (None, None) => None,
+        (Some(id), Some(row))
+            if row["id"] == id
+                && row["company_id"] == request.company_id.as_str()
+                && row["name"].as_str().is_some_and(|n| !n.trim().is_empty()) =>
+        {
+            Some(select(
+                &row,
+                &[
+                    "id",
+                    "name",
+                    "phone",
+                    "notification_email",
+                    "address_json",
+                    "tax_registration",
+                ],
+            ))
+        }
+        _ => return Err(receipt_source_invalid()),
+    };
+    let mut frozen_lines = Vec::new();
+    let mut subtotal = 0_i64;
+    let mut tax = 0_i64;
+    for line in lines {
+        if line["sale_id"] != request.sale_id
+            || line["id"].as_str().is_none()
+            || line["name"].as_str().is_none()
+            || number(&line, "quantity_milli")? == 0
+        {
+            return Err(receipt_source_invalid());
+        }
+        subtotal = subtotal
+            .checked_add(number(&line, "subtotal_minor")?)
+            .ok_or_else(receipt_source_invalid)?;
+        tax = tax
+            .checked_add(number(&line, "tax_minor")?)
+            .ok_or_else(receipt_source_invalid)?;
+        let options: Value = serde_json::from_str(
+            line["modifiers_json"]
+                .as_str()
+                .ok_or_else(receipt_source_invalid)?,
+        )
+        .map_err(|_| receipt_source_invalid())?;
+        let choices = options
+            .as_array()
+            .filter(|v| v.len() <= 100)
+            .ok_or_else(receipt_source_invalid)?;
+        let choices = choices
+            .iter()
+            .map(|choice| {
+                if !choice.is_object()
+                    || choice["id"].as_str().is_none()
+                    || choice["name"].as_str().is_none()
+                    || choice
+                        .get("quantity")
+                        .is_some_and(|v| v.as_i64().is_none_or(|n| !(1..=99).contains(&n)))
+                    || choice
+                        .get("priceMinor")
+                        .and_then(Value::as_i64)
+                        .is_none_or(|n| !(0..=SAFE).contains(&n))
+                {
+                    return Err(receipt_source_invalid());
+                }
+                Ok(select(
+                    choice,
+                    &[
+                        "id",
+                        "name",
+                        "priceMinor",
+                        "quantity",
+                        "groupId",
+                        "groupName",
+                    ],
+                ))
+            })
+            .collect::<Result<Vec<_>, BusinessError>>()?;
+        let mut row = select(
+            &line,
+            &[
+                "id",
+                "sale_id",
+                "product_id",
+                "name",
+                "quantity_milli",
+                "price_minor",
+                "tax_bps",
+                "tax_inclusive",
+                "discount_minor",
+                "bill_discount_minor",
+                "subtotal_minor",
+                "tax_minor",
+                "note",
+            ],
+        );
+        row.as_object_mut()
+            .ok_or_else(receipt_source_invalid)?
+            .insert(
+                "modifiers_json".into(),
+                json!(serde_json::to_string(&choices).map_err(|_| receipt_source_invalid())?),
+            );
+        frozen_lines.push(row);
+    }
+    if subtotal != request.subtotal_minor || tax != request.tax_minor {
+        return Err(receipt_source_invalid());
+    }
+    let mut paid = 0_i64;
+    let mut frozen_payments = Vec::new();
+    for payment in payments {
+        if payment["sale_id"] != request.sale_id
+            || payment["state"] != "succeeded"
+            || payment["id"].as_str().is_none()
+            || !matches!(
+                payment["method"].as_str(),
+                Some("cash" | "transfer" | "edc" | "stripe_card" | "stripe_promptpay")
+            )
+        {
+            return Err(receipt_source_invalid());
+        }
+        let amount = number(&payment, "amount_minor")?;
+        let returned = number(&payment, "refunded_minor")?;
+        if returned > amount
+            || payment["method"] == "cash" && number(&payment, "tendered_minor")? < amount
+        {
+            return Err(receipt_source_invalid());
+        }
+        paid = paid
+            .checked_add(amount - returned)
+            .ok_or_else(receipt_source_invalid)?;
+        frozen_payments.push(select(
+            &payment,
+            &[
+                "id",
+                "sale_id",
+                "method",
+                "amount_minor",
+                "tendered_minor",
+                "reference",
+                "refunded_minor",
+            ],
+        ));
+    }
+    if paid < request.total_minor {
+        return Err(receipt_source_invalid());
+    }
+    let snapshot = json!({"schema":1,"saleId":request.sale_id,"number":sale["number"],"currency":request.currency,"businessDate":request.business_date,"issuer":issuer,"customer":customer,"lines":frozen_lines,"payments":frozen_payments,"subtotalMinor":request.subtotal_minor,"discountMinor":request.discount_minor,"taxMinor":request.tax_minor,"totalMinor":request.total_minor,"roomCharge":null});
+    fn safe(value: &Value) -> bool {
+        match value {
+            Value::Number(n) => n
+                .as_i64()
+                .is_some_and(|n| (-9_007_199_254_740_991..=9_007_199_254_740_991).contains(&n)),
+            Value::Array(rows) => rows.iter().all(safe),
+            Value::Object(rows) => rows.values().all(safe),
+            _ => true,
+        }
+    }
+    if !safe(&snapshot) {
+        return Err(receipt_source_invalid());
+    }
+    Ok(snapshot)
 }

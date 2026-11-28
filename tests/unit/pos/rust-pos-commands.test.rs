@@ -121,6 +121,7 @@ struct Probe {
     calls: Vec<&'static str>,
     hash: String,
     receipt: Option<PosReceipt>,
+    sale_documents: Vec<erpx_pos_server::public::commands::PosSaleDocumentRequest>,
     settings: Option<PosSettings>,
     register: Option<PosRegister>,
     shift: Option<PosShift>,
@@ -177,6 +178,7 @@ impl Default for Probe {
             receipt_insert: true,
             calls: Vec::new(),
             receipt: None,
+            sale_documents: Vec::new(),
             open_exists: false,
             open_sales: false,
             unapproved: false,
@@ -260,6 +262,13 @@ impl PosCommandRepository for Probe {
                 .iter()
                 .any(|(a, b)| (a == left && b == right) || (a == right && b == left));
         Box::pin(async move { Ok(same) })
+    }
+    fn queue_sale_document<'a>(
+        &'a mut self,
+        request: &'a erpx_pos_server::public::commands::PosSaleDocumentRequest,
+    ) -> PosFuture<'a, ()> {
+        self.sale_documents.push(request.clone());
+        Box::pin(async { Ok(()) })
     }
     fn settings<'a>(&'a mut self, _: &'a CompanyId) -> PosFuture<'a, Option<PosSettings>> {
         self.calls.push("settings");
@@ -2774,4 +2783,116 @@ fn company_reviewer_journal_keeps_the_actual_shift_branch() {
     ))
     .unwrap();
     assert_eq!(finance.branches, vec![Some("branch".into())]);
+}
+
+fn receipt_facts() -> (
+    erpx_pos_server::public::commands::PosSaleDocumentRequest,
+    serde_json::Value,
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+) {
+    use serde_json::json;
+    let request = erpx_pos_server::public::commands::PosSaleDocumentRequest {
+        company_id: CompanyId::new("company").unwrap(),
+        branch_id: RecordId::new("branch").unwrap(),
+        sale_id: "sale".into(),
+        invoice_id: "invoice".into(),
+        party_id: None,
+        currency: "USD".into(),
+        business_date: "2027-01-15".into(),
+        subtotal_minor: 10400,
+        discount_minor: 0,
+        tax_minor: 728,
+        total_minor: 11128,
+        now: NOW,
+    };
+    let sale = json!({"id":"sale","company_id":"company","branch_id":"branch","party_id":null,"invoice_id":"invoice","state":"completed","number":"POS-1","currency":"USD","business_date":"2027-01-15","issuer_json":"{\"companyName\":\"Ezze\",\"registerName\":\"Main\"}","subtotal_minor":10400,"discount_minor":0,"tax_minor":728,"total_minor":11128});
+    let lines = vec![
+        json!({"id":"line","sale_id":"sale","name":"Sushi","quantity_milli":1000,"price_minor":10400,"subtotal_minor":10400,"tax_minor":728,"modifiers_json":"[{\"id\":\"extra\",\"name\":\"Salmon\",\"quantity\":2,\"priceMinor\":200,\"groupId\":\"roll\",\"groupName\":\"Roll choice\",\"ingredients\":[{\"productId\":\"private-fish\",\"quantityMilli\":100}]}]","recipe_json":"private"}),
+    ];
+    let payments = vec![
+        json!({"id":"payment","sale_id":"sale","state":"succeeded","method":"cash","amount_minor":11128,"refunded_minor":0,"tendered_minor":12000,"provider_id":"private","finance_payment_id":"private"}),
+    ];
+    (request, sale, lines, payments)
+}
+#[test]
+fn immutable_sale_document_preserves_counted_options_money_and_public_fields_only() {
+    use erpx_pos_server::public::commands::build_pos_sale_document;
+    let (request, sale, lines, payments) = receipt_facts();
+    let snapshot = build_pos_sale_document(&request, sale, lines, payments, None).unwrap();
+    assert_eq!(snapshot["schema"], 1);
+    assert_eq!(snapshot["currency"], "USD");
+    assert_eq!(snapshot["totalMinor"], 11128);
+    assert_eq!(snapshot["issuer"]["companyName"], "Ezze");
+    let choices: serde_json::Value =
+        serde_json::from_str(snapshot["lines"][0]["modifiers_json"].as_str().unwrap()).unwrap();
+    assert_eq!(choices[0]["quantity"], 2);
+    assert_eq!(choices[0]["groupName"], "Roll choice");
+    let raw = snapshot.to_string();
+    for private in [
+        "ingredients",
+        "recipe_json",
+        "provider_id",
+        "finance_payment_id",
+        "private-fish",
+    ] {
+        assert!(!raw.contains(private), "Receipt leaked {private}");
+    }
+}
+#[test]
+fn immutable_sale_document_rejects_foreign_customer_unpaid_or_mismatched_owner_rows() {
+    use erpx_pos_server::public::commands::build_pos_sale_document;
+    let (mut request, sale, lines, payments) = receipt_facts();
+    request.party_id = Some("customer".into());
+    assert!(
+        build_pos_sale_document(
+            &request,
+            sale.clone(),
+            lines.clone(),
+            payments.clone(),
+            None
+        )
+        .is_err()
+    );
+    let mut assigned = sale.clone();
+    assigned["party_id"] = serde_json::json!("customer");
+    let customer = serde_json::json!({"id":"customer","company_id":"foreign","name":"Private"});
+    assert!(
+        build_pos_sale_document(
+            &request,
+            assigned.clone(),
+            lines.clone(),
+            payments.clone(),
+            Some(customer)
+        )
+        .is_err()
+    );
+    let customer = serde_json::json!({"id":"customer","company_id":"company","name":"Guest"});
+    assert!(
+        build_pos_sale_document(
+            &request,
+            assigned.clone(),
+            lines.clone(),
+            payments.clone(),
+            Some(customer.clone())
+        )
+        .is_ok()
+    );
+    let mut unpaid = payments;
+    unpaid[0]["amount_minor"] = serde_json::json!(11127);
+    assert!(
+        build_pos_sale_document(
+            &request,
+            assigned.clone(),
+            lines.clone(),
+            unpaid,
+            Some(customer.clone())
+        )
+        .is_err()
+    );
+    let mut wrong_lines = lines;
+    wrong_lines[0]["tax_minor"] = serde_json::json!(727);
+    assert!(
+        build_pos_sale_document(&request, assigned, wrong_lines, vec![], Some(customer)).is_err()
+    );
 }

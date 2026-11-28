@@ -1483,7 +1483,7 @@ export function StandardPosSaleWorkspace({
               )}
               {sale.state === "completed" && data.receipt && (
                 <Button appearance="standard"
-                  type="submit"
+                  type="button"
                   variant="primary"
                   className={styles.button}
                   onClick={() => window.print()}

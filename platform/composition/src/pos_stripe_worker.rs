@@ -16,6 +16,12 @@ use erpx_inventory_server::public::pos_consumption::{
     PosConsumptionPart as InventoryConsumptionPart, consume_pos_parts,
 };
 use erpx_organization_server::public::pos_issuer::read_company_display_name;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabaseConfig, DatabasePool, PoolLimits, connect_pool,
+};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, TimestampMillis,
+};
 use erpx_pos_server::public::commands::{
     PgPosCommandRepository, PosActor, PosBankTransaction as PosDomainBankTransaction, PosCommand,
     PosCommandInput, PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFuture,
@@ -23,12 +29,6 @@ use erpx_pos_server::public::commands::{
     PosJournalRequest, PosOperation, PosOrganizationPort, PosReceiptRequest,
     PosRefundPaymentRequest, PosResult, PosReturnPart, PosSaleMoneyRequest, PosStockRow,
     execute_pos_command,
-};
-use erpx_platform_runtime_server::public::postgres::{
-    DatabaseConfig, DatabasePool, PoolLimits, connect_pool,
-};
-use erpx_platform_shared_server::public::{
-    BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, TimestampMillis,
 };
 use serde::Deserialize;
 use sqlx::Acquire;
@@ -347,6 +347,7 @@ async fn process_one(
     )
     .await
     .map_err(|_| "POS_STRIPE_COMMAND_FAILED")?;
+    let sale_documents = repository.take_sale_documents();
     drop(repository);
     // The native command decided the exact owner effects on this unit. Write
     // them with the owning Rust owners before the job is marked complete.
@@ -364,6 +365,7 @@ async fn process_one(
             journals: &finance.journals,
             receipts: &finance.receipts,
             invoices: &finance.invoices,
+            sale_documents: &sale_documents,
             refund_payments: &finance.refund_payments,
             sale_money: &finance.sale_money,
             invoice_allocations: &finance.invoice_allocations,

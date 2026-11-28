@@ -34,6 +34,7 @@ pub struct PosEffectFlush<'a> {
     pub journals: &'a [PosJournalRequest],
     pub receipts: &'a [PosReceiptRequest],
     pub invoices: &'a [PosInvoiceRequest],
+    pub sale_documents: &'a [erpx_pos_server::public::commands::PosSaleDocumentRequest],
     pub refund_payments: &'a [PosRefundPaymentRequest],
     pub sale_money: &'a [PosSaleMoneyRequest],
     pub invoice_allocations: &'a [PosInvoiceAllocationRequest],
@@ -48,6 +49,7 @@ impl<'a> PosEffectFlush<'a> {
             journals: &[],
             receipts: &[],
             invoices: &[],
+            sale_documents: &[],
             refund_payments: &[],
             sale_money: &[],
             invoice_allocations: &[],
@@ -253,6 +255,26 @@ pub async fn flush_pos_effects<C: Clock + Sync>(
         )
         .await?;
         evidence.persist(connection).await?;
+    }
+    for request in effects.sale_documents {
+        let customer = erpx_finance_server::public::pos_sources::read_pos_receipt_finance(
+            connection,
+            &erpx_finance_server::public::pos_sources::PosReceiptFinanceInput {
+                company_id: request.company_id.as_str().to_owned(),
+                sale_id: request.sale_id.clone(),
+                invoice_id: request.invoice_id.clone(),
+                party_id: request.party_id.clone(),
+                currency: request.currency.clone(),
+                invoice_date: request.business_date.clone(),
+                subtotal_minor: request.subtotal_minor,
+                tax_minor: request.tax_minor,
+                total_minor: request.total_minor,
+            },
+        )
+        .await?;
+        PgPosCommandRepository::new(connection)
+            .persist_sale_document(request, customer)
+            .await?;
     }
     Ok(())
 }

@@ -1,3 +1,4 @@
+import {posOptionSummary} from '../lib/pos-options';
 import type {PosRow} from '@erpx/pos-server/public/pos-core';
 import type { PosReceiptSnapshot } from "@erpx/pos-server/public/pos-daily";
 import { formatPosMoney } from "@erpx/pos-server/public/rules/pos";
@@ -24,7 +25,7 @@ const addressText = (value: unknown) => {
 
 const methodNames: Record<string, [string, string]> = {
   cash: ["เงินสด", "Cash"],
-  transfer: ["โอนธนาคาร · รอ Finance ตรวจ", "Bank transfer · Finance verification"],
+  transfer: ["โอนธนาคาร", "Bank transfer"],
   edc: ["เครื่องรูดบัตรภายนอก", "External EDC"],
   stripe_card: ["บัตร · Stripe", "Card · Stripe"],
   stripe_promptpay: ["PromptPay · Stripe", "PromptPay · Stripe"],
@@ -69,6 +70,7 @@ export function PosReceiptView({ receipt, language = "en" }: { receipt: PosRecei
           <div className={styles.row} key={s(l, "id")}>
             <span>
               {s(l, "name")} × {n(l, "quantity_milli") / 1000}
+              {posOptionSummary(s(l,"modifiers_json"))&&<small>{posOptionSummary(s(l,"modifiers_json"))}</small>}
               {s(l, "note") && <small>{s(l, "note")}</small>}
             </span>
             <span>{money(n(l, "subtotal_minor") + n(l, "tax_minor"))}</span>

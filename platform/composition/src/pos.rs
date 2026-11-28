@@ -1224,6 +1224,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             now,
                         )
                         .await?;
+                        let sale_documents=repository.take_sale_documents();
                         drop(repository);
                         for (company,product_id,price,version) in &inventory.price_updates {
                             if !erpx_commerce_server::public::pos_catalog::update_pos_catalog_price(connection,company,product_id,*price,*version).await.map_err(business)? {
@@ -1245,6 +1246,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                                 journals: &finance.journals,
                                 receipts: &finance.receipts,
                                 invoices: &finance.invoices,
+                                sale_documents:&sale_documents,
                                 refund_payments: &finance.refund_payments,
                                 sale_money: &finance.sale_money,
                                 invoice_allocations: &finance.invoice_allocations,

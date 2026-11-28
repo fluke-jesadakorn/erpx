@@ -275,3 +275,50 @@ pub async fn read_pos_transfer_evidence(
     }
     Ok(sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT t.id,t.transaction_date,t.external_id,t.amount_minor,t.currency,t.version FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id WHERE t.company_id=$1 AND s.bank_account=$2 AND t.currency=$3 AND t.amount_minor=$4 AND t.external_id=$5 AND t.transaction_date>=$6 AND t.match_status IN ('unmatched','proposed') ORDER BY t.transaction_date DESC,t.id LIMIT 10) r").bind(company).bind(bank).bind(currency).bind(amount).bind(reference).bind(date).fetch_all(c).await?)
 }
+
+/// Exact Finance evidence for a newly completed POS sale document. The paid
+/// invoice and assigned customer are resolved on the caller's transaction;
+/// inactive assigned customers remain valid immutable receipt witnesses.
+pub struct PosReceiptFinanceInput {
+    pub company_id: String,
+    pub sale_id: String,
+    pub invoice_id: String,
+    pub party_id: Option<String>,
+    pub currency: String,
+    pub invoice_date: String,
+    pub subtotal_minor: i64,
+    pub tax_minor: i64,
+    pub total_minor: i64,
+}
+pub async fn read_pos_receipt_finance(
+    c: &mut PgConnection,
+    input: &PosReceiptFinanceInput,
+) -> Result<Option<serde_json::Value>, Error> {
+    use erpx_platform_shared_server::public::FailureKind;
+    if !c.is_in_transaction() {
+        return Err(PersistenceError::new("POS_FINANCE_TRANSACTION_REQUIRED").into());
+    }
+    let walkin = format!("pos-walkin-{}", input.company_id);
+    let invoice_party = input.party_id.as_deref().unwrap_or(&walkin);
+    let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id AND j.company_id=i.company_id JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=$1 AND i.company_id=$2 AND i.source_type='pos' AND i.source_id=$3 AND i.status='paid' AND i.outstanding_minor=0 AND i.party_id IS NOT DISTINCT FROM $4 AND i.currency=$5 AND i.invoice_date=$6 AND i.subtotal_minor=$7 AND i.tax_minor=$8 AND i.total_minor=$9 AND j.status='posted' AND COALESCE((SELECT SUM(a.amount_minor) FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id WHERE a.invoice_id=i.id AND a.company_id=i.company_id AND p.company_id=i.company_id AND p.kind='receipt' AND p.status='settled' AND p.currency=i.currency),0)>=i.total_minor)").bind(&input.invoice_id).bind(&input.company_id).bind(&input.sale_id).bind(invoice_party).bind(&input.currency).bind(&input.invoice_date).bind(input.subtotal_minor).bind(input.tax_minor).bind(input.total_minor).fetch_one(&mut *c).await?;
+    if !valid {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "POS_RECEIPT_FINANCE_REQUIRED",
+            "The completed sale's Finance invoice could not be verified.",
+        )
+        .into());
+    }
+    let Some(party) = input.party_id.as_deref() else {
+        return Ok(None);
+    };
+    let customer=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,company_id,name,phone,notification_email,address_json::text,tax_registration::text FROM finance_parties WHERE id=$1 AND company_id=$2) r").bind(party).bind(&input.company_id).fetch_optional(c).await?;
+    customer.map(Some).ok_or_else(|| {
+        BusinessError::new(
+            FailureKind::Unavailable,
+            "POS_RECEIPT_CUSTOMER_REQUIRED",
+            "The assigned customer could not be verified for this receipt.",
+        )
+        .into()
+    })
+}

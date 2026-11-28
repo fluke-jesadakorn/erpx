@@ -1147,9 +1147,6 @@ async fn native_front_projects_operational_sources_and_redacts_finance_and_recip
         let status=added.status();let added=json(added).await;assert_eq!(status,StatusCode::OK,"{added}");
         sqlx::query("UPDATE pos_fulfillments SET kind='recipe',state='queued' WHERE id IN(SELECT fulfillment_id FROM pos_lines WHERE sale_id=$1)")
             .bind(id).execute(p.system.holdings[0].raw()).await.unwrap();
-        let receipt=serde_json::json!({"schema":1,"saleId":id,"number":"Synthetic receipt","currency":"THB","businessDate":"2027-01-15","issuer":{"name":"Acme"},"customer":null,"lines":[],"payments":[{"method":"cash","amount_minor":10700,"finance_payment_id":"private"}],"subtotalMinor":10000,"discountMinor":0,"taxMinor":700,"totalMinor":10700,"roomCharge":null});
-        sqlx::query("INSERT INTO pos_sale_documents(sale_id,company_id,branch_id,snapshot_json,created_at) VALUES($1,'company','branch',$2::jsonb,0)")
-            .bind(id).bind(receipt.to_string()).execute(p.system.holdings[0].raw()).await.unwrap();
         let read=|tab:&str| {
             let mut req=request_op(&p,&format!("/api/v1/holdings/acme/pos/front-workspace?tab={tab}&sale={id}"),"","front-read");
             *req.method_mut()=axum::http::Method::GET;req
@@ -1166,7 +1163,7 @@ async fn native_front_projects_operational_sources_and_redacts_finance_and_recip
         assert!(d["lines"][0]["fulfillment_version"].as_i64().is_some());
         let raw=d.to_string();for key in ["accounts_json","recipe_json","cost_minor","finance_payment_id","stripe_account"] {assert!(!raw.contains(key),"front leaked {key}: {raw}");}
         let modifiers=d["products"][0]["modifiers_json"].as_str().unwrap();assert!(!modifiers.contains("ingredients"));
-        assert_eq!(d["receipt"]["totalMinor"],10700);assert!(d["receipt"]["payments"][0].get("finance_payment_id").is_none());
+        assert!(d["receipt"].is_null(),"An unpaid kitchen bill has no receipt document.");
         let response=app.clone().oneshot(read("kitchen")).await.unwrap();let status=response.status();let value=json(response).await;
         assert_eq!(status,StatusCode::OK,"{value}");assert_eq!(value["data"]["kitchen"][0]["product_name"],"Sale add product");
         assert_eq!(value["data"]["kitchen"][0]["state"],"queued");
@@ -1472,6 +1469,144 @@ async fn native_day_close_uses_company_los_angeles_date_before_midnight() {
         assert_eq!(body["error"]["code"], "POS_FUTURE_DATE");
         let count: i64 =
             sqlx::query_scalar("SELECT count(*) FROM pos_day_closes WHERE company_id='company'")
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
+        assert_eq!(count, 0);
+    })
+    .await;
+}
+
+async fn paid_receipt_bill(
+    p: &review::Prepared,
+    app: &axum::Router,
+    currency: &str,
+    party: Option<&str>,
+) -> String {
+    let body = serde_json::json!({"shiftId":"shift","guests":1,"serviceMode":"retail","currency":currency,"partyId":party});
+    let response = app
+        .clone()
+        .oneshot(request(p, &body.to_string(), "receipt-create"))
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = json(response).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let sale = body["data"]["id"].as_str().unwrap().to_owned();
+    let add = serde_json::json!({"id":sale,"expectedVersion":1,"productId":"product","quantityMilli":1000,"modifierSelections":[{"groupId":"extras","choiceId":"salmon","quantity":2}],"note":"No wasabi"});
+    let response = app
+        .clone()
+        .oneshot(request_op(
+            p,
+            "/api/v1/holdings/acme/pos/commands/sale.add",
+            &add.to_string(),
+            "receipt-add",
+        ))
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = json(response).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let pay = serde_json::json!({"id":sale,"expectedVersion":2,"method":"cash","amountMinor":11128,"tenderedMinor":12000,"reference":""});
+    let response = app
+        .clone()
+        .oneshot(request_op(
+            p,
+            "/api/v1/holdings/acme/pos/commands/payment.create",
+            &pay.to_string(),
+            "receipt-pay",
+        ))
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = json(response).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sale
+}
+async fn receipt_options(p: &review::Prepared) {
+    let options = serde_json::json!({"version":2,"groups":[{"id":"extras","name":"Extras","minSelections":0,"maxSelections":2,"choices":[{"id":"salmon","name":"Extra salmon","priceMinor":200,"maximumQuantity":2,"ingredients":[]}]}]});
+    sqlx::query("UPDATE pos_catalog SET modifiers_json=$1 WHERE product_id='product'")
+        .bind(options.to_string())
+        .execute(p.system.holdings[0].raw())
+        .await
+        .unwrap();
+}
+#[tokio::test]
+async fn native_receipt_freezes_usd_customer_options_and_reprints_after_master_edits() {
+    review::account::with_system(|system|async move{
+        let p=review::setup_with_finance(system,false).await;grant_pos(&p).await;seed_pos(&p).await;receipt_options(&p).await;
+        sqlx::raw_sql("UPDATE pos_settings SET currency='USD',timezone='America/Los_Angeles' WHERE company_id='company'; UPDATE finance_charts SET base_currency='USD' WHERE id='chart'; INSERT INTO finance_parties(id,company_id,kind,code,name,currency,phone,notification_email,address_json,created_at,updated_at) VALUES('receipt-customer','company','customer','RC','Original guest','USD','555-0101','guest@example.test','{\"line1\":\"Original address\"}',0,0)").execute(p.system.holdings[0].raw()).await.unwrap();
+        let app=router(&p);let sale=paid_receipt_bill(&p,&app,"USD",Some("receipt-customer")).await;
+        // Customer assignment occurred while active; completion must still read
+        // this exact party after deactivation, outside any first-100 list.
+        sqlx::raw_sql("UPDATE finance_parties SET status='blocked' WHERE id='receipt-customer'; INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) SELECT 'active-'||n,'company','customer','AC'||n,'AAA active '||n,'USD',0,0 FROM generate_series(1,120) n").execute(p.system.holdings[0].raw()).await.unwrap();
+        let complete=serde_json::json!({"id":sale,"expectedVersion":3});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.complete",&complete.to_string(),"receipt-complete")).await.unwrap();let status=response.status();let ack=json(response).await;assert_eq!(status,StatusCode::OK,"{ack}");assert_eq!(ack["data"]["state"],"completed");
+        let snapshot:serde_json::Value=sqlx::query_scalar("SELECT snapshot_json FROM pos_sale_documents WHERE sale_id=$1 AND company_id='company' AND branch_id='branch'").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(snapshot["saleId"],sale);assert_eq!(snapshot["currency"],"USD");assert_eq!(snapshot["totalMinor"],11128);assert_eq!(snapshot["issuer"]["companyName"],"Synthetic Acme");assert_eq!(snapshot["customer"]["name"],"Original guest");assert_eq!(snapshot["customer"]["phone"],"555-0101");assert_eq!(snapshot["customer"]["address_json"].as_str().map(|s|s.contains("Original address")),Some(true));
+        let choices:serde_json::Value=serde_json::from_str(snapshot["lines"][0]["modifiers_json"].as_str().unwrap()).unwrap();assert_eq!(choices[0]["quantity"],2);assert_eq!(choices[0]["groupName"],"Extras");assert!(choices[0].get("ingredients").is_none());assert!(snapshot["payments"][0].get("provider_id").is_none());assert_eq!(snapshot["payments"][0]["tendered_minor"],12000);
+        sqlx::raw_sql("UPDATE finance_parties SET name='Changed guest',phone='changed',address_json='{}' WHERE id='receipt-customer'; UPDATE commerce_products SET name='Changed menu',price_minor=99999 WHERE id='product'; UPDATE organization_nodes SET display_name='Changed Company' WHERE id='company'; UPDATE pos_catalog SET modifiers_json='[]' WHERE product_id='product'").execute(p.system.holdings[0].raw()).await.unwrap();
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.complete",&complete.to_string(),"receipt-complete")).await.unwrap();let status=response.status();let replay=json(response).await;assert_eq!(status,StatusCode::OK,"{replay}");assert_eq!(replay["data"],ack["data"]);
+        let response=app.oneshot(native_read_request(&p,&format!("/api/v1/holdings/acme/pos/front-workspace?tab=sale&sale={sale}"))).await.unwrap();let status=response.status();let view=json(response).await;assert_eq!(status,StatusCode::OK,"{view}");assert_eq!(view["data"]["receipt"],snapshot);assert_eq!(view["data"]["taxDocumentInvoiceId"],ack["data"]["invoiceId"]);
+        let count:i64=sqlx::query_scalar("SELECT count(*) FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(count,1);
+        assert!(sqlx::query("UPDATE pos_sale_documents SET snapshot_json='{}' WHERE sale_id=$1").bind(&sale).execute(p.system.holdings[0].raw()).await.is_err());assert!(sqlx::query("DELETE FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).execute(p.system.holdings[0].raw()).await.is_err());
+    }).await;
+}
+#[tokio::test]
+async fn native_receipt_failure_rolls_back_sale_invoice_and_command_receipt_then_retries() {
+    review::account::with_system(|system|async move{
+        let p=review::setup_with_finance(system,false).await;grant_pos(&p).await;seed_pos(&p).await;receipt_options(&p).await;let app=router(&p);let sale=paid_receipt_bill(&p,&app,"THB",None).await;
+        let before:i64=sqlx::query_scalar("SELECT count(*) FROM pos_receipts WHERE company_id='company'").fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::raw_sql("CREATE FUNCTION reject_receipt_fixture() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic receipt write failure'; END $$; CREATE TRIGGER reject_receipt_fixture BEFORE INSERT ON pos_sale_documents FOR EACH ROW EXECUTE FUNCTION reject_receipt_fixture()").execute(p.system.holdings[0].raw()).await.unwrap();
+        let body=serde_json::json!({"id":sale,"expectedVersion":3});let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.complete",&body.to_string(),"receipt-atomic-complete")).await.unwrap();assert_eq!(response.status(),StatusCode::SERVICE_UNAVAILABLE);
+        let row:(String,i64,Option<String>)=sqlx::query_as("SELECT state,version,invoice_id FROM pos_sales WHERE id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(row,("payment_pending".into(),3,None));
+        let count:i64=sqlx::query_scalar("SELECT count(*) FROM finance_invoices WHERE company_id='company' AND source_type='pos' AND source_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(count,0);
+        let after:i64=sqlx::query_scalar("SELECT count(*) FROM pos_receipts WHERE company_id='company'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(before,after);
+        sqlx::raw_sql("DROP TRIGGER reject_receipt_fixture ON pos_sale_documents; DROP FUNCTION reject_receipt_fixture()").execute(p.system.holdings[0].raw()).await.unwrap();
+        let response=app.oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.complete",&body.to_string(),"receipt-atomic-complete")).await.unwrap();let status=response.status();let body=json(response).await;assert_eq!(status,StatusCode::OK,"{body}");let count:i64=sqlx::query_scalar("SELECT count(*) FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(count,1);
+    }).await;
+}
+
+#[tokio::test]
+async fn native_receipt_refuses_a_paid_invoice_without_actual_finance_payment_allocation() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos(&p).await;
+        seed_pos(&p).await;
+        receipt_options(&p).await;
+        let app = router(&p);
+        let sale = paid_receipt_bill(&p, &app, "THB", None).await;
+        // Model a legacy broken POS settlement link, without inventing an
+        // invoice-paid witness. Native completion must refuse a receipt.
+        sqlx::query("UPDATE pos_payments SET finance_payment_id=NULL WHERE sale_id=$1")
+            .bind(&sale)
+            .execute(p.system.holdings[0].raw())
+            .await
+            .unwrap();
+        let body = serde_json::json!({"id":sale,"expectedVersion":3});
+        let response = app
+            .oneshot(request_op(
+                &p,
+                "/api/v1/holdings/acme/pos/commands/sale.complete",
+                &body.to_string(),
+                "receipt-missing-finance-link",
+            ))
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = json(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert_eq!(body["error"]["code"], "POS_RECEIPT_FINANCE_REQUIRED");
+        let row: (String, i64, Option<String>) =
+            sqlx::query_as("SELECT state,version,invoice_id FROM pos_sales WHERE id=$1")
+                .bind(&sale)
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
+        assert_eq!(row, ("payment_pending".into(), 3, None));
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM pos_sale_documents WHERE sale_id=$1")
+                .bind(&sale)
                 .fetch_one(p.system.holdings[0].raw())
                 .await
                 .unwrap();

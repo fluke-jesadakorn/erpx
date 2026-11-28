@@ -715,14 +715,14 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                             )}
                           {sale.state === "completed" && (
                             <div className={styles.actions}>
-                              <Button
+                              {data.receipt?<Button
                                 onClick={() => {
                                   setPrinting(true);
                                   setTimeout(() => window.print(), 150);
                                 }}
                               >
                                 Print receipt
-                              </Button>
+                              </Button>:<p role="status">Receipt unavailable. Ask a manager to review this bill.</p>}
                               {sale.invoice_id && (
                                 <Link href={canonicalUiHref(`${erpBase}/finance/invoices/${sale.invoice_id}`)}>
                                   Accounting document

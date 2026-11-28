@@ -10,3 +10,5 @@ pub use crate::adapters::pos_sources::{PosBackofficeFinanceSource, read_pos_back
 pub use crate::adapters::pos_sources::{PosDayFinanceSource, read_pos_day_finance};
 
 pub use crate::adapters::pos_sources::read_pos_transfer_evidence;
+
+pub use crate::adapters::pos_sources::{PosReceiptFinanceInput, read_pos_receipt_finance};

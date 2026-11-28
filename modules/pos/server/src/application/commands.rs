@@ -4,7 +4,6 @@
 //! Commerce/Inventory stock and PMS room-charge facts are explicit ports; no
 //! cross-owner SQL is constructed here.
 #![allow(clippy::too_many_arguments)]
-use crate::domain::commands::PosCatalogProduct;
 use crate::domain::commands::{
     AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
     PaymentCreateInput, PaymentVerifyTransferInput, PosAcknowledgement, PosActor,
@@ -25,6 +24,7 @@ use crate::domain::commands::{
     not_found, parse_receipt_result, period_closed, request_invalid, setup_required,
     source_invalid, valid_uuid, version_conflict,
 };
+use crate::domain::commands::{PosCatalogProduct, PosSaleDocumentRequest};
 use crate::domain::options::{modifier_recipe_parts, select_modifiers};
 use erpx_platform_shared_server::public::RecordId;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -103,6 +103,21 @@ pub trait PosCommandRepository: Send {
         company: &'a CompanyId,
     ) -> PosFuture<'a, Option<PosSettings>, Self::Error>;
     /// Persist the operational settings policy at the exact read version.
+    /// Queue a POS-owned immutable document for the post-Finance phase of this
+    /// transaction. Adapters without native capture must fail closed.
+    fn queue_sale_document<'a>(
+        &'a mut self,
+        _: &'a PosSaleDocumentRequest,
+    ) -> PosFuture<'a, (), Self::Error> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
+                "POS_RECEIPT_CAPTURE_UNAVAILABLE",
+                "Native receipt capture is unavailable.",
+            )
+            .into())
+        })
+    }
     fn save_catalog<'a>(
         &'a mut self,
         actor: &'a PosActor,
@@ -3550,6 +3565,23 @@ where
     if !repository.complete_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
+    repository
+        .queue_sale_document(&PosSaleDocumentRequest {
+            company_id: actor.company_id.clone(),
+            branch_id: RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?,
+            sale_id: sale.id.clone(),
+            invoice_id: invoice_id.clone(),
+            party_id: sale.party_id.clone(),
+            currency: sale.currency.clone(),
+            business_date: sale.business_date.clone(),
+            subtotal_minor: sale.subtotal_minor,
+            discount_minor: sale.discount_minor,
+            tax_minor: sale.tax_minor,
+            total_minor: sale.total_minor,
+            now,
+        })
+        .await?;
+
     Ok(
         PosResult::new(sale.id, Some(sale.version + 1)).acknowledged(
             PosAcknowledgement::SaleCompleted {
