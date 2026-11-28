@@ -53,6 +53,7 @@ describe('Holding addresses',()=>{
   expect(holdingPathMatches('acme','/api/v1/front/northstar/northstar-co/pos')).toBe(false);
  });
  it('retains explicit Company scope in owner redirects and leaves Account exchange untouched',()=>{
+  vi.stubEnv('ERPX_COMPANY_ADDRESS_ROUTING','disabled');
   expect(holdingGatewayLocation('acme.jesadakorn.com','/finance?company=acme-co','/holdings/acme/finance/documents/sales/invoices','finance')).toBe('https://acme.jesadakorn.com/finance/documents/sales/invoices?company=acme-co');
   expect(holdingGatewayLocation('acme.jesadakorn.com','/finance?company=acme-co','https://account-dev-erpx.jesadakorn.com/sso/authorize?state=original','finance')).toBe('https://account-dev-erpx.jesadakorn.com/sso/authorize?state=original');
  });
@@ -66,6 +67,7 @@ describe('Holding addresses',()=>{
   url.searchParams.set('returnTo','/chiang-mai/finance/documents/sales/invoices');expect(withoutRecordDrawer(url.pathname+url.search)).not.toContain('/chiang-mai/');
  });
  it('uses a document navigation for another app and retains the selected Company',()=>{
+  vi.stubEnv('ERPX_COMPANY_ADDRESS_ROUTING','disabled');
   const scope={audience:'finance' as const,holdingSlug:'acme',companySlug:'acme-co'};
   expect(productNavigationHref('/holdings/acme/finance/reports/company',scope)).toEqual({href:'https://acme.jesadakorn.com/finance/reports/company?company=acme-co',handoff:false});
   expect(productNavigationHref('/bangkok/people',scope)).toEqual({href:'https://acme.jesadakorn.com/bangkok/people',handoff:true});

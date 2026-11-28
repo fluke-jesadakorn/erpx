@@ -98,11 +98,12 @@ it.each(['/my-access', '/security', '/my-profile'] as const)('preserves the actu
 });
 it.each(['apps', 'admin', 'finance'])('preserves %s root query through its actual Server-page SSO redirect without selecting a role', async host => {
   state.host = `${host}-dev-erpx.jesadakorn.com`;
+  reads.session.mockResolvedValue({ session: null });
   const { default: Page } = await import('@erpx/platform-workplace/routes/product-entry/page');
   const redirect = new URL(await redirectFrom(() => Page({ searchParams: Promise.resolve(query()) })), `https://${state.host}`);
   expect(redirect.pathname).toBe('/sso/start');
   assertQuery(redirect.searchParams.get('next')!, '/');
-  expect(reads.centralSession).toHaveBeenCalledTimes(1);
+  expect(reads.session).toHaveBeenCalledTimes(1);
   for (const read of deniedReads) expect(read).not.toHaveBeenCalled();
 });
 it('retains the exact legacy self-profile query in its existing configured Account-host redirect before authentication', async () => {
@@ -131,7 +132,7 @@ function component(node: ReactNode, name: string): ReactElement<Record<string, u
 }
 it('keeps Feed home and includes other-product and Admin-only discovery in its Navbar modal', async () => {
   state.host = 'apps-dev-erpx.jesadakorn.com';
-  reads.centralSession.mockResolvedValue({ user: { id: 'feed-account', name: 'Feed user' } });
+  reads.session.mockResolvedValue({ session: { user: { id: 'feed-account', name: 'Feed user' } } });
   const scope = { kind: 'holding', holdingSlug: 'group' };
   const common = { companyId: 'company-one', company: 'Company One', holding: 'Group', workspace: 'Company One', scope, purchasePurpose: 'new-work' };
   const feed = { ...common, productId: 'apps', href: 'https://apps-dev-erpx.jesadakorn.com/sso/start?next=authorized-feed' };
@@ -153,7 +154,7 @@ it('redirects an old applications bookmark to the Apps modal before discovery', 
 });
 it.each(['apps', 'admin', 'finance'])('isolates the new Apps selector from the actual %s shared Server entry', async host => {
   state.host = `${host}-dev-erpx.jesadakorn.com`;
-  reads.centralSession.mockResolvedValue({ user: { id: 'account-one', name: 'One' } });
+  reads.session.mockResolvedValue({ session: { user: { id: 'account-one', name: 'One' } } });
   const choice = { companyId: 'company-one', company: 'Company One', holding: 'Group', workspace: 'Company One', scope: { kind: 'holding', holdingSlug: 'group' }, productId: 'finance', href: 'https://finance-dev-erpx.jesadakorn.com/sso/start?next=current', purchasePurpose: 'new-work' };
   reads.products.mockResolvedValue([choice]); reads.admin.mockResolvedValue([]); reads.existing.mockResolvedValue([]); reads.provider.mockResolvedValue(null);
   const { default: Page } = await import('@erpx/platform-workplace/entries/workspace');

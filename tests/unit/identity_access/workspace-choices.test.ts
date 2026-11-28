@@ -20,6 +20,7 @@ vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
   holdingResources: mocks.resources,
 }));
 vi.mock("@erpx/identity-access-server/public/iam-store", () => ({ iamRoles: async (db:unknown, companyId:string, ids:string[]) => new Map(await Promise.all(ids.map(async id=>[id,await mocks.role(db,companyId,id)] as const))) }));
+vi.mock("@erpx/brand-server/public/workspace-choice-brand", () => ({ workspaceChoiceBrands: async () => [] }));
 
 import { workspaceChoices } from "@erpx/organization-server/public/workspace-choices";
 import {
