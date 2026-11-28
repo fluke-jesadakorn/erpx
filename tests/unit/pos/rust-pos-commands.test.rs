@@ -1961,3 +1961,181 @@ fn day_receipt_identity_preserves_raw_order_and_legacy_guest_account_replay() {
  assert_eq!(altered.replay("fd1644a821d899d9f9073c2ee136755d840e067bf9ab7b4a997ee273302d4d2a",stored,hash).err().unwrap().code,"IDEMPOTENCY_CONFLICT");
  assert!(PosDayReceiptIdentity::parse(&day_close_actor(),"day.prepare","bad",raw).is_err());
 }
+
+#[test]
+fn settings_save_requires_accounting_preparation_and_bounded_input() {
+    let mut accounts = serde_json::Map::new();
+    accounts.insert("chartId".into(), serde_json::json!("chart"));
+    for name in [
+        "cash",
+        "bank",
+        "edc",
+        "stripe",
+        "receivable",
+        "revenue",
+        "outputTax",
+        "inventory",
+        "cogs",
+        "advance",
+        "wip",
+        "waste",
+        "refund",
+        "fees",
+        "cashDifference",
+        "cashTransfer",
+        "disputes",
+    ] {
+        accounts.insert(name.into(), serde_json::json!("account"));
+    }
+    let input = serde_json::json!({"enabled":true,"currency":"USD","timezone":"America/Los_Angeles","cashierDiscountBps":0,"accounts":accounts,"expectedVersion":0});
+    let operation = PosOperation::parse("settings.save").unwrap();
+    let request = command(operation, input.clone());
+    let mut probe = Probe::default();
+    let error = run(
+        &mut probe,
+        &mut Finance::default(),
+        &mut Hospitality::default(),
+        &request,
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "POS_PERMISSION_REQUIRED");
+    assert!(probe.calls.is_empty());
+    for (field, invalid) in [
+        ("currency", serde_json::json!("usd")),
+        ("timezone", serde_json::json!("x".repeat(101))),
+        ("expectedVersion", serde_json::json!(-1)),
+        ("expectedVersion", serde_json::json!(i64::MAX)),
+        ("cashierDiscountBps", serde_json::json!(10001)),
+        ("accounts", serde_json::json!({"chartId":"chart"})),
+    ] {
+        let mut invalid_input = input.clone();
+        invalid_input[field] = invalid;
+        assert!(
+            PosCommand::parse(
+                operation,
+                CommandKey::new("settings-save-invalid").unwrap(),
+                &invalid_input
+            )
+            .is_err(),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn register_save_requires_configuration_and_valid_native_setup_fields() {
+    let operation = PosOperation::parse("register.save").unwrap();
+    let input = serde_json::json!({"warehouseId":"warehouse","name":"Ezze","mode":"restaurant"});
+    let request = command(operation, input.clone());
+    let mut probe = Probe::default();
+    assert_eq!(
+        run(
+            &mut probe,
+            &mut Finance::default(),
+            &mut Hospitality::default(),
+            &request
+        )
+        .unwrap_err()
+        .code,
+        "POS_PERMISSION_REQUIRED"
+    );
+    assert!(probe.calls.is_empty());
+    for (field, invalid) in [
+        ("mode", serde_json::json!("other")),
+        ("name", serde_json::json!(" ")),
+        ("expectedVersion", serde_json::json!(-1)),
+        ("expectedVersion", serde_json::json!(i64::MAX)),
+        ("propertyId", serde_json::json!("hotel")),
+    ] {
+        let mut value = input.clone();
+        value[field] = invalid;
+        assert!(
+            PosCommand::parse(
+                operation,
+                CommandKey::new("register-save-invalid").unwrap(),
+                &value
+            )
+            .is_err(),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn catalogue_setup_validates_options_and_keeps_master_menu_at_company_scope() {
+    let operation = PosOperation::parse("catalog.save").unwrap();
+    let input = serde_json::json!({"productId":"menu","kind":"service","station":"Counter","recipe":[],"modifiers":[],"taxInclusive":false,"expectedVersion":0});
+    let request = command(operation, input.clone());
+    let mut branch = actor();
+    branch.permissions.push("pos.configure".into());
+    let mut probe = Probe::default();
+    assert_eq!(
+        run_as(&branch, &mut probe, &request).unwrap_err().code,
+        "POS_COMPANY_SETTINGS"
+    );
+    assert_eq!(probe.calls, vec!["digest", "receipt"]);
+    assert_eq!(probe.audits, 0);
+    let choice = serde_json::json!({"id":"one","name":"One","priceMinor":200,"ingredients":[]});
+    let mut duplicate = input.clone();
+    duplicate["modifiers"] = serde_json::json!([choice.clone(), choice.clone()]);
+    let error = PosCommand::parse(
+        operation,
+        CommandKey::new("catalog-duplicate").unwrap(),
+        &duplicate,
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "POS_MODIFIER_DUPLICATE");
+    let mut grouped = input.clone();
+    grouped["modifiers"] = serde_json::json!({"version":2,"groups":[{"id":"group","name":"Group","minSelections":1,"maxSelections":2,"choices":[choice]}]});
+    assert!(
+        PosCommand::parse(
+            operation,
+            CommandKey::new("catalog-grouped").unwrap(),
+            &grouped
+        )
+        .is_ok()
+    );
+    grouped["modifiers"]["groups"][0]["minSelections"] = serde_json::json!(2);
+    assert!(
+        PosCommand::parse(
+            operation,
+            CommandKey::new("catalog-impossible").unwrap(),
+            &grouped
+        )
+        .is_err()
+    );
+    let mut oversized = input.clone();
+    oversized["kind"] = serde_json::json!("recipe");
+    oversized["recipe"] = serde_json::json!([{"productId":"ingredient","quantityMilli":1000}]);
+    oversized["modifiers"] = serde_json::json!([{"id":"extra","name":"Extra","priceMinor":0,"ingredients":vec![serde_json::json!({"productId":"ingredient","quantityMilli":1});31]}]);
+    assert_eq!(
+        PosCommand::parse(
+            operation,
+            CommandKey::new("catalog-ingredient-limit").unwrap(),
+            &oversized
+        )
+        .unwrap_err()
+        .code,
+        "POS_MODIFIER_INVALID"
+    );
+    let mut image = input.clone();
+    image["imageId"] = serde_json::json!("unverified-image");
+    assert_eq!(
+        PosCommand::parse(operation, CommandKey::new("catalog-image").unwrap(), &image)
+            .unwrap_err()
+            .code,
+        "POS_IMAGE_SETUP_UNAVAILABLE"
+    );
+    let mut recipe = input.clone();
+    recipe["kind"] = serde_json::json!("recipe");
+    assert_eq!(
+        PosCommand::parse(
+            operation,
+            CommandKey::new("catalog-recipe").unwrap(),
+            &recipe
+        )
+        .unwrap_err()
+        .code,
+        "POS_RECIPE_REQUIRED"
+    );
+}

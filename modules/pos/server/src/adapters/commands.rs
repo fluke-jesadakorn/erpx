@@ -8,7 +8,7 @@ use crate::domain::commands::{
     PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow, PosPayment,
     PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosRefund, PosRefundDetail,
     PosRefundLineRow, PosRegister, PosSale, PosSettings, PosSettledPayment, PosShift,
-    RefundRequestInput, SaleCreateInput,
+    RefundRequestInput, SaleCreateInput, SettingsSaveInput, RegisterSaveInput, CatalogSaveInput,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -185,6 +185,159 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 })
             })
             .transpose()
+        })
+    }
+    fn save_catalog<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a CatalogSaveInput,
+    ) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            let previous: Option<(String, i64)> = sqlx::query_as(
+                "SELECT company_id,version FROM pos_catalog WHERE product_id=$1 FOR UPDATE",
+            )
+            .bind(&input.product_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            if previous
+                .as_ref()
+                .is_some_and(|(company, _)| company != actor.company_id.as_str())
+            {
+                return Err(crate::domain::commands::not_found().into());
+            }
+            if previous.as_ref().map_or(0, |(_, version)| *version) != input.expected_version {
+                return Ok(false);
+            }
+            let register_ids = match &input.register_ids {
+                Some(ids) => Some(ids.clone()),
+                None if previous.is_none() => Some(sqlx::query_scalar::<_, String>("SELECT id FROM pos_registers WHERE company_id=$1 AND ($2<>'recipe' OR mode='restaurant') ORDER BY id FOR SHARE")
+                    .bind(actor.company_id.as_str()).bind(&input.kind).fetch_all(&mut *self.connection).await?),
+                None => None,
+            };
+            let ids_to_validate = match &register_ids {
+                Some(ids) => ids.clone(),
+                None => sqlx::query_scalar::<_, String>("SELECT register_id FROM pos_register_catalog WHERE product_id=$1 ORDER BY register_id FOR SHARE")
+                    .bind(&input.product_id).fetch_all(&mut *self.connection).await?,
+            };
+            let ids = &ids_to_validate;
+            let registers: Vec<(String, String)> = sqlx::query_as(
+                "SELECT id,mode FROM pos_registers WHERE company_id=$1 AND id=ANY($2) FOR SHARE",
+            )
+            .bind(actor.company_id.as_str())
+            .bind(ids)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            if registers.len() != ids.len() {
+                return Err(BusinessError::invalid(
+                    "POS_REGISTER_INVALID",
+                    "Choose registers in this Company.",
+                )
+                .into());
+            }
+            if input.kind == "recipe" && registers.iter().any(|(_, mode)| mode != "restaurant") {
+                return Err(BusinessError::invalid(
+                    "POS_RESTAURANT_REQUIRED",
+                    "Recipe menus require restaurant registers.",
+                )
+                .into());
+            }
+            let barcode = if input.barcode.is_empty() {
+                None
+            } else {
+                Some(input.barcode.as_str())
+            };
+            if previous.is_none() {
+                sqlx::query("INSERT INTO pos_catalog(product_id,company_id,barcode,category,kind,station,recipe_json,modifiers_json,tax_inclusive,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
+                    .bind(&input.product_id).bind(actor.company_id.as_str()).bind(barcode).bind(&input.category).bind(&input.kind).bind(&input.station).bind(&input.recipe_json).bind(&input.modifiers_json).bind(input.tax_inclusive).bind(input.enabled)
+                    .execute(&mut *self.connection).await?;
+            } else {
+                let changed = sqlx::query("UPDATE pos_catalog SET barcode=$3,category=$4,kind=$5,station=$6,recipe_json=$7,modifiers_json=$8,tax_inclusive=$9,enabled=$10,image_id=CASE WHEN $11 THEN NULL ELSE image_id END,version=version+1 WHERE product_id=$1 AND company_id=$2 AND version=$12")
+                    .bind(&input.product_id).bind(actor.company_id.as_str()).bind(barcode).bind(&input.category).bind(&input.kind).bind(&input.station).bind(&input.recipe_json).bind(&input.modifiers_json).bind(input.tax_inclusive).bind(input.enabled).bind(input.image_specified).bind(input.expected_version)
+                    .execute(&mut *self.connection).await?.rows_affected();
+                if changed != 1 {
+                    return Ok(false);
+                }
+            }
+            if let Some(ids) = register_ids {
+                sqlx::query("DELETE FROM pos_register_catalog WHERE product_id=$1 AND NOT(register_id=ANY($2))")
+                    .bind(&input.product_id)
+                    .bind(&ids)
+                    .execute(&mut *self.connection)
+                    .await?;
+                for id in ids {
+                    sqlx::query(
+                        "INSERT INTO pos_register_catalog(register_id,product_id) VALUES($1,$2) ON CONFLICT(register_id,product_id) DO NOTHING",
+                    )
+                    .bind(id)
+                    .bind(&input.product_id)
+                    .execute(&mut *self.connection)
+                    .await?;
+                }
+            }
+            Ok(true)
+        })
+    }
+    fn save_register<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a RegisterSaveInput,
+        id: &'a str,
+        branch: &'a str,
+    ) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            let changed = if input.id.is_some() {
+                sqlx::query("UPDATE pos_registers SET warehouse_id=$2,branch_id=$3,name=$4,mode=$5,active=$6,version=version+1 WHERE id=$1 AND company_id=$7 AND version=$8")
+                    .bind(id).bind(&input.warehouse_id).bind(branch).bind(&input.name).bind(&input.mode).bind(input.active).bind(actor.company_id.as_str()).bind(input.expected_version)
+                    .execute(&mut *self.connection).await?.rows_affected()
+            } else {
+                sqlx::query("INSERT INTO pos_registers(id,company_id,branch_id,warehouse_id,name,mode,active) VALUES($1,$2,$3,$4,$5,$6,$7)")
+                    .bind(id).bind(actor.company_id.as_str()).bind(branch).bind(&input.warehouse_id).bind(&input.name).bind(&input.mode).bind(input.active)
+                    .execute(&mut *self.connection).await?.rows_affected()
+            };
+            Ok(changed == 1)
+        })
+    }
+    fn save_settings<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a SettingsSaveInput,
+        enabled: bool,
+        cashier_discount_bps: i64,
+    ) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            let valid_timezone: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_timezone_names WHERE name=$1)")
+                    .bind(&input.timezone)
+                    .fetch_one(&mut *self.connection)
+                    .await?;
+            if !valid_timezone {
+                return Err(BusinessError::invalid(
+                    "POS_TIMEZONE_INVALID",
+                    "Choose a valid IANA timezone.",
+                )
+                .into());
+            }
+            let open_shift: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pos_settings s WHERE s.company_id=$1 AND (s.timezone<>$2 OR s.currency<>$3) AND EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.company_id=s.company_id AND sh.state='open'))",
+            ).bind(actor.company_id.as_str()).bind(&input.timezone).bind(&input.currency)
+                .fetch_one(&mut *self.connection).await?;
+            if open_shift {
+                return Err(BusinessError::invalid(
+                    "POS_REGISTER_OPEN",
+                    "Close cash sessions before changing the business timezone or currency.",
+                )
+                .into());
+            }
+            let changed = sqlx::query(
+                "INSERT INTO pos_settings(company_id,enabled,currency,timezone,accounts_json,cashier_discount_bps,accounting_prepared_by,accounting_approved_by) VALUES($1,$2,$3,$4,$5,$6,$7,NULL) ON CONFLICT(company_id) DO UPDATE SET enabled=EXCLUDED.enabled,currency=EXCLUDED.currency,timezone=EXCLUDED.timezone,accounts_json=EXCLUDED.accounts_json,cashier_discount_bps=EXCLUDED.cashier_discount_bps,accounting_prepared_by=EXCLUDED.accounting_prepared_by,accounting_approved_by=NULL,version=pos_settings.version+1 WHERE pos_settings.version=$8",
+            ).bind(actor.company_id.as_str()).bind(enabled).bind(&input.currency)
+                .bind(&input.timezone).bind(&input.accounts_json).bind(cashier_discount_bps)
+                .bind(actor.user_id.as_str()).bind(input.expected_version)
+                .execute(&mut *self.connection).await?.rows_affected();
+            Ok(changed == 1)
         })
     }
     fn save_operational_settings<'a>(

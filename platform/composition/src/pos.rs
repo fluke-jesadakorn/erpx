@@ -36,7 +36,7 @@ use erpx_pos_server::public::cash_movement_http::{
     CashMovementHttpResponse, CashMovementHttpTarget,
 };
 use erpx_pos_server::public::commands::{
-    PgPosCommandRepository, PosActor, PosBankTransaction as PosDomainBankTransaction,
+    SettingsSaveInput, PgPosCommandRepository, PosActor, PosBankTransaction as PosDomainBankTransaction,
     PosCatalogProduct as PosCatalogSnapshotProduct, PosCatalogSnapshot, PosCommand,
     PosCommandInput, PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFuture,
     PosHospitalityPort, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
@@ -118,7 +118,16 @@ impl HoldingWorkSourcePreparation for PosCommandSources {
     }
 }
 
+struct PosSettingsSetup {
+    company: CompanyId,
+    accounts_json: String,
+    currency: String,
+    accounts_valid: bool,
+    commerce_currency: Option<String>,
+}
+
 struct PosFinanceQueue {
+    settings_setup: Option<PosSettingsSetup>,
     business_date: String,
     period_open: bool,
     party_exists: bool,
@@ -131,13 +140,67 @@ struct PosFinanceQueue {
     bank: Option<PosBankSnapshot>,
     bank_matches: Vec<(String, String)>,
 }
+struct PosProductSetup {
+    company: CompanyId,
+    requested: Vec<String>,
+    active: Vec<String>,
+}
+struct PosWarehouseSetup {
+    company: CompanyId,
+    warehouse_id: String,
+    branch: Option<String>,
+}
 #[derive(Default)]
 struct PosInventoryQueue {
+    products_setup: Option<PosProductSetup>,
+    warehouse_setup: Option<PosWarehouseSetup>,
     parts: Vec<PosConsumptionPart>,
     returns: Vec<PosReturnPart>,
 }
 
 impl PosInventoryPort for PosInventoryQueue {
+    fn setup_products<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        ids: &'a [String],
+    ) -> PosFuture<'a, Vec<String>> {
+        Box::pin(async move {
+            let setup = self.products_setup.as_ref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_SETUP_SOURCES_REQUIRED",
+                    "Product setup sources are unavailable.",
+                )
+            })?;
+            if &setup.company != company || setup.requested != ids {
+                return Err(BusinessError::invalid(
+                    "POS_SOURCE_INVALID",
+                    "Review the current product setup source.",
+                ));
+            }
+            Ok(setup.active.clone())
+        })
+    }
+    fn setup_warehouse<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        warehouse: &'a str,
+    ) -> PosFuture<'a, Option<String>> {
+        Box::pin(async move {
+            let setup = self.warehouse_setup.as_ref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_SETUP_SOURCES_REQUIRED",
+                    "Warehouse setup sources are unavailable.",
+                )
+            })?;
+            if &setup.company != company || setup.warehouse_id != warehouse {
+                return Err(BusinessError::invalid(
+                    "POS_SOURCE_INVALID",
+                    "Review the current warehouse setup source.",
+                ));
+            }
+            Ok(setup.branch.clone())
+        })
+    }
     fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64> {
         Box::pin(async move {
             self.parts.extend_from_slice(parts);
@@ -154,6 +217,43 @@ impl PosInventoryPort for PosInventoryQueue {
 }
 
 impl PosFinancePort for PosFinanceQueue {
+    fn validate_settings<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        input: &'a SettingsSaveInput,
+    ) -> PosFuture<'a, ()> {
+        Box::pin(async move {
+            let setup = self.settings_setup.as_ref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_SETUP_SOURCES_REQUIRED",
+                    "POS setup sources are unavailable.",
+                )
+            })?;
+            if &setup.company != company
+                || setup.accounts_json != input.accounts_json
+                || setup.currency != input.currency
+            {
+                return Err(BusinessError::invalid(
+                    "POS_SOURCE_INVALID",
+                    "Review the current POS setup sources.",
+                ));
+            }
+            if !setup.accounts_valid {
+                return Err(BusinessError::invalid(
+                    "POS_ACCOUNT_INVALID",
+                    "Choose active accounts in the Company chart and currency.",
+                ));
+            }
+            if setup.commerce_currency.as_deref() != Some(input.currency.as_str()) {
+                return Err(BusinessError::invalid(
+                    "POS_CURRENCY_MISMATCH",
+                    "POS currency must match Commerce.",
+                ));
+            }
+            Ok(())
+        })
+    }
+
     fn open_period<'a>(&'a mut self, _: &'a CompanyId, date: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async move {
             if date == self.business_date && self.period_open {
@@ -559,7 +659,8 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         let permission = match command.operation() {
-            "settings.operations" | "table.create" => "pos.configure",
+            "settings.save" => "pos.accounting.prepare",
+            "catalog.save" | "register.save" | "settings.operations" | "table.create" => "pos.configure",
             "accounting.approve" | "sale.approve_discount" => "pos.approve",
             _ => "pos.sell",
         };
@@ -707,8 +808,29 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             .company_hotel_registers(&company)
                             .await
                             .map_err(business)?;
+                        let settings_setup = if let PosCommandInput::SettingsSave(input) = &command.input {
+                            let accounts: Value = serde_json::from_str(&input.accounts_json).map_err(|_| BusinessError::invalid("POS_ACCOUNT_INVALID", "Review the POS accounts."))?;
+                            let chart = accounts.get("chartId").and_then(Value::as_str).ok_or_else(|| BusinessError::invalid("POS_ACCOUNT_INVALID", "Choose the POS chart."))?;
+                            let account_ids = accounts.as_object().ok_or_else(|| BusinessError::invalid("POS_ACCOUNT_INVALID", "Choose the POS accounts."))?
+                                .iter().filter(|(key, _)| key.as_str() != "chartId")
+                                .map(|(_, value)| value.as_str().map(str::to_owned).ok_or_else(|| BusinessError::invalid("POS_ACCOUNT_INVALID", "Choose the POS accounts.")))
+                                .collect::<Result<Vec<_>, _>>()?;
+                            let accounts_valid = erpx_finance_server::public::pos_setup::validate_pos_setup_accounts(connection, &company, chart, &input.currency, &account_ids).await?;
+                            let commerce_currency = erpx_commerce_server::public::pos_catalog::read_pos_setup_currency(connection, &company).await?;
+                            Some(PosSettingsSetup { company: company.clone(), accounts_json: input.accounts_json.clone(), currency: input.currency.clone(), accounts_valid, commerce_currency })
+                        } else { None };
+                        let warehouse_setup = if let PosCommandInput::RegisterSave(input) = &command.input {
+                            let branch = erpx_commerce_server::public::pos_catalog::read_pos_setup_warehouse(connection, &company, &input.warehouse_id).await?;
+                            Some(PosWarehouseSetup { company: company.clone(), warehouse_id: input.warehouse_id.clone(), branch })
+                        } else { None };
+                        let products_setup = if let PosCommandInput::CatalogSave(input) = &command.input {
+                            let mut requested = input.ingredient_ids.clone(); requested.push(input.product_id.clone()); requested.sort(); requested.dedup();
+                            let active = erpx_commerce_server::public::pos_catalog::read_pos_setup_products(connection, &company, &requested).await?;
+                            Some(PosProductSetup { company: company.clone(), requested, active })
+                        } else { None };
                         let mut repository = PgPosCommandRepository::new(connection);
                         let mut finance = PosFinanceQueue {
+                            settings_setup,
                             business_date,
                             period_open,
                             party_exists: party,
@@ -721,7 +843,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             bank,
                             bank_matches: Vec::new(),
                         };
-                        let mut inventory = PosInventoryQueue::default();
+                        let mut inventory = PosInventoryQueue { warehouse_setup, products_setup, ..PosInventoryQueue::default() };
                         let mut hospitality = PosHospitalitySnapshot { hotel };
                         let mut organization = PosOrganizationSnapshot(issuer);
                         let result: PosResult = execute_pos_command(

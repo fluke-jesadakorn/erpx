@@ -99,3 +99,43 @@ pub async fn read_pos_catalog_product(
     }
     Ok(Some(product))
 }
+
+/// Active warehouse ownership facts for POS setup on the caller transaction.
+pub async fn read_pos_setup_warehouse(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    warehouse: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT branch_id FROM commerce_warehouses WHERE id=$1 AND company_id=$2 AND status='active' FOR SHARE",
+    )
+    .bind(warehouse)
+    .bind(company.as_str())
+    .fetch_optional(connection)
+    .await
+}
+
+/// Return only active product identities owned by the selected Company.
+pub async fn read_pos_setup_products(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    ids: &[String],
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM commerce_products WHERE company_id=$1 AND id=ANY($2) AND status='active' ORDER BY id FOR SHARE",
+    )
+    .bind(company.as_str())
+    .bind(ids)
+    .fetch_all(connection)
+    .await
+}
+
+pub async fn read_pos_setup_currency(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT currency FROM commerce_settings WHERE company_id=$1 FOR SHARE")
+        .bind(company.as_str())
+        .fetch_optional(connection)
+        .await
+}

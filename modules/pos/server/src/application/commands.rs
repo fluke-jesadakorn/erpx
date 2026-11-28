@@ -18,7 +18,7 @@ use crate::domain::commands::{
     SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
     SaleMergeInput, SaleMoveTableInput, SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput,
     SaleVersionInput, SettingsOperationsInput, ShiftCloseInput, ShiftOpenInput, ShiftReviewInput,
-    TableCreateInput, accounting_review_required, conflict, day_closed, idempotency_conflict,
+    TableCreateInput, SettingsSaveInput, RegisterSaveInput, CatalogSaveInput, accounting_review_required, conflict, day_closed, idempotency_conflict,
     independent_review, not_found, parse_receipt_result, period_closed, request_invalid,
     setup_required, source_invalid, valid_uuid, version_conflict,
 };
@@ -68,6 +68,52 @@ pub trait PosCommandRepository: Send {
         company: &'a CompanyId,
     ) -> PosFuture<'a, Option<PosSettings>, Self::Error>;
     /// Persist the operational settings policy at the exact read version.
+    fn save_catalog<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a CatalogSaveInput,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (actor, input);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_SETUP_SOURCES_REQUIRED",
+                "Native catalogue setup is unavailable.",
+            )
+            .into())
+        })
+    }
+    fn save_register<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a RegisterSaveInput,
+        id: &'a str,
+        branch: &'a str,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (actor, input, id, branch);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_SETUP_SOURCES_REQUIRED",
+                "Native sales point setup is unavailable.",
+            )
+            .into())
+        })
+    }
+    fn save_settings<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a SettingsSaveInput,
+        enabled: bool,
+        cashier_discount_bps: i64,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (actor, input, enabled, cashier_discount_bps);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_SETUP_SOURCES_REQUIRED",
+                "Native POS setup is unavailable.",
+            )
+            .into())
+        })
+    }
     fn save_operational_settings<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -539,6 +585,21 @@ pub trait PosCommandRepository: Send {
 }
 
 pub trait PosFinancePort: Send {
+    /// Validate the exact Company/chart/accounts and Commerce currency snapshot
+    /// prepared by composition on the command transaction.
+    fn validate_settings<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        input: &'a SettingsSaveInput,
+    ) -> PosFuture<'a, ()> {
+        let _ = (company, input);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_SETUP_SOURCES_REQUIRED",
+                "Native POS setup sources are unavailable.",
+            ))
+        })
+    }
     fn open_period<'a>(&'a mut self, company: &'a CompanyId, date: &'a str) -> PosFuture<'a, ()>;
     fn post_journal<'a>(
         &'a mut self,
@@ -584,6 +645,32 @@ pub trait PosFinancePort: Send {
     ) -> PosFuture<'a, ()>;
 }
 pub trait PosInventoryPort: Send {
+    fn setup_products<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        ids: &'a [String],
+    ) -> PosFuture<'a, Vec<String>> {
+        let _ = (company, ids);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_SETUP_SOURCES_REQUIRED",
+                "Native product setup sources are unavailable.",
+            ))
+        })
+    }
+    fn setup_warehouse<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        warehouse: &'a str,
+    ) -> PosFuture<'a, Option<String>> {
+        let _ = (company, warehouse);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_SETUP_SOURCES_REQUIRED",
+                "Native warehouse setup sources are unavailable.",
+            ))
+        })
+    }
     /// Queue the precise Inventory consumption facts and return the snapshot
     /// cost the owner transaction must reproduce exactly.
     fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64>;
@@ -837,6 +924,7 @@ where
     O: PosOrganizationPort,
 {
     match command.operation {
+        PosOperation::SettingsSave => actor.require_accounting_prepare(now)?,
         PosOperation::ShiftReview
         | PosOperation::CashApprove
         | PosOperation::RefundApprove
@@ -845,7 +933,7 @@ where
         | PosOperation::SaleApproveDiscount => {
             actor.require_approve(now)?;
         }
-        PosOperation::SettingsOperations | PosOperation::TableCreate => {
+        PosOperation::CatalogSave | PosOperation::RegisterSave | PosOperation::SettingsOperations | PosOperation::TableCreate => {
             actor.require_configure(now)?;
         }
         _ => actor.require_sell(now)?,
@@ -922,6 +1010,9 @@ where
             refund_approve(actor, input, repository, finance, inventory, now).await?
         }
         PosCommandInput::RefundReject(input) => refund_reject(actor, input, repository).await?,
+        PosCommandInput::CatalogSave(input) => catalog_save(actor, input, repository, inventory).await?,
+        PosCommandInput::RegisterSave(input) => register_save(actor, input, repository, inventory).await?,
+        PosCommandInput::SettingsSave(input) => settings_save(actor, input, repository, finance).await?,
         PosCommandInput::SettingsOperations(input) => {
             settings_operations(actor, input, repository).await?
         }
@@ -1671,6 +1762,127 @@ where
     Ok(PosResult {
         id: refund.id,
         version: None,
+    })
+}
+
+async fn catalog_save<R: PosCommandRepository, I: PosInventoryPort>(
+    actor: &PosActor,
+    input: &CatalogSaveInput,
+    repository: &mut R,
+    inventory: &mut I,
+) -> Result<PosResult, R::Error> {
+    actor.require_company_settings()?;
+    let mut ids = input.ingredient_ids.clone();
+    ids.push(input.product_id.clone());
+    ids.sort();
+    ids.dedup();
+    let active = inventory.setup_products(&actor.company_id, &ids).await?;
+    if !active.contains(&input.product_id) {
+        return Err(
+            request_invalid("POS_PRODUCT_INVALID", "Choose an active Company product.").into(),
+        );
+    }
+    if input.ingredient_ids.iter().any(|id| !active.contains(id)) {
+        return Err(request_invalid(
+            "POS_INGREDIENT_INVALID",
+            "Ingredients must be active Company products.",
+        )
+        .into());
+    }
+    if !repository.save_catalog(actor, input).await? {
+        return Err(version_conflict().into());
+    }
+    Ok(PosResult {
+        id: input.product_id.clone(),
+        version: Some(input.expected_version + 1),
+    })
+}
+
+async fn register_save<R: PosCommandRepository, I: PosInventoryPort>(
+    actor: &PosActor,
+    input: &RegisterSaveInput,
+    repository: &mut R,
+    inventory: &mut I,
+) -> Result<PosResult, R::Error> {
+    let branch = inventory
+        .setup_warehouse(&actor.company_id, &input.warehouse_id)
+        .await?
+        .ok_or_else(|| {
+            request_invalid(
+                "POS_WAREHOUSE_INVALID",
+                "Choose an active Company warehouse.",
+            )
+        })?;
+    if actor
+        .branch_id
+        .as_ref()
+        .is_some_and(|id| id.as_str() != branch)
+    {
+        return Err(not_found().into());
+    }
+    let id = match &input.id {
+        Some(id) => {
+            let register = repository
+                .register(&actor.company_id, id)
+                .await?
+                .ok_or_else(not_found)?;
+            scope_register(actor, &register)?;
+            if repository.shift_open_exists(id).await? {
+                return Err(conflict(
+                    "POS_REGISTER_OPEN",
+                    "Close the shift before editing the sales point.",
+                )
+                .into());
+            }
+            id.clone()
+        }
+        None => repository.new_id().await?,
+    };
+    if !repository.save_register(actor, input, &id, &branch).await? {
+        return Err(version_conflict().into());
+    }
+    Ok(PosResult {
+        id,
+        version: Some(input.expected_version + 1),
+    })
+}
+
+async fn settings_save<R: PosCommandRepository, F: PosFinancePort>(
+    actor: &PosActor,
+    input: &SettingsSaveInput,
+    repository: &mut R,
+    finance: &mut F,
+) -> Result<PosResult, R::Error> {
+    actor.require_company_settings()?;
+    let old = repository.settings(&actor.company_id).await?;
+    if old.as_ref().map_or(0, |settings| settings.version) != input.expected_version {
+        return Err(version_conflict().into());
+    }
+    finance.validate_settings(&actor.company_id, input).await?;
+    let configure = actor
+        .permissions
+        .iter()
+        .any(|permission| permission == "pos.configure");
+    let enabled = if configure {
+        input.enabled
+    } else {
+        old.as_ref().is_some_and(|settings| settings.enabled)
+    };
+    let discount = if configure {
+        input.cashier_discount_bps
+    } else {
+        old.as_ref()
+            .map_or(0, |settings| settings.cashier_discount_bps)
+    };
+    if !repository
+        .save_settings(actor, input, enabled, discount)
+        .await?
+    {
+        return Err(version_conflict().into());
+    }
+    Ok(PosResult {
+        id: actor.company_id.as_str().to_owned(),
+        version: Some(input.expected_version + 1),
     })
 }
 

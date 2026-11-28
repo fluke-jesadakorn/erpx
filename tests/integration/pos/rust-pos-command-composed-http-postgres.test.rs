@@ -76,17 +76,32 @@ async fn json(response: axum::response::Response) -> serde_json::Value {
 }
 
 async fn grant_pos(p: &review::Prepared) {
+    grant_pos_with_configuration(p, false).await;
+}
+
+async fn grant_pos_with_configuration(p: &review::Prepared, configure: bool) {
+    let mut permissions = vec![
+        "finance.read",
+        "records.read",
+        "pos.read",
+        "pos.sell",
+        "pos.approve",
+        "pos.manage",
+        "pos.accounting.prepare",
+        "module.pos.read",
+    ];
+    if configure {
+        permissions.push("pos.configure");
+    }
+    sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_finance_review',2,$1::jsonb,'[]','[\"holding\",\"branch\"]','fixture',0)")
+        .bind(serde_json::to_string(&permissions).unwrap())
+        .execute(p.system.holdings[0].raw()).await.unwrap();
     sqlx::raw_sql(
-        "INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) \
-         VALUES('*','custom_finance_review',2,'[\"finance.read\",\"records.read\",\"pos.read\",\"pos.sell\",\"pos.approve\",\"pos.manage\",\"module.pos.read\"]','[]','[\"holding\",\"branch\"]','fixture',0);\
-         UPDATE iam_roles SET published_revision=2 WHERE company_id='*' AND id='custom_finance_review';\
+        "UPDATE iam_roles SET published_revision=2 WHERE company_id='*' AND id='custom_finance_review';\
          UPDATE assignments SET modules_json='[\"finance\",\"pos\"]',version=4 WHERE id='finance-fixture-a';\
          UPDATE assignments SET modules_json='[\"finance\",\"pos\"]' WHERE id='finance-fixture-b';\
          UPDATE active_work_contexts SET assignment_version=4 WHERE assignment_id='finance-fixture-a'",
-    )
-    .execute(p.system.holdings[0].raw())
-    .await
-    .unwrap();
+    ).execute(p.system.holdings[0].raw()).await.unwrap();
 }
 
 async fn seed_pos(p: &review::Prepared) {
@@ -774,4 +789,198 @@ async fn pos_http_verifies_and_cancels_a_bank_transfer() {
         assert_eq!(sale, ("open".into(), 4));
     })
     .await;
+}
+
+#[tokio::test]
+async fn setup_owner_seams_reject_foreign_inactive_and_wrong_currency_sources() {
+    use erpx_commerce_server::public::pos_catalog::{
+        read_pos_setup_currency, read_pos_setup_products, read_pos_setup_warehouse,
+    };
+    use erpx_finance_server::public::pos_setup::validate_pos_setup_accounts;
+    use erpx_platform_shared_server::public::CompanyId;
+
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        seed_pos(&p).await;
+        let mut connection = p.system.holdings[0].raw().acquire().await.unwrap();
+        use sqlx::Connection;
+        let mut transaction = connection.begin().await.unwrap();
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("unrelated-company").unwrap();
+        assert_eq!(read_pos_setup_warehouse(&mut transaction, &company, "warehouse").await.unwrap(), Some("branch".into()));
+        assert_eq!(read_pos_setup_warehouse(&mut transaction, &foreign, "warehouse").await.unwrap(), None);
+        let ids = vec!["product".into(), "missing-product".into(), "product".into()];
+        assert_eq!(read_pos_setup_products(&mut transaction, &company, &ids).await.unwrap(), vec!["product"]);
+        assert!(read_pos_setup_products(&mut transaction, &foreign, &ids).await.unwrap().is_empty());
+        let accounts = vec!["cash".into(), "cash".into()];
+        assert!(validate_pos_setup_accounts(&mut transaction, &company, "chart", "THB", &accounts).await.unwrap());
+        assert!(!validate_pos_setup_accounts(&mut transaction, &foreign, "chart", "THB", &accounts).await.unwrap());
+        assert!(!validate_pos_setup_accounts(&mut transaction, &company, "chart", "USD", &accounts).await.unwrap());
+        assert!(!validate_pos_setup_accounts(&mut transaction, &company, "chart", "THB", &["missing-account".into()]).await.unwrap());
+        sqlx::query("UPDATE finance_accounts SET currency='USD' WHERE id='cash'")
+            .execute(&mut *transaction).await.unwrap();
+        assert!(!validate_pos_setup_accounts(&mut transaction, &company, "chart", "THB", &accounts).await.unwrap());
+        sqlx::query("UPDATE finance_accounts SET currency=NULL,status='inactive' WHERE id='cash'")
+            .execute(&mut *transaction).await.unwrap();
+        assert!(!validate_pos_setup_accounts(&mut transaction, &company, "chart", "THB", &accounts).await.unwrap());
+        sqlx::query("UPDATE commerce_warehouses SET status='archived' WHERE id='warehouse'")
+            .execute(&mut *transaction).await.unwrap();
+        assert_eq!(read_pos_setup_warehouse(&mut transaction, &company, "warehouse").await.unwrap(), None);
+        sqlx::query("UPDATE commerce_products SET status='archived' WHERE id='product'")
+            .execute(&mut *transaction).await.unwrap();
+        assert!(read_pos_setup_products(&mut transaction, &company, &ids).await.unwrap().is_empty());
+        sqlx::raw_sql("INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id) VALUES('company','chart','THB','receivable','advance','revenue','inventory','cash','cogs','cash','outputTax','cash') ON CONFLICT(company_id) DO UPDATE SET currency='THB'")
+            .execute(&mut *transaction).await.unwrap();
+        assert_eq!(read_pos_setup_currency(&mut transaction, &company).await.unwrap(), Some("THB".into()));
+        assert_eq!(read_pos_setup_currency(&mut transaction, &foreign).await.unwrap(), None);
+        transaction.rollback().await.unwrap();
+    }).await;
+}
+
+#[tokio::test]
+async fn settings_save_uses_native_sources_preserves_operational_permissions_and_replays() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos(&p).await;
+        seed_pos(&p).await;
+        sqlx::raw_sql("INSERT INTO commerce_settings(company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,inventory_account_id,clearing_account_id,cogs_account_id,input_tax_account_id,output_tax_account_id,cash_account_id) VALUES('company','chart','THB','receivable','advance','revenue','inventory','cash','cogs','cash','outputTax','cash') ON CONFLICT(company_id) DO UPDATE SET currency='THB'")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let mut accounts = serde_json::Map::new();
+        accounts.insert("chartId".into(), serde_json::json!("chart"));
+        for name in ["cash", "bank", "edc", "stripe", "receivable", "revenue", "outputTax", "inventory", "cogs", "advance", "wip", "waste", "refund", "fees", "cashDifference", "cashTransfer", "disputes"] {
+            accounts.insert(name.into(), serde_json::json!("cash"));
+        }
+        let mut input = serde_json::json!({"enabled":false,"currency":"THB","timezone":"America/Los_Angeles","cashierDiscountBps":9999,"accounts":accounts,"expectedVersion":1});
+        let app = router(&p);
+        let path = "/api/v1/holdings/acme/pos/commands/settings.save";
+        let blocked = app.clone().oneshot(request_op(&p, path, &input.to_string(), "settings-save-open-shift")).await.unwrap();
+        let blocked = json(blocked).await;
+        assert_eq!(blocked["error"]["code"], "POS_REGISTER_OPEN");
+        sqlx::query("UPDATE pos_shifts SET state='closed',closed_by='fixture-a',closed_at=1800000000000,counted_minor=100000,expected_minor=100000,variance_minor=0 WHERE company_id='company' AND state='open'")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let response = app.clone().oneshot(request_op(&p, path, &input.to_string(), "settings-save-lax")).await.unwrap();
+        let status = response.status();
+        let saved = json(response).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        assert_eq!(saved["data"]["version"], 2);
+        let settings: (String, bool, i64, String, Option<String>, i64) = sqlx::query_as("SELECT timezone,enabled,cashier_discount_bps,accounting_prepared_by,accounting_approved_by,version FROM pos_settings WHERE company_id='company'")
+            .fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(settings, ("America/Los_Angeles".into(), true, 0, "fixture-a".into(), None, 2));
+        let replay = app.clone().oneshot(request_op(&p, path, &input.to_string(), "settings-save-lax")).await.unwrap();
+        assert_eq!(replay.status(), StatusCode::OK);
+        assert_eq!(json(replay).await["data"], saved["data"]);
+        input["expectedVersion"] = serde_json::json!(2);
+        input["timezone"] = serde_json::json!("Invalid/Zone");
+        let invalid = app.clone().oneshot(request_op(&p, path, &input.to_string(), "settings-save-invalid-zone")).await.unwrap();
+        assert_eq!(json(invalid).await["error"]["code"], "POS_TIMEZONE_INVALID");
+        let version: i64 = sqlx::query_scalar("SELECT version FROM pos_settings WHERE company_id='company'")
+            .fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(version, 2);
+    }).await;
+}
+
+#[tokio::test]
+async fn register_save_checks_warehouse_scope_versions_open_shift_and_replay() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos_with_configuration(&p, true).await;
+        seed_pos(&p).await;
+        let app = router(&p);
+        let path = "/api/v1/holdings/acme/pos/commands/register.save";
+        let create = serde_json::json!({"warehouseId":"warehouse","name":"Ezze Counter","mode":"restaurant","active":true,"expectedVersion":0});
+        let response = app.clone().oneshot(request_op(&p, path, &create.to_string(), "register-save-create")).await.unwrap();
+        let status = response.status();
+        let created = json(response).await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let id = created["data"]["id"].as_str().unwrap();
+        assert_eq!(created["data"]["version"], 1);
+        let replay = app.clone().oneshot(request_op(&p, path, &create.to_string(), "register-save-create")).await.unwrap();
+        assert_eq!(replay.status(), StatusCode::OK);
+        assert_eq!(json(replay).await["data"], created["data"]);
+        let update = serde_json::json!({"id":id,"warehouseId":"warehouse","name":"Ezze Counter Updated","mode":"restaurant","active":false,"expectedVersion":1});
+        let response = app.clone().oneshot(request_op(&p, path, &update.to_string(), "register-save-update")).await.unwrap();
+        let status = response.status();
+        let updated = json(response).await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+        assert_eq!(updated["data"]["version"], 2);
+        let row: (String, String, bool, i64) = sqlx::query_as("SELECT company_id,branch_id,active,version FROM pos_registers WHERE id=$1")
+            .bind(id).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(row, ("company".into(), "branch".into(), false, 2));
+        let stale = app.clone().oneshot(request_op(&p, path, &update.to_string(), "register-save-stale")).await.unwrap();
+        assert_eq!(json(stale).await["error"]["code"], "POS_VERSION_CONFLICT");
+        let open = serde_json::json!({"id":"register","warehouseId":"warehouse","name":"Open Counter","mode":"retail","expectedVersion":1});
+        let blocked = app.clone().oneshot(request_op(&p, path, &open.to_string(), "register-save-open")).await.unwrap();
+        assert_eq!(json(blocked).await["error"]["code"], "POS_REGISTER_OPEN");
+        let invalid = serde_json::json!({"warehouseId":"foreign-warehouse","name":"Foreign Counter","mode":"retail"});
+        let blocked = app.clone().oneshot(request_op(&p, path, &invalid.to_string(), "register-save-foreign")).await.unwrap();
+        assert_eq!(json(blocked).await["error"]["code"], "POS_WAREHOUSE_INVALID");
+    }).await;
+}
+
+#[tokio::test]
+async fn catalog_save_preserves_flat_and_grouped_options_and_atomic_scope_checks() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_pos_with_configuration(&p, true).await;
+        seed_pos(&p).await;
+        let app = router(&p);
+        let path = "/api/v1/holdings/acme/pos/commands/catalog.save";
+        sqlx::query("UPDATE pos_register_catalog SET enabled=false WHERE register_id='register' AND product_id='product'")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let flat = serde_json::json!([{"id":"extra","name":"Extra","priceMinor":200,"ingredients":[]}]);
+        let mut input = serde_json::json!({"productId":"product","barcode":"EZZE-MENU","category":"Sushi","kind":"service","station":"Counter","recipe":[],"modifiers":flat,"taxInclusive":false,"registerIds":["register"],"expectedVersion":1});
+        let response = app.clone().oneshot(request_op(&p,path,&input.to_string(),"catalog-save-flat")).await.unwrap();
+        let status = response.status();
+        let saved = json(response).await;
+        assert_eq!(status,StatusCode::OK,"{saved}");
+        assert_eq!(saved["data"]["version"],2);
+        let stored: String = sqlx::query_scalar("SELECT modifiers_json FROM pos_catalog WHERE product_id='product'")
+            .fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&stored).unwrap(), flat);
+        let branch_enabled: bool = sqlx::query_scalar("SELECT enabled FROM pos_register_catalog WHERE register_id='register' AND product_id='product'")
+            .fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert!(!branch_enabled, "Company menu updates must preserve the Branch Sold out choice");
+        let replay = app.clone().oneshot(request_op(&p,path,&input.to_string(),"catalog-save-flat")).await.unwrap();
+        assert_eq!(json(replay).await["data"],saved["data"]);
+        let register = app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/register.save",r#"{"warehouseId":"warehouse","name":"Sushi Kitchen","mode":"restaurant"}"#,"catalog-recipe-register")).await.unwrap();
+        let register_status = register.status();
+        let register = json(register).await;
+        assert_eq!(register_status,StatusCode::OK,"{register}");
+        let register_id = register["data"]["id"].as_str().unwrap();
+        let groups = serde_json::json!({"version":2,"groups":[{"id":"base","name":"Base","minSelections":1,"maxSelections":1,"choices":[{"id":"plain","name":"Plain","priceMinor":0,"ingredients":[]}]},{"id":"toppings","name":"Toppings","minSelections":0,"maxSelections":2,"choices":[{"id":"extra","name":"Extra","priceMinor":200,"maximumQuantity":2,"ingredients":[{"productId":"product","quantityMilli":100}]}]}]});
+        input["kind"] = serde_json::json!("recipe");
+        input["recipe"] = serde_json::json!([{"productId":"product","quantityMilli":1000}]);
+        input["modifiers"] = groups.clone();
+        let mut incompatible = input.clone();
+        incompatible["expectedVersion"] = serde_json::json!(2);
+        incompatible.as_object_mut().unwrap().remove("registerIds");
+        let rejected = app.clone().oneshot(request_op(&p,path,&incompatible.to_string(),"catalog-recipe-incompatible-register")).await.unwrap();
+        assert_eq!(json(rejected).await["error"]["code"],"POS_RESTAURANT_REQUIRED");
+        input["registerIds"] = serde_json::json!([register_id]);
+        input["expectedVersion"] = serde_json::json!(2);
+        let response = app.clone().oneshot(request_op(&p,path,&input.to_string(),"catalog-save-groups")).await.unwrap();
+        let status = response.status();
+        let saved = json(response).await;
+        assert_eq!(status,StatusCode::OK,"{saved}");
+        assert_eq!(saved["data"]["version"],3);
+        let stored: String = sqlx::query_scalar("SELECT modifiers_json FROM pos_catalog WHERE product_id='product'")
+            .fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&stored).unwrap(),groups);
+        let stale = app.clone().oneshot(request_op(&p,path,&input.to_string(),"catalog-save-stale")).await.unwrap();
+        assert_eq!(json(stale).await["error"]["code"],"POS_VERSION_CONFLICT");
+        input["expectedVersion"] = serde_json::json!(3);
+        input["recipe"] = serde_json::json!([{"productId":"foreign-ingredient","quantityMilli":1000}]);
+        let foreign = app.clone().oneshot(request_op(&p,path,&input.to_string(),"catalog-save-foreign-ingredient")).await.unwrap();
+        assert_eq!(json(foreign).await["error"]["code"],"POS_INGREDIENT_INVALID");
+        input["recipe"] = serde_json::json!([{"productId":"product","quantityMilli":1000}]);
+        input["registerIds"] = serde_json::json!(["foreign-register"]);
+        let foreign = app.clone().oneshot(request_op(&p,path,&input.to_string(),"catalog-save-foreign-register")).await.unwrap();
+        assert_eq!(json(foreign).await["error"]["code"],"POS_REGISTER_INVALID");
+        let version: i64 = sqlx::query_scalar("SELECT version FROM pos_catalog WHERE product_id='product'")
+            .fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(version,3);
+        let linked: Vec<String> = sqlx::query_scalar("SELECT register_id FROM pos_register_catalog WHERE product_id='product'")
+            .fetch_all(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(linked,vec![register_id]);
+    }).await;
 }

@@ -17,6 +17,6 @@ pub use crate::domain::commands::{
     PosStockRow, RefundApproveInput, RefundLineInput, RefundRejectInput, RefundRequestInput,
     SaleAddInput, SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleMoveTableInput,
     SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput, SaleVersionInput,
-    SettingsOperationsInput, ShiftCloseInput, ShiftOpenInput, ShiftReviewInput, TableCreateInput,
+    CatalogSaveInput, RegisterSaveInput, SettingsSaveInput, SettingsOperationsInput, ShiftCloseInput, ShiftOpenInput, ShiftReviewInput, TableCreateInput,
     parse_receipt_result, valid_date, valid_uuid,
 };

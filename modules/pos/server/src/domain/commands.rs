@@ -31,6 +31,9 @@ pub const OPERATION_SALE_CANCEL: &str = "sale.cancel";
 pub const OPERATION_REFUND_REQUEST: &str = "refund.request";
 pub const OPERATION_REFUND_APPROVE: &str = "refund.approve";
 pub const OPERATION_REFUND_REJECT: &str = "refund.reject";
+pub const OPERATION_CATALOG_SAVE: &str = "catalog.save";
+pub const OPERATION_REGISTER_SAVE: &str = "register.save";
+pub const OPERATION_SETTINGS_SAVE: &str = "settings.save";
 pub const OPERATION_SETTINGS_OPERATIONS: &str = "settings.operations";
 pub const OPERATION_ACCOUNTING_APPROVE: &str = "accounting.approve";
 pub const OPERATION_TABLE_CREATE: &str = "table.create";
@@ -122,6 +125,9 @@ impl PosActor {
     pub fn require_approve(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_scope(now, "pos.approve")
     }
+    pub fn require_accounting_prepare(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        self.require_scope(now, "pos.accounting.prepare")
+    }
     pub fn require_configure(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_scope(now, "pos.configure")
     }
@@ -158,6 +164,9 @@ pub enum PosOperation {
     RefundRequest,
     RefundApprove,
     RefundReject,
+    CatalogSave,
+    RegisterSave,
+    SettingsSave,
     SettingsOperations,
     AccountingApprove,
     TableCreate,
@@ -190,6 +199,9 @@ impl PosOperation {
             OPERATION_REFUND_REQUEST => Self::RefundRequest,
             OPERATION_REFUND_APPROVE => Self::RefundApprove,
             OPERATION_REFUND_REJECT => Self::RefundReject,
+            OPERATION_CATALOG_SAVE => Self::CatalogSave,
+            OPERATION_REGISTER_SAVE => Self::RegisterSave,
+            OPERATION_SETTINGS_SAVE => Self::SettingsSave,
             OPERATION_SETTINGS_OPERATIONS => Self::SettingsOperations,
             OPERATION_ACCOUNTING_APPROVE => Self::AccountingApprove,
             OPERATION_TABLE_CREATE => Self::TableCreate,
@@ -222,6 +234,9 @@ impl PosOperation {
             Self::RefundRequest => OPERATION_REFUND_REQUEST,
             Self::RefundApprove => OPERATION_REFUND_APPROVE,
             Self::RefundReject => OPERATION_REFUND_REJECT,
+            Self::CatalogSave => OPERATION_CATALOG_SAVE,
+            Self::RegisterSave => OPERATION_REGISTER_SAVE,
+            Self::SettingsSave => OPERATION_SETTINGS_SAVE,
             Self::SettingsOperations => OPERATION_SETTINGS_OPERATIONS,
             Self::AccountingApprove => OPERATION_ACCOUNTING_APPROVE,
             Self::TableCreate => OPERATION_TABLE_CREATE,
@@ -376,6 +391,40 @@ pub struct RefundRejectInput {
     pub reason: String,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CatalogSaveInput {
+    pub product_id: String,
+    pub barcode: String,
+    pub category: String,
+    pub kind: String,
+    pub station: String,
+    pub recipe_json: String,
+    pub modifiers_json: String,
+    pub ingredient_ids: Vec<String>,
+    pub tax_inclusive: bool,
+    pub enabled: bool,
+    pub register_ids: Option<Vec<String>>,
+    pub image_specified: bool,
+    pub expected_version: i64,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegisterSaveInput {
+    pub id: Option<String>,
+    pub warehouse_id: String,
+    pub name: String,
+    pub mode: String,
+    pub active: bool,
+    pub expected_version: i64,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettingsSaveInput {
+    pub enabled: bool,
+    pub currency: String,
+    pub timezone: String,
+    pub cashier_discount_bps: i64,
+    pub accounts_json: String,
+    pub expected_version: i64,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SettingsOperationsInput {
     pub expected_version: i64,
     pub enabled: bool,
@@ -421,6 +470,9 @@ pub enum PosCommandInput {
     RefundRequest(RefundRequestInput),
     RefundApprove(RefundApproveInput),
     RefundReject(RefundRejectInput),
+    CatalogSave(CatalogSaveInput),
+    RegisterSave(RegisterSaveInput),
+    SettingsSave(SettingsSaveInput),
     SettingsOperations(SettingsOperationsInput),
     AccountingApprove(AccountingApproveInput),
     TableCreate(TableCreateInput),
@@ -433,6 +485,292 @@ pub struct PosCommand {
     pub operation: PosOperation,
     pub input: PosCommandInput,
     pub canonical_input: String,
+}
+
+fn catalog_label(
+    value: &serde_json::Value,
+    key: &str,
+    maximum: usize,
+) -> Result<String, BusinessError> {
+    let label = match value.get(key) {
+        None => "",
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| request_invalid("POS_COMMAND_INVALID", "Review the menu labels."))?,
+    };
+    if label.chars().count() > maximum {
+        return Err(request_invalid(
+            "POS_COMMAND_INVALID",
+            "Review the menu labels.",
+        ));
+    }
+    Ok(label.to_owned())
+}
+
+fn catalog_parts(
+    value: &serde_json::Value,
+    ids: &mut std::collections::BTreeSet<String>,
+) -> Result<usize, BusinessError> {
+    let parts = value
+        .as_array()
+        .filter(|parts| parts.len() <= 50)
+        .ok_or_else(|| request_invalid("POS_RECIPE_REQUIRED", "Review the recipe ingredients."))?;
+    for part in parts {
+        object(
+            part,
+            &[
+                "productId",
+                "quantityMilli",
+                "unitLabel",
+                "conversionMicros",
+            ],
+            &["productId", "quantityMilli"],
+        )?;
+        ids.insert(text(part, "productId")?);
+        if !(1..=999_999_999).contains(&integer(part, "quantityMilli")?) {
+            return Err(request_invalid(
+                "POS_RECIPE_REQUIRED",
+                "Review ingredient quantities.",
+            ));
+        }
+        if part.get("unitLabel").is_some() {
+            catalog_label(part, "unitLabel", 40)?;
+        }
+        if part.get("conversionMicros").is_some()
+            && !(1..=1_000_000_000_000).contains(&integer(part, "conversionMicros")?)
+        {
+            return Err(request_invalid(
+                "POS_RECIPE_REQUIRED",
+                "Review ingredient unit conversions.",
+            ));
+        }
+    }
+    Ok(parts.len())
+}
+
+fn catalog_choice(
+    value: &serde_json::Value,
+    ids: &mut std::collections::BTreeSet<String>,
+    choices: &mut std::collections::BTreeSet<String>,
+) -> Result<(i64, bool), BusinessError> {
+    object(
+        value,
+        &["id", "name", "priceMinor", "ingredients", "maximumQuantity"],
+        &["id", "name", "priceMinor"],
+    )?;
+    let id = text(value, "id")?;
+    if !choices.insert(id) {
+        return Err(request_invalid(
+            "POS_MODIFIER_DUPLICATE",
+            "Use unique modifier IDs.",
+        ));
+    }
+    let name = text(value, "name")?;
+    if name.chars().count() > 100 {
+        return Err(request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Review the option name.",
+        ));
+    }
+    money(integer(value, "priceMinor")?)?;
+    let maximum = if value.get("maximumQuantity").is_some() {
+        integer(value, "maximumQuantity")?
+    } else {
+        1
+    };
+    if !(1..=99).contains(&maximum) {
+        return Err(request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Review the option quantity limit.",
+        ));
+    }
+    let ingredients = match value.get("ingredients") {
+        Some(parts) => catalog_parts(parts, ids)?,
+        None => 0,
+    };
+    if ingredients > 30 {
+        return Err(request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Use at most 30 ingredients per modifier.",
+        ));
+    }
+    Ok((maximum, ingredients > 0))
+}
+
+fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, BusinessError> {
+    object(
+        value,
+        &[
+            "productId",
+            "barcode",
+            "category",
+            "kind",
+            "station",
+            "recipe",
+            "modifiers",
+            "taxInclusive",
+            "enabled",
+            "registerIds",
+            "imageId",
+            "expectedVersion",
+        ],
+        &[
+            "productId",
+            "kind",
+            "station",
+            "recipe",
+            "modifiers",
+            "taxInclusive",
+            "expectedVersion",
+        ],
+    )?;
+    if value.get("imageId").is_some_and(|image| !image.is_null()) {
+        return Err(request_invalid(
+            "POS_IMAGE_SETUP_UNAVAILABLE",
+            "Menu images require the native Files source validation.",
+        ));
+    }
+    let product_id = text(value, "productId")?;
+    let kind = text(value, "kind")?;
+    let station = text(value, "station")?;
+    let expected_version = integer(value, "expectedVersion")?;
+    if !["stock", "recipe", "service"].contains(&kind.as_str())
+        || station.chars().count() > 100
+        || expected_version < 0
+        || expected_version == i64::MAX
+    {
+        return Err(request_invalid(
+            "POS_COMMAND_INVALID",
+            "Review the catalogue settings.",
+        ));
+    }
+    let mut ingredient_ids = std::collections::BTreeSet::new();
+    let recipe = &value["recipe"];
+    if catalog_parts(recipe, &mut ingredient_ids)? == 0 && kind == "recipe" {
+        return Err(request_invalid(
+            "POS_RECIPE_REQUIRED",
+            "Enter recipe ingredients.",
+        ));
+    }
+    let modifiers = &value["modifiers"];
+    let mut choice_ids = std::collections::BTreeSet::new();
+    let mut ingredient_modifiers = false;
+    if let Some(flat) = modifiers.as_array() {
+        if flat.len() > 30 {
+            return Err(request_invalid(
+                "POS_MODIFIER_INVALID",
+                "Use at most 30 modifiers.",
+            ));
+        }
+        for choice in flat {
+            ingredient_modifiers |= catalog_choice(choice, &mut ingredient_ids, &mut choice_ids)?.1;
+        }
+    } else {
+        object(modifiers, &["version", "groups"], &["version", "groups"])?;
+        if integer(modifiers, "version")? != 2 {
+            return Err(request_invalid(
+                "POS_MODIFIER_INVALID",
+                "Review the option format version.",
+            ));
+        }
+        let groups = modifiers["groups"]
+            .as_array()
+            .filter(|groups| groups.len() <= 30)
+            .ok_or_else(|| request_invalid("POS_MODIFIER_INVALID", "Review the option groups."))?;
+        let mut group_ids = std::collections::BTreeSet::new();
+        for group in groups {
+            object(
+                group,
+                &["id", "name", "minSelections", "maxSelections", "choices"],
+                &["id", "name", "minSelections", "maxSelections", "choices"],
+            )?;
+            if !group_ids.insert(text(group, "id")?) || text(group, "name")?.chars().count() > 100 {
+                return Err(request_invalid(
+                    "POS_MODIFIER_INVALID",
+                    "Review the option group names.",
+                ));
+            }
+            let minimum = integer(group, "minSelections")?;
+            let maximum = integer(group, "maxSelections")?;
+            if !(0..=99).contains(&minimum) || !(minimum..=99).contains(&maximum) {
+                return Err(request_invalid(
+                    "POS_MODIFIER_INVALID",
+                    "Review option selection limits.",
+                ));
+            }
+            let choices = group["choices"]
+                .as_array()
+                .filter(|choices| choices.len() <= 100)
+                .ok_or_else(|| {
+                    request_invalid("POS_MODIFIER_INVALID", "Review the group choices.")
+                })?;
+            let mut capacity = 0;
+            for choice in choices {
+                let (quantity, ingredients) =
+                    catalog_choice(choice, &mut ingredient_ids, &mut choice_ids)?;
+                capacity += quantity;
+                ingredient_modifiers |= ingredients;
+            }
+            if minimum > capacity {
+                return Err(request_invalid(
+                    "POS_MODIFIER_INVALID",
+                    "Required selections exceed the available choices.",
+                ));
+            }
+        }
+    }
+    if kind != "recipe" && ingredient_modifiers {
+        return Err(request_invalid(
+            "POS_RECIPE_REQUIRED",
+            "Ingredient modifiers require a recipe menu.",
+        ));
+    }
+    let register_ids = match value.get("registerIds") {
+        None => None,
+        Some(value) => {
+            let ids = value
+                .as_array()
+                .filter(|ids| ids.len() <= 100)
+                .ok_or_else(|| {
+                    request_invalid("POS_COMMAND_INVALID", "Review the register selections.")
+                })?;
+            Some(
+                ids.iter()
+                    .map(|id| {
+                        id.as_str()
+                            .ok_or_else(|| {
+                                request_invalid(
+                                    "POS_COMMAND_INVALID",
+                                    "Review the register selections.",
+                                )
+                            })
+                            .and_then(identifier)
+                    })
+                    .collect::<Result<std::collections::BTreeSet<_>, _>>()?
+                    .into_iter()
+                    .collect(),
+            )
+        }
+    };
+    Ok(CatalogSaveInput {
+        product_id,
+        barcode: catalog_label(value, "barcode", 100)?.trim().to_owned(),
+        category: catalog_label(value, "category", 100)?,
+        kind,
+        station,
+        recipe_json: serde_json::to_string(recipe).map_err(|_| source_invalid())?,
+        modifiers_json: serde_json::to_string(modifiers).map_err(|_| source_invalid())?,
+        ingredient_ids: ingredient_ids.into_iter().collect(),
+        tax_inclusive: boolean(value, "taxInclusive")?,
+        enabled: if value.get("enabled").is_some() {
+            boolean(value, "enabled")?
+        } else {
+            true
+        },
+        register_ids,
+        image_specified: value.get("imageId").is_some(),
+        expected_version,
+    })
 }
 
 impl PosCommand {
@@ -1886,6 +2224,167 @@ impl PosCommand {
                         ("reason", json_string(&reason)),
                     ]),
                 )
+            }
+            PosOperation::CatalogSave => {
+                let input = parse_catalog(value)?;
+                let canonical_input = serde_json::to_string(value).map_err(|_| source_invalid())?;
+                (PosCommandInput::CatalogSave(input), canonical_input)
+            }
+            PosOperation::RegisterSave => {
+                object(
+                    value,
+                    &[
+                        "id",
+                        "propertyId",
+                        "warehouseId",
+                        "name",
+                        "mode",
+                        "active",
+                        "expectedVersion",
+                    ],
+                    &["warehouseId", "name", "mode"],
+                )?;
+                if value.get("propertyId").is_some() {
+                    return Err(request_invalid(
+                        "POS_PROPERTY_SETUP_UNAVAILABLE",
+                        "Hotel register links require the native PMS setup port.",
+                    ));
+                }
+                let id = if value.get("id").is_some() {
+                    Some(text(value, "id")?)
+                } else {
+                    None
+                };
+                let warehouse_id = text(value, "warehouseId")?;
+                let name = text(value, "name")?.trim().to_owned();
+                let mode = text(value, "mode")?;
+                let active = if value.get("active").is_some() {
+                    boolean(value, "active")?
+                } else {
+                    true
+                };
+                let expected_version = if value.get("expectedVersion").is_some() {
+                    integer(value, "expectedVersion")?
+                } else {
+                    0
+                };
+                if name.is_empty()
+                    || name.chars().count() > 100
+                    || !["retail", "restaurant"].contains(&mode.as_str())
+                    || expected_version < 0
+                    || expected_version == i64::MAX
+                    || id.is_none() && expected_version != 0
+                {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the sales point settings.",
+                    ));
+                }
+                let canonical_input = canonical(&[
+                    ("id", optional_json(id.as_deref())),
+                    ("warehouseId", json_string(&warehouse_id)),
+                    ("name", json_string(&name)),
+                    ("mode", json_string(&mode)),
+                    ("active", active.to_string()),
+                    ("expectedVersion", expected_version.to_string()),
+                ]);
+                (
+                    PosCommandInput::RegisterSave(RegisterSaveInput {
+                        id,
+                        warehouse_id,
+                        name,
+                        mode,
+                        active,
+                        expected_version,
+                    }),
+                    canonical_input,
+                )
+            }
+            PosOperation::SettingsSave => {
+                object(
+                    value,
+                    &[
+                        "enabled",
+                        "currency",
+                        "timezone",
+                        "cashierDiscountBps",
+                        "accounts",
+                        "expectedVersion",
+                    ],
+                    &[
+                        "enabled",
+                        "currency",
+                        "cashierDiscountBps",
+                        "accounts",
+                        "expectedVersion",
+                    ],
+                )?;
+                let currency = text(value, "currency")?;
+                let timezone = match value.get("timezone") {
+                    None => "Asia/Bangkok".to_owned(),
+                    Some(_) => text(value, "timezone")?,
+                };
+                let cashier_discount_bps = integer(value, "cashierDiscountBps")?;
+                let expected_version = integer(value, "expectedVersion")?;
+                if currency.len() != 3
+                    || !currency.bytes().all(|b| b.is_ascii_uppercase())
+                    || timezone.len() > 100
+                    || timezone.is_empty()
+                    || !(0..=10_000).contains(&cashier_discount_bps)
+                    || expected_version < 0
+                    || expected_version == i64::MAX
+                {
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the POS settings.",
+                    ));
+                }
+                let accounts = value.get("accounts").ok_or_else(|| {
+                    request_invalid("POS_ACCOUNT_INVALID", "Choose the POS accounts.")
+                })?;
+                let account_names = [
+                    "chartId",
+                    "cash",
+                    "bank",
+                    "edc",
+                    "stripe",
+                    "receivable",
+                    "revenue",
+                    "outputTax",
+                    "inventory",
+                    "cogs",
+                    "advance",
+                    "wip",
+                    "waste",
+                    "refund",
+                    "fees",
+                    "cashDifference",
+                    "cashTransfer",
+                    "disputes",
+                ];
+                object(accounts, &account_names, &account_names)?;
+                for name in account_names {
+                    text(accounts, name)?;
+                }
+                let accounts_json =
+                    serde_json::to_string(accounts).map_err(|_| source_invalid())?;
+                let input = SettingsSaveInput {
+                    enabled: boolean(value, "enabled")?,
+                    currency,
+                    timezone,
+                    cashier_discount_bps,
+                    accounts_json,
+                    expected_version,
+                };
+                let canonical_input = canonical(&[
+                    ("enabled", input.enabled.to_string()),
+                    ("currency", json_string(&input.currency)),
+                    ("timezone", json_string(&input.timezone)),
+                    ("cashierDiscountBps", input.cashier_discount_bps.to_string()),
+                    ("accounts", input.accounts_json.clone()),
+                    ("expectedVersion", input.expected_version.to_string()),
+                ]);
+                (PosCommandInput::SettingsSave(input), canonical_input)
             }
             PosOperation::SettingsOperations => {
                 object(
