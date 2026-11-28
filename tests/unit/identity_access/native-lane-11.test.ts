@@ -232,6 +232,7 @@ it("prefers the WorkContext actor over the legacy Company", async () => {
 });
 
 it("fails closed without configuration, on malformed replies and on native rejections", async () => {
+  vi.stubEnv("ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG", undefined);
   expect(nativeLane11Configured({})).toBe(false);
   await expect(nativeIdentityIds(actor, ["user"])).rejects.toMatchObject({ status: 503 });
   // Without a WorkContext the transport fails closed instead of defaulting.
