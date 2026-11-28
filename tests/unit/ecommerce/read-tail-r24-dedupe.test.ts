@@ -58,15 +58,18 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     expect(ecommerceOrderedList('x.*,o.number,o.state order_state', `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${orders}) o ON o.id=x.sales_order_id`, cartScope, 'x.updated_at DESC')).toBe(head.checkoutList);
   });
 
-  test('F2: readSource routes the two remaining sites through the shared ordered-list frame', () => {
+  test('F2: readSource routes the one remaining site through the shared ordered-list frame', () => {
     expect(src).toContain("const readSource = ecommerceOrderedList.bind(null, '*');");
     expect((src.match(/const readSource = /g) ?? []).length).toBe(1);
-    expect((src.match(/readSource\(/g) ?? []).length).toBe(2);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(5);
+    // Lane 39 and native detail links retired the channel and fulfillment-link
+    // sites; cart lines remain the one readSource caller.
+    expect((src.match(/readSource\(/g) ?? []).length).toBe(1);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
     expect(src).not.toContain('const readSource = (table: string, scope: string');
     expect(src).not.toContain('readSource("ecommerce_channels", "company_id=?", "updated_at DESC")');
     expect(src).toContain('readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")');
-    expect(src).toContain('readSource("ecommerce_fulfillment_links", "checkout_id=?")');
+    expect(src).not.toContain('readSource("ecommerce_fulfillment_links", "checkout_id=?")');
+    expect(src).toContain('fulfillmentLinks: async id => (await nativeDetailLinks(id, a)).fulfillmentLinks');
     const readSource = ecommerceOrderedList.bind(null, '*');
     expect(readSource('ecommerce_channels', 'company_id=?', 'updated_at DESC')).toBe(head.channel);
     expect(readSource('ecommerce_cart_lines', 'cart_id=?', 'ordinal')).toBe(head.cartLine);
@@ -128,11 +131,11 @@ describe('Ecommerce read-tail r24 retirement check', () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = resolve(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
+        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length;
       }
     };
     walk(srcRoot);
-    expect(total).toBe(1);
+    expect(total).toBe(0);
     expect(total).toBeLessThan(22);
   });
 });

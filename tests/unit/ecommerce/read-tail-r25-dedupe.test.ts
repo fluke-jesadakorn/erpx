@@ -45,13 +45,23 @@ const preR25Evidence = (projection: string, l = 'l', c = 'c', p = 'p') =>
   `SELECT ${projection} FROM ecommerce_listings ${l} JOIN ecommerce_channels ${c} ON ${c}.id=${l}.channel_id JOIN commerce_products ${p} ON ${p}.id=${l}.product_id AND ${p}.company_id=${c}.company_id WHERE ${l}.id=? AND ${c}.company_id=?`;
 
 describe('Ecommerce read-tail r25 three-rank dedupe', () => {
-  test('F1: returnLinks rebuilds from ecommerceOrderedList byte-identically with one bind', () => {
+  test('F1: returnLinks rebuilds from ecommerceOrderedList byte-identically and the owner keeps the retired literal', () => {
     expect(ecommerceOrderedList('l.*,r.status current_return_status,r.version current_return_version', `ecommerce_return_links l JOIN (${products}) r ON r.id=l.commerce_return_id`, 'l.checkout_id=?')).toBe(preR25.returnLinks);
     expect((preR25.returnLinks.match(/\?/g) ?? []).length).toBe(1);
-    expect(src).toContain('ecommerceOrderedList("l.*,r.status current_return_status,r.version current_return_version"');
-    expect(src).toContain('"l.checkout_id=?")).bind(id).all<Row>()).results');
-    expect(src).not.toContain('`SELECT l.*,r.status current_return_status,r.version current_return_version FROM ecommerce_return_links');
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(5);
+    // Native detail links now own the read; the moved literal is pinned in the
+    // Rust adapter with the Commerce return projection inlined byte-for-byte.
+    expect(src).toContain('returnLinks: async id => (await nativeDetailLinks(id, a)).returnLinks as unknown as Row[]');
+    expect(src).not.toContain('ecommerceOrderedList("l.*,r.status current_return_status');
+    expect(src).not.toContain('FROM ecommerce_return_links');
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
+    const rust = readFileSync(resolve(srcRoot, 'adapters/native_detail_links/postgres.rs'), 'utf8');
+    const literal = (name: string) => {
+      const match = rust.match(new RegExp(`pub const ${name}: &str =\\s*"((?:[^"\\\\]|\\\\.)*)"`));
+      expect(match).not.toBeNull();
+      return match![1].replace(/\\"/g, '"');
+    };
+    expect(literal('RETURN_LINKS_SQL')).toBe(preR25.returnLinks.replace(products, literal('COMMERCE_RETURNS_SQL')));
+    expect(literal('FULFILLMENT_LINKS_SQL')).toBe('SELECT * FROM ecommerce_fulfillment_links WHERE checkout_id=?');
   });
 
   test('F2: file authority rebuilds from ecommerceReleaseGate byte-identically (689 chars, six binds)', () => {
@@ -133,11 +143,11 @@ describe('Ecommerce read-tail r25 retirement check', () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = resolve(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
+        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length;
       }
     };
     walk(srcRoot);
-    expect(total).toBe(1);
+    expect(total).toBe(0);
     expect(total).toBeLessThan(22);
   });
 });

@@ -52,10 +52,10 @@ const FAMILY: readonly {
 
 /** Post-fold whole-file pin proving the caller's binds, prepared statements and
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
-const FINANCE_AFTER_SHA256 = '1940f9f739ebdd8d82cd3b1d9c7efff88a227a5aeef132d79680ffaa1f1d331b';
+const FINANCE_AFTER_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
-const NATIVE_COMMAND_SHA256 = '51cda9ad07a4ecbdd6c098f1b2e859a947b8309cea74dfec26fe975b842b25a7';
-const COMMAND_CALLER_SHA256 = '3bbca63d700786746c0fa5c038c5e09d84c4e96b0416d8c86a17e039724024cf';
+const NATIVE_COMMAND_SHA256 = 'b5ed8997662d18b2b6f3d1c69de7c3f9967c59d04fd0bd9250850dc0d3cbd0a8';
+const COMMAND_CALLER_SHA256 = '249803875a7735e9da0ac38a0866600428564ec50c1bcd86c81025dbc89f91ba';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];

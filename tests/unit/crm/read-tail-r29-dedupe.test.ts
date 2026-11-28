@@ -101,7 +101,8 @@ describe('crm read-tail r29 byte-identical read families', () => {
     for (const token of ['crmGuestLinkReservationSourceSql(', 'activeCustomerPartiesSql', 'leadOwnerNameSql', 'crmBranchOptionsSql']) {
       expect(leads).toContain(token);
     }
-    expect(leads).toContain('crmCaseEventReadSql(');
+    expect(leads).toContain('nativeCrmCaseEventHistory(a,id)');
+    expect(src('read-tail-r28-sql.ts')).toContain('export const crmCaseEventReadSql');
     expect(leads).toContain('crmOpportunityProbeSql(');
     expect(analytics.match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
     expect(policy).toContain('crmOpportunityOwnerReadSql(');

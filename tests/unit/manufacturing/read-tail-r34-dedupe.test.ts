@@ -46,7 +46,7 @@ const FAMILY: readonly {
 
 /** sha256 of the pre-fold HEAD `production-command-sources.ts`; pinning the
  * whole caller proves its four call sites and their binds are byte-unchanged. */
-const CALLER_SHA256 = '3bbca63d700786746c0fa5c038c5e09d84c4e96b0416d8c86a17e039724024cf';
+const CALLER_SHA256 = '249803875a7735e9da0ac38a0866600428564ec50c1bcd86c81025dbc89f91ba';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];

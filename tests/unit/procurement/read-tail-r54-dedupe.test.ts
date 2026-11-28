@@ -37,7 +37,7 @@ const ORACLES = [
 // (renderer call -> original literal, import/comment restored) must reproduce
 // them exactly, proving no rendered byte was lost.
 const BEFORE: Record<string, string> = {
-  'read-tail-r30.ts': '80f7c5bef27bf0336afe07b0cbac6238b457a946810ecfe6c65168f4036d1fbc',
+  'read-tail-r30.ts': 'e5222ae794fe5336b6c18d0f3053e436fe4e0fa70f36aba7ee617e530527dba3',
   'read-tail-r34.ts': 'aa1a9844836d9b025fe33b5d876aca3ed83c47041a5cc0e036e97d06f48ffc13',
 };
 const revert: Record<string, (s: string) => string> = {
@@ -127,8 +127,8 @@ describe('Procurement read-tail r54 columns/FROM/WHERE head dedupe', () => {
     expect(sha(src('read-tail-r51.ts'))).toBe('08bd16f0507ba84fe3f9bf6285faea9c24126a871141c78707dcbdeb3f907958');
     expect(sha(src('read-tail-r52.ts'))).toBe('3b588e2a3ec73e6ac8caf5eee864c1b8e5b95139e9eb40da12e732c31261603d');
     expect(sha(src('read-tail-r53.ts'))).toBe('70fe1a434534f27038ec5225e1f2558fcbf57734335db2cd1aefbdfed9913ce5');
-    expect(sha(src('package-obligations.ts'))).toBe('2c344b0529a049c1b03ded03a3a5df74ce5bf0d30d76eb7b8769b1210196b102');
-    expect(sha(src('supplier-bills.ts'))).toBe('f1485ee0fc42475f3337626f561f97aa4ab1d1921b6df412bc97c12a7e534fef');
+    expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
+    expect(sha(src('supplier-bills.ts'))).toBe('4a7eff55b3fc9fe5174a34b40834522c8ecd44a449de5e8d525c99d11a6b3340');
   });
 
   test('worktree SELECT count is 79 - 2 + 1 = 78', () => {

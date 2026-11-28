@@ -256,9 +256,12 @@ describe('Manufacturing executive-metric branch-label read dedupe',()=>{
     expect(source).not.toMatch(/503|UNAVAILABLE|fail closed/i);
   });
   it('keeps the live fragment interpolated into both caller queries on the caller snapshot',()=>{
-    for(const needle of ['SELECT ${label} label,count(*)','SELECT ${label} label,COALESCE(sum(m.amount_minor']){
-      expect(source).toContain(needle);
-    }
+    // r32 folded the two projection heads into the owner emitter; the branch
+    // label fragment still reaches both caller statements as a live value.
+    const helper=nodeFs.readFileSync(new URL('../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r32-sql.ts',import.meta.url),'utf8');
+    expect(helper).toContain('`SELECT ${label} label,${value} value${tail}`');
+    expect(source).toContain('manufacturingMetricBreakdownSelect(label, "count(*)::text"');
+    expect(source).toContain('manufacturingMetricBreakdownSelect(label, "COALESCE(sum(m.amount_minor::numeric),0)::text"');
     expect(source).toContain('sourceDb.prepare(sql).bind(...values)');
   });
 });

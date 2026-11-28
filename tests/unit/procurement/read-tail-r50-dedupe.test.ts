@@ -43,7 +43,7 @@ const ORACLES = [
 const BEFORE: Record<string, string> = {
   'read-tail-r23.ts': '81d376cdbbdce60b0703738bb627c732ebcc8347a9a9da79c0cce143701d5d96',
   'read-tail-r25.ts': 'd7c34051d679e09ed2389b10641a5456a7724f6bf0e3fe41487c5ce4523510a8',
-  'supplier-bills.ts': '0a48283879f9e13c2bea95e0062233bd8930ac2e99fc61e2e962223c4c98b6aa',
+  'supplier-bills.ts': '3a090e090256352923f5511a92c7a505d1c8e4ee8c97f7c0af5895f2de6ffc97',
 };
 const revert = (s: string) => s
   .replace(/^import \{billMatchReceiptHead\} from '\.\/read-tail-r50';\n/m, '')
@@ -122,7 +122,7 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     expect(sha(src('read-tail-r45.ts'))).toBe('7e85a1f2555ab7d26ef18662380522a8db6d4f78cac5f5be0a27a9d1f3b120ec');
     expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
     expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
-    expect(sha(src('package-obligations.ts'))).toBe('2c344b0529a049c1b03ded03a3a5df74ce5bf0d30d76eb7b8769b1210196b102');
+    expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
     expect(src('read-tail-r45.ts')).toContain('export const procurementAttachmentReadOuterFrame =');

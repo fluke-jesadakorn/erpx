@@ -164,8 +164,8 @@ describe("lane 39 Ecommerce native workspace-list transport", () => {
     ).toThrow();
   });
 
-  it("pins the final owner SELECT KPI: ecommerce 1, brand 2", () => {
-    for (const [owner, expected] of [["server-ecommerce", 0], ["server-brand", 2]] as const) {
+  it("pins the final owner SELECT KPI: ecommerce 0, brand 0", () => {
+    for (const [owner, expected] of [["ecommerce", 0], ["brand", 0]] as const) {
       let total = 0;
       const walk = (dir: string) => {
         for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -175,7 +175,7 @@ describe("lane 39 Ecommerce native workspace-list transport", () => {
             total += (readFileSync(path, "utf8").match(/SELECT /g) ?? []).length;
         }
       };
-      walk(resolve(process.cwd(), `packages/${owner}/src`));
+      walk(resolve(process.cwd(), `modules/${owner}/server/src`));
       expect(total, owner).toBe(expected);
     }
     expect(

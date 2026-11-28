@@ -48,11 +48,15 @@ describe('crm purchase opportunity witness read family', () => {
     expect(leads).toContain('write.prepare(activeCustomerPartiesSql)');
   });
 
-  it('keeps one crm_leads contact-scope predicate shared by the guest-link and contact reads', async () => {
+  it('keeps one crm_leads contact-scope predicate shared by the guest-link read and the contact read renderer', async () => {
     const identities = await readFile(adapter('identities.ts'), 'utf8');
     const helper = await readFile(adapter('read-tail-r24-sql.ts'), 'utf8');
     expect(identities).toContain("const contactScopeSql=crmCreatorLeadScopeSql('acc','l','l.contact_id=c.id','');");
-    expect(identities.match(/\$\{contactScopeSql\}/g)).toHaveLength(2);
+    // The single-contact read moved native; the contacts list now renders the
+    // parameterized account/contact scope, and the guest-link read keeps
+    // contactScopeSql. Both compose the one crmCreatorLeadScopeSql renderer.
+    expect(identities.match(/\$\{contactScopeSql\}/g)).toHaveLength(1);
+    expect(identities).toContain("${accountOrContactLeadScopeSql('contact_id','c.id','c.company_id')}");
     expect(helper.match(/crmCreatorLeadScopeSql =/g)).toHaveLength(1);
     expect(crmCreatorLeadScopeSql('acc', 'l', 'l.contact_id=c.id', '')).toBe('(?::text IS NULL OR acc.created_by=? OR EXISTS(SELECT 1 FROM crm_leads l WHERE l.contact_id=c.id AND l.branch_id=? AND (?::text IS NULL OR l.department_id=?)))');
   });

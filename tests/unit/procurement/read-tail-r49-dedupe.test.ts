@@ -78,7 +78,7 @@ describe('Procurement read-tail r49 supplier read-head dedupe', () => {
     expect(sha('read-tail-r45.ts')).toBe('7e85a1f2555ab7d26ef18662380522a8db6d4f78cac5f5be0a27a9d1f3b120ec');
     expect(sha('read-tail-r47.ts')).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
     expect(sha('read-tail-r48.ts')).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
-    expect(sha('package-obligations.ts')).toBe('2c344b0529a049c1b03ded03a3a5df74ce5bf0d30d76eb7b8769b1210196b102');
+    expect(sha('package-obligations.ts')).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
     expect(src('read-tail-r45.ts')).toContain('export const procurementAttachmentReadOuterFrame =');

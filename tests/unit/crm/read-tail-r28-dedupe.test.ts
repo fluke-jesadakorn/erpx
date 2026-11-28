@@ -40,13 +40,19 @@ describe('crm read-tail r28 byte-identical read families', () => {
     expect(rendered).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('owns each renderer once and composes it at the four retired call sites', () => {
+  test('owns each renderer once and composes it at every retired call site', () => {
     const helper = src('read-tail-r28-sql.ts');
     expect(helper.match(/crmCaseEventReadSql =/g)).toHaveLength(1);
     expect(helper.match(/crmOpportunityProbeSql =/g)).toHaveLength(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
     const leads = src('leads.ts'), purchases = src('purchases.ts');
-    expect(leads).toContain("crmCaseEventReadSql('*','lead_id=?',' ORDER BY created_at DESC,id DESC')");
+    // The lead case-event history read moved to the native owner; the Rust
+    // HISTORY_SQL keeps the retired projection, single bind and ORDER BY.
+    expect(leads).toContain('async history(id){return nativeCrmCaseEventHistory(a,id);}');
+    expect(leads).not.toContain('crmCaseEventReadSql(');
+    const native = src('crm_case_event_history_postgres.rs');
+    expect(native).toContain('e.id,e.lead_id,e.opportunity_id,e.version,e.action,e.actor_id,e.reason,e.snapshot_json,e.created_at');
+    expect(native).toContain('FROM crm_case_events e WHERE e.lead_id=$1 ORDER BY e.created_at DESC,e.id DESC');
     expect(purchases).toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
     expect(leads).toContain("crmOpportunityProbeSql('lead_id','id=?')");
     expect(purchases).toContain("crmOpportunityProbeSql('1','lead_id=?')");

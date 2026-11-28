@@ -91,7 +91,8 @@ describe('Planning read-tail r15 parameterized image-source row family', () => {
   test('shared module delegates the read head and stays read-only', () => {
     const shared = src('planning-image-source-sql.ts');
     expect(selectCount(shared)).toBe(0);
-    expect(shared).toContain("planning-read-tail-sources.json");
+    expect(shared).toContain("from './planning-read-tail-contract'");
+    expect(src('planning-read-tail-contract.ts')).toContain("planning-read-tail-sources.json");
     expect(shared).toContain('planningReadTailSources.sourceRows');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     for (const sql of [ORIG_SCENARIO, ORIG_RECOMMENDATION]) {

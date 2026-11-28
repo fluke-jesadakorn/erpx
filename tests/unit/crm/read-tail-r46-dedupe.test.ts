@@ -104,7 +104,13 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
 
   test('every retired call site keeps its projection, tail, binds and ORDER BY verbatim', () => {
     const leads = src('leads.ts'), purchases = src('purchases.ts');
-    expect(leads).toContain("crmCaseEventReadSql('*','lead_id=?',' ORDER BY created_at DESC,id DESC')");
+    // The lead case-event history read moved to the native owner with the
+    // retired projection, single bind and ORDER BY; the purchases snapshot
+    // call site still composes the TS helper.
+    expect(leads).toContain('async history(id){return nativeCrmCaseEventHistory(a,id);}');
+    const native = src('crm_case_event_history_postgres.rs');
+    expect(native).toContain('e.id,e.lead_id,e.opportunity_id,e.version,e.action,e.actor_id,e.reason,e.snapshot_json,e.created_at');
+    expect(native).toContain('FROM crm_case_events e WHERE e.lead_id=$1 ORDER BY e.created_at DESC,e.id DESC');
     expect(purchases).toContain("crmCaseEventReadSql('snapshot_json::text snapshot_json',");
     expect(leads).toContain("crmOpportunityProbeSql('lead_id','id=?')");
     expect(purchases).toContain("crmOpportunityProbeSql('1','lead_id=?')");

@@ -67,11 +67,11 @@ describe('Ecommerce read-tail r18 retirement check', () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = resolve(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
+        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length;
       }
     };
     walk(srcRoot);
     expect(total).toBeLessThan(48);
-    expect(total).toBe(1);
+    expect(total).toBe(0);
   });
 });

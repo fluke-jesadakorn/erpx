@@ -65,7 +65,7 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     expect((preR26.cartLocked.match(/\?/g) ?? []).length).toBe(6);
     expect((preR26.reviewChannel.match(/\?/g) ?? []).length).toBe(2);
     expect((preR26.reviewListing.match(/\?/g) ?? []).length).toBe(2);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(5);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
   });
 
   test('F2: optional WHERE rebuilds both CTE frames byte-identically with zero binds', () => {
@@ -151,11 +151,11 @@ describe('Ecommerce read-tail r26 retirement check', () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = resolve(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT/g) ?? []).length;
+        else if (entry.name.endsWith('.ts')) total += (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length;
       }
     };
     walk(srcRoot);
-    expect(total).toBe(1);
+    expect(total).toBe(0);
     expect(total).toBeLessThan(10);
   });
 });

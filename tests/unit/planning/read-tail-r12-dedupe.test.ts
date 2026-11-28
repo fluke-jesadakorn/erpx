@@ -54,7 +54,8 @@ describe('Planning read-tail r12 parameterized attachment-lineage JSON-row famil
   test('native read-tail contract owns the retired literal and stays read-only', () => {
     const shared = src('planning-jsonb-row-sql.ts');
     expect(selectCount(shared)).toBe(0);
-    expect(shared).toContain("planning-read-tail-sources.json");
+    expect(shared).toContain("from './planning-read-tail-contract'");
+    expect(src('planning-read-tail-contract.ts')).toContain("planning-read-tail-sources.json");
     expect(shared).toContain('planningReadTailSources.jsonbRowByKey');
     expect(contract.jsonbRowByKey).toBe('(SELECT to_jsonb({alias}) FROM {table} {alias} WHERE {predicate})');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);

@@ -36,7 +36,7 @@ const RFQ_FRAME = 'SELECT (RFQ_IMAGE)::text image,r.warehouse_id,ARRAY(SELECT pr
 // (renderer call -> original literal, import restored) must reproduce it
 // exactly, proving no rendered byte was lost.
 const BEFORE: Record<string, string> = {
-  'attachment-read-sources.ts': '53ecef5acafd67f8e7de821f50fb249446b739fb9ab11cfdba215131f00f5a0d',
+  'attachment-read-sources.ts': '83f7f0aa0dcb82cdd4dd75fe16621b8cf5d0e0075534f7870c6ae0db0f21d9a9',
 };
 const revert: Record<string, (s: string) => string> = {
   'attachment-read-sources.ts': (s) => s
@@ -113,8 +113,8 @@ describe('Procurement read-tail r55 ARRAY subquery head dedupe', () => {
     expect(sha(src('read-tail-r52.ts'))).toBe('3b588e2a3ec73e6ac8caf5eee864c1b8e5b95139e9eb40da12e732c31261603d');
     expect(sha(src('read-tail-r53.ts'))).toBe('70fe1a434534f27038ec5225e1f2558fcbf57734335db2cd1aefbdfed9913ce5');
     expect(sha(src('read-tail-r54.ts'))).toBe('9ecd018a32bf54ad2e917a9a27a31b9da00e3a74fb300fb7d5abef79d2bbbf8e');
-    expect(sha(src('package-obligations.ts'))).toBe('2c344b0529a049c1b03ded03a3a5df74ce5bf0d30d76eb7b8769b1210196b102');
-    expect(sha(src('supplier-bills.ts'))).toBe('f1485ee0fc42475f3337626f561f97aa4ab1d1921b6df412bc97c12a7e534fef');
+    expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
+    expect(sha(src('supplier-bills.ts'))).toBe('4a7eff55b3fc9fe5174a34b40834522c8ecd44a449de5e8d525c99d11a6b3340');
   });
 
   test('worktree SELECT count is 78 - 2 + 1 = 77', () => {

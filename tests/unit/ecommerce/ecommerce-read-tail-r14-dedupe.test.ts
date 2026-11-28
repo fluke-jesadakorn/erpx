@@ -63,8 +63,9 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
       expect(shared.match(new RegExp(`export const ${name} = `, 'g')) ?? []).toHaveLength(count);
     }
     expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(6);
-    // Lane 39 cut the cart workspace list over to the native owner read: 8 -> 7.
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(5);
+    // Lane 39 cut both workspace lists over and native detail links cut the
+    // two checkout link reads over to owner reads: 8 -> 4.
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
     expect((src.match(/ecommerceListingChannelRow\(/g) ?? []).length).toBe(1);
     expect((ao.match(/ecommerceListingChannelRow\(/g) ?? []).length).toBe(1);
     expect((pb.match(/ecommerceSourceIdentity\(/g) ?? []).length).toBe(3);

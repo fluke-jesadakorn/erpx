@@ -63,7 +63,8 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
   test('native read-tail contract owns the retired literal and stays read-only', () => {
     const shared = src('planning-jsonb-agg-sql.ts');
     expect(selectCount(shared)).toBe(0);
-    expect(shared).toContain("planning-read-tail-sources.json");
+    expect(shared).toContain("from './planning-read-tail-contract'");
+    expect(src('planning-read-tail-contract.ts')).toContain("planning-read-tail-sources.json");
     expect(shared).toContain('planningReadTailSources.jsonbAggOrdered');
     expect(contract.jsonbAggOrdered).toBe('(SELECT jsonb_agg({projection} ORDER BY {order}){from} WHERE {predicate})');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);

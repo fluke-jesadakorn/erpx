@@ -40,18 +40,23 @@ describe('crm read-tail r35 byte-identical read heads', () => {
     expect(rendered).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('owns each renderer once and composes it at every retired call site', () => {
+  test('owns each renderer once and composes the retained call sites', () => {
     const helper = src('read-tail-r35-sql.ts');
     expect(helper.match(/crmContactAccountReadSql =/g)).toHaveLength(1);
     expect(helper.match(/crmAssignmentModuleExistsSql =/g)).toHaveLength(1);
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const identities = src('identities.ts');
-    expect(identities.match(/crmContactAccountReadSql\(/g)).toHaveLength(2);
+    // The single-contact read moved to the native owner; only the contacts
+    // list still composes the TS renderer.
+    expect(identities.match(/crmContactAccountReadSql\(/g)).toHaveLength(1);
     expect(identities).toContain("crmContactAccountReadSql('c.id,c.account_id,c.name,c.detail,c.version','a',");
-    expect(identities).toContain("crmContactAccountReadSql('c.id,c.name,c.account_id','acc',");
+    expect(identities).not.toContain("crmContactAccountReadSql('c.id,c.name,c.account_id','acc',");
     expect(identities).not.toContain('SELECT c.id,c.account_id,c.name,c.detail,c.version FROM crm_contacts');
     expect(identities).not.toContain('SELECT c.id,c.name,c.account_id FROM crm_contacts');
+    const native = src('guest_history_postgres.rs');
+    expect(native).toContain('SELECT c.id,c.name,c.account_id FROM crm_contacts c ');
+    expect(native).toContain('WHERE c.id=$1 AND c.company_id=$2');
 
     const purchases = src('purchases.ts');
     expect(purchases).toContain("export const crmAssignmentModuleExists=crmAssignmentModuleExistsSql('selected','');");
@@ -59,10 +64,10 @@ describe('crm read-tail r35 byte-identical read heads', () => {
     expect(src('metric-purchases.ts')).not.toContain('EXISTS(SELECT 1 FROM assignments WHERE id=?');
   });
 
-  test('keeps bind order unchanged at every retired site', () => {
+  test('keeps bind order unchanged at every retained site', () => {
     const identities = src('identities.ts'), metric = src('metric-purchases.ts'), purchases = src('purchases.ts');
     expect(identities).toContain('.bind(a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).all<Row>()');
-    expect(identities).toContain('.bind(contactId,a.companyId,a.branchId,a.userId,a.branchId,a.departmentId,a.departmentId).first<Row>()');
+    expect(identities).not.toContain('.bind(contactId,a.companyId');
     expect(metric).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.companyId,actor.branchId,actor.departmentId).first<boolean>("allowed")');
     expect(metric).toContain("${crmAssignmentModuleExists}'crm'::text)))");
     expect(src('analytics-purchases.ts')).toContain('${crmAssignmentModuleExists}?::text)))');

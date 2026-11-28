@@ -51,12 +51,15 @@ describe('crm read-tail r26 byte-identical read families', () => {
     expect(rendered).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('owns each renderer once and composes it at the four retired call sites', () => {
+  test('owns each renderer once and composes it at every retained call site', () => {
     const helper = src('read-tail-r26-sql.ts');
     expect(helper.match(/crmGuestLinkReservationSourceSql =/g)).toHaveLength(1);
     expect(helper.match(/crmCaseEventLeadReadSql =/g)).toHaveLength(1);
     expect(src('leads.ts')).toContain('crmGuestLinkReservationSourceSql(');
-    expect(src('identities.ts')).toContain('crmGuestLinkReservationSourceSql(');
+    // The identities reservation read moved to the native guest-history owner;
+    // the Rust STAYS_SQL keeps the retired projection verbatim.
+    expect(src('identities.ts')).not.toContain('crmGuestLinkReservationSourceSql(');
+    expect(src('guest_history_postgres.rs')).toContain('SELECT g.guest_id,r.id reservation_id');
     expect(src('analytics.ts').match(/crmCaseEventLeadReadSql\(/g)).toHaveLength(2);
     expect(src('leads.ts')).not.toContain('SELECT r.id,r.data_json::jsonb->>\'number\'');
     expect(src('analytics.ts')).not.toContain('SELECT DISTINCT event.lead_id FROM crm_case_events');
