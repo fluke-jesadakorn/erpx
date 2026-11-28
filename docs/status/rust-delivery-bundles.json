@@ -34374,7 +34374,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "support",
         "workflowIds": [
-          "support/ticket-portal"
+          "support/tickets"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -35000,7 +35000,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "support",
         "workflowIds": [
-          "support/ticket-portal"
+          "support/tickets"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -35105,7 +35105,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "agent",
         "workflowIds": [
-          "agent/ai-providers"
+          "agent/agent-catalog"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -37800,7 +37800,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "learning",
         "workflowIds": [
-          "learning/assignments"
+          "learning/feature-assignments"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -38183,7 +38183,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "collaboration",
         "workflowIds": [
-          "collaboration/handbook"
+          "collaboration/feature-topics-feed"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -38645,7 +38645,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "work_projection",
         "workflowIds": [
-          "shared/work-card-preferences"
+          "collaboration/feature-action-cards"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -38778,7 +38778,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "collaboration",
         "workflowIds": [
-          "collaboration/social-home"
+          "collaboration/feature-topics-feed"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -39191,7 +39191,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "files",
         "workflowIds": [
-          "files/social-draft-uploads"
+          "collaboration/feature-attachments"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -39324,7 +39324,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "operations",
         "workflowIds": [
-          "operations/handover"
+          "operations/feature-approval-decisions"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -39960,7 +39960,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "files",
         "workflowIds": [
-          "files/support-attachments"
+          "support/feature-attachments"
         ],
         "workstream": "S05",
         "kind": "integration",
@@ -40622,7 +40622,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "support",
         "workflowIds": [
-          "support/service-teams"
+          "support/feature-support-sessions"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -40683,7 +40683,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "customer_authority",
         "workflowIds": [
-          "customer_authority/customer-merge"
+          "customer_authority/duplicate-review"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -40819,9 +40819,7 @@
         "goalId": "G3",
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "shared",
-        "workflowIds": [
-          "shared/ts-orphans"
-        ],
+        "workflowIds": [],
         "workstream": "S05",
         "kind": "migration",
         "title": "Retire the two strictly orphaned TS write adapters",
@@ -40969,7 +40967,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "projects",
         "workflowIds": [
-          "projects/attachment-exports"
+          "projects/feature-attachments"
         ],
         "workstream": "S05",
         "kind": "inventory",
@@ -41139,7 +41137,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "people_payroll",
         "workflowIds": [
-          "people_payroll/payroll-cancellation"
+          "people_payroll/feature-payroll-runs"
         ],
         "workstream": "S05",
         "kind": "inventory",
@@ -41678,7 +41676,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "people_payroll",
         "workflowIds": [
-          "people/payroll-runs"
+          "people_payroll/feature-payroll-runs"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -53630,7 +53628,7 @@
         "planRef": "docs/production-plan.md#rust-migration-current",
         "owner": "learning",
         "workflowIds": [
-          "learning/assignments"
+          "learning/feature-assignments"
         ],
         "workstream": "S05",
         "kind": "migration",
@@ -223377,7 +223375,7 @@
         "goalId": "G3",
         "owner": "crm",
         "workflowIds": [
-          "crm-feature-sales-handoff"
+          "crm/feature-sales-handoff"
         ],
         "kind": "migration",
         "title": "OASIS demo: route approved quotation linking through the native CRM command",
@@ -223456,7 +223454,7 @@
         "goalId": "G3",
         "owner": "commerce",
         "workflowIds": [
-          "sales-quotes"
+          "sales/quotes"
         ],
         "kind": "migration",
         "title": "OASIS demo: enforce native quote draft and approval commands in the Next transport",
