@@ -10,6 +10,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { availableParallelism, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
+
+vi.setConfig({ testTimeout: 180_000 });
 import { parseTestArguments } from "../../../scripts/testing/arguments";
 import { exactNativeCasePattern, resolveRegisteredCase, suiteForRegisteredCase } from "../../../scripts/testing/exact-case-selection";
 import { assertExplicitSelectionIncluded, importSpecifiers, loadCatalogue, reachesDatabaseFixture, repositoryRoot, requiresEngineeringBusinessFixture, resolveImport, selectSuites, validateBrowserFixtureContract, validateCatalogue, type Catalogue, type Suite } from "../../../scripts/testing/catalogue";

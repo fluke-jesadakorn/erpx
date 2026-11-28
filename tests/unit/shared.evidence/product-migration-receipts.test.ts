@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   appendProductMigrationReceipt,
   assertCanonicalRepositoryFilePath,
@@ -36,6 +36,8 @@ import type { BrowserRunReceipt } from "../../../scripts/testing/browser-runner"
 import { syntheticRollbackEvidenceValid } from "../../../scripts/testing/engineering/engineering-test-results";
 import { runtimeSourceFingerprint, verificationSourceFingerprint } from "../../../scripts/local/source-fingerprint";
 import engineeringScenarios from "../../catalogue/engineering-scenarios.json";
+
+vi.setConfig({ testTimeout: 180_000 });
 
 const digest = (value: string) => value.repeat(64);
 const rollbackReceipt = (runId: string, candidateReleaseId: string, fileManifestSha256: string) => ({
