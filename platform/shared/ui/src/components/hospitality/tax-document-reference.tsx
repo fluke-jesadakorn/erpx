@@ -84,7 +84,7 @@ export function TaxDocumentReference({ base, invoiceId, endpoint }: { base: stri
     <section aria-label="External tax document reference">
       <h3>External tax document</h3>
       <p>
-        ERPX issues an operational receipt only. Record the reference from the hotel’s existing
+        ERPX issues an operational receipt only. Record the reference from the venue’s existing
         tax-invoice process; Finance verifies it against this invoice.
       </p>
       {error && <p role="alert">{error}</p>}
