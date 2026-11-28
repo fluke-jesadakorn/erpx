@@ -10,7 +10,7 @@ import { WorkContextBoundary } from "@erpx/platform-workplace/components/work-co
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext, currentSession } from "@erpx/identity-access-server/public/authorization";
 import { frontCompanyApp, frontCompanyBrand, frontCookieName, frontRouteForLocation, frontScopeFromLocation, ensureFrontRoleSnapshot, type FrontAppKind } from "@erpx/work-projection-server/public/front-app";
-import { posWorkspace } from "@erpx/pos-server/public/pos";
+import { nativePosFrontWorkspace } from "@erpx/pos-ui/public/native-pos-workspace";
 import type { Metadata } from "next";
 import { frontAppForHost, frontVisibleLocation, frontVisiblePath } from "@erpx/platform-shared-ui/lib/front-host";
 import { frontActionItems } from "@erpx/work-projection-server/public/front-quick-access";
@@ -182,7 +182,11 @@ export default async function StandardPosEntry({ params, searchParams, }: {
         if (modulePath.length && !dailyTabs.includes(String(query.tab)))
             notFound();
         const posTab = typeof query.tab === "string" && dailyTabs.includes(query.tab) ? query.tab : dailyTabs[0] ?? "history";
-        const data = await posWorkspace(actor, typeof query.sale === "string" ? query.sale : movement ? String(movement.sale_id) : undefined, typeof query.q === "string" ? query.q : "", posTab, typeof query.cursor === "string" ? query.cursor : undefined, true);
+        const readQuery = new URLSearchParams({tab:posTab,q:typeof query.q === "string" ? query.q : ""});
+        const selectedSale=typeof query.sale === "string" ? query.sale : movement ? String(movement.sale_id) : undefined;
+        if(selectedSale)readQuery.set("sale",selectedSale);
+        if(typeof query.cursor === "string" && query.cursor)readQuery.set("cursor",query.cursor);
+        const data = await nativePosFrontWorkspace(actor,await headers(),readQuery);
         content = <StandardFrontPosConsole key={`${actor.companyId}:${actor.branchId}:${actor.assignmentId}`} initial={data} base={base} erpBase={workspace} initialTab={posTab} initialRead={{ sale: typeof query.sale === "string" ? query.sale : movement ? String(movement.sale_id) : undefined, q: typeof query.q === "string" ? query.q : "", tab: posTab, cursor: typeof query.cursor === "string" ? query.cursor : undefined }} frontMode frontHref={frontHref} commandScopeKey={localPath}/>;
     }
     const quickAccessItems = frontActionItems(app, actor, frontHref);

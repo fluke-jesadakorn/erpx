@@ -221,6 +221,9 @@ function FrontPosDaily(props: {
               </p>
             )}
             <ul>
+              {data.frontSetup && "accountingReady" in data.frontSetup && !data.frontSetup.accountingReady && (
+                <li>{language === "th" ? "ฝ่ายการเงิน: ให้ผู้อนุมัติอีกคนตรวจสอบการตั้งค่าบัญชีก่อนเปิดกะ" : "Finance: an independent reviewer must approve accounting setup before a shift can open"}</li>
+              )}
               {!data.settings?.enabled && (
                 <li>
                   {language === "th"

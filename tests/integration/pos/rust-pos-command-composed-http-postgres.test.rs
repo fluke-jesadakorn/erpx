@@ -152,13 +152,16 @@ fn router(p: &review::Prepared) -> axum::Router {
         Arc::new(FieldServiceReadScopeHeaders),
         Arc::new(service),
     );
+    let backend = Arc::new(backend);
     pos_command_router(vec![PosCommandHttpTarget {
         host: "acme.example.test".into(),
         holding_slug: "acme".into(),
         origin: "https://acme.example.test".into(),
-        backend: Arc::new(backend),
+        backend: backend.clone(),
     }])
-    .unwrap()
+    .unwrap().merge(erpx_pos_server::public::read_http::pos_workspace_router(vec![erpx_pos_server::public::read_http::PosWorkspaceHttpTarget {
+        host:"acme.example.test".into(),holding_slug:"acme".into(),origin:"https://acme.example.test".into(),backend,
+    }]).unwrap())
 }
 
 #[tokio::test]
@@ -1044,6 +1047,15 @@ async fn multi_company_pos_routes_keep_account_authority_and_owner_rows_isolated
         assert_eq!(value["data"]["registers"].as_array().unwrap().len(),1);
         assert_eq!(value["data"]["registers"][0]["id"],"register-two");
         assert_eq!(value["data"]["settings"]["currency"],"USD");
+        for company in ["company","company-two"] {
+            let mut req=read_request(company);
+            *req.uri_mut()="/api/v1/holdings/acme/pos/front-workspace?tab=sale".parse().unwrap();
+            let response=app.clone().oneshot(req).await.unwrap();let status=response.status();let value=json(response).await;
+            assert_eq!(status,StatusCode::OK,"{value}");
+            assert_eq!(value["data"]["companyId"],company);
+            assert_eq!(value["data"]["frontReady"],company=="company");
+            assert_eq!(value["data"]["roomChargeEnabled"],false);
+        }
         let mut command = request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.operations",r#"{"expectedVersion":1,"enabled":true,"cashierDiscountBps":200}"#,"second-company-config");
         command.headers_mut().insert("x-erpx-context-company",axum::http::HeaderValue::from_static("company-two"));
         // The first Company's assignment remains invalid even with a valid session
@@ -1076,5 +1088,59 @@ async fn multi_company_pos_routes_keep_account_authority_and_owner_rows_isolated
         cross_host.headers_mut().insert("host",axum::http::HeaderValue::from_static("ezze.example.test"));
         let denied = app.oneshot(cross_host).await.unwrap();
         assert_eq!(denied.status(),StatusCode::NOT_FOUND);
+    }).await;
+}
+
+#[tokio::test]
+async fn native_front_projects_operational_sources_and_redacts_finance_and_recipe_data() {
+    review::account::with_system(|system| async move {
+        let p=review::setup_with_finance(system,false).await;
+        grant_pos_with_configuration(&p,true).await;seed_pos(&p).await;
+        sqlx::raw_sql("INSERT INTO pos_tables(id,register_id,name,seats) VALUES('table','register','Table 1',4);
+            INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES('customer','company','customer','C1','Sushi Guest','THB',0,0);
+            INSERT INTO commerce_products(id,company_id,sku,name,price_minor,tax_bps,status,version) VALUES('foreign-stock-product','other-company','FOREIGN-STOCK','Private other Company product',100,0,'active',1);
+            INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor,version) VALUES('warehouse','foreign-stock-product',1000,100,1);
+            UPDATE pos_catalog SET modifiers_json='[{\"id\":\"extra\",\"name\":\"Extra\",\"priceMinor\":200,\"ingredients\":[{\"productId\":\"product\",\"quantityMilli\":100}]}]' WHERE product_id='product'")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let app=router(&p);
+        let created=app.clone().oneshot(request(&p,r#"{"shiftId":"shift","guests":1,"serviceMode":"retail","currency":"THB"}"#,"front-create")).await.unwrap();
+        let status=created.status();let created=json(created).await;assert_eq!(status,StatusCode::OK,"{created}");
+        let id=created["data"]["id"].as_str().unwrap();
+        let input=serde_json::json!({"id":id,"expectedVersion":1,"productId":"product","quantityMilli":1000,"modifierIds":[],"note":"No wasabi"});
+        let added=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&input.to_string(),"front-add")).await.unwrap();
+        let status=added.status();let added=json(added).await;assert_eq!(status,StatusCode::OK,"{added}");
+        sqlx::query("UPDATE pos_fulfillments SET kind='recipe',state='queued' WHERE id IN(SELECT fulfillment_id FROM pos_lines WHERE sale_id=$1)")
+            .bind(id).execute(p.system.holdings[0].raw()).await.unwrap();
+        let receipt=serde_json::json!({"schema":1,"saleId":id,"number":"Synthetic receipt","currency":"THB","businessDate":"2027-01-15","issuer":{"name":"Acme"},"customer":null,"lines":[],"payments":[{"method":"cash","amount_minor":10700,"finance_payment_id":"private"}],"subtotalMinor":10000,"discountMinor":0,"taxMinor":700,"totalMinor":10700,"roomCharge":null});
+        sqlx::query("INSERT INTO pos_sale_documents(sale_id,company_id,branch_id,snapshot_json,created_at) VALUES($1,'company','branch',$2::jsonb,0)")
+            .bind(id).bind(receipt.to_string()).execute(p.system.holdings[0].raw()).await.unwrap();
+        let read=|tab:&str| {
+            let mut req=request_op(&p,&format!("/api/v1/holdings/acme/pos/front-workspace?tab={tab}&sale={id}"),"","front-read");
+            *req.method_mut()=axum::http::Method::GET;req
+        };
+        let response=app.clone().oneshot(read("sale")).await.unwrap();let status=response.status();let value=json(response).await;
+        assert_eq!(status,StatusCode::OK,"{value}");let d=&value["data"];
+        assert_eq!(d["frontReady"],true);assert_eq!(d["frontSetup"]["accountingReady"],true);
+        assert_eq!(d["companyName"],"Synthetic Acme");assert_eq!(d["currency"],"THB");
+        assert_eq!(d["products"][0]["name"],"Sale add product");
+        let availability:serde_json::Value=serde_json::from_str(d["products"][0]["availability_json"].as_str().unwrap()).unwrap();
+        assert_eq!(availability["register"],5000);
+        assert_eq!(d["tables"][0]["name"],"Table 1");assert_eq!(d["warehouses"][0]["id"],"warehouse");
+        assert_eq!(d["customers"][0]["name"],"Sushi Guest");assert!(d["stock"].as_array().unwrap().iter().all(|r|r["product_id"]!="foreign-stock-product"));assert_eq!(d["lines"][0]["note"],"No wasabi");
+        assert!(d["lines"][0]["fulfillment_version"].as_i64().is_some());
+        let raw=d.to_string();for key in ["accounts_json","recipe_json","cost_minor","finance_payment_id","stripe_account"] {assert!(!raw.contains(key),"front leaked {key}: {raw}");}
+        let modifiers=d["products"][0]["modifiers_json"].as_str().unwrap();assert!(!modifiers.contains("ingredients"));
+        assert_eq!(d["receipt"]["totalMinor"],10700);assert!(d["receipt"]["payments"][0].get("finance_payment_id").is_none());
+        let response=app.clone().oneshot(read("kitchen")).await.unwrap();let status=response.status();let value=json(response).await;
+        assert_eq!(status,StatusCode::OK,"{value}");assert_eq!(value["data"]["kitchen"][0]["product_name"],"Sale add product");
+        assert_eq!(value["data"]["kitchen"][0]["state"],"queued");
+        sqlx::query("UPDATE pos_register_catalog SET enabled=false WHERE product_id='product'").execute(p.system.holdings[0].raw()).await.unwrap();
+        let response=app.clone().oneshot(read("sale")).await.unwrap();let value=json(response).await;
+        assert_eq!(value["data"]["frontReady"],false);assert_eq!(value["data"]["products"].as_array().unwrap().len(),0);
+        let response=app.clone().oneshot(read("settings")).await.unwrap();assert_eq!(response.status(),StatusCode::UNPROCESSABLE_ENTITY);
+        sqlx::raw_sql("INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,config_json,created_by,updated_at) VALUES('hotel','company','branch','Linked property','2027-01-15','{}','fixture-a',0); UPDATE pos_registers SET mode='restaurant',property_id='hotel' WHERE id='register'")
+            .execute(p.system.holdings[0].raw()).await.unwrap();
+        let response=app.oneshot(read("sale")).await.unwrap();let status=response.status();let value=json(response).await;
+        assert_eq!(status,StatusCode::SERVICE_UNAVAILABLE);assert_eq!(value["error"]["code"],"POS_HOTEL_WORKSPACE_UNAVAILABLE");
     }).await;
 }

@@ -71,7 +71,7 @@ const AVAILABILITY: &str = "SELECT s.warehouse_id,s.product_id,p.sku,p.name,p.un
         AND tl.product_id=s.product_id),0) in_transit_milli \
     FROM commerce_stock s JOIN commerce_products p ON p.id=s.product_id \
     JOIN commerce_warehouses w ON w.id=s.warehouse_id \
-    WHERE w.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) \
+    WHERE w.company_id=$1 AND p.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) \
     ORDER BY p.sku,w.name,s.product_id,s.warehouse_id LIMIT 1001";
 
 /// Read the current availability projection. `branch` is the already-resolved

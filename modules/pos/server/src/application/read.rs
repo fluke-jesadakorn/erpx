@@ -45,3 +45,13 @@ pub async fn pos_workspace<R: PosWorkspaceRepository>(
     let source = repository.workspace(actor, query, &business_date).await?;
     assemble(actor, query, entitlements, &business_date, source).map_err(Into::into)
 }
+
+/// Assemble the complete standalone front response from a validated native
+/// workspace and owner snapshots gathered by composition on the same unit.
+pub fn pos_front_workspace(
+    core: PosWorkspace,
+    owned: crate::domain::read::PosFrontOwnedSource,
+    sources: crate::domain::read::PosFrontExternalSources,
+) -> Result<crate::domain::read::PosFrontWorkspace, BusinessError> {
+    crate::domain::read::assemble_front(core, owned, sources)
+}

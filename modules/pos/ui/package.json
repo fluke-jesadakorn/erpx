@@ -79,7 +79,8 @@
     "./routes/api/pos/stripe/webhook/route": "./src/routes/api/pos/stripe/webhook/route.ts",
     "./routes/holdings/[holdingSlug]/pos/approvals/shifts/page": "./src/routes/holdings/[holdingSlug]/pos/approvals/shifts/page.tsx",
     "./routes/holdings/[holdingSlug]/pos/receipts/page": "./src/routes/holdings/[holdingSlug]/pos/receipts/page.tsx",
-    "./adapters/server/native-pos-workspace": "./src/adapters/server/native-pos-workspace.ts"
+    "./adapters/server/native-pos-workspace": "./src/adapters/server/native-pos-workspace.ts",
+    "./public/native-pos-workspace": "./src/public/native-pos-workspace.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

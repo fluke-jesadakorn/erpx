@@ -35,6 +35,12 @@ pub struct PosWorkspaceHttpResponse {
     pub context: serde_json::Value,
 }
 
+#[derive(Clone, Debug)]
+pub struct PosFrontWorkspaceHttpResponse {
+    pub data: crate::domain::read::PosFrontWorkspace,
+    pub context: serde_json::Value,
+}
+
 impl PosWorkspaceHttpResponse {
     pub fn value(self) -> serde_json::Value {
         serde_json::json!({ "data": self.data, "context": self.context })
@@ -47,6 +53,19 @@ pub trait PosWorkspaceHttpBackend: Send + Sync {
     /// Configured Company authority for dispatch. The incoming selector only
     /// chooses this backend; normal Account authorization still admits reads.
     fn company_id(&self) -> &str;
+
+    fn read_front<'a>(
+        &'a self,
+        _: PosWorkspaceHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, PosFrontWorkspaceHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_FRONT_WORKSPACE_UNAVAILABLE",
+                "The front POS workspace is unavailable.",
+            ))
+        })
+    }
 
     fn read<'a>(
         &'a self,
@@ -346,7 +365,19 @@ impl PosWorkspaceHttpState {
         holding_slug: &str,
         query: Option<&str>,
     ) -> Response {
-        match self.read_inner(headers, holding_slug, query).await {
+        match self.read_inner(headers, holding_slug, query, false).await {
+            Ok(value) => bounded(value),
+            Err(error) => error_response(error),
+        }
+    }
+
+    pub async fn read_front(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        query: Option<&str>,
+    ) -> Response {
+        match self.read_inner(headers, holding_slug, query, true).await {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
@@ -357,6 +388,7 @@ impl PosWorkspaceHttpState {
         headers: &HeaderMap,
         holding_slug: &str,
         query: Option<&str>,
+        front: bool,
     ) -> Result<serde_json::Value, BusinessError> {
         let host = unique_header(headers, header::HOST.as_str())?
             .filter(|value| !value.is_empty())
@@ -374,16 +406,35 @@ impl PosWorkspaceHttpState {
             return Err(origin_forbidden());
         }
         let query = parse_query(query)?;
-        let response = target
-            .backend
-            .read(PosWorkspaceHttpRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                query,
-                headers,
-            })
-            .await?;
-        if !valid_data(&response.data)
+        if front
+            && !matches!(
+                query.tab,
+                None | Some(
+                    PosWorkspaceTab::Sale
+                        | PosWorkspaceTab::Kitchen
+                        | PosWorkspaceTab::Shifts
+                        | PosWorkspaceTab::History
+                )
+            )
+        {
+            return Err(request_invalid());
+        }
+        let request = PosWorkspaceHttpRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            query,
+            headers,
+        };
+        let response = if front {
+            let response = target.backend.read_front(request).await?;
+            PosWorkspaceHttpResponse {
+                data: serde_json::to_value(response.data).map_err(|_| source_invalid())?,
+                context: response.context,
+            }
+        } else {
+            target.backend.read(request).await?
+        };
+        if (!front && !valid_data(&response.data))
             || !response.context.is_object()
             || response
                 .data
@@ -441,7 +492,21 @@ pub fn pos_workspace_router(targets: Vec<PosWorkspaceHttpTarget>) -> Result<Rout
             "/api/v1/holdings/{holding_slug}/pos/workspace",
             get(read_workspace),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pos/front-workspace",
+            get(read_front_workspace),
+        )
         .with_state(Arc::new(PosWorkspaceHttpState::new(targets)?)))
+}
+
+async fn read_front_workspace(
+    State(state): State<Arc<PosWorkspaceHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    state
+        .read_front(request.headers(), &slug, request.uri().query())
+        .await
 }
 
 async fn read_workspace(

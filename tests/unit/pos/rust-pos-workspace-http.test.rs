@@ -453,3 +453,20 @@ fn rejects_missing_duplicate_invalid_or_mismatched_company_authority() {
         );
     });
 }
+
+#[test]
+fn front_endpoint_never_substitutes_the_bounded_workspace() {
+    sqlx::test_block_on(async {
+        let probe = Arc::new(Probe::default());
+        let state = PosWorkspaceHttpState::new(vec![target(probe.clone())]).unwrap();
+        let response = state
+            .read_front(&headers(&[]), "acme", Some("tab=sale"))
+            .await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1 << 20).await.unwrap())
+                .unwrap();
+        assert_eq!(body["error"]["code"], "POS_FRONT_WORKSPACE_UNAVAILABLE");
+        assert!(probe.seen.lock().unwrap().is_empty());
+    });
+}

@@ -1144,3 +1144,392 @@ fn civil_date(days: i64) -> String {
     let year = if month <= 2 { y + 1 } else { y };
     format!("{year:04}-{month:02}-{day:02}")
 }
+
+/// Full standalone front projection. The bounded accounting/day workspace
+/// above keeps its original contract; front consumers use a distinct endpoint.
+#[derive(Clone, Debug)]
+pub struct PosFrontCatalogRow {
+    pub product_id: String,
+    pub barcode: Option<String>,
+    pub category: String,
+    pub kind: String,
+    pub station: String,
+    pub recipe_json: String,
+    pub modifiers_json: String,
+    pub tax_inclusive: bool,
+    pub version: i64,
+    pub image_id: Option<String>,
+    pub register_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PosFrontOwnedSource {
+    pub catalog: Vec<PosFrontCatalogRow>,
+    pub tables: Vec<Value>,
+    pub kitchen: Vec<Value>,
+    pub sales: Vec<Value>,
+    pub sale: Option<Value>,
+    pub lines: Vec<Value>,
+    pub payments: Vec<Value>,
+    pub refunds: Vec<Value>,
+    pub receipt: Option<Value>,
+    pub available_tender_methods: Vec<String>,
+    pub has_linked_property: bool,
+    pub accounting_ready: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct PosFrontStockRow {
+    pub warehouse_id: String,
+    pub product_id: String,
+    pub quantity_milli: i64,
+    pub reserved_milli: i64,
+    pub quarantined_milli: i64,
+    pub available_milli: i64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PosFrontExternalSources {
+    pub products: Vec<Value>,
+    pub warehouses: Vec<Value>,
+    pub stock: Vec<PosFrontStockRow>,
+    pub customers: Vec<Value>,
+    pub currency: Option<String>,
+    pub company_name: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PosFrontSetup {
+    pub has_products: bool,
+    pub accounting_ready: bool,
+    pub blocked_registers: Vec<Value>,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PosFrontWorkspace {
+    pub hotel_links: Vec<Value>,
+    pub currency: Option<String>,
+    pub sales_page: Option<Value>,
+    pub permissions: BTreeMap<&'static str, bool>,
+    pub user_id: String,
+    pub settings: Option<Value>,
+    pub commerce: Option<Value>,
+    pub available_tender_methods: Vec<String>,
+    pub room_charge_enabled: bool,
+    pub registers: Vec<Value>,
+    pub products: Vec<Value>,
+    pub warehouses: Vec<Value>,
+    pub shifts: Vec<Value>,
+    pub tables: Vec<Value>,
+    pub sales: Vec<Value>,
+    pub sale: Option<Value>,
+    pub tax_document_invoice_id: Option<String>,
+    pub lines: Vec<Value>,
+    pub payments: Vec<Value>,
+    pub transfer_evidence: Vec<Value>,
+    pub room_charge: Option<Value>,
+    pub room_charge_stays: Vec<Value>,
+    pub kitchen: Vec<Value>,
+    pub refunds: Vec<Value>,
+    pub cash_movements: Vec<Value>,
+    pub stock: Vec<Value>,
+    pub jobs: Vec<Value>,
+    pub reports: Vec<Value>,
+    pub payment_mix: Vec<Value>,
+    pub company_name: String,
+    pub bank_transactions: Vec<Value>,
+    pub customers: Vec<Value>,
+    pub receipt: Option<Value>,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub branches: Vec<Value>,
+    pub day_closes: Vec<Value>,
+    pub accounts: Vec<Value>,
+    pub charts: Vec<Value>,
+    pub bank_accounts: Vec<Value>,
+    pub settlement_connection: Option<Value>,
+    pub connection: Option<Value>,
+    pub settlements: Vec<Value>,
+    pub front_setup: PosFrontSetup,
+    pub front_ready: bool,
+    pub purchases: Value,
+}
+
+const FRONT_PRIVATE_KEYS: &[&str] = &[
+    "accounts_json",
+    "chart_id",
+    "account_id",
+    "bank_account",
+    "journal_id",
+    "finance_payment_id",
+    "invoice_id",
+    "debit_account_id",
+    "credit_account_id",
+    "tax_account_id",
+    "provider_id",
+    "provider_customer_id",
+    "provider_payment_intent",
+    "provider_received_at",
+    "secret_json",
+    "payload_json",
+    "recipe_json",
+    "cost_minor",
+    "cost_price",
+    "unit_cost_minor",
+    "fulfillment_cost",
+    "margin_minor",
+    "gross_profit_minor",
+    "source_key",
+    "external_id",
+    "bank_transaction_id",
+    "returned_cost_minor",
+    "stripe_account",
+];
+
+fn front_public_value(mut value: Value) -> Result<Value, BusinessError> {
+    match &mut value {
+        Value::Object(map) => {
+            map.retain(|key, _| !FRONT_PRIVATE_KEYS.contains(&key.as_str()));
+            for (key, child) in map.iter_mut() {
+                if key == "modifiers_json" {
+                    let raw = child.as_str().ok_or_else(source_invalid)?;
+                    let mut options: Value =
+                        serde_json::from_str(raw).map_err(|_| source_invalid())?;
+                    strip_option_ingredients(&mut options);
+                    *child = Value::String(
+                        serde_json::to_string(&options).map_err(|_| source_invalid())?,
+                    );
+                } else {
+                    *child = front_public_value(std::mem::take(child))?;
+                }
+            }
+        }
+        Value::Array(rows) => {
+            for row in rows {
+                *row = front_public_value(std::mem::take(row))?;
+            }
+        }
+        Value::Number(number) => {
+            if number
+                .as_i64()
+                .is_none_or(|n| !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&n))
+            {
+                return Err(source_invalid());
+            }
+        }
+        _ => {}
+    }
+    Ok(value)
+}
+fn strip_option_ingredients(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.retain(|key, _| {
+                key != "ingredients" && !FRONT_PRIVATE_KEYS.contains(&key.as_str())
+            });
+            for child in map.values_mut() {
+                strip_option_ingredients(child);
+            }
+        }
+        Value::Array(rows) => {
+            for child in rows {
+                strip_option_ingredients(child);
+            }
+        }
+        _ => {}
+    }
+}
+fn front_rows(rows: Vec<Value>, maximum: usize) -> Result<Vec<Value>, BusinessError> {
+    if rows.len() > maximum || rows.iter().any(|row| !row.is_object()) {
+        return Err(limit_exceeded());
+    }
+    rows.into_iter().map(front_public_value).collect()
+}
+fn front_recipe_parts(catalog: &PosFrontCatalogRow) -> Result<Vec<(String, i64)>, BusinessError> {
+    if catalog.kind == "service" {
+        return Ok(Vec::new());
+    }
+    if catalog.kind == "stock" {
+        return Ok(vec![(catalog.product_id.clone(), 1000)]);
+    }
+    let recipe: Value = serde_json::from_str(&catalog.recipe_json).map_err(|_| source_invalid())?;
+    let parts = recipe.as_array().ok_or_else(source_invalid)?;
+    if parts.is_empty() || parts.len() > 50 {
+        return Err(source_invalid());
+    }
+    let mut totals = BTreeMap::<String, i64>::new();
+    for part in parts {
+        let id = part
+            .get("productId")
+            .and_then(Value::as_str)
+            .ok_or_else(source_invalid)?;
+        let quantity = part
+            .get("quantityMilli")
+            .and_then(Value::as_i64)
+            .filter(|n| *n > 0)
+            .ok_or_else(source_invalid)?;
+        let conversion = part
+            .get("conversionMicros")
+            .and_then(Value::as_i64)
+            .unwrap_or(1_000_000);
+        if conversion <= 0 {
+            return Err(source_invalid());
+        }
+        let converted = (i128::from(quantity) * i128::from(conversion) + 500_000) / 1_000_000;
+        let converted = i64::try_from(converted)
+            .ok()
+            .filter(|n| *n > 0 && *n <= MAX_SAFE_INTEGER)
+            .ok_or_else(source_invalid)?;
+        let total = totals.entry(id.to_owned()).or_default();
+        *total = total
+            .checked_add(converted)
+            .filter(|n| *n <= MAX_SAFE_INTEGER)
+            .ok_or_else(source_invalid)?;
+    }
+    Ok(totals.into_iter().collect())
+}
+
+pub fn assemble_front(
+    core: PosWorkspace,
+    mut owned: PosFrontOwnedSource,
+    sources: PosFrontExternalSources,
+) -> Result<PosFrontWorkspace, BusinessError> {
+    if owned.has_linked_property {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "POS_HOTEL_WORKSPACE_UNAVAILABLE",
+            "This sales point needs the hotel workspace reader.",
+        ));
+    }
+    if owned.catalog.len() > 1000
+        || sources.products.len() > 1000
+        || sources.warehouses.len() > 1000
+        || sources.stock.len() > 1000
+        || sources.customers.len() > 100
+    {
+        return Err(limit_exceeded());
+    }
+    let company = &core.company_id;
+    if sources
+        .products
+        .iter()
+        .chain(&sources.warehouses)
+        .any(|row| row.get("company_id").and_then(Value::as_str) != Some(company.as_str()))
+    {
+        return Err(source_invalid());
+    }
+    let stock: BTreeMap<_, _> = sources
+        .stock
+        .iter()
+        .map(|row| {
+            (
+                (row.warehouse_id.as_str(), row.product_id.as_str()),
+                row.available_milli,
+            )
+        })
+        .collect();
+    let mut products = Vec::new();
+    for mut product in sources.products {
+        let id = product
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(source_invalid)?;
+        let Some(catalog) = owned.catalog.iter().find(|row| row.product_id == id) else {
+            return Err(source_invalid());
+        };
+        let parts = front_recipe_parts(catalog)?;
+        let mut availability = BTreeMap::new();
+        for register in core
+            .registers
+            .iter()
+            .filter(|r| r.active && catalog.register_ids.contains(&r.id))
+        {
+            let amount = if parts.is_empty() {
+                999_999_999
+            } else {
+                parts
+                    .iter()
+                    .map(|(id, quantity)| {
+                        let available = *stock
+                            .get(&(register.warehouse_id.as_str(), id.as_str()))
+                            .unwrap_or(&0);
+                        i64::try_from(i128::from(available.max(0)) * 1000 / i128::from(*quantity))
+                            .unwrap_or(MAX_SAFE_INTEGER)
+                    })
+                    .min()
+                    .unwrap_or(0)
+            };
+            availability.insert(register.id.clone(), amount);
+        }
+        let map = product.as_object_mut().ok_or_else(source_invalid)?;
+        map.insert("barcode".into(), json!(catalog.barcode));
+        map.insert("category".into(), json!(catalog.category));
+        map.insert("kind".into(), json!(catalog.kind));
+        map.insert("station".into(), json!(catalog.station));
+        map.insert("modifiers_json".into(), json!(catalog.modifiers_json));
+        map.insert("tax_inclusive".into(), json!(catalog.tax_inclusive));
+        map.insert("catalog_version".into(), json!(catalog.version));
+        map.insert("enabled".into(), json!(true));
+        map.insert("image_id".into(), json!(catalog.image_id));
+        map.insert(
+            "register_ids_json".into(),
+            json!(serde_json::to_string(&catalog.register_ids).map_err(|_| source_invalid())?),
+        );
+        map.insert(
+            "availability_json".into(),
+            json!(serde_json::to_string(&availability).map_err(|_| source_invalid())?),
+        );
+        products.push(front_public_value(product)?);
+    }
+    let wire = core.to_wire();
+    let rows = |key: &str| -> Result<Vec<Value>, BusinessError> {
+        wire.get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .ok_or_else(source_invalid)
+    };
+    let settings = core
+        .settings
+        .as_ref()
+        .map(|s| json!({"enabled":s.enabled,"currency":s.currency,"timezone":s.timezone}));
+    let has_products = !products.is_empty();
+    let front_ready = core.settings.as_ref().is_some_and(|s| s.enabled)
+        && owned.accounting_ready
+        && core.registers.iter().any(|r| r.active)
+        && has_products;
+    let currency = core
+        .settings
+        .as_ref()
+        .map(|s| s.currency.clone())
+        .or(sources.currency);
+    let invoice = owned
+        .sale
+        .as_ref()
+        .filter(|s| s.get("state").and_then(Value::as_str) == Some("completed"))
+        .and_then(|s| s.get("invoice_id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let permissions = ["pos.read", "pos.sell", "pos.kitchen", "pos.approve"]
+        .into_iter()
+        .map(|p| (p, *core.permissions.get(p).unwrap_or(&false)))
+        .collect();
+    let purchases = wire.get("purchases").cloned().unwrap_or(Value::Null);
+    if !core.entitlements.kitchen_history {
+        owned.kitchen.clear();
+    }
+    Ok(PosFrontWorkspace {
+        hotel_links:vec![],currency,sales_page:None,permissions,user_id:core.user_id.clone(),settings,commerce:None,
+        available_tender_methods:owned.available_tender_methods,room_charge_enabled:false,
+        registers:front_rows(rows("registers")?,MAX_REGISTERS)?,products,warehouses:front_rows(sources.warehouses,1000)?,
+        shifts:front_rows(rows("shifts")?,MAX_SHIFTS)?,tables:front_rows(owned.tables,1000)?,sales:front_rows(owned.sales,MAX_SALES)?,
+        sale:owned.sale.map(front_public_value).transpose()?,tax_document_invoice_id:invoice,
+        lines:front_rows(owned.lines,MAX_LINES)?,payments:front_rows(owned.payments,MAX_PAYMENTS)?,transfer_evidence:vec![],room_charge:None,room_charge_stays:vec![],
+        kitchen:front_rows(owned.kitchen,1000)?,refunds:front_rows(owned.refunds,100)?,cash_movements:front_rows(rows("cashMovements")?,MAX_CASH_MOVEMENTS)?,
+        stock:sources.stock.iter().map(|s|json!({"warehouse_id":s.warehouse_id,"product_id":s.product_id,"quantity_milli":s.quantity_milli,"reserved_milli":s.reserved_milli,"quarantined_milli":s.quarantined_milli,"available_milli":s.available_milli,"quality_held":s.quarantined_milli>0})).collect(),
+        jobs:vec![],reports:vec![],payment_mix:vec![],company_name:sources.company_name,bank_transactions:vec![],customers:front_rows(sources.customers,100)?,
+        receipt:owned.receipt.map(front_public_value).transpose()?,company_id:core.company_id,branch_id:core.branch_id,branches:vec![],day_closes:vec![],accounts:vec![],charts:vec![],bank_accounts:vec![],settlement_connection:None,connection:None,settlements:vec![],
+        front_setup:PosFrontSetup {has_products,accounting_ready:owned.accounting_ready,blocked_registers:vec![]},front_ready,purchases,
+    })
+}

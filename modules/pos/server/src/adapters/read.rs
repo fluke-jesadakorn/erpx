@@ -488,3 +488,100 @@ impl PosWorkspaceRepository for PgPosWorkspaceRead<'_> {
         })
     }
 }
+
+impl PgPosWorkspaceRead<'_> {
+    /// POS-owned standalone front facts. Cross-owner labels, prices, stock and
+    /// customers are supplied separately by composition on this transaction.
+    pub async fn front_owned(
+        &mut self,
+        actor: &PosReadActor,
+        query: &PosWorkspaceQuery,
+        allow_provider: bool,
+        allow_live_provider: bool,
+    ) -> Result<crate::domain::read::PosFrontOwnedSource, Error> {
+        use crate::domain::read::{PosFrontCatalogRow, PosFrontOwnedSource, PosWorkspaceTab};
+        use serde_json::Value;
+        serializable(self.connection).await?;
+        let company = actor.company_id().as_str();
+        let branch = actor.branch_id().map(|b| b.as_str());
+        let mut source = PosFrontOwnedSource::default();
+        source.has_linked_property=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_registers WHERE company_id=$1 AND ($2::text IS NULL OR branch_id=$2) AND property_id IS NOT NULL)")
+            .bind(company).bind(branch).fetch_one(&mut *self.connection).await?;
+        source.accounting_ready=sqlx::query_scalar("SELECT COALESCE((SELECT accounting_approved_by IS NOT NULL AND accounting_approved_by<>'' FROM pos_settings WHERE company_id=$1),false)")
+            .bind(company).fetch_one(&mut *self.connection).await?;
+        let catalog=sqlx::query("SELECT c.product_id,c.barcode,c.category,c.kind,c.station,c.recipe_json,c.modifiers_json,c.tax_inclusive,c.version,c.image_id,
+            ARRAY(SELECT rc.register_id FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=c.product_id AND rc.enabled=true AND r.active=true AND r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$2) ORDER BY rc.register_id) register_ids
+            FROM pos_catalog c WHERE c.company_id=$1 AND c.enabled=true AND EXISTS(SELECT 1 FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=c.product_id AND rc.enabled=true AND r.active=true AND r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$2)) ORDER BY c.product_id LIMIT 1001")
+            .bind(company).bind(branch).fetch_all(&mut *self.connection).await?;
+        source.catalog = catalog
+            .into_iter()
+            .map(|r| {
+                Ok::<_, Error>(PosFrontCatalogRow {
+                    product_id: r.try_get("product_id")?,
+                    barcode: r.try_get("barcode")?,
+                    category: r.try_get("category")?,
+                    kind: r.try_get("kind")?,
+                    station: r.try_get("station")?,
+                    recipe_json: r.try_get("recipe_json")?,
+                    modifiers_json: r.try_get("modifiers_json")?,
+                    tax_inclusive: r.try_get("tax_inclusive")?,
+                    version: r.try_get("version")?,
+                    image_id: r.try_get("image_id")?,
+                    register_ids: r.try_get("register_ids")?,
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        let tab = query.tab.unwrap_or(PosWorkspaceTab::Sale);
+        if matches!(tab, PosWorkspaceTab::Sale) {
+            source.tables=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT t.id,t.register_id,t.name,t.seats FROM pos_tables t JOIN pos_registers r ON r.id=t.register_id WHERE r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$2) ORDER BY r.name,t.name,t.id LIMIT 1001) row")
+                .bind(company).bind(branch).fetch_all(&mut *self.connection).await?;
+        }
+        if matches!(tab, PosWorkspaceTab::Sale | PosWorkspaceTab::History) {
+            source.sales=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT s.id,s.company_id,s.branch_id,s.register_id,s.shift_id,s.number,s.currency,s.business_date,s.party_id,s.table_id,s.guests,s.service_mode,s.state,s.subtotal_minor,s.tax_minor,s.discount_minor,s.total_minor,s.created_by,s.created_at,s.updated_at,s.version,s.discount_approved_by,s.discount_requested_by,s.discount_reason,r.name register_name FROM pos_sales s JOIN pos_registers r ON r.id=s.register_id WHERE s.company_id=$1 AND ($2::text IS NULL OR s.branch_id=$2) AND ($3='' OR s.number ILIKE $4) AND ($5=false OR s.state IN('open','held','payment_pending')) ORDER BY s.created_at DESC,s.id LIMIT $6) row")
+                .bind(company).bind(branch).bind(&query.search).bind(format!("%{}%",query.search)).bind(tab==PosWorkspaceTab::Sale).bind(query.limit as i64)
+                .fetch_all(&mut *self.connection).await?;
+        }
+        if let Some(sale) = &query.sale_id {
+            source.sale=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT id,company_id,branch_id,register_id,shift_id,number,currency,business_date,party_id,table_id,guests,service_mode,state,subtotal_minor,tax_minor,discount_minor,total_minor,invoice_id,created_by,created_at,updated_at,version,discount_approved_by,discount_requested_by,discount_reason,issuer_json FROM pos_sales WHERE id=$3 AND company_id=$1 AND ($2::text IS NULL OR branch_id=$2)) row")
+                .bind(company).bind(branch).bind(sale).fetch_optional(&mut *self.connection).await?;
+            source.lines=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT l.id,l.sale_id,l.fulfillment_id,l.product_id,l.name,l.quantity_milli,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.subtotal_minor,l.tax_minor,l.modifiers_json,l.note,l.returned_milli,l.refunded_minor,l.refunded_tax_minor,f.state fulfillment_state,f.version fulfillment_version,f.kind FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id JOIN pos_sales s ON s.id=l.sale_id WHERE s.id=$3 AND s.company_id=$1 AND ($2::text IS NULL OR s.branch_id=$2) ORDER BY l.id LIMIT 201) row")
+                .bind(company).bind(branch).bind(sale).fetch_all(&mut *self.connection).await?;
+            source.payments=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT p.id,p.sale_id,p.company_id,p.method,p.amount_minor,p.tendered_minor,p.reference,p.state,p.livemode,p.checkout_url,p.qr_data,p.expires_at,p.payer_email,p.refunded_minor,p.created_by,p.created_at,p.updated_at,p.version,(p.provider_received_at IS NOT NULL) provider_payment_confirmed FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE s.id=$3 AND s.company_id=$1 AND ($2::text IS NULL OR s.branch_id=$2) ORDER BY p.created_at,p.id LIMIT 101) row")
+                .bind(company).bind(branch).bind(sale).fetch_all(&mut *self.connection).await?;
+            source.receipt=sqlx::query_scalar::<_,Value>("SELECT d.snapshot_json FROM pos_sale_documents d JOIN pos_sales s ON s.id=d.sale_id WHERE s.id=$3 AND s.company_id=$1 AND d.company_id=$1 AND ($2::text IS NULL OR s.branch_id=$2)")
+                .bind(company).bind(branch).bind(sale).fetch_optional(&mut *self.connection).await?;
+        }
+        if matches!(tab, PosWorkspaceTab::History) || query.sale_id.is_some() {
+            source.refunds=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT f.id,f.sale_id,f.company_id,f.branch_id,f.payout_shift_id,f.kind,f.reason,f.lines_json,f.amount_minor,f.state,f.requested_by,f.approved_by,f.created_at,f.version,f.accounting_date,f.tax_minor,s.number sale_number,s.currency FROM pos_refunds f JOIN pos_sales s ON s.id=f.sale_id WHERE f.company_id=$1 AND ($2::text IS NULL OR f.branch_id=$2) AND ($3::text IS NULL OR f.sale_id=$3) ORDER BY f.created_at DESC,f.id LIMIT 100) row")
+                .bind(company).bind(branch).bind(if tab==PosWorkspaceTab::History {None}else{query.sale_id.as_deref()}).fetch_all(&mut *self.connection).await?;
+        }
+        if tab == PosWorkspaceTab::Kitchen
+            && (actor.permissions().get("pos.kitchen") == Some(&true)
+                || actor.permissions().get("pos.sell") == Some(&true))
+        {
+            source.kitchen=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT f.id,f.company_id,f.branch_id,f.warehouse_id,f.product_id,f.quantity_milli,f.kind,f.station,f.note,f.state,f.currency,f.business_date,f.reserved,f.version,f.created_at,(SELECT l.name FROM pos_lines l WHERE l.fulfillment_id=f.id ORDER BY l.id LIMIT 1) product_name,(SELECT l.modifiers_json FROM pos_lines l WHERE l.fulfillment_id=f.id ORDER BY l.id LIMIT 1) modifiers_json,(SELECT string_agg(DISTINCT s.number,', ') FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.fulfillment_id=f.id) sale_numbers FROM pos_fulfillments f WHERE f.company_id=$1 AND ($2::text IS NULL OR f.branch_id=$2) AND f.kind='recipe' AND f.state NOT IN('delivered','cancelled') ORDER BY f.created_at,f.id LIMIT 1001) row")
+                .bind(company).bind(branch).fetch_all(&mut *self.connection).await?;
+        }
+        source.available_tender_methods = vec!["cash".into(), "transfer".into()];
+        if allow_provider {
+            source.available_tender_methods.push("edc".into());
+        }
+        if allow_provider {
+            let connection:Option<(bool,bool,bool,bool,bool)>=sqlx::query_as("SELECT charges_enabled,payouts_enabled,livemode,card_enabled,promptpay_enabled FROM pos_connections WHERE company_id=$1 AND state='ready'")
+                .bind(company).fetch_optional(&mut *self.connection).await?;
+            if let Some((true, true, live, card, promptpay)) = connection {
+                if !live || allow_live_provider {
+                    if card {
+                        source.available_tender_methods.push("stripe_card".into());
+                    }
+                    if promptpay {
+                        source
+                            .available_tender_methods
+                            .push("stripe_promptpay".into());
+                    }
+                }
+            }
+        }
+        Ok(source)
+    }
+}

@@ -9,7 +9,7 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../../../../../../runtime/server/src/public/runtime";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
-import { posWorkspace } from "@erpx/pos-server/public/pos";
+import { nativePosFrontWorkspace } from "@erpx/pos-ui/public/native-pos-workspace";
 import {posCommand} from '@erpx/pos-server/public/pos-core';
 import {staffBookingChange} from "@erpx/pms-server/public/pms/staff-booking-changes";
 import { pmsWorkspace, pmsCommand } from "../../../../../../../../../../../modules/pms/server/src/public/pms";
@@ -158,7 +158,7 @@ export async function GET(request: Request, { params }: Context) {
       if (!["sale", "kitchen", "shifts", "history"].includes(tab))
         throw new ApiError(403, "FRONT_ROUTE_FORBIDDEN", "This view belongs in ERPX administration.");
       return Response.json(
-        canonicalDestinationLinks({ data: await posWorkspace(actor, search.get("sale") ?? undefined, search.get("q") ?? "", tab, search.get("cursor") ?? undefined, true) }),
+        canonicalDestinationLinks({ data: await nativePosFrontWorkspace(actor,request.headers,search,request.signal) }),
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }

@@ -109578,6 +109578,30 @@
       ]
     },
     {
+      "id": "pos.native-front-workspace.unit",
+      "lane": "unit",
+      "owner": "pos",
+      "modules": [
+        "pos"
+      ],
+      "files": [
+        "tests/unit/pos/native-pos-front-workspace.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Native front workspace transport must fail closed on missing configuration, unsupported pagination, partial or leaked payloads and context changes before any front cutover."
+      },
+      "apps": [
+        "pos"
+      ],
+      "packages": []
+    },
+    {
       "id": "pos.ezze-catalogue.unit",
       "lane": "unit",
       "owner": "pos",

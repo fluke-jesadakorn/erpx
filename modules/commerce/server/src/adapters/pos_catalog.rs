@@ -139,3 +139,80 @@ pub async fn read_pos_setup_currency(
         .fetch_optional(connection)
         .await
 }
+
+/// Commerce facts needed by the POS front read. Cost, supplier and posting
+/// configuration never enter this projection.
+#[derive(Clone, Debug)]
+pub struct PosFrontProductSource {
+    pub id: String,
+    pub company_id: String,
+    pub sku: String,
+    pub name: String,
+    pub unit: String,
+    pub price_minor: i64,
+    pub tax_bps: i64,
+    pub version: i64,
+}
+
+#[derive(Clone, Debug)]
+pub struct PosFrontWarehouseSource {
+    pub id: String,
+    pub company_id: String,
+    pub branch_id: String,
+    pub name: String,
+    pub version: i64,
+}
+
+pub async fn read_pos_front_products(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    ids: &[String],
+) -> Result<Vec<PosFrontProductSource>, sqlx::Error> {
+    let rows = sqlx::query("SELECT id,company_id,sku,name,unit,price_minor,tax_bps,version FROM commerce_products WHERE company_id=$1 AND id=ANY($2) AND status='active' ORDER BY name,id LIMIT 1001")
+        .bind(company.as_str()).bind(ids).fetch_all(connection).await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(PosFrontProductSource {
+                id: row.try_get("id")?,
+                company_id: row.try_get("company_id")?,
+                sku: row.try_get("sku")?,
+                name: row.try_get("name")?,
+                unit: row.try_get("unit")?,
+                price_minor: row.try_get("price_minor")?,
+                tax_bps: row.try_get("tax_bps")?,
+                version: row.try_get("version")?,
+            })
+        })
+        .collect()
+}
+
+pub async fn read_pos_front_warehouses(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    branch: Option<&str>,
+) -> Result<Vec<PosFrontWarehouseSource>, sqlx::Error> {
+    let rows = sqlx::query("SELECT id,company_id,branch_id,name,version FROM commerce_warehouses WHERE company_id=$1 AND ($2::text IS NULL OR branch_id=$2) AND status='active' ORDER BY name,id LIMIT 1001")
+        .bind(company.as_str()).bind(branch).fetch_all(connection).await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(PosFrontWarehouseSource {
+                id: row.try_get("id")?,
+                company_id: row.try_get("company_id")?,
+                branch_id: row.try_get("branch_id")?,
+                name: row.try_get("name")?,
+                version: row.try_get("version")?,
+            })
+        })
+        .collect()
+}
+
+impl PosFrontProductSource {
+    pub fn to_wire(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id,"company_id":self.company_id,"sku":self.sku,"name":self.name,"unit":self.unit,"price_minor":self.price_minor,"tax_bps":self.tax_bps,"version":self.version})
+    }
+}
+impl PosFrontWarehouseSource {
+    pub fn to_wire(&self) -> serde_json::Value {
+        serde_json::json!({"id":self.id,"company_id":self.company_id,"branch_id":self.branch_id,"name":self.name,"version":self.version})
+    }
+}

@@ -134,3 +134,39 @@ pub async fn attach_pos_bank_payment(
     }
     Ok(())
 }
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct PosFrontCustomerSource {
+    pub id: String,
+    pub name: String,
+    pub phone: Option<String>,
+    pub notification_email: Option<String>,
+    pub address_json: String,
+    pub version: i64,
+}
+
+/// Initial front customer picker on the already-authorized Company snapshot.
+/// Search continues through the bounded native customer-search endpoint.
+pub async fn read_pos_front_customers(
+    c: &mut PgConnection,
+    company: &str,
+) -> Result<Vec<PosFrontCustomerSource>, Error> {
+    use sqlx::Row;
+    if !c.is_in_transaction() || company.is_empty() {
+        return Err(PersistenceError::new("POS_FINANCE_SOURCE_INVALID").into());
+    }
+    let rows=sqlx::query("SELECT id,name,phone,notification_email,address_json::text address_json,version FROM finance_parties WHERE company_id=$1 AND kind='customer' AND status='active' ORDER BY name,id LIMIT 100")
+        .bind(company).fetch_all(c).await?;
+    rows.into_iter()
+        .map(|r| {
+            Ok(PosFrontCustomerSource {
+                id: r.try_get("id")?,
+                name: r.try_get("name")?,
+                phone: r.try_get("phone")?,
+                notification_email: r.try_get("notification_email")?,
+                address_json: r.try_get("address_json")?,
+                version: r.try_get("version")?,
+            })
+        })
+        .collect()
+}

@@ -596,6 +596,143 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
             .await
     }
 
+    pub async fn front_workspace<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        mut query: PosWorkspaceQuery,
+    ) -> Result<erpx_pos_server::public::read::PosFrontWorkspaceHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        use erpx_pos_server::public::read::{
+            PosFrontExternalSources, PosFrontStockRow, PosFrontWorkspaceHttpResponse,
+            pos_front_workspace,
+        };
+        if query.tab.is_none() {
+            query.tab = Some(PosWorkspaceTab::Sale);
+        }
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::read_access(),
+                PosCommandSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let company = company.clone();
+                    let clock = clock.clone();
+                    let query = query.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        let workspace = current.selection().workspace();
+                        let actor = PosReadActor {
+                            user_id: current.user_id().as_str().to_owned(),
+                            company_id: workspace.company_id.clone(),
+                            branch_id: workspace.branch_id.clone(),
+                            department_id: workspace.department_id.clone(),
+                            permissions: current.command_iam_metadata().permissions.clone(),
+                            modules: current.modules().to_vec(),
+                            expires_at: current.expires_at(),
+                        };
+                        let now = clock.now();
+                        let entitlements =
+                            workspace_entitlements(connection, &holding, &company, query.tab, now)
+                                .await?;
+                        let core = {
+                            let mut repository = PgPosWorkspaceRead::new(&mut *connection);
+                            pos_workspace(&actor, &query, &entitlements, &mut repository, now)
+                                .await?
+                        };
+                        let live =
+                            std::env::var("POS_STRIPE_LIVE_ENABLED").as_deref() == Ok("true");
+                        let provider = matches!(
+                            std::env::var("ERPX_ENVIRONMENT").as_deref(),
+                            Ok("local" | "development" | "test")
+                        ) || live;
+                        let owned = PgPosWorkspaceRead::new(&mut *connection)
+                            .front_owned(&actor, &query, provider, live)
+                            .await?;
+                        let ids = owned
+                            .catalog
+                            .iter()
+                            .map(|c| c.product_id.clone())
+                            .collect::<Vec<_>>();
+                        let products =
+                            erpx_commerce_server::public::pos_catalog::read_pos_front_products(
+                                connection, &company, &ids,
+                            )
+                            .await?;
+                        let branch = actor.branch_id.as_ref().map(|b| b.as_str());
+                        let warehouses =
+                            erpx_commerce_server::public::pos_catalog::read_pos_front_warehouses(
+                                connection, &company, branch,
+                            )
+                            .await?;
+                        let inventory =
+                            read_availability(connection, company.as_str(), branch).await?;
+                        let customers =
+                            erpx_finance_server::public::pos_sources::read_pos_front_customers(
+                                connection,
+                                company.as_str(),
+                            )
+                            .await?;
+                        let currency =
+                            erpx_commerce_server::public::pos_catalog::read_pos_setup_currency(
+                                connection, &company,
+                            )
+                            .await?;
+                        let company_name =
+                            read_company_display_name(connection, company.as_str()).await?;
+                        let encode = |result: Result<Value, serde_json::Error>| {
+                            result.map_err(|_| {
+                                BusinessError::new(
+                                    FailureKind::Unavailable,
+                                    "POS_SOURCE_INVALID",
+                                    "The front POS source is unavailable.",
+                                )
+                            })
+                        };
+                        let sources = PosFrontExternalSources {
+                            products: products.iter().map(|p| p.to_wire()).collect(),
+                            warehouses: warehouses.iter().map(|w| w.to_wire()).collect(),
+                            customers: customers
+                                .iter()
+                                .map(|c| encode(serde_json::to_value(c)))
+                                .collect::<Result<Vec<_>, _>>()?,
+                            stock: inventory
+                                .iter()
+                                .map(|s| PosFrontStockRow {
+                                    warehouse_id: s.warehouse_id.clone(),
+                                    product_id: s.product_id.clone(),
+                                    quantity_milli: s.quantity_milli,
+                                    reserved_milli: s.reserved_milli,
+                                    quarantined_milli: s.quarantined_milli,
+                                    available_milli: s.available_milli,
+                                })
+                                .collect(),
+                            currency,
+                            company_name,
+                        };
+                        Ok(PosFrontWorkspaceHttpResponse {
+                            data: pos_front_workspace(core, owned, sources)?,
+                            context: context(current),
+                        })
+                    })
+                },
+            )
+            .await
+    }
+
     pub async fn create<Input>(
         &self,
         host: &str,
@@ -1158,6 +1295,20 @@ impl<C: Clock + Send + Sync + 'static> CashMovementHttpBackend for PosBackend<C>
 }
 
 impl<C: Clock + Send + Sync + 'static> PosWorkspaceHttpBackend for PosBackend<C> {
+    fn read_front<'a>(
+        &'a self,
+        request: PosWorkspaceHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, erpx_pos_server::public::read::PosFrontWorkspaceHttpResponse>
+    {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .front_workspace(request.host, proof, move || Ok(selection), request.query)
+                .await
+                .map_err(business)
+        })
+    }
+
     fn company_id(&self) -> &str {
         self.service.company().as_str()
     }
