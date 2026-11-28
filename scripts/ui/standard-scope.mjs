@@ -84,7 +84,10 @@ export const sharedAdapters = [
   "modules/finance/ui/src/components/money/currency-provider.tsx",
 ];
 export function scopeFor(path) {
-  const route = path.replace(/^packages\/[^/]+\/src\/routes\//, "src/app/").replace(/^apps\/[^/]+\/src\/app\//, "src/app/");
+  const route = path.replace(/^packages\/[^/]+\/src\/routes\//, "src/app/")
+    .replace(/^(?:modules|products)\/[^/]+\/ui\/src\/routes\//, "src/app/")
+    .replace(/^platform\/[^/]+\/(?:ui\/)?src\/routes\//, "src/app/")
+    .replace(/^apps\/[^/]+\/src\/app\//, "src/app/");
   if (deferredPrefixes.some(prefix => path.startsWith(prefix) || route.startsWith(prefix))) return route.startsWith("src/app/marketing/") ? "deferred-public-marketing" : "deferred-pms-pos";
   if (frozenFiles.includes(path)) return "frozen-specialized";
   if (path.startsWith("platform/ui/src/components/")) return "shared-foundation";

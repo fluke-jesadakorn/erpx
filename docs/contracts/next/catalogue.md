@@ -41,7 +41,7 @@ The right access, for the right time. Owner module: `identity_access`; 6 catalog
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
 | Assignments | Propose/review scope-limited role assignment → Withdraw parent or direct authority and re-read current context | Independent approval uses current immutable role revision. Current reads and replays refuse withdrawn authority. | `tests/integration/identity_access/iam.test.ts` |
-| Access reviews | Start independent access review → Keep or revoke each assignment then complete the campaign | Revocation takes effect immediately and every reviewed item is retained. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
+| Access reviews | Start independent access review → Keep or revoke each assignment then complete the campaign | Revocation takes effect immediately and every reviewed item is retained. | `tests/integration/shared.executive/executive-canvas.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
 | People & principals | Resolve provider identities to People without email merges → Read permitted person profile with current role | Provider identity remains distinct and private People fields respect HR/self boundaries. | `tests/integration/identity_access/iam.test.ts`; `tests/integration/organization/organization-access.test.ts` |
 | Roles & permissions | Draft/publish versioned role permissions → Approve grants against the exact current revision | Protected built-ins, immutable history and stale-revision refusal persist. | `tests/integration/identity_access/iam.test.ts` |
 | Directory connectors | Sync approved directory adapter with complete snapshot → Handle incomplete/outage/expired evidence | Directory import and current authority fail closed; fixtures explicitly exercise provider boundary. | `tests/integration/identity_access/iam.test.ts`; `tests/unit/identity_access/iam-providers.test.ts` |
@@ -64,13 +64,13 @@ Reliable service for every customer. Owner module: `platform_administration`; 9 
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Provisioning | Validate approved Holding slot and provision → Replay activation and inspect durable history | Only eligible healthy slots activate once with visible failure/history. |  |
-| Holdings | Provision available Holding resource slot → Inspect current binding and runtime operational state | Holding bindings and overview counts agree with control and owner databases. |  |
+| Provisioning | Validate approved Holding slot and provision → Replay activation and inspect durable history | Only eligible healthy slots activate once with visible failure/history. | `tests/unit/platform_administration/native-platform-administration-transport.test.ts` |
+| Holdings | Provision available Holding resource slot → Inspect current binding and runtime operational state | Holding bindings and overview counts agree with control and owner databases. | `tests/unit/platform_administration/native-platform-administration-transport.test.ts` |
 | Connectors | Register and transition platform connectors | Persisted Connectors lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/shared.evidence/engineering-platform-access.test.ts` |
 | Infrastructure | Read control and Holding health/queue state → Inspect unavailable Holding and preserve actionable failure | Actual heartbeats and failure states remain source scoped. | `tests/integration/shared.evidence/engineering-recovery.test.ts` |
 | Backup & recovery | Create isolated database/file/secret backup with encrypted offsite copy → Restore and refuse corrupt or undecryptable artifact | Complete isolated restore preserves database and private-file evidence; real machine/provider certification remains separate. | `tests/integration/platform_administration/backup-restore-operations.test.ts`; `tests/integration/shared.evidence/engineering-recovery.test.ts` |
-| Projections & events | Inspect durable event projections and dead letters → Review/retry current failed event once | Recovery retains audit and rejects stale or unauthorized retries. |  |
-| Migration runs | Run reviewed additive Holding migrations → Reload durable migration receipt and replay | Applied revision list, source migration checksum and receipt agree. |  |
+| Projections & events | Inspect durable event projections and dead letters → Review/retry current failed event once | Recovery retains audit and rejects stale or unauthorized retries. | `tests/unit/platform_administration/native-platform-administration-transport.test.ts` |
+| Migration runs | Run reviewed additive Holding migrations → Reload durable migration receipt and replay | Applied revision list, source migration checksum and receipt agree. | `tests/unit/platform_administration/native-platform-administration-transport.test.ts` |
 | Temporary access | Request, approve and revoke audited access | Persisted Temporary access lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/shared.evidence/engineering-platform-access.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
 | Platform audit | Search durable scope-specific audit history → Review command recovery audit and original receipt | Older matching events remain discoverable without crossing company scope. | `tests/integration/identity_access/iam.test.ts` |
 
@@ -82,7 +82,7 @@ The customer story, connected. Owner module: `customer_360`; 4 catalogue capabil
 | --- | --- | --- | --- |
 | Sales summary | Create source customer transactions in their owner modules → Read Customer 360 with matching source permissions → Revoke an owner permission and reread the projection | Customer projection reports actual source state Counts and data from unauthorized modules disappear | `tests/integration/customer_360/customer-timeline.test.ts` |
 | Service timeline | Record CRM activities, notes and follow-up outcomes → Read a bounded customer timeline → Reload immutable owner sources | Timeline carries real source IDs, versions and event times Owner sources and private payloads remain unchanged | `tests/integration/customer_360/customer-timeline.test.ts` |
-| Customer profile | Read the authorized canonical customer profile → Attempt notes against stale and out-of-scope customer versions → Reload profile after an authorized contact record | Customer version and workspace scope remain enforced Hidden customers expose no profile data |  |
+| Customer profile | Read the authorized canonical customer profile → Attempt notes against stale and out-of-scope customer versions → Reload profile after an authorized contact record | Customer version and workspace scope remain enforced Hidden customers expose no profile data | `tests/integration/customer_360/customer-timeline.test.ts` |
 | Customer notes | Record a scoped customer contact → Correct the note with expected version → Archive and reload original plus correction events | Current note reflects the correction/archive Original customer contact evidence and history remain immutable | `tests/integration/sales/customer-notes.test.ts`; `tests/e2e/customer_360/demo-customer-timeline.spec.ts` |
 
 ## Customer Authority
@@ -91,10 +91,10 @@ Customer authority you can explain. Owner module: `customer_authority`; 4 catalo
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Duplicate review | Review an ordered suspected duplicate pair independently → Choose the canonical identity → Merge safe source references and reload lineage/balances | Canonical merge retains original IDs and balance evidence Unsafe owner-controlled sources cannot be rewritten | `tests/e2e/customer_authority/demo-customer-duplicate-review.spec.ts` |
+| Duplicate review | Review an ordered suspected duplicate pair independently → Choose the canonical identity → Merge safe source references and reload lineage/balances | Canonical merge retains original IDs and balance evidence Unsafe owner-controlled sources cannot be rewritten | `tests/integration/shared.executive/executive-canvas.test.ts`; `tests/e2e/customer_authority/demo-customer-duplicate-review.spec.ts` |
 | Access history | Independently approve portal authority → Issue a tenant-token invitation to the exact approved contact → Accept from an already verified account or complete email-pinned signup and verification before acceptance → Cancel the source order before queued delivery or after invitation delivery → Read allowlisted documents and refuse another account | The approved binding creates no identity or document projection before explicit invitation acceptance The existing verified-account flow and the external signup flow bind only the invited email, and the allowlisted read audit retains source/version A queued invitation is revoked without sending email when its source order is cancelled; a sent token cannot be accepted after cancellation Both cancellations retain a terminal revoked event and report canInvite/isActive as false A second identity cannot use the bound authority | `tests/integration/customer_authority/customer-access.test.ts` |
-| Authority bindings | Prepare and independently approve authority → Revoke the current grant → Attempt portal reads and stale review decisions | Revocation immediately removes access Wrong-scope grants remain hidden Stale decisions cannot restore authority | `tests/journeys/customer_authority/demo-retail-customer-authority.spec.ts` |
-| Identity changes | Propose a customer identity change → Assign an independent eligible reviewer → Apply only against the captured unchanged customer version | Customer identity changes atomically once The immutable request and decision retain previous and new values |  |
+| Authority bindings | Prepare and independently approve authority → Revoke the current grant → Attempt portal reads and stale review decisions | Revocation immediately removes access Wrong-scope grants remain hidden Stale decisions cannot restore authority | `tests/integration/customer_authority/customer-access.test.ts`; `tests/journeys/customer_authority/demo-retail-customer-authority.spec.ts` |
+| Identity changes | Propose a customer identity change → Assign an independent eligible reviewer → Apply only against the captured unchanged customer version | Customer identity changes atomically once The immutable request and decision retain previous and new values | `tests/integration/shared.executive/executive-canvas.test.ts` |
 
 ## Support
 
@@ -143,7 +143,7 @@ From a good conversation to a fulfilled order. Owner module: `sales`; 5 catalogu
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Quotes | Independently activate a dated price list → Prepare a quotation with captured prices and discount authority → Request independent manager approval for excess discount | Quote price revision and exact amount are frozen Unauthorized excess discount cannot become approved |  |
+| Quotes | Independently activate a dated price list → Prepare a quotation with captured prices and discount authority → Request independent manager approval for excess discount | Quote price revision and exact amount are frozen Unauthorized excess discount cannot become approved | `tests/integration/sales/sales-pricing.test.ts` |
 | Orders | Approve a versioned credit limit independently → Prepare and approve Sales demand → Attempt excess or stale credit exposure | Approval creates source exposure only within the current approved limit Stale or excessive approval leaves no exposure | `tests/integration/shared.work/flow-routing.test.ts`; `tests/integration/sales/commerce-foreign-goods.test.ts` |
 | Fulfillment | Approve and confirm Sales demand → Partially fulfill from its own reservation → Finish remaining delivery and reload quantities/costs | Each delivery consumes only its source reservation Partial and final stock quantities and values reconcile | `tests/integration/inventory/stock-reservations.test.ts`; `tests/integration/sales/sales-delivery-evidence.test.ts`; `tests/integration/manufacturing/business-scheduled-production.test.ts`; `tests/integration/sales/commerce-delivery-file-authority.test.ts`; `tests/integration/sales/commerce-foreign-goods.test.ts` |
 | Cancellations | Prepare and independently approve an order → Request independent cancellation before stock movement → Attempt cancellation after delivery | Undelivered order cancels once with history Delivered order requires a controlled return | `tests/integration/shared.work/flow-routing.test.ts`; `tests/integration/sales/commerce-foreign-goods.test.ts`; `tests/journeys/sales/demo-sales-to-collection.spec.ts` |
@@ -191,11 +191,11 @@ A clear next step for every exception. Owner module: `operations`; 6 catalogue c
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Exception queue | Acknowledge, assign and prioritize exceptions | Persisted Exception queue lifecycle, authorized handoff and history remain correct after reload. |  |
-| Escalations | Escalate exceptions to an operations lead | Persisted Escalations lifecycle, authorized handoff and history remain correct after reload. |  |
-| Approval decisions | Record reviewed operational decisions | Persisted Approval decisions lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
-| Resolution | Resolve and close exceptions | Persisted Resolution lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
-| Queue policies | Publish and inspect work-queue policies | Persisted Queue policies lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
+| Exception queue | Acknowledge, assign and prioritize exceptions | Persisted Exception queue lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/operations/operations-services.test.ts` |
+| Escalations | Escalate exceptions to an operations lead | Persisted Escalations lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/operations/staff-task-alerts.test.ts` |
+| Approval decisions | Record reviewed operational decisions | Persisted Approval decisions lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/operations/staff-work.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
+| Resolution | Resolve and close exceptions | Persisted Resolution lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/operations/staff-work.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
+| Queue policies | Publish and inspect work-queue policies | Persisted Queue policies lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/operations/operations-services.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
 | Operations summary | Inspect area health and handovers → Drain native queues under current Company production rules, recheck enrollment and authority before each result, and retain human review. | Persisted Operations summary lifecycle, authorized handoff and history remain correct after reload. Native Company opt-in and private report queue produce one ready proposal for human review, leave the persisted report unchanged, and keep disabled running/expired and unenrolled queued jobs unchanged with no certification writes. Company withdrawal during provider inference refuses ready proposal and failure result; proposal JSON remains null, claimed state remains running and saved native report remains identical. Clearing engineering attestation under production leaves Support ticket without breach, Social request pending attempt zero, Executive request queued attempts zero and makes zero provider calls. | `tests/integration/shared.workplace-journeys/engineering-workplace-workers.test.ts` |
 
 ## Procurement
@@ -327,11 +327,11 @@ Benefits that are easy to understand. Owner module: `benefits`; 5 catalogue capa
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Dependents | Add and validate dependents | Persisted Dependents lifecycle, authorized handoff and history remain correct after reload. |  |
-| Coverage | Elect and validate coverage | Persisted Coverage lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
-| Plans | Publish benefit plans | Persisted Plans lifecycle, authorized handoff and history remain correct after reload. |  |
-| Enrollment windows | Open and inspect enrollment periods | Persisted Enrollment windows lifecycle, authorized handoff and history remain correct after reload. |  |
-| Provider & payroll | Submit, acknowledge and release payroll changes | Persisted Provider & payroll lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
+| Dependents | Add and validate dependents | Persisted Dependents lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/benefits/benefits-native-read.test.ts` |
+| Coverage | Elect and validate coverage | Persisted Coverage lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/benefits/benefits.test.ts`; `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
+| Plans | Publish benefit plans | Persisted Plans lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/benefits/benefits-services.test.ts` |
+| Enrollment windows | Open and inspect enrollment periods | Persisted Enrollment windows lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/benefits/benefits-services.test.ts` |
+| Provider & payroll | Submit, acknowledge and release payroll changes | Persisted Provider & payroll lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/benefits/benefits.test.ts`; `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
 
 ## Learning
 
@@ -343,7 +343,7 @@ Small lessons that help every day. Owner module: `learning`; 5 catalogue capabil
 | Assignments | Assign courses to permitted people | Persisted Assignments lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/learning/learning.test.ts` |
 | Attendance & results | Record attendance and provider results | Persisted Attendance & results lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/learning/learning.test.ts` |
 | Completion | Complete or waive enrollments | Persisted Completion lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/learning/learning.test.ts`; `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
-| Eligibility handoff | Open related benefits eligibility | Persisted Eligibility handoff lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
+| Eligibility handoff | Open related benefits eligibility | Persisted Eligibility handoff lifecycle, authorized handoff and history remain correct after reload. | `tests/integration/learning/learning.test.ts`; `tests/journeys/shared.money-people-journeys/demo-engineering-money-people.spec.ts` |
 
 ## Talent
 
@@ -377,10 +377,10 @@ Helpful drafts, accountable decisions. Owner module: `agent`; 7 catalogue capabi
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Agent catalog | Register, suspend and retire agent definitions | Persisted Agent catalog lifecycle, authorized handoff and history remain correct after reload. |  |
-| Versions | Add and approve agent versions | Persisted Versions lifecycle, authorized handoff and history remain correct after reload. |  |
-| Assignments | Start, delegate, retry or cancel assignments | Persisted Assignments lifecycle, authorized handoff and history remain correct after reload. |  |
-| Pools & routing | Register pools, replace members and inspect routing | Persisted Pools & routing lifecycle, authorized handoff and history remain correct after reload. |  |
+| Agent catalog | Register, suspend and retire agent definitions | Persisted Agent catalog lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/agent/catalog-company-list-dedupe.test.ts` |
+| Versions | Add and approve agent versions | Persisted Versions lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/agent/agent-services.test.ts` |
+| Assignments | Start, delegate, retry or cancel assignments | Persisted Assignments lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/agent/agent-services.test.ts` |
+| Pools & routing | Register pools, replace members and inspect routing | Persisted Pools & routing lifecycle, authorized handoff and history remain correct after reload. | `tests/unit/agent/assistant-quota-dedupe.test.ts` |
 | Private sessions | Run private, held or expiring sessions | Persisted Private sessions lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts`; `tests/integration/shared.requests/guided-intake.test.ts` |
 | Field suggestions | Generate cited owner-authorized field proposal → Review/apply explicit fields and invalidate changed source | Private proposals cannot authorize or silently change source records. | `tests/integration/agent/ai-providers.test.ts`; `tests/unit/people_payroll/expense-ai-draft.test.ts`; `tests/integration/shared.requests/guided-intake.test.ts` |
 | Invocation evidence | Inspect attributable agent activity | Persisted Invocation evidence lifecycle, authorized handoff and history remain correct after reload. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts`; `tests/integration/shared.requests/guided-intake.test.ts` |
@@ -425,7 +425,7 @@ Customer and Platform administration for ERPX. Owner module: `manage_erpx`; 4 ca
 
 | Capability | Workflow | Required result/control | Executable sources |
 | --- | --- | --- | --- |
-| Overview | Read source-backed Platform and Holding runtime overview | Counts and statuses match control/owner sources without private business data. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
+| Overview | Read source-backed Platform and Holding runtime overview | Counts and statuses match control/owner sources without private business data. | `tests/unit/manage_erpx/native-manage-erpx-transport.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
 | Customer billing | Review metered monthly costs and reconcile Sandbox invoice recovery | Verified sums, provider state and immutable invoice history agree. | `tests/integration/commercial/billing.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts`; `tests/integration/commercial/billing-api.test.ts`; `tests/unit/commercial/billing-stripe-errors.test.ts` |
 | Platform IAM | Review current IAM matrix and durable scope-specific evidence | Only current role revisions/assignments drive displayed permission decisions. | `tests/integration/identity_access/iam.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
-| Platform Executive | Read executive operational aggregates from control-plane projections | Executive values agree with control sources and dedicated authority. | `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |
+| Platform Executive | Read executive operational aggregates from control-plane projections | Executive values agree with control sources and dedicated authority. | `tests/integration/shared.executive/executive-canvas.test.ts`; `tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts` |

@@ -14,7 +14,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 6,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/settings/screen.tsx; modules/brand/ui/src/components/brand-identity-console.tsx",
-    "api": "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/brand/route.ts",
+    "api": "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
     "service": "modules/brand/server/src/public/brand-identity.ts",
     "schema": "migrations/postgres/holding-write/0025_workspace_branding.sql; migrations/postgres/holding-write/0964_brand_identity_lifecycle.sql",
     "test": "tests/integration/brand/brand-identity.test.ts; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
@@ -134,13 +134,13 @@ const delivery: Record<string, ModuleDelivery> = {
     "overrides": {
       "feature-holdings": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/recover/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts",
+        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Provision available Holding resource slot; Inspect current binding and runtime operational state. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-connectors": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/recover/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts",
+        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "test": "tests/integration/shared.evidence/engineering-platform-access.test.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Register and transition platform connectors. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
@@ -163,14 +163,14 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "feature-projections-events": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/recover/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts",
+        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Inspect durable event projections and dead letters; Review/retry current failed event once. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-migration-runs": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx; modules/platform-administration/ui/src/components/platform-migration-run.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts",
+        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
         "service": "modules/platform-administration/server/src/public/platform-operations.ts; platform/runtime/server/src/adapters/runtime/migrations.ts",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/holding-write/0275_migration_receipts.sql; migrations/postgres/holding-read/0002_migration_receipts.sql",
         "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
@@ -186,7 +186,7 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "feature-platform-audit": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/recover/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts",
+        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "test": "tests/integration/identity_access/iam.test.ts; tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Search durable scope-specific audit history; Review command recovery audit and original receipt. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
@@ -204,7 +204,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "gap": "Recorded 2026-10-03 engineering acceptance covers: Create source customer transactions in their owner modules; Read Customer 360 with matching source permissions; Revoke an owner permission and reread the projection. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision.",
     "overrides": {
       "service-timeline": {
-        "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customers/route.ts",
+        "api": "modules/customer-360/server/src/adapters/timeline_http.rs",
         "service": "modules/customer-360/server/src/public/customer-timeline.ts",
         "schema": "migrations/postgres/holding-write/0215_crm_leads_opportunities.sql, migrations/postgres/holding-write/0059_legal.sql, migrations/postgres/holding-write/0071_legal_native_references.sql",
         "test": "tests/integration/customer_360/customer-timeline.test.ts; tests/e2e/customer_360/demo-customer-timeline.spec.ts",
@@ -215,7 +215,7 @@ const delivery: Record<string, ModuleDelivery> = {
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Read the authorized canonical customer profile; Attempt notes against stale and out-of-scope customer versions; Reload profile after an authorized contact record. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-customer-notes": {
-        "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-notes/route.ts",
+        "api": "modules/customer-360/server/src/adapters/notes_http.rs",
         "service": "modules/sales/server/src/public/customer-notes.ts",
         "schema": "migrations/postgres/holding-write/0212_customer_contact_notes.sql",
         "test": "tests/integration/sales/customer-notes.test.ts; tests/e2e/customer_360/demo-customer-timeline.spec.ts",
@@ -227,10 +227,10 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 3,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/customer-duplicates/screen.tsx",
-    "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-duplicates/route.ts",
+    "api": "modules/customer-authority/server/src/adapters/duplicates_http.rs",
     "service": "modules/customer-authority/server/src/public/customer-duplicates.ts",
     "schema": "migrations/postgres/holding-write/0222_customer_duplicate_reviews.sql, migrations/postgres/holding-write/0264_customer_duplicate_merge.sql, migrations/postgres/holding-write/0265_customer_duplicate_reconciliation.sql",
-    "test": "tests/integration/customer_authority/customer-duplicates.test.ts",
+    "test": "tests/integration/customer_authority/rust-customer-duplicates-postgres.test.rs",
     "gap": "Recorded 2026-10-03 engineering acceptance covers: Review an ordered suspected duplicate pair independently; Choose the canonical identity; Merge safe source references and reload lineage/balances. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision.",
     "overrides": {
       "access-history": {
@@ -251,10 +251,10 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "feature-identity-changes": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/customer-identity/screen.tsx",
-        "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-identity/route.ts",
+        "api": "modules/customer-authority/server/src/adapters/identity_http.rs",
         "service": "modules/customer-authority/server/src/public/customer-identity-changes.ts",
         "schema": "migrations/postgres/holding-write/0223_customer_identity_changes.sql, migrations/postgres/holding-write/0266_customer_contact_identity.sql",
-        "test": "tests/integration/customer_authority/customer-identity-changes.test.ts",
+        "test": "tests/integration/customer_authority/rust-customer-access-postgres.test.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Propose a customer identity change; Assign an independent eligible reviewer; Apply only against the captured unchanged customer version. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       }
     }
@@ -263,7 +263,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 3,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/screen.tsx",
-    "api": "modules/support/ui/src/routes/api/v1/holdings/[holdingSlug]/support/route.ts",
+    "api": "modules/support/server/src/adapters/support_http.rs",
     "service": "modules/support/server/src/public/support.ts",
     "schema": "migrations/postgres/holding-write/0216_support_tickets.sql",
     "test": "tests/integration/support/support.test.ts; tests/e2e/support/demo-support-lifecycle.spec.ts",
@@ -271,7 +271,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "overrides": {
       "sla-watch": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/sla/screen.tsx",
-        "api": "modules/support/ui/src/routes/api/v1/holdings/[holdingSlug]/support/sla/route.ts",
+        "api": "modules/support/server/src/adapters/sla_workspace_http.rs",
         "service": "modules/support/server/src/public/support-sla.ts",
         "schema": "migrations/postgres/holding-write/0217_support_sla.sql",
         "test": "tests/integration/support/support-sla.test.ts; tests/integration/shared.workplace-journeys/engineering-workplace-workers.test.ts",
@@ -279,26 +279,26 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "incidents": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/incidents/screen.tsx",
-        "api": "modules/support/ui/src/routes/api/v1/holdings/[holdingSlug]/support/incidents/route.ts",
+        "api": "modules/support/server/src/adapters/support_http.rs",
         "service": "modules/support/server/src/public/support-incidents.ts",
         "schema": "migrations/postgres/holding-write/0219_support_incidents.sql",
-        "test": "tests/integration/support/support-incidents.test.ts",
+        "test": "tests/integration/support/rust-support-incident-command-postgres.test.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Open incidents, add timeline events and broadcast status. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-support-sessions": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/sessions/screen.tsx",
-        "api": "modules/support/ui/src/routes/api/v1/holdings/[holdingSlug]/support/sessions/route.ts",
+        "api": "modules/support/server/src/adapters/support_http.rs",
         "service": "modules/support/server/src/public/support-sessions.ts",
         "schema": "migrations/postgres/holding-write/0224_support_sessions.sql",
-        "test": "tests/integration/support/support-sessions.test.ts",
+        "test": "tests/integration/support/rust-support-session-command-postgres.test.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Request, approve and revoke customer sessions. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-capabilities": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/support/sessions/[id]/screen.tsx",
-        "api": "modules/support/ui/src/routes/api/v1/holdings/[holdingSlug]/support/sessions/route.ts",
+        "api": "modules/support/server/src/adapters/support_http.rs",
         "service": "modules/support/server/src/public/support-sessions.ts",
         "schema": "migrations/postgres/holding-write/0224_support_sessions.sql",
-        "test": "tests/integration/support/support-sessions.test.ts",
+        "test": "tests/integration/support/rust-support-session-command-postgres.test.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Issue and revoke scoped support capabilities. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-attachments": {
@@ -328,7 +328,7 @@ const delivery: Record<string, ModuleDelivery> = {
       "feature-chart-of-accounts": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/finance/setup/screen.tsx",
         "schema": "migrations/postgres/holding-write/0001_baseline.sql",
-        "test": "tests/integration/finance/thai-accounting-foundation.test.ts; tests/integration/finance/finance-opening-balances.test.ts",
+        "test": "tests/integration/finance/thai-accounting-foundation.test.ts; tests/integration/finance/rust-finance-opening-postgres.test.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Import a chart, add accounts and change status. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-payments": {
@@ -364,7 +364,7 @@ const delivery: Record<string, ModuleDelivery> = {
       "feature-opening-balances": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/finance/setup/screen.tsx",
         "schema": "migrations/postgres/holding-write/0253_finance_control_account_kinds.sql",
-        "test": "tests/integration/finance/finance-opening-balances.test.ts; tests/integration/shared.money-people-journeys/engineering-finance-close-fixture.test.ts",
+        "test": "tests/integration/finance/rust-finance-opening-postgres.test.rs; tests/integration/shared.money-people-journeys/engineering-finance-close-fixture.test.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Import and verify the opening trial balance. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       }
     }
@@ -519,11 +519,11 @@ const delivery: Record<string, ModuleDelivery> = {
     "api": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/operations/route.ts",
     "service": "modules/operations/server/src/public/operations-exceptions.ts",
     "schema": "migrations/postgres/holding-write/0263_staff_task_delegations.sql; migrations/postgres/holding-write/0271_staff_task_delegation_history.sql",
-    "test": "tests/integration/operations/operations-exceptions.test.ts; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
+    "test": "tests/unit/operations/operations-services.test.ts; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
     "gap": "Recorded 2026-10-03 engineering acceptance covers: Acknowledge, assign and prioritize exceptions. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision.",
     "overrides": {
       "feature-escalations": {
-        "test": "tests/integration/operations/operations-exceptions.test.ts",
+        "test": "tests/unit/operations/operations-services.test.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Escalate exceptions to an operations lead. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-approval-decisions": {
@@ -536,7 +536,7 @@ const delivery: Record<string, ModuleDelivery> = {
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Publish and inspect work-queue policies. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-operations-summary": {
-        "test": "tests/integration/operations/operations-exceptions.test.ts; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts; tests/integration/shared.workplace-journeys/engineering-workplace-workers.test.ts",
+        "test": "tests/unit/operations/operations-services.test.ts; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts; tests/integration/shared.workplace-journeys/engineering-workplace-workers.test.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Inspect area health and handovers; Drain native queues under current Company production rules, recheck enrollment and authority before each result, and retain human review. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       }
     }
@@ -586,7 +586,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 4,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/quality/screen.tsx",
-    "api": "products/supply/ui/src/routes/api/v1/holdings/[holdingSlug]/quality/[[...path]]/route.ts",
+    "api": "modules/quality/server/src/adapters/quality_http.rs",
     "service": "modules/quality/server/src/public/quality.ts; modules/quality/server/src/public/quality-alerts.ts",
     "schema": "migrations/postgres/holding-write/0244_quality_scrap_disposition.sql; migrations/postgres/holding-write/0281_quality_partial_disposition.sql; migrations/postgres/holding-write/0282_quality_partial_stock_guard.sql; migrations/postgres/holding-write/0283_quality_whole_hold_error.sql; migrations/postgres/holding-write/0284_quality_hold_alerts.sql",
     "test": "tests/integration/quality/quality.test.ts; tests/integration/manufacturing/business-scheduled-production.test.ts",
@@ -660,7 +660,7 @@ const delivery: Record<string, ModuleDelivery> = {
       "feature-payroll-runs": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/screen.tsx, platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/people/payroll/[id]/screen.tsx",
         "schema": "migrations/postgres/holding-write/0261_payroll_advances.sql, migrations/postgres/holding-write/0202_payroll_core_configuration.sql, migrations/postgres/holding-write/0276_payroll_gl_posting.sql",
-        "test": "tests/integration/people_payroll/payroll-statutory.test.ts; tests/integration/people_payroll/payroll-core.test.ts; tests/journeys/shared.money-people-journeys/demo-engineering-thai-payroll.spec.ts; tests/integration/people_payroll/payroll-cancellation.test.ts",
+        "test": "tests/integration/people_payroll/payroll-statutory.test.ts; tests/integration/people_payroll/payroll-core.test.ts; tests/journeys/shared.money-people-journeys/demo-engineering-thai-payroll.spec.ts; tests/unit/people_payroll/rust-payroll-run-command.test.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Prepare source-dated monthly/day/hour/final-pay payroll from reviewed compensation, time, OT, bonus, service charge and actualYTD; Calculate, independently approve and post the retained run revision and balanced GL; Issue an immutable employee-own payslip in the posting transaction; export reviewed payment instructions and match exact bank delivery; Preserve original reviewed and issued bytes through later correction revisions and deny other employee/Company/revoked reads; Post and settle original source run; Prepare/source-review separately paid adjustment or employee-owned recovery agreement; Independently review and Finance post; Independently approve/export/bank-settle positive cash or collect reviewed recovery in later statutory payroll; Reload source history and reject stale/concurrent/reopened source use. Thai rule-pack/employee evidence readiness remains required; external statutory/business certification is separate. Fixtures do not certify bank delivery. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       }
     }
@@ -669,7 +669,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 3,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/crm/screen.tsx; platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/crm/[id]/screen.tsx",
-    "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/crm/route.ts; modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/crm/activities/route.ts",
+    "api": "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/crm/route.ts",
     "service": "modules/crm/server/src/public/crm.ts; modules/crm/server/src/public/crm-activities.ts",
     "schema": "migrations/postgres/holding-write/0001_baseline.sql",
     "test": "tests/integration/crm/crm.test.ts",
@@ -836,8 +836,8 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 6,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/benefits/screen.tsx",
-    "api": "products/people/ui/src/routes/api/v1/holdings/[holdingSlug]/benefits/route.ts",
-    "service": "modules/benefits/server/src/public/benefits.ts",
+    "api": "modules/benefits/server/src/adapters/command_http.rs",
+    "service": "modules/benefits/server/src/public/workspace.rs",
     "schema": "migrations/postgres/holding-write/0229_benefits.sql",
     "test": "tests/integration/benefits/benefits.test.ts",
     "gap": "Recorded 2026-10-03 engineering acceptance covers: Add and validate dependents. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision.",
@@ -918,8 +918,8 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 4,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/field-service/screen.tsx",
-    "api": "products/service/ui/src/routes/api/v1/holdings/[holdingSlug]/field-service/route.ts",
-    "service": "modules/field-service/server/src/public/field-service.ts",
+    "api": "modules/field-service/server/src/adapters/http_parts.rs",
+    "service": "modules/field-service/server/src/public/workspace.rs",
     "schema": "migrations/postgres/holding-write/0226_field_service.sql, migrations/postgres/holding-write/0268_field_service_warranty_pricing.sql, migrations/postgres/holding-write/0269_field_service_warranty_snapshots.sql",
     "test": "tests/integration/field_service/field-service.test.ts; tests/journeys/shared.business-journeys/demo-engineering-business.spec.ts; tests/integration/manufacturing/business-scheduled-production.test.ts",
     "gap": "Recorded 2026-10-03 engineering acceptance covers: Independently activate a customer service agreement; Dispatch an eligible technician and reserve actual parts; Start visit, resolve exception, record customer confirmation and independently release billing. Customer/provider production acceptance remains separate from the isolated workflow. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision.",
@@ -979,7 +979,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 2,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/home/screen.tsx",
-    "api": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/feed/route.ts",
+    "api": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/collaboration/route.ts",
     "service": "modules/collaboration/server/src/public/social.ts",
     "schema": "migrations/postgres/holding-write/0001_baseline.sql",
     "test": "tests/integration/collaboration/messaging.test.ts; tests/integration/collaboration/social-beta.test.ts",
@@ -1087,7 +1087,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 6,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/manage-erpx/screen.tsx",
-    "api": "products/admin/ui/src/routes/api/v1/platform/operations/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/recover/route.ts; products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts",
+    "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
     "service": "modules/platform-administration/server/src/public/platform-operations.ts",
     "schema": "migrations/postgres/control",
     "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
@@ -1109,7 +1109,7 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "executive": {
         "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/manage-erpx/executive/screen.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/executive/route.ts",
+        "api": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/executive/[[...path]]/route.ts",
         "service": "modules/platform-administration/server/src/public/platform_executive.rs",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Read executive operational aggregates from control-plane projections. External provider and production operation require separately scoped evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       }

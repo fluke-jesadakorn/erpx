@@ -2495,8 +2495,8 @@
     },
     {
       "from": "src/app/holdings/[holdingSlug]/_presenters/finance/setup/screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/_presenters/finance/setup/screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/finance/setup/screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/_presenters/finance/setup/screen",
       "sha256": "0e60e424228d32a7c1eb0e266ab008504222d2152d244c8d07d6fbcfb180745d"
     },
@@ -5666,176 +5666,176 @@
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/tools/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/tools/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/tools/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/tools/_screen",
       "sha256": "d33ef139d35601ddede03a985d4df9e9654703dff441c3777c5f02fd851138fb"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/tools/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/tools/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/tools/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/tools/page",
       "sha256": "6468bbd783ef99a57083f583812379ace4b99cae7ee2ec1ec25da09048256f7c"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/expenses/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/expenses/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/expenses/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/expenses/page",
       "sha256": "64918886a8484faee0275b54c2cf39af7f4af1344d8bee0c100ba47a101547d7"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/chart/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/chart/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/chart/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/chart/_screen",
       "sha256": "06e58d726167993bffc967a93fc54c3dab5a9704df9e31974e64c4b35aba4361"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/chart/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/chart/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/chart/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/chart/page",
       "sha256": "30e7b761f1fe981ae328944c1d135b69906072404df4a62a156eaa59db6aebc9"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/opening/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/opening/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/opening/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/opening/_screen",
       "sha256": "5e9684016650b19bd13912b54303afa50fa9d51f7e5365ae10305ae3808b4ebe"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/opening/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/opening/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/opening/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/opening/page",
       "sha256": "4fcbf576fefa6eedd93d9f4336c0a8c26c3c1d5f9167253bf5e4ee44b922a3d1"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/thai-tax/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/thai-tax/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/thai-tax/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/thai-tax/page",
       "sha256": "4bc968c399f604adab373c71c23595bcb0b40cb2d2a33a8035161994106410e4"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/books/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/books/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/books/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/books/_screen",
       "sha256": "246f7297da19d3e8e19db4f40b86b41d3e063fe2e7106f0a228d29a5585abdd5"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/books/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/books/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/books/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/books/page",
       "sha256": "7f492b96b3f2c2da4bcd1b60a60c45179f0673f3bd9219c3eb587a9e21b5b2ee"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/asset-policies/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/asset-policies/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/asset-policies/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/asset-policies/page",
       "sha256": "149683c584f7e71daa91f8a61153f70b3ac3ab2808dea2e7476c3ac4bfb05c77"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/profile/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/profile/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/profile/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/profile/_screen",
       "sha256": "84831ef35bd7c760f61fa94d7d99aefa42493953a40cabf45f6527600481a10d"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/profile/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/profile/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/profile/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/profile/page",
       "sha256": "9e961f09f46bffa7503f6a8c1655b9521bc87b1c41c18c04169864769f1a38c2"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/ai/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/ai/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/ai/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/ai/_screen",
       "sha256": "912ca55d56b8fc4df567840ca9378ccb192c29f87afb861b3a8f0a5e4ebf5f20"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/ai/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/ai/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/ai/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/ai/page",
       "sha256": "933b020a9cc8a369a9e2395d9cb24a89524759b4ec3379c80852eed12c9237b1"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/[recordSection]/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/[recordSection]/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/[recordSection]/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/[recordSection]/page",
       "sha256": "40e05baf94352b9cfd89a29d1d29fb6e11b1061cd4efcba71dc78bf70575f280"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/thai-documents/[id]/page",
       "sha256": "e5d8b3b4584ff29e8bc2586bd2d50caa93ec66388753c1d7a913f50abfbc675a"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/thai-documents/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/thai-documents/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/thai-documents/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/thai-documents/page",
       "sha256": "9711cbd24698765fdd45970f3a2bd08fff2b4ac0f5c4a9bff33a0654b2681121"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/hotel-import/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/hotel-import/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/hotel-import/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/hotel-import/page",
       "sha256": "6a75e7c653ad3435f63888bafb2bb49be96a26684e63844f241d7678d6836d60"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/hospitality-settings/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/hospitality-settings/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/hospitality-settings/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/hospitality-settings/page",
       "sha256": "1669e41c2eaeed86be0a6590e3318e438c44c373eff61b2b635953b8c5141a06"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/page",
       "sha256": "b38a5922c20c53a48b05b0e076534405562b9a80fc524da73e087d03d1087f48"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/policy/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/policy/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/policy/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/policy/_screen",
       "sha256": "d25aae0280956770bfd2b5628150085fb204c5f613883dfa2a362ee5d91ebc46"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/policy/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/policy/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/policy/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/policy/page",
       "sha256": "92fdfbfaf666c6cf001dc00b6cc64c364d0246c4c87f5df2e27cd3ff249f0b94"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/checklist/_screen.tsx",
-      "to": "packages/workplace/src/routes/holdings/[holdingSlug]/finance/setup/checklist/_screen.tsx",
-      "package": "@erpx/workplace",
+      "to": "platform/workplace/src/routes/holdings/[holdingSlug]/finance/setup/checklist/_screen.tsx",
+      "package": "@erpx/platform-workplace",
       "key": "routes/holdings/[holdingSlug]/finance/setup/checklist/_screen",
       "sha256": "6bdc28f216258fe8cb69970bd509e1d8b54152a4ae07f5ef7972e8faee7394af"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/finance/setup/checklist/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/finance/setup/checklist/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/finance/setup/checklist/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/finance/setup/checklist/page",
       "sha256": "b07a9b0ce78e0dfb617a4db484cdd0325ac36bf88319c093043149adbbf1fa92"
     },
@@ -8298,15 +8298,15 @@
     },
     {
       "from": "src/app/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/[recordSection]/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/[recordSection]/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/[recordSection]/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/[recordSection]/page",
       "sha256": "fe9834943e4c6c4f9d62fc565ccdcc3bfb286bc22feecd50910abe9190efb352"
     },
     {
       "from": "src/app/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/page.tsx",
-      "to": "packages/feature-finance/src/routes/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/page.tsx",
-      "package": "@erpx/feature-finance",
+      "to": "modules/finance/ui/src/routes/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/page.tsx",
+      "package": "@erpx/finance-ui",
       "key": "routes/holdings/[holdingSlug]/@record/finance/setup/thai-documents/[id]/page",
       "sha256": "8b531ebd9d5c24fd9e901ede83a9d8d1bcb5946b6448db8d4188ca76e59f448d"
     },
