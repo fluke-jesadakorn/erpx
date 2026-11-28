@@ -624,7 +624,7 @@ fn valid_register(register: &PosRegisterRow, actor: &PosReadActor) -> bool {
 
 fn valid_settings(settings: &PosSettingsRow) -> bool {
     currency(&settings.currency)
-        && settings.timezone == "Asia/Bangkok"
+        && text(&settings.timezone, 100)
         && (0..=10_000).contains(&settings.cashier_discount_bps)
         && positive(settings.version)
 }
@@ -1117,9 +1117,9 @@ impl PosWorkspace {
     }
 }
 
-/// Current POS business date. `pos_settings.timezone` is constrained to
-/// `Asia/Bangkok` (UTC+7, no daylight saving), matching the retained
-/// `businessDate()` helper (`domain/pos.ts:47`).
+/// Compatibility civil-date helper for callers explicitly using Bangkok.
+/// Native workspace and command paths resolve the Company timezone through
+/// their repository, including daylight-saving changes.
 pub fn business_date(now: TimestampMillis) -> String {
     const BANGKOK_OFFSET_MILLIS: i64 = 7 * 60 * 60 * 1_000;
     civil_date(

@@ -14,7 +14,7 @@ use crate::domain::read::{
     PosSaleRow, PosSettingsRow, PosShiftRow, PosWorkspaceQuery, PosWorkspaceSource,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use sqlx::{Connection, PgConnection, Row};
 
 type Error = PgTransactionError<BusinessError>;
@@ -31,6 +31,26 @@ async fn serializable(connection: &mut PgConnection) -> Result<(), Error> {
         return Err(PersistenceError::new("POS_WORKSPACE_SERIALIZABLE_REQUIRED").into());
     }
     Ok(())
+}
+
+/// Resolve the Company's civil date using the PostgreSQL IANA database in the
+/// same transaction as the command/read. Companies without POS settings retain
+/// the historical Bangkok date while their setup screen is being prepared.
+pub(crate) async fn company_business_date(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    now: TimestampMillis,
+) -> Result<String, Error> {
+    sqlx::query_scalar(
+        "SELECT to_char(to_timestamp($2::double precision/1000.0) AT TIME ZONE z.name,'YYYY-MM-DD') \
+         FROM pg_timezone_names z WHERE z.name=COALESCE(\
+         (SELECT timezone FROM pos_settings WHERE company_id=$1),'Asia/Bangkok')",
+    )
+    .bind(company.as_str())
+    .bind(now.get())
+    .fetch_optional(connection)
+    .await?
+    .ok_or_else(|| BusinessError::invalid("POS_TIMEZONE_INVALID", "Choose a valid IANA timezone.").into())
 }
 
 pub struct PgPosWorkspaceRead<'c> {
@@ -395,6 +415,17 @@ impl<'c> PgPosWorkspaceRead<'c> {
 
 impl PosWorkspaceRepository for PgPosWorkspaceRead<'_> {
     type Error = Error;
+
+    fn business_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        now: TimestampMillis,
+    ) -> PosReadFuture<'a, String, Self::Error> {
+        Box::pin(async move {
+            serializable(self.connection).await?;
+            company_business_date(self.connection, company, now).await
+        })
+    }
 
     fn workspace<'a>(
         &'a mut self,

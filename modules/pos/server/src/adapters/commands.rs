@@ -134,15 +134,14 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 .await?)
         })
     }
-    fn business_date(&mut self, now: TimestampMillis) -> Fut<'_, String> {
+    fn business_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        now: TimestampMillis,
+    ) -> Fut<'a, String> {
         Box::pin(async move {
             self.ready().await?;
-            Ok(sqlx::query_scalar(
-                "SELECT to_char(to_timestamp($1::double precision/1000.0) AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD')",
-            )
-            .bind(now.get())
-            .fetch_one(&mut *self.connection)
-            .await?)
+            crate::adapters::read::company_business_date(self.connection, company, now).await
         })
     }
     fn same_person<'a>(

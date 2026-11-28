@@ -590,7 +590,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         let now = clock.now();
                         let business_date = {
                             let mut repository = PgPosCommandRepository::new(connection);
-                            repository.business_date(now).await.map_err(business)?
+                            repository.business_date(&company, now).await.map_err(business)?
                         };
                         let period_open =
                             read_open_period_for_date(connection, company.as_str(), &business_date)

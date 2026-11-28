@@ -277,7 +277,7 @@ async fn process_one(
         return Ok(false);
     }
     let business_date = repository
-        .business_date(TimestampMillis::new(now_ms))
+        .business_date(&company, TimestampMillis::new(now_ms))
         .await
         .map_err(|_| "POS_STRIPE_BUSINESS_DATE_UNAVAILABLE")?;
     drop(repository);

@@ -190,6 +190,14 @@ struct Probe {
 impl PosWorkspaceRepository for Probe {
     type Error = BusinessError;
 
+    fn business_date<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        _: TimestampMillis,
+    ) -> PosReadFuture<'a, String, Self::Error> {
+        Box::pin(async { Ok(BUSINESS_DATE.into()) })
+    }
+
     fn workspace<'a>(
         &'a mut self,
         _: &'a PosReadActor,
@@ -564,7 +572,7 @@ fn corrupt_amounts_references_and_dates_fail_closed() {
     };
     let mutations: [fn(&mut PosWorkspaceSource); 12] = [
         |value| value.settings.as_mut().unwrap().currency = "thb".into(),
-        |value| value.settings.as_mut().unwrap().timezone = "UTC".into(),
+        |value| value.settings.as_mut().unwrap().timezone = "".into(),
         |value| value.settings.as_mut().unwrap().cashier_discount_bps = 10_001,
         |value| value.shifts[0].business_date = "2027-1-5".into(),
         |value| value.shifts[0].state = "pending".into(),

@@ -6,9 +6,9 @@
 //! read, then validates and narrows the source into the exact owner payload.
 use crate::domain::read::{
     PosReadActor, PosWorkspace, PosWorkspaceEntitlements, PosWorkspaceQuery, PosWorkspaceSource,
-    assemble, business_date,
+    assemble,
 };
-use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use std::future::Future;
 
 pub type PosReadFuture<'a, T, E> =
@@ -16,6 +16,12 @@ pub type PosReadFuture<'a, T, E> =
 
 pub trait PosWorkspaceRepository: Send {
     type Error: From<BusinessError> + Send;
+
+    fn business_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        now: TimestampMillis,
+    ) -> PosReadFuture<'a, String, Self::Error>;
 
     fn workspace<'a>(
         &'a mut self,
@@ -35,7 +41,7 @@ pub async fn pos_workspace<R: PosWorkspaceRepository>(
     actor.require_read(now)?;
     query.validate()?;
     entitlements.require_capability(query.tab)?;
-    let business_date = business_date(now);
+    let business_date = repository.business_date(actor.company_id(), now).await?;
     let source = repository.workspace(actor, query, &business_date).await?;
     assemble(actor, query, entitlements, &business_date, source).map_err(Into::into)
 }

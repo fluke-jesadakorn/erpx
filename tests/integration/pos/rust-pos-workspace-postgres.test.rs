@@ -626,3 +626,94 @@ fn policy_denial_and_rollback_leave_only_persisted_source_rows() {
         })
     });
 }
+
+#[test]
+fn company_timezone_drives_workspace_and_commands_across_dst() {
+    use erpx_pos_server::public::commands::{PgPosCommandRepository, PosCommandRepository};
+    with_database(|pool| {
+        Box::pin(async move {
+            setup(&pool).await;
+            let company = CompanyId::new("company").unwrap();
+            // Los Angeles starts DST on March 8 and ends it on November 1 in 2026.
+            // Include local midnight on both sides: a fixed UTC offset fails these.
+            let cases = [
+                ("America/Los_Angeles", 1772956799999_i64, "2026-03-07"),
+                ("America/Los_Angeles", 1772956800000_i64, "2026-03-08"),
+                ("America/Los_Angeles", 1772963999999_i64, "2026-03-08"),
+                ("America/Los_Angeles", 1772964000000_i64, "2026-03-08"),
+                ("America/Los_Angeles", 1773039599999_i64, "2026-03-08"),
+                ("America/Los_Angeles", 1773039600000_i64, "2026-03-09"),
+                ("America/Los_Angeles", 1793516399999_i64, "2026-10-31"),
+                ("America/Los_Angeles", 1793516400000_i64, "2026-11-01"),
+                ("America/Los_Angeles", 1793523599999_i64, "2026-11-01"),
+                ("America/Los_Angeles", 1793523600000_i64, "2026-11-01"),
+                ("America/Los_Angeles", 1793606399999_i64, "2026-11-01"),
+                ("America/Los_Angeles", 1793606400000_i64, "2026-11-02"),
+                ("Asia/Bangkok", 1772956800000_i64, "2026-03-08"),
+                ("UTC", 1772956800000_i64, "2026-03-08"),
+            ];
+            for (zone, instant, expected) in cases {
+                sqlx::query("UPDATE pos_settings SET timezone=$1 WHERE company_id='company'")
+                    .bind(zone)
+                    .execute(pool.raw())
+                    .await
+                    .unwrap();
+                let mut connection = pool.raw().acquire().await.unwrap();
+                let mut transaction = connection.begin().await.unwrap();
+                sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                    .execute(&mut *transaction)
+                    .await
+                    .unwrap();
+                let now = TimestampMillis::new(instant);
+                let command_date = PgPosCommandRepository::new(&mut transaction)
+                    .business_date(&company, now)
+                    .await
+                    .unwrap();
+                let current_actor = PosReadActor {
+                    expires_at: i64::MAX,
+                    ..actor("company", Some("branch"))
+                };
+                let workspace = pos_workspace(
+                    &current_actor,
+                    &PosWorkspaceQuery::default(),
+                    &PosWorkspaceEntitlements::default(),
+                    &mut PgPosWorkspaceRead::new(&mut transaction),
+                    now,
+                )
+                .await
+                .unwrap();
+                assert_eq!(command_date, expected, "command {zone} at {instant}");
+                assert_eq!(
+                    workspace.business_date, expected,
+                    "workspace {zone} at {instant}"
+                );
+                assert_eq!(workspace.settings.unwrap().timezone, zone);
+                transaction.rollback().await.unwrap();
+            }
+            sqlx::query(
+                "UPDATE pos_settings SET timezone='Invalid/Timezone' WHERE company_id='company'",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+                .execute(&mut *transaction)
+                .await
+                .unwrap();
+            let error = PgPosCommandRepository::new(&mut transaction)
+                .business_date(&company, NOW)
+                .await
+                .unwrap_err();
+            assert_eq!(business(error).code, "POS_TIMEZONE_INVALID");
+            let other_company = CompanyId::new("other-company-without-settings").unwrap();
+            let date = PgPosCommandRepository::new(&mut transaction)
+                .business_date(&other_company, NOW)
+                .await
+                .unwrap();
+            assert_eq!(date, BUSINESS_DATE);
+            transaction.rollback().await.unwrap();
+        })
+    });
+}

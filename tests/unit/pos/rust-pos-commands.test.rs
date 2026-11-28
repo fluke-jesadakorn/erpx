@@ -234,7 +234,11 @@ impl PosCommandRepository for Probe {
         self.calls.push("new-id");
         Box::pin(async { Ok(ID.into()) })
     }
-    fn business_date(&mut self, _: TimestampMillis) -> PosFuture<'_, String> {
+    fn business_date<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, String> {
         self.calls.push("business-date");
         Box::pin(async { Ok("2026-11-06".into()) })
     }

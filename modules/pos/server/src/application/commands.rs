@@ -51,7 +51,11 @@ pub trait PosCommandRepository: Send {
         now: TimestampMillis,
     ) -> PosFuture<'a, (), Self::Error>;
     fn new_id(&mut self) -> PosFuture<'_, String, Self::Error>;
-    fn business_date(&mut self, now: TimestampMillis) -> PosFuture<'_, String, Self::Error>;
+    fn business_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, String, Self::Error>;
     fn same_person<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -997,7 +1001,7 @@ where
         )
         .into());
     }
-    let business_date = repository.business_date(now).await?;
+    let business_date = repository.business_date(&actor.company_id, now).await?;
     if let Some(property_id) = &register.property_id
         && !hospitality
             .hotel_day_open(
@@ -1325,7 +1329,7 @@ where
     if !register.active {
         return Err(conflict("POS_REGISTER_DISABLED", "Sales point is disabled.").into());
     }
-    let business_date = repository.business_date(now).await?;
+    let business_date = repository.business_date(&actor.company_id, now).await?;
     if shift.business_date != business_date {
         return Err(conflict(
             "POS_SHIFT_DATE",
@@ -1497,7 +1501,7 @@ where
         .ok_or_else(not_found)?;
     scope_sale(actor, &sale)?;
     version_matches(sale.version, input.expected_version)?;
-    let business_date = repository.business_date(now).await?;
+    let business_date = repository.business_date(&actor.company_id, now).await?;
     if !repository
         .day_writable(&actor.company_id, &sale.branch_id, &business_date)
         .await?
