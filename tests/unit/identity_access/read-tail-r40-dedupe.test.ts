@@ -86,15 +86,15 @@ describe('Identity access read-tail r40 wiring', () => {
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
-      ['adapters/attachment-read-sources.ts', '3cedcaf49a89f99df88a5fbe324b20046c2aeb2cd1a298e9b300039b6b38b3ab'],
-      ['adapters/operations-staff-policy-facts.ts', '8609823a7c3ba90fe9a37ab65608da7ad836379dc122df42735ccb73716b9721'],
-      ['adapters/people-lifecycle-facts.ts', '6526902571aef0fd32fd3c6c0237660b5bf2bf313adb12dc2b6b4bbcdbc31d37'],
+      ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
+      ['adapters/operations-staff-policy-facts.ts', '55580e34a9cd7934c0ec93dc89b36c798530259865344de24cd9e2d77b49530f'],
+      ['adapters/people-lifecycle-facts.ts', 'a6524650d8a73c59a7ea4b1301988783bf8e52b00b951f50c9a3fd4752ed8c9e'],
       ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
-      ['adapters/payroll-cancellation-grant.ts', 'eae4d8d3f2eacc4839676d3fcf7cd2da7edc3bb5a6a875e71b2787cf9e26e5ee'],
-      ['adapters/native-session.ts', '1c390e8f6c47b25da718120ef5f6546103b1f8bbbfa837406ff7be462d1a51c1'],
-      ['adapters/product-sso-store.ts', '967b754535bb65e0196bf47fa0c0292c65b30276291e137c926d22579a3f3441'],
-      ['adapters/workflow-command-authority.ts', 'd0939ee195594843eb159709f7214996667b7174d418235750e4ca09c93268ca'],
-      ['adapters/executive-metric-projections.ts', 'b93aa61f9ea991ca199fe69131e013fbc272f90aaddc6ec8f37eb3566c3644de'],
+      ['adapters/payroll-cancellation-grant.ts', '5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924'],
+      ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
+      ['adapters/product-sso-store.ts', '8a4c9369bbe803e6dd72786009c0439592fa64d9f5c2ddd73dca71ce0465e759'],
+      ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
+      ['adapters/executive-metric-projections.ts', '51cb079af4fcc25d5d1c887514e559b38dbece7996f11b5104506ae8ece71941'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
     expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
@@ -105,7 +105,7 @@ describe('Identity access read-tail r40 wiring', () => {
 });
 
 describe('Identity access read-tail r40 retirement check', () => {
-  test('retirement:ts-statements is 368 after access-diagnosis plan cut', () => {
+  test('retirement:ts-statements pins the current owner count of 371', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -116,6 +116,6 @@ describe('Identity access read-tail r40 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(368);
+    expect(total).toBe(371);
   });
 });

@@ -61,7 +61,7 @@ describe('Finance read-tail r51 Rank1 ordered company lists', () => {
       'finance-ai.ts': 1,
       'finance-assets.ts': 1,
       'finance-books.ts': 2,
-      'finance-invoice-read.ts': 2,
+      'finance-invoice-read.ts': 1,
       'finance-bank-automation.ts': 1,
     };
     for (const [file, n] of Object.entries(expected)) expect(count(read(file), 'financeReferenceListSql(')).toBe(n);
@@ -132,7 +132,7 @@ describe('Finance read-tail r51 helper definitions and retained guards', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1562);
+    expect(total).toBe(1561);
     expect(total).toBeLessThan(1805);
   });
 });

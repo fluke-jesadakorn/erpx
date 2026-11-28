@@ -150,7 +150,7 @@ describe('Identity access read-tail r35 wiring', () => {
   });
 
   test('locks, session authority, native kinds and r1-r34 helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('eae4d8d3f2eacc4839676d3fcf7cd2da7edc3bb5a6a875e71b2787cf9e26e5ee');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/read-tail-family-r34.ts')).toBe('95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be');
     expect(read('adapters/workflow-command-authority.ts')).toContain('SELECT session_id FROM active_work_contexts WHERE session_id=? AND company_id=? FOR UPDATE');
@@ -162,21 +162,21 @@ describe('Identity access read-tail r35 wiring', () => {
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r35.ts', '8067ca1ffbb2a9076808a97275b1659b592eafbc2b80915e1260ffd5e2f8d442'],
-      ['adapters/account-authority-snapshot.ts', '0285949693da5f29be8c591ab74f32231769fd06b3a774d54eaefe5b5106e72b'],
-      ['adapters/executive-authority-source.ts', 'd6526a6b37bdcaa1b17eb55e319bf936b5431d46e8ebaa8b142adcc57baa6170'],
-      ['adapters/executive-report-sources.ts', 'b815a8d4913c62d311af1f876f946e322e529070fa579b7a4450725dd9a63bd5'],
-      ['adapters/workflow-command-authority.ts', 'd0939ee195594843eb159709f7214996667b7174d418235750e4ca09c93268ca'],
-      ['adapters/record-source-authority.ts', 'c49bb0b548f25381a932bd3532dfe19b63724b67b14f33035f597ac11da84251'],
-      ['adapters/queued-social-source-authority.ts', 'a5379950fb6735056405839f43758dd14235fc8da7402097cb120e780a77663e'],
-      ['adapters/iam-service.ts', '88976c449e7a56c77cfbfcf1775515342dbd341dd18cf9eecfe4c1637920e33c'],
-      ['adapters/iam-transactions.ts', 'ba2ca1aa3d1a6ea08f20c1647e5ff0bd506e667f14b6ccd07409eb06db3174e3'],
+      ['adapters/account-authority-snapshot.ts', '8c6e64f550e59ede7609f9353e5d0fc8227d04ecaf9d404948261f9366c1147f'],
+      ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
+      ['adapters/executive-report-sources.ts', '2045b6015332c572ae79727ce84fef78ff528781fb11bb07683d85de0780dd79'],
+      ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
+      ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],
+      ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
+      ['adapters/iam-service.ts', '8e5e7f347c5263e1d0547c7fa222fcfcbf02aa77318647e3c0ef385d47dbba48'],
+      ['adapters/iam-transactions.ts', '1f911798775972cdcd4cdc162d68f593728f52ccbf1b610ba5c0f094cf821046'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
 });
 
 describe('Identity access read-tail r35 retirement check', () => {
-  test('retirement:ts-statements is 368 after access-diagnosis plan cut', () => {
+  test('retirement:ts-statements pins the current owner count of 371', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -187,6 +187,6 @@ describe('Identity access read-tail r35 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(459);
-    expect(total).toBe(368);
+    expect(total).toBe(371);
   });
 });

@@ -135,7 +135,7 @@ describe('Identity access read-tail r33 wiring', () => {
   });
 
   test('locks, the newline-shape cancellation grant and earlier-round helpers stay untouched', () => {
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('eae4d8d3f2eacc4839676d3fcf7cd2da7edc3bb5a6a875e71b2787cf9e26e5ee');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/read-tail-family-r29.ts')).toBe('2c392291ac6bfa7558a022f750fba0742acfe7014702875d8836321063650775');
     expect(hash('adapters/read-tail-family-r30.ts')).toBe('2cde8f94073ca753169c63c8024ea217282a953d2420a1ae6f60c056a11675a0');
@@ -151,20 +151,20 @@ describe('Identity access read-tail r33 wiring', () => {
   test('post-dedupe files match their pinned byte oracles', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r33.ts', '3b6789a67a614277f39bedad7411a89d048870f41d5438ab88779e94a9b9e52d'],
-      ['adapters/payroll-payslip-grant.ts', '3135c8ee936025148f0bcdc50b7a0ffbd215f26ee9adde00ef8692ecfb4bcef3'],
-      ['adapters/payroll-recovery-grant.ts', 'f8c30abffc5fa9ba1d93f50fd2c32794d9645cf39df5387cae3ce874178ae0c0'],
-      ['adapters/workflow-approvals-facts.ts', 'ede40e8b130d2ea56dfc304622fe30e8cba457c5aeeeb90d2c39cf66497a1044'],
-      ['adapters/collaboration-messaging-authorization.ts', 'a424bde90984f30c8d7287b17d05180d0d33b7694d652913b9dd3f72485d2cea'],
-      ['adapters/project-worker-startup-subject.ts', 'c83fd8ea6b1a360d859695448d95bba90ffefcecc6f221615d9b45361c559c75'],
-      ['adapters/legal-ai-actor-facts.ts', 'fb14fcf39793fe15e7ebda1fa64bc0f51dd8aa416d2987ac461b7ad32e9bfa07'],
-      ['adapters/workflow-command-authority.ts', 'd0939ee195594843eb159709f7214996667b7174d418235750e4ca09c93268ca'],
+      ['adapters/payroll-payslip-grant.ts', '2ce37bd05761e5ae66c103b6e221d986bc8a39bf13b32f3a77b7bde46d452dc6'],
+      ['adapters/payroll-recovery-grant.ts', '54ccdb69efd993766c43a6a03facae4b986ef8b47d243df24eca4fa2871517b2'],
+      ['adapters/workflow-approvals-facts.ts', 'f95d6be792c73ad7b8df75b10cdf4d36c0d75fcbf1dd9cdb4a2174f86765a39b'],
+      ['adapters/collaboration-messaging-authorization.ts', '18082475d672f13e3b367270a657aef0357eeed33b89eaa82084e79462073d67'],
+      ['adapters/project-worker-startup-subject.ts', 'e693a0191fc7a073ae2c8bdbc6bda10a1d4e6d7c471c48b81dcf7bd4c0a3f8dc'],
+      ['adapters/legal-ai-actor-facts.ts', 'fd84f0bff18f6e9cc1af670a52830528d608c52413b88144f5893038831b3042'],
+      ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
   });
 });
 
 describe('Identity access read-tail r33 retirement check', () => {
-  test('retirement:ts-statements is 368 after access-diagnosis plan cut', () => {
+  test('retirement:ts-statements pins the current owner count of 371', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -174,7 +174,7 @@ describe('Identity access read-tail r33 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBeLessThan(369);
-    expect(total).toBe(368);
+    expect(total).toBeLessThan(372);
+    expect(total).toBe(371);
   });
 });

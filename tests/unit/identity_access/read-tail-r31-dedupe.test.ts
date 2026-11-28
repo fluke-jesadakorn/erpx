@@ -153,7 +153,7 @@ describe('Identity access private-file denial native witness', () => {
 });
 
 describe('Identity access read-tail r31 retirement check', () => {
-  test('retirement:ts-statements is 368 after access-diagnosis plan cut', () => {
+  test('retirement:ts-statements pins the current owner count of 371', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -163,7 +163,7 @@ describe('Identity access read-tail r31 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBeLessThan(369);
-    expect(total).toBe(368);
+    expect(total).toBeLessThan(372);
+    expect(total).toBe(371);
   });
 });

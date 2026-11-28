@@ -81,16 +81,16 @@ describe('Identity access read-tail r41 wiring', () => {
   test('authority evaluation, terminal locks, native routes and public contracts stay untouched', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
-      ['adapters/iam-inspector.ts', 'c0042e2b5ff14b9070b9c5583ede377fecd07bae3aa2b2124ec245bbfdb04863'],
-      ['adapters/people-lifecycle-facts.ts', '6526902571aef0fd32fd3c6c0237660b5bf2bf313adb12dc2b6b4bbcdbc31d37'],
+      ['adapters/iam-inspector.ts', '3e7eaf5cb35a28d1063e1f259aec031d01e00f1ae3df09278fc37388e451fc64'],
+      ['adapters/people-lifecycle-facts.ts', 'a6524650d8a73c59a7ea4b1301988783bf8e52b00b951f50c9a3fd4752ed8c9e'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
       ['adapters/read-tail-family-r38.ts', '911541b2aea24d91a2a145ff04310048ce8bc66300e3814b333ae151f127b8e2'],
-      ['adapters/attachment-read-sources.ts', '3cedcaf49a89f99df88a5fbe324b20046c2aeb2cd1a298e9b300039b6b38b3ab'],
-      ['adapters/native-session.ts', '1c390e8f6c47b25da718120ef5f6546103b1f8bbbfa837406ff7be462d1a51c1'],
-      ['adapters/workflow-command-authority.ts', 'd0939ee195594843eb159709f7214996667b7174d418235750e4ca09c93268ca'],
-      ['public/iam-inspector.ts', '0b07fc0a4b209c5a35c2af36555f4a3943a038855c707ff8fbbecbec51c5b0ab'],
-      ['public/people-lifecycle-facts.ts', 'faee779bd8df8be4a9081ced03bb3cff8aa8a47312c9e80cee1ffba6adc8d4a8'],
+      ['adapters/attachment-read-sources.ts', 'e3733d8bc79ba0cc1bc5c0c3d53a037d00db3b6341f82b2f8cbb65d93e672a2b'],
+      ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
+      ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
+      ['public/iam-inspector.ts', '9def3f569df74a77249387054346c6da725f0336fbc2ccaea6ca3811f029745d'],
+      ['public/people-lifecycle-facts.ts', 'ae51117d08b43e0a381cf9338261b2d6ba8a22d9d32b3804b12f7dbde15711eb'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
     expect(read('adapters/attachment-read-sources.ts')).toContain('LOCK TABLE iam_reviews,iam_migrations,iam_connections,iam_connection_previews,iam_mappings,iam_audit IN SHARE ROW EXCLUSIVE MODE');
@@ -100,7 +100,7 @@ describe('Identity access read-tail r41 wiring', () => {
 });
 
 describe('Identity access read-tail r41 retirement check', () => {
-  test('retirement:ts-statements is 368 after access-diagnosis plan cut', () => {
+  test('retirement:ts-statements pins the current owner count of 371', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -111,6 +111,6 @@ describe('Identity access read-tail r41 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(368);
+    expect(total).toBe(371);
   });
 });

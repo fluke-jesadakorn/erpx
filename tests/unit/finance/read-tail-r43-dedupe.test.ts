@@ -77,15 +77,15 @@ describe('Finance read-tail r43 byte-identical NEW families', () => {
     }
   });
 
-  test('child billing-run existence guard renders byte-identically at all five sites', () => {
+  test('child billing-run existence guard renders byte-identically at all four sites', () => {
     expect(childBillingRunExistsSql('finance_business_billing_runs.id')).toBe(`${CHILD_HEAD}finance_business_billing_runs.id`);
     expect(childBillingRunExistsSql('b.id')).toBe(`${CHILD_HEAD}b.id`);
     expect(childBillingRunExistsSql('r.id')).toBe(`${CHILD_HEAD}r.id`);
-    expect(attachments.split('${childBillingRunExistsSql(').length - 1).toBe(2);
+    expect(attachments.split('${childBillingRunExistsSql(').length - 1).toBe(1);
     expect(contracts.split('${childBillingRunExistsSql(').length - 1).toBe(1);
     expect(expansion.split('${childBillingRunExistsSql(').length - 1).toBe(1);
     expect(obligations.split('${childBillingRunExistsSql(').length - 1).toBe(1);
-    expect(attachments).toContain("`no_charge_status='draft' AND NOT EXISTS(${childBillingRunExistsSql('finance_business_billing_runs.id')})`");
+    expect(attachments).toContain("CASE WHEN EXISTS(${childBillingRunExistsSql('finance_business_billing_runs.id')}) THEN 'superseded' ELSE no_charge_status END AS status");
     expect(obligations).toContain("`r.no_charge_status='draft' AND NOT EXISTS(${childBillingRunExistsSql('r.id')})`");
     for (const src of [attachments, contracts, expansion, obligations]) {
       expect(src).not.toContain(CHILD_HEAD);
@@ -122,8 +122,8 @@ describe('Finance read-tail r43 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // Twelve count + four net + three books + five child sites collapse into
-    // four helpers: 24 inline statements - 4 helper statements = -20 (<= -18).
+    // Twelve count + four net + three books + four child sites collapse into
+    // four helpers: 23 inline statements - 4 helper statements = -19 (<= -18).
     expect(total).toBeLessThanOrEqual(1886);
     expect(total).toBeLessThan(1904);
   });

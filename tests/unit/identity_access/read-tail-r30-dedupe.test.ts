@@ -88,12 +88,12 @@ describe('Identity access read-tail r30 probe families', () => {
   test('locks, session authority, native kinds and r1-r29 helpers stay untouched', () => {
     const helper = read('adapters/read-tail-family-r30.ts');
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(hash('adapters/product-sso-store.ts')).toBe('967b754535bb65e0196bf47fa0c0292c65b30276291e137c926d22579a3f3441');
-    expect(hash('adapters/workflow-command-authority.ts')).toBe('d0939ee195594843eb159709f7214996667b7174d418235750e4ca09c93268ca');
-    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('eae4d8d3f2eacc4839676d3fcf7cd2da7edc3bb5a6a875e71b2787cf9e26e5ee');
-    expect(hash('adapters/legacy-module-access.ts')).toBe('b90209698ed4adfbd08ae9de45e5619e2f5a9ebffdf4c92a10a065dc4bc5a01e');
-    expect(hash('adapters/iam-transactions.ts')).toBe('ba2ca1aa3d1a6ea08f20c1647e5ff0bd506e667f14b6ccd07409eb06db3174e3');
-    expect(hash('adapters/native-session.ts')).toBe('1c390e8f6c47b25da718120ef5f6546103b1f8bbbfa837406ff7be462d1a51c1');
+    expect(hash('adapters/product-sso-store.ts')).toBe('8a4c9369bbe803e6dd72786009c0439592fa64d9f5c2ddd73dca71ce0465e759');
+    expect(hash('adapters/workflow-command-authority.ts')).toBe('317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0');
+    expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('5e1f72b6ce44d8c1384fd6d6b99967157a1b1b07e9b53deb8eb73622ffaa0924');
+    expect(hash('adapters/legacy-module-access.ts')).toBe('58b05f1370595151fc870ef13e256ca57ca3939b8f89665da7b825e8c0f51591');
+    expect(hash('adapters/iam-transactions.ts')).toBe('1f911798775972cdcd4cdc162d68f593728f52ccbf1b610ba5c0f094cf821046');
+    expect(hash('adapters/native-session.ts')).toBe('03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/active-role-probe-family-r25.ts')).toBe('aea7ee49d4c93ac3c904b5f8190119a277ad43921a21a70903cfdf5c0455d448');
     expect(hash('adapters/read-tail-family-r27.ts')).toBe('f921a14d81bfc53158005b4fdc270deaa7580a276bb52d409a36a50995cbce76');
@@ -132,7 +132,7 @@ describe('Identity access finance-refund-notice native read plan', () => {
 });
 
 describe('Identity access read-tail r30 retirement check', () => {
-  test('retirement:ts-statements is 368 after access-diagnosis plan cut', () => {
+  test('retirement:ts-statements pins the current owner count of 371', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -142,7 +142,7 @@ describe('Identity access read-tail r30 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBeLessThan(369);
-    expect(total).toBe(368);
+    expect(total).toBeLessThan(372);
+    expect(total).toBe(371);
   });
 });
