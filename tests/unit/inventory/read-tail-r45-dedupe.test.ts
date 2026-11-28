@@ -106,7 +106,7 @@ describe('Inventory read-tail r45 parameterized transit-event sum dedupe', () =>
     // r52 retires 1 landed-cost detail-lines read: 303 -> 302.
     // r53 folds 3 byte-identical count-list projection heads into one helper: 302 -> 300.
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
-    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
     expect(total).toBe(274);
     expect(total).toBeLessThan(299);

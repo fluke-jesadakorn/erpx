@@ -167,7 +167,7 @@ describe('Inventory read-tail r47 dedupe', () => {
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Later owner-native cutovers retire the remaining literal reads; this
     // slice moves the two command-receipt replay probes to the native registry.
-    // Owner-workspace reorg retired the two transfer list/detail SQL
+    // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
     expect(total).toBe(274);
     expect(total).toBeLessThan(299);
