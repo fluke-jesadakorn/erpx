@@ -301,3 +301,12 @@ it('owner acknowledgement clears only the captured unchanged form',()=>{
  const newer=captureWorkCommandCompletion();newer();expect(saved).toEqual([{form,formEditVersion:'2'}]);
  form.isConnected=false;newer();expect(saved).toHaveLength(1);
 });
+it('sends the rendered Company as an untrusted selector without replacing captured authority',async()=>{
+ const fetcher=vi.fn(async()=>Response.json({data:{companyId:'company-a'}}));vi.stubGlobal('fetch',fetcher);
+ await workFetch('/api/v1/holdings/acme/pos/catalogue-settings',{cache:'no-store'});
+ const headers=new Headers((fetcher.mock.calls[0] as unknown as [unknown,RequestInit])[1].headers);
+ expect(headers.get('x-erpx-requested-company')).toBe('company-a');
+ expect(headers.get('x-erpx-context-company')).toBe('company-a');
+ expect(headers.get('x-erpx-context-assignment')).toBe('assignment-a');
+ expect(headers.get('x-erpx-context-revision')).toBe('7');
+});

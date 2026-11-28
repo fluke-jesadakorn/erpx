@@ -40,10 +40,16 @@ export function nativeWorkReadModel(state:NativeWorkRoleState,access:AccountAcce
  })};
 }
 /** A UI selection hint only. Rust resolves the actual Company and grants. */
-export async function nativeCompanyHint(incoming:Headers,holdingId:string,requested:HoldingWorkspaceScope,options:WorkspaceResolutionOptions,memory:()=>Promise<string|undefined>,available:()=>Promise<{id:string}[]>){
+export async function nativeCompanyHint(incoming:Headers,holdingId:string,requested:HoldingWorkspaceScope,options:WorkspaceResolutionOptions,memory:()=>Promise<string|undefined>,available:()=>Promise<{id:string;slug?:string}[]>){
  if(requested.kind!=='holding')return options.companyId;
- if(incoming.get('x-erpx-front-company'))return undefined;
- const explicit=options.companyId??incoming.get('x-erpx-context-company')??cookieValue(incoming.get('cookie'),`erpx_company_${holdingId}`);
+ const front=incoming.get('x-erpx-front-company');
+ if(front){
+  // The proxy sets this from the route; the browser cannot grant it. Resolve
+  // the route slug to the real Company id and let native authority validate it.
+  const companies=await available();
+  return companies.find(company=>company.slug===front||company.id===front)?.id;
+ }
+ const explicit=options.companyId??incoming.get('x-erpx-requested-company')??incoming.get('x-erpx-context-company')??cookieValue(incoming.get('cookie'),`erpx_company_${holdingId}`);
  if(explicit!==null&&explicit!==undefined)return explicit;
  const preferred=await memory();if(preferred!==undefined)return preferred;
  const companies=await available();return companies.length===1?companies[0].id:undefined;

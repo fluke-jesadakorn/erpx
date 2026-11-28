@@ -11,7 +11,7 @@ export function workFetch(input:RequestInfo|URL,init?:RequestInit,completion?:Wo
  const node=document.querySelector<HTMLElement>('[data-work-revision]');
  const stamp = node ? JSON.stringify([node.dataset.workUser,node.dataset.workRevision,node.dataset.workCompany,node.dataset.workAssignment,node.dataset.workAssignmentVersion]) : null;
  const headers=new Headers(init?.headers??(input instanceof Request?input.headers:undefined));
- if(node){headers.set('x-erpx-context-revision',node.dataset.workRevision!);headers.set('x-erpx-context-company',node.dataset.workCompany!);headers.set('x-erpx-context-assignment',node.dataset.workAssignment!);headers.delete('x-erpx-context-assignment-version');if(node.dataset.workAssignmentVersion)headers.set('x-erpx-context-assignment-version',node.dataset.workAssignmentVersion);}
+ if(node){headers.set('x-erpx-context-revision',node.dataset.workRevision!);headers.set('x-erpx-context-company',node.dataset.workCompany!);headers.set('x-erpx-requested-company',node.dataset.workCompany!);headers.set('x-erpx-context-assignment',node.dataset.workAssignment!);headers.delete('x-erpx-context-assignment-version');if(node.dataset.workAssignmentVersion)headers.set('x-erpx-context-assignment-version',node.dataset.workAssignmentVersion);}
  const platformNode=document.querySelector<HTMLElement>('[data-platform-assignment]');
  if(url.pathname.startsWith('/api/v1/platform/')&&platformNode)headers.set('x-erpx-platform-assignment',platformNode.dataset.platformAssignment!);
  const method=(init?.method??(input instanceof Request?input.method:'GET')).toUpperCase();

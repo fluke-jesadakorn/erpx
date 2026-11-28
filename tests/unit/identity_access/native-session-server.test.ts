@@ -216,11 +216,21 @@ it('keeps original Company hint precedence without loading unrelated preferences
  const h=new Headers({'x-erpx-context-company':'context',cookie:'erpx_company_h001=cookie'});
  expect(await nativeCompanyHint(h,'h001',requested,{companyId:'original'},memory,available)).toBe('original');expect(memory).not.toHaveBeenCalled();
  expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('context');h.delete('x-erpx-context-company');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('cookie');
- h.set('x-erpx-front-company','front');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBeUndefined();expect(memory).not.toHaveBeenCalled();expect(available).not.toHaveBeenCalled();
+ h.set('x-erpx-front-company','front');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBeUndefined();expect(memory).not.toHaveBeenCalled();expect(available).toHaveBeenCalledOnce();available.mockClear();
  h.delete('x-erpx-front-company');h.set('cookie','erpx_company_h001=withdrawn');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('withdrawn');expect(memory).not.toHaveBeenCalled();expect(available).not.toHaveBeenCalled();
  h.delete('cookie');expect(await nativeCompanyHint(h,'h001',requested,{},memory,available)).toBe('remembered');expect(memory).toHaveBeenCalledOnce();expect(available).not.toHaveBeenCalled();
  expect(await nativeCompanyHint(h,'h001',requested,{},async()=>undefined,available)).toBe('sole-current-company');expect(await nativeCompanyHint(h,'h001',requested,{},async()=>undefined,async()=>[{id:'one'},{id:'two'}])).toBeUndefined();
  expect(await nativeCompanyHint(h,'h001',{kind:'branch',holdingSlug:'acme',branchSlug:'branch'},{companyId:'original'},memory,available)).toBe('original');
+});
+
+it('resolves the route front Company slug to the native Company id without treating it as a grant',async()=>{
+ const {nativeCompanyHint}=await import('../../../modules/identity-access/server/src/adapters/native-account-context');
+ const requested={kind:'holding' as const,holdingSlug:'ezze'},available=vi.fn(async()=>[{id:'ezze-co',slug:'ezze'},{id:'other-co',slug:'other'}]);
+ const h=new Headers({'x-erpx-front-company':'ezze','x-erpx-context-company':'forged'});
+ expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBe('ezze-co');expect(available).toHaveBeenCalledOnce();
+ h.set('x-erpx-front-company','other');available.mockClear();expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBe('other-co');
+ h.set('x-erpx-front-company','missing');available.mockClear();expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBeUndefined();
+ h.delete('x-erpx-front-company');h.set('x-erpx-requested-company','ezze-co');expect(await nativeCompanyHint(h,'h004',requested,{},async()=> 'remembered',available)).toBe('ezze-co');
 });
 
 it('proxies native authentication and SSO with separate public authority, opaque body, cookies and unfollowed redirects',async()=>{
