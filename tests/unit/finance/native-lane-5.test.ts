@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 
 import {
   nativeCustomerRead,

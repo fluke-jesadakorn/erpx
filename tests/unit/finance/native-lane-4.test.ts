@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 
 import { financePostingGuard, financeReferenceOptions, nativeFinanceLane4Configured, type Lane4Actor } from '../../../modules/finance/server/src/adapters/native-lane-4/client';
 import { pmsFinanceFacts } from '../../../modules/finance/server/src/public/pms-command-facts';

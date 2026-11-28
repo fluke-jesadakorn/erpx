@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 
 import type { WorkContext } from '@erpx/identity-access-server/domain/authorization';
 import { nativeFinanceAging } from '../../../modules/finance/server/src/public/finance-invoice-read';

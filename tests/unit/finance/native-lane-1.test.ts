@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 import {
   expenseJournalProjection,
   expensePostingAccounts,
@@ -78,7 +79,7 @@ describe('native Finance lane 1 expense posting projection', () => {
         expect(headers.origin).toBe(h.origin);
         expect(headers['x-erpx-context-company']).toBe(h.companyId);
       }
-      expect(calls[i * 2]!.init.body).toBe(JSON.stringify({ kind: 'journal-lines', journalId: 'journal-1' }));
+      expect(calls[i * 2]!.init.body).toBe(JSON.stringify({ kind: 'journal-lines', journal_id: 'journal-1' }));
       expect(calls[i * 2 + 1]!.init.body).toBe(JSON.stringify({ kind: 'posting-accounts' }));
     }
     expect(nativeLane1Configured()).toBe(true);

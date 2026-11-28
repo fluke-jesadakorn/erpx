@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 import { financeEntrypointQueries } from '../../../modules/finance/server/src/public/entrypoint-queries';
 import {
   FINANCE_RD_PERIOD_END_DATES,

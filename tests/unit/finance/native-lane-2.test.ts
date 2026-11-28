@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest: (url: URL, init: RequestInit) => fetch(url, init) }));
 
 import {
   NATIVE_FINANCE_LANE_2_CONFIG_KEY,
@@ -104,7 +105,7 @@ describe('native Finance lane 2 overview counts', () => {
     expect(headers.host).toBe('acme.example.com');
     expect(headers['x-erpx-context-company']).toBe('acme:co-1');
     expect(headers.origin).toBe('https://acme.example.com');
-    expect(init.cache).toBe('no-store');
+    expect(headers['cache-control']).toBe('no-cache');
   });
 
   it('accepts the exact dev env JSON for all three registered Holdings', () => {
