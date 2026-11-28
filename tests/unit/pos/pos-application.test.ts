@@ -877,3 +877,43 @@ it('actual mounted cashier cart offers print only for captured receipts and pres
   try{const nodes=genericPosNodes(mounted.renderCart());const print=nodes.find(node=>typeof node.props.onClick==='function'&&String(node.props.onClick).includes('window.print'));expect(Boolean(print)).toBe(available);if(print)expect(print.props.type).toBe('button');expect(nodes.some(node=>node.type==='a'&&String(node.props.href).includes('actual-invoice'))).toBe(true);}finally{mounted.close();}
  }
 });
+
+function scopedSettingsHarness(branchId:string|null,permissions:Record<string,boolean>,configured=true){
+ const require=deviceRequire(import.meta.url),ts=require('typescript') as typeof import('typescript'),source=deviceRead(deviceResolve('modules/pos/ui/src/components/pos-management.tsx'),'utf8'),tree=ts.createSourceFile('settings.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),fn=tree.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='Settings')!;
+ const hooks=deviceHooks(),send=vi.fn(),form=new FormData(),data=deviceView();data.branchId=branchId;data.permissions=permissions;data.settings=configured?{enabled:true,version:3,accounting_approved_by:'reviewer'}:null;data.registers=[{id:'register',name:'Branch counter',mode:'restaurant',active:true}];data.warehouses=[{id:'warehouse',name:'Branch warehouse'}];form.set('name','Local table');form.set('register','register');form.set('seats','4');form.set('warehouse','warehouse');form.set('mode','restaurant');
+ const ports={exports:{},React,useState:hooks.react.useState,accountKeys:['cash'],s:(r:Record<string,unknown>,key:string)=>String(r[key]??''),n:(r:Record<string,unknown>,key:string)=>Number(r[key]??0),styles:new Proxy({},{get:(_target,key)=>String(key)}),FeatureWidget:'section',Field:'label',Select:'select',TextInput:'input',Button:'button',UiActionLink:'a',Link:'a',canonicalUiHref:(value:string)=>value,Tag:'tag',NativeCatalogueSettings:'native-catalogue',MenuScheduleSettings:'menu-schedules',RetailSetup:'setup',FormDisclosure:'details',fields:(event:{preventDefault():void})=>{event.preventDefault();return form;},text:(f:FormData,key:string)=>String(f.get(key)??'')};
+ const compiled=ts.transpileModule(fn.getText(tree),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText,Settings=new Function(...Object.keys(ports),compiled+'\nreturn Settings;')(...Object.values(ports)) as (props:Record<string,unknown>)=>React.ReactNode;
+ const nodes=genericPosNodes(hooks.render(()=>Settings({data,base:branchId?'/holdings/ezze/branches/main':'/holdings/ezze',dailyPosRoot:'/pos',busy:false,send,refresh:async()=>{}})));
+ return {nodes,send,close:hooks.close};
+}
+it.each([true,false])('branch settings hide Company editors even with Company permission names; configured=%s',configured=>{
+ const view=scopedSettingsHarness('branch',{'pos.configure':true,'pos.accounting.prepare':true,'pos.accounting.approve':true},configured);
+ try{
+  expect(view.nodes.some(node=>node.props.id==='pos-sales-settings'||node.type==='menu-schedules'||node.type==='native-catalogue'||node.type==='setup')).toBe(false);
+  expect(view.nodes.some(node=>node.props.name==='currency'||node.props.name==='timezone'||node.props.name==='discount')).toBe(false);
+  const notice=view.nodes.find(node=>node.props.role==='status');expect(JSON.stringify(notice?.props.children)).toContain('Select the Company workspace');
+  const forms=view.nodes.filter(node=>node.type==='form');expect(forms).toHaveLength(2);
+  for(const form of forms)Reflect.apply(form.props.onSubmit as (event:unknown)=>unknown,undefined,[{preventDefault:vi.fn()}]);
+  expect(view.send.mock.calls.map(call=>call[0])).toEqual(['register.save','table.create']);
+  expect(view.send).toHaveBeenCalledWith('table.create',{registerId:'register',name:'Local table',seats:4});
+ }finally{view.close();}
+});
+it('branch accounting-only actor gets Company instructions without a setup or approval action',()=>{
+ const view=scopedSettingsHarness('branch',{'pos.accounting.prepare':true,'pos.accounting.approve':true},false);
+ try{expect(view.nodes.some(node=>node.props.role==='status')).toBe(true);expect(view.nodes.some(node=>node.type==='form'||node.type==='setup'||typeof node.props.onClick==='function')).toBe(false);expect(view.send).not.toHaveBeenCalled();}finally{view.close();}
+});
+it('Company settings retain native menu and operation editors and accounting approval',()=>{
+ const view=scopedSettingsHarness(null,{'pos.configure':true,'pos.accounting.approve':true});
+ try{
+  expect(view.nodes.some(node=>node.type==='menu-schedules')).toBe(true);expect(view.nodes.some(node=>node.type==='native-catalogue')).toBe(true);
+  const operations=view.nodes.find(node=>node.props.id==='pos-sales-settings')!;const form=genericPosNodes(operations).find(node=>node.type==='form')!;
+  Reflect.apply(form.props.onSubmit as (event:unknown)=>unknown,undefined,[{preventDefault:vi.fn()}]);expect(view.send).toHaveBeenCalledWith('settings.operations',expect.objectContaining({expectedVersion:3}));
+  const approve=view.nodes.find(node=>node.type==='button'&&node.props.children==='Approve accounting mapping')!;expect(approve).toBeDefined();
+ }finally{view.close();}
+});
+it.each([null,'branch'])('settings screen exposes Company setup/provider links only at Company; branch=%s',branchId=>{
+ const require=deviceRequire(import.meta.url),ts=require('typescript') as typeof import('typescript'),source=deviceRead(deviceResolve('modules/pos/ui/src/components/pos-backoffice-settings-screen.tsx'),'utf8'),compiled=ts.transpileModule(source,{compilerOptions:{esModuleInterop:false,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,vm={exports:{} as Record<string,unknown>};
+ const ports=(path:string):unknown=>{if(path==='react/jsx-runtime')return require(path);if(path==='next/dynamic')return {default:()=> 'settings'};if(path.endsWith('/destination-registry'))return {canonicalUiHref:(value:string)=>value};if(path.endsWith('/foundation'))return {ActionLink:'a'};if(path.endsWith('/front-language'))return {FrontLocalizedTree:'section'};if(path.endsWith('.module.css'))return {default:{button:'button'}};throw Error('Unexpected settings screen import '+path);};new Function('require','module','exports',compiled)(ports,vm,vm.exports);
+ const Screen=vm.exports.BackofficePosConsoleSettingsScreen as (props:{context:Record<string,unknown>})=>React.ReactNode,nodes=genericPosNodes(Screen({context:{base:'/holdings/ezze',data:{...deviceView(),branchId},busy:false,send:vi.fn(),dailyPosRoot:'/pos',financeMode:false,refresh:vi.fn(),can:()=>true}}));
+ expect(nodes.filter(node=>node.type==='a').map(node=>node.props.children)).toEqual(branchId?[]:['Hotel + Restaurant Setup','Company Stripe · POS and PMS payments']);expect(nodes.some(node=>node.type==='settings')).toBe(true);
+});

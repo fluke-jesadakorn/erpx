@@ -1005,7 +1005,7 @@ export function Settings({
 }) {
   const fallback = data.commerce ?? {},
     stored = data.settings,
-    accounts = stored ? (JSON.parse(s(stored, "accounts_json")) as PosAccounts) : null;
+    accounts = stored ? (JSON.parse(s(stored, "accounts_json") || "{}") as PosAccounts) : null;
   const savedChartId = accounts?.chartId ?? s(fallback, "chart_id");
   const initialMappings = Object.fromEntries(
     accountKeys.map((key) => [key, accounts?.[key] ?? ""]),
@@ -1064,7 +1064,14 @@ export function Settings({
   const productSummary = data.products.length
     ? `${data.products.length} products · ${barcodedProducts} with barcode`
     : "No active products";
-  const canConfigure = storeMode && Boolean(data.permissions["pos.configure"]), canPrepare = Boolean(data.permissions["pos.accounting.prepare"]), canApprove = Boolean(data.permissions["pos.accounting.approve"]);
+  const companyScope = !data.branchId;
+  const canConfigure = storeMode && Boolean(data.permissions["pos.configure"]);
+  const canConfigureCompany = companyScope && canConfigure;
+  const canPrepare = companyScope && Boolean(data.permissions["pos.accounting.prepare"]);
+  const canApprove = companyScope && Boolean(data.permissions["pos.accounting.approve"]);
+  const scopeNotice = !companyScope && <p className={styles.notice} role="status">
+    Sales, accounting and menu policies are edited in the Company area. Select the Company workspace to change them. Registers and tables can be managed for this branch.
+  </p>;
   const handleChartChange = (nextChartId: string) => {
     setChartId(nextChartId);
     setMappingValues(
@@ -1076,6 +1083,10 @@ export function Settings({
     if (nextChartId !== savedChartId) setAccountingOpen(true);
   };
   const saveSettings = (event: FormEvent<HTMLFormElement>) => {
+    if (!companyScope) {
+      event.preventDefault();
+      return;
+    }
     const f = fields(event),
       nextChartId = text(f, "chartId");
     const nextMappings = Object.fromEntries(accountKeys.map((key) => [key, text(f, key)]));
@@ -1149,14 +1160,15 @@ export function Settings({
       </div>
     </section>
   );
-  if (!canConfigure && !canPrepare && !canApprove) return setupContent;
+  if (!canConfigure && !canPrepare && !canApprove) return <>{setupContent}{scopeNotice}</>;
   return (
     <>
       {setupContent}
-      {canConfigure&&!data.branchId&&<MenuScheduleSettings key={`${data.companyId}:${base}`} api={`/api/v1${base}/pos`} companyId={data.companyId} busy={busy} send={send}/>}
-      <FeatureWidget id="pos-sales-settings" title="Sales settings" className={styles.panel}>
+      {scopeNotice}
+      {canConfigureCompany&&<MenuScheduleSettings key={`${data.companyId}:${base}`} api={`/api/v1${base}/pos`} companyId={data.companyId} busy={busy} send={send}/>}
+      {(canConfigureCompany || canPrepare || canApprove) && <FeatureWidget id="pos-sales-settings" title="Sales settings" className={styles.panel}>
         <form className={styles.settingsForm} onSubmit={saveSettings}>
-          {canConfigure ? <div className={styles.salesSettings}>
+          {canConfigureCompany ? <div className={styles.salesSettings}>
             <Field orientation="inline" className={styles.salesToggle}>
               <TextInput
                 name="enabled"
@@ -1300,7 +1312,7 @@ export function Settings({
             </div>
           </details>}
           <div className={styles.settingsActions}>
-            <Button type="submit" disabled={busy || (!canPrepare && !canConfigure)}>
+            <Button type="submit" disabled={busy || (!canPrepare && !canConfigureCompany)}>
               {canPrepare ? "Prepare accounting mapping" : "Save store settings"}
             </Button>
             <span className={styles.muted}>
@@ -1308,7 +1320,7 @@ export function Settings({
             </span>
           </div>
         </form>
-      </FeatureWidget>
+      </FeatureWidget>}
       {canApprove && stored && <Button disabled={busy || Boolean(stored.accounting_approved_by)} onClick={() => void send("accounting.approve", {expectedVersion:stored.version})}>Approve accounting mapping</Button>}
       {canConfigure && <FormDisclosure className={styles.settingsDisclosure}>
         <summary>
@@ -1424,7 +1436,7 @@ export function Settings({
           )}
         </div>
       </FormDisclosure>}
-      {canConfigure && <details className={styles.settingsDisclosure}>
+      {canConfigureCompany && <details className={styles.settingsDisclosure}>
         <summary>
           <span>Products &amp; scanning</span>
           <span className={styles.disclosureSummaryValue}>{productSummary}</span>

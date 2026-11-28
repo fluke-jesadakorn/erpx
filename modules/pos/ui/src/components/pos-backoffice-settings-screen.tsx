@@ -13,13 +13,13 @@ export function BackofficePosConsoleSettingsScreen({context}: {context: Backoffi
   const {base, data, busy, send, dailyPosRoot, financeMode, refresh, can} = context;
   return <FrontLocalizedTree>{(
                 <>
-                  <UiActionLink
+                  {!data.branchId && <UiActionLink
                     variant="primary"
                     className={styles.button}
                     href={canonicalUiHref(`${base}/finance/hospitality-settings`)}
                   >
                     Hotel + Restaurant Setup
-                  </UiActionLink>
+                  </UiActionLink>}
                   <Settings
                     data={data}
                     base={base}
@@ -29,7 +29,7 @@ export function BackofficePosConsoleSettingsScreen({context}: {context: Backoffi
                     storeMode={!financeMode}
                     refresh={refresh}
                   />
-                  {(can("pos.payments.configure") || can("finance.approve")) && (
+                  {!data.branchId && (can("pos.payments.configure") || can("finance.approve")) && (
                     <UiActionLink
                       variant="primary"
                       className={styles.button}
