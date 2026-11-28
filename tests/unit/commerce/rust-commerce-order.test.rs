@@ -89,7 +89,7 @@ fn legacy_goods_receipt_identity_matches_pinned_node_for_escaped_ids_and_boundar
 fn legacy_fulfillment_normalization_matches_installed_zod_schema_and_pinned_node() {
     use erpx_commerce_server::public::receipt::normalize_legacy_fulfillment_input;
     use std::process::Command;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let node = std::env::var_os("ERPX_NODE_BIN")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| root.join(".runtime/node/node-v26.11.1-darwin-arm64/bin/node"));
@@ -161,7 +161,7 @@ fn legacy_fulfillment_workflow_input_fingerprints_match_pinned_node_formatting_o
         assignment_scope_kind: "holding".into(),
         assignment_scope_node_id: None,
     };
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let node = std::env::var_os("ERPX_NODE_BIN")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| root.join(".runtime/node/node-v26.11.1-darwin-arm64/bin/node"));
@@ -194,7 +194,7 @@ fn legacy_fulfillment_workflow_input_fingerprints_match_pinned_node_formatting_o
 fn legacy_reservation_input_matches_pinned_zod() {
     use erpx_commerce_server::public::sales_reservation_source::legacy_reservation_workflow_input;
     use std::process::Command;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let node = std::env::var_os("ERPX_NODE_BIN")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| root.join(".runtime/node/node-v26.11.1-darwin-arm64/bin/node"));
@@ -1276,7 +1276,7 @@ fn retained_identity_aliases_enforce_independent_approval_and_cancellation() {
 
 #[test]
 fn transition_preconditions_match_actual_ts_before_stale_version_guard() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let module = root.join("modules/commerce/server/src/application/commerce.ts");
     let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const m=await import(process.argv[1]);const cases=[['approve','submitted','alias',true,false,false],['approve','submitted','other',false,false,false],['approve','submitted','other',true,true,false],['approve','submitted','other',true,false,false],['cancel','confirmed','alias',true,false,false],['cancel','confirmed','other',false,false,false],['cancel','partially_fulfilled','other',true,false,true]];const result=[];for(const [action,state,creator,approve,discount,fulfillment] of cases){const actor={userId:'user',companyId:'company',branchId:null,departmentId:null,iam:{permissions:['commerce.sales',...(approve?['commerce.approve']:[])],personUserIds:['alias']}};const row={kind:'quote',state,created_by:creator,discount_approval_required:discount?1:0};const err=(status,code,message)=>Object.assign(new Error(message),{status,code});const writer={replayCommand:async()=>null,readCommerceOrders1:async()=>row,readCommerceFulfillments4:async()=>fulfillment?{id:'f'}:null,guardRule1:()=>({}),prepareInventoryOrderReservations3:()=>({}),prepareCommerceOrders4:()=>({}),executeCommand:async()=>{throw err(409,'CONFLICT','stale')}};const app=m.createCommerceApplication({clock:{now:()=>1},require:a=>a,error:err,hash:async()=>'',forActor:async()=>writer});try{await app.transitionOrder(actor,'order-1',{action,expectedVersion:2},'command-key');result.push('allowed')}catch(e){result.push(e.code)}}process.stdout.write(JSON.stringify(result));"#;
     let oracle =
@@ -1937,7 +1937,7 @@ mod purchase_receipt {
     #[test]
     fn receipt_rounding_and_prior_remaining_match_installed_typescript_node_oracle() {
         use std::process::Command;
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let node = std::env::var_os("ERPX_NODE_BIN")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| root.join(".runtime/node/node-v26.11.1-darwin-arm64/bin/node"));
