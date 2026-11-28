@@ -122,6 +122,14 @@
     {
       "method": "GET",
       "path": "billing/forecast"
+    },
+    {
+      "method": "GET",
+      "path": "pos/workspace"
+    },
+    {
+      "method": "GET",
+      "path": "pos/catalogue-settings"
     }
   ],
   "platform": [

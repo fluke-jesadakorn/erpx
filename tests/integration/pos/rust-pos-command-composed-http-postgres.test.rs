@@ -1220,3 +1220,61 @@ async fn accounting_acknowledgement_uses_exact_iam_duty_and_replays_captured_sta
         let denied=app.oneshot(request_with(&p.reviewer_token,"finance-fixture-b","3","/api/v1/holdings/acme/pos/commands/sale.approve_discount",r#"{"id":"missing-sale","expectedVersion":1,"reason":"Review requested"}"#,"accounting-cannot-approve-sale")).await.unwrap();assert_eq!(denied.status(),StatusCode::FORBIDDEN);
     }).await;
 }
+
+#[tokio::test]
+async fn shared_menu_hours_and_guarded_commerce_prices_are_native_atomic_and_replayable() {
+    review::account::with_system(|system| async move {
+        let p=review::setup_with_finance(system,false).await;grant_pos_with_configuration(&p,true).await;seed_pos(&p).await;
+        sqlx::query("UPDATE pos_settings SET timezone='America/Los_Angeles' WHERE company_id='company'").execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("INSERT INTO commerce_products(id,company_id,sku,name,price_minor,tax_bps,status,version) VALUES('second','company','SECOND','Second shared menu',500,0,'active',1)").execute(p.system.holdings[0].raw()).await.unwrap();
+        let app=router(&p);let profile=|from:&str,until:&str|serde_json::json!({"happy-hour":{"availableFromLocal":from,"availableUntilLocal":until,"daysOfWeek":["fri"],"demoDefault":true,"provenance":"Demo hours pending restaurant confirmation"}});
+        let settings=serde_json::json!({"expectedVersion":1,"profiles":profile("00:00","00:01")});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.schedules",&settings.to_string(),"shared-menu-hours-first")).await.unwrap();let status=response.status();let saved=json(response).await;assert_eq!(status,StatusCode::OK,"{saved}");assert_eq!(saved["data"],serde_json::json!({"id":"company","version":2}));
+        let menu=|id:&str,version:i64|serde_json::json!({"productId":id,"kind":"service","station":"Counter","recipe":[],"modifiers":[],"taxInclusive":false,"enabled":true,"registerIds":["register"],"schedule":{"profileId":"happy-hour"},"expectedVersion":version});
+        let mut first=menu("product",1);first["priceMinor"]=serde_json::json!(1095);first["expectedProductVersion"]=serde_json::json!(1);
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/catalog.save",&first.to_string(),"scheduled-menu-price")).await.unwrap();let status=response.status();let saved=json(response).await;assert_eq!(status,StatusCode::OK,"{saved}");
+        let retry=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/catalog.save",&first.to_string(),"scheduled-menu-price")).await.unwrap();assert_eq!(json(retry).await["data"],saved["data"]);
+        let product:(i64,i64)=sqlx::query_as("SELECT price_minor,version FROM commerce_products WHERE id='product'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(product,(1095,2));
+        let mut stale=first.clone();stale["expectedVersion"]=serde_json::json!(2);stale["priceMinor"]=serde_json::json!(1295);
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/catalog.save",&stale.to_string(),"scheduled-menu-stale-price")).await.unwrap();assert_eq!(json(response).await["error"]["code"],"POS_CATALOG_CHANGED");
+        let version:i64=sqlx::query_scalar("SELECT version FROM pos_catalog WHERE product_id='product'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(version,2);
+        let receipts:i64=sqlx::query_scalar("SELECT count(*) FROM pos_receipts WHERE id='scheduled-menu-stale-price'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(receipts,0);
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/catalog.save",&menu("second",0).to_string(),"scheduled-menu-second")).await.unwrap();let status=response.status();let saved=json(response).await;assert_eq!(status,StatusCode::OK,"{saved}");
+        let read=||Request::builder().uri("/api/v1/holdings/acme/pos/front-workspace?tab=sale").header("host","acme.example.test").header("cookie",cookie(&p.maker_token)).header("x-erpx-context-company","company").header("x-erpx-context-assignment","finance-fixture-a").header("x-erpx-context-revision","7").header("x-erpx-context-assignment-version","4").body(Body::empty()).unwrap();
+        let response=app.clone().oneshot(read()).await.unwrap();let status=response.status();let view=json(response).await;assert_eq!(status,StatusCode::OK,"{view}");let products=view["data"]["products"].as_array().unwrap();assert_eq!(products.len(),2);for product in products{assert_eq!(product["schedule_available"],true);assert_eq!(product["demo_default"],true);}
+        sqlx::query("INSERT INTO commerce_products(id,company_id,sku,name,price_minor,tax_bps,status,version) VALUES('ingredient-only','company','INGREDIENT','Unconfigured ingredient',100,0,'active',1)").execute(p.system.holdings[0].raw()).await.unwrap();
+        let mut configuration=read();*configuration.uri_mut()="/api/v1/holdings/acme/pos/catalogue-settings".parse().unwrap();
+        let response=app.clone().oneshot(configuration).await.unwrap();let status=response.status();let configuration=json(response).await;assert_eq!(status,StatusCode::OK,"{configuration}");assert_eq!(configuration["data"]["currency"],"THB");let menu=configuration["data"]["products"].as_array().unwrap().iter().find(|p|p["id"]=="product").unwrap();assert_eq!(menu["price_minor"],1095);assert_eq!(menu["version"],2);let schedule:serde_json::Value=serde_json::from_str(menu["schedule_json"].as_str().unwrap()).unwrap();assert_eq!(schedule["profileId"],"happy-hour");let ingredient=configuration["data"]["products"].as_array().unwrap().iter().find(|p|p["id"]=="ingredient-only").unwrap();assert_eq!(ingredient["configured"],false);assert_eq!(ingredient["catalog_version"],0);assert_eq!(ingredient["schedule_json"],"{}");
+        let created=app.clone().oneshot(request(&p,r#"{"shiftId":"shift","guests":1,"serviceMode":"retail","currency":"THB"}"#,"scheduled-sale-create")).await.unwrap();let status=created.status();let created=json(created).await;assert_eq!(status,StatusCode::OK,"{created}");let sale=created["data"]["id"].as_str().unwrap();
+        let add=serde_json::json!({"id":sale,"expectedVersion":1,"productId":"product","quantityMilli":1000,"expectedPriceMinor":1095,"expectedCatalogVersion":2});
+        let added=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&add.to_string(),"scheduled-valid-add")).await.unwrap();let status=added.status();let added=json(added).await;assert_eq!(status,StatusCode::OK,"{added}");
+        let update=serde_json::json!({"expectedVersion":2,"profiles":profile("01:00","02:00")});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.schedules",&update.to_string(),"shared-menu-hours-second")).await.unwrap();let status=response.status();let saved=json(response).await;assert_eq!(status,StatusCode::OK,"{saved}");
+        let retry=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.schedules",&update.to_string(),"shared-menu-hours-second")).await.unwrap();assert_eq!(json(retry).await["data"],saved["data"]);
+        let response=app.clone().oneshot(read()).await.unwrap();let view=json(response).await;for product in view["data"]["products"].as_array().unwrap(){assert_eq!(product["schedule_available"],false);assert_eq!(product["availability_reason"],"Outside menu hours");let available:serde_json::Value=serde_json::from_str(product["availability_json"].as_str().unwrap()).unwrap();assert_eq!(available["register"],0);}
+        let retry=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&add.to_string(),"scheduled-valid-add")).await.unwrap();assert_eq!(json(retry).await["data"],added["data"]);
+        let rejected=serde_json::json!({"id":sale,"expectedVersion":2,"productId":"second","quantityMilli":1000,"expectedPriceMinor":500,"expectedCatalogVersion":1});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&rejected.to_string(),"scheduled-closed-add")).await.unwrap();assert_eq!(json(response).await["error"]["code"],"POS_PRODUCT_UNAVAILABLE");
+        let line:String=sqlx::query_scalar("SELECT id FROM pos_lines WHERE sale_id=$1").bind(sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        let increase=serde_json::json!({"id":sale,"expectedVersion":2,"lineId":line,"quantityMilli":2000,"discountMinor":0});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&increase.to_string(),"scheduled-closed-quantity-increase")).await.unwrap();assert_eq!(json(response).await["error"]["code"],"POS_PRODUCT_UNAVAILABLE");
+        let decrease=serde_json::json!({"id":sale,"expectedVersion":2,"lineId":line,"quantityMilli":500,"discountMinor":0});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&decrease.to_string(),"scheduled-closed-quantity-decrease")).await.unwrap();let status=response.status();let response=json(response).await;assert_eq!(status,StatusCode::OK,"{response}");let retained:(i64,i64)=sqlx::query_as("SELECT price_minor,quantity_milli FROM pos_lines WHERE id=$1").bind(&line).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(retained,(1095,500));
+        let edit=serde_json::json!({"id":sale,"expectedVersion":3,"lineId":line,"quantityMilli":1000,"discountMinor":0,"modifierSelections":[],"expectedPriceMinor":1095,"expectedCatalogVersion":2});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&edit.to_string(),"scheduled-closed-options")).await.unwrap();assert_eq!(json(response).await["error"]["code"],"POS_PRODUCT_UNAVAILABLE");
+        let remove=serde_json::json!({"expectedVersion":3,"profiles":{}});let response=app.oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/settings.schedules",&remove.to_string(),"scheduled-profile-in-use")).await.unwrap();assert_eq!(json(response).await["error"]["code"],"POS_SCHEDULE_PROFILE_IN_USE");
+    }).await;
+}
+
+#[tokio::test]
+async fn native_catalogue_configuration_denies_read_only_and_branch_scopes() {
+    review::account::with_system(|system|async move{
+        let p=review::setup_with_finance(system,false).await;grant_pos(&p).await;seed_pos(&p).await;
+        let app=router(&p);let read=||{let mut request=request_op(&p,"/api/v1/holdings/acme/pos/catalogue-settings","","catalogue-config-read");*request.method_mut()=axum::http::Method::GET;request};
+        let response=app.clone().oneshot(read()).await.unwrap();assert_eq!(response.status(),StatusCode::FORBIDDEN);
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_finance_review',3,'[\"pos.configure\",\"module.pos.read\"]','[]','[\"holding\",\"branch\"]','fixture',0)").execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("UPDATE iam_roles SET published_revision=3 WHERE company_id='*' AND id='custom_finance_review'").execute(p.system.holdings[0].raw()).await.unwrap();
+        let response=app.clone().oneshot(read()).await.unwrap();let status=response.status();let data=json(response).await;assert_eq!(status,StatusCode::OK,"Configurator needs no cash selling or accounting grant: {data}");
+        let mut branch=read();branch.headers_mut().insert("x-erpx-workspace-branch",axum::http::HeaderValue::from_static("branch"));let response=app.oneshot(branch).await.unwrap();let status=response.status();let data=json(response).await;assert_eq!(status,StatusCode::FORBIDDEN,"{data}");assert!(data.get("data").is_none());
+    }).await;
+}

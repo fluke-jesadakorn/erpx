@@ -398,6 +398,7 @@ pub struct PosRegisterRow {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosSettingsRow {
+    pub catalogue_schedules_json:String,
     pub enabled: bool,
     pub currency: String,
     pub timezone: String,
@@ -623,7 +624,8 @@ fn valid_register(register: &PosRegisterRow, actor: &PosReadActor) -> bool {
 }
 
 fn valid_settings(settings: &PosSettingsRow) -> bool {
-    currency(&settings.currency)
+    crate::domain::schedule::parse_menu_schedule_profiles(&settings.catalogue_schedules_json).is_ok()
+        && currency(&settings.currency)
         && text(&settings.timezone, 100)
         && (0..=10_000).contains(&settings.cashier_discount_bps)
         && positive(settings.version)
@@ -900,6 +902,7 @@ impl PosRegisterRow {
 impl PosSettingsRow {
     fn to_wire(&self) -> Value {
         json!({
+            "catalogue_schedules_json":self.catalogue_schedules_json,
             "enabled": self.enabled,
             "currency": self.currency,
             "timezone": self.timezone,
@@ -1149,6 +1152,7 @@ fn civil_date(days: i64) -> String {
 /// above keeps its original contract; front consumers use a distinct endpoint.
 #[derive(Clone, Debug)]
 pub struct PosFrontCatalogRow {
+    pub schedule_json:String,
     pub product_id: String,
     pub barcode: Option<String>,
     pub category: String,
@@ -1164,6 +1168,7 @@ pub struct PosFrontCatalogRow {
 
 #[derive(Clone, Debug, Default)]
 pub struct PosFrontOwnedSource {
+    pub local_time:Option<crate::domain::schedule::PosMenuLocalTime>,
     pub catalog: Vec<PosFrontCatalogRow>,
     pub tables: Vec<Value>,
     pub kitchen: Vec<Value>,
@@ -1430,6 +1435,12 @@ pub fn assemble_front(
             )
         })
         .collect();
+    let profiles = crate::domain::schedule::parse_menu_schedule_profiles(
+        core.settings
+            .as_ref()
+            .map(|s| s.catalogue_schedules_json.as_str())
+            .unwrap_or("{}"),
+    )?;
     let mut products = Vec::new();
     for mut product in sources.products {
         let id = product
@@ -1439,6 +1450,8 @@ pub fn assemble_front(
         let Some(catalog) = owned.catalog.iter().find(|row| row.product_id == id) else {
             return Err(source_invalid());
         };
+        let schedule = crate::domain::schedule::PosMenuSchedule::parse(&catalog.schedule_json)?;
+        let scheduled = schedule.availability(&profiles, owned.local_time)?;
         let parts = front_recipe_parts(catalog)?;
         let mut availability = BTreeMap::new();
         for register in core
@@ -1461,9 +1474,20 @@ pub fn assemble_front(
                     .min()
                     .unwrap_or(0)
             };
-            availability.insert(register.id.clone(), amount);
+            availability.insert(
+                register.id.clone(),
+                if scheduled.available { amount } else { 0 },
+            );
         }
         let map = product.as_object_mut().ok_or_else(source_invalid)?;
+        map.insert("schedule_json".into(), json!(catalog.schedule_json));
+        map.insert("schedule_available".into(), json!(scheduled.available));
+        map.insert("availability_reason".into(), json!(scheduled.reason));
+        map.insert("demo_default".into(), json!(scheduled.demo_default));
+        map.insert(
+            "schedule_provenance_json".into(),
+            json!(serde_json::to_string(&scheduled.provenance).map_err(|_| source_invalid())?),
+        );
         map.insert("barcode".into(), json!(catalog.barcode));
         map.insert("category".into(), json!(catalog.category));
         map.insert("kind".into(), json!(catalog.kind));
@@ -1531,5 +1555,109 @@ pub fn assemble_front(
         jobs:vec![],reports:vec![],payment_mix:vec![],company_name:sources.company_name,bank_transactions:vec![],customers:front_rows(sources.customers,100)?,
         receipt:owned.receipt.map(front_public_value).transpose()?,company_id:core.company_id,branch_id:core.branch_id,branches:vec![],day_closes:vec![],accounts:vec![],charts:vec![],bank_accounts:vec![],settlement_connection:None,connection:None,settlements:vec![],
         front_setup:PosFrontSetup {has_products,accounting_ready:owned.accounting_ready,blocked_registers:vec![]},front_ready,purchases,
+    })
+}
+
+/// Configuration-only projection, separate from the front's redacted payload.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PosCatalogueSettings {
+    pub company_id: String,
+    pub user_id: String,
+    pub currency: String,
+    pub timezone: String,
+    pub settings_version: i64,
+    pub products: Vec<Value>,
+    pub registers: Vec<Value>,
+}
+pub struct PosCatalogueSettingsOwned {
+    pub settings: Option<PosSettingsRow>,
+    pub registers: Vec<PosRegisterRow>,
+    pub catalogue: Vec<Value>,
+}
+pub fn assemble_catalogue_settings(
+    company_id: &str,
+    user_id: &str,
+    owned: PosCatalogueSettingsOwned,
+    products: Vec<Value>,
+) -> Result<PosCatalogueSettings, BusinessError> {
+    if products.len() > 1000
+        || owned.catalogue.len() > 1000
+        || owned.registers.len() > MAX_REGISTERS
+    {
+        return Err(limit_exceeded());
+    }
+    let settings = owned.settings.ok_or_else(|| {
+        BusinessError::invalid(
+            "POS_SETUP_REQUIRED",
+            "Configure the Company POS before editing menus.",
+        )
+    })?;
+    if !valid_settings(&settings) {
+        return Err(source_invalid());
+    }
+    let catalogue: BTreeMap<_, _> = owned
+        .catalogue
+        .iter()
+        .map(|row| {
+            Ok((
+                row.get("product_id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(source_invalid)?,
+                row,
+            ))
+        })
+        .collect::<Result<_, BusinessError>>()?;
+    let mut projected = Vec::new();
+    for product in products {
+        if product.get("company_id").and_then(Value::as_str) != Some(company_id) {
+            return Err(source_invalid());
+        }
+        let mut map = product.as_object().cloned().ok_or_else(source_invalid)?;
+        let id = map
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(source_invalid)?
+            .to_owned();
+        let row = catalogue.get(id.as_str());
+        for (key, default) in [
+            ("barcode", json!(null)),
+            ("category", json!("")),
+            ("kind", json!("stock")),
+            ("station", json!("Kitchen")),
+            ("recipe_json", json!("[]")),
+            ("modifiers_json", json!("[]")),
+            ("tax_inclusive", json!(false)),
+            ("enabled", json!(false)),
+            ("image_id", json!(null)),
+            ("schedule_json", json!("{}")),
+            ("register_ids_json", json!("[]")),
+        ] {
+            map.insert(
+                key.into(),
+                row.and_then(|r| r.get(key)).cloned().unwrap_or(default),
+            );
+        }
+        map.insert(
+            "catalog_version".into(),
+            row.and_then(|r| r.get("version"))
+                .cloned()
+                .unwrap_or(json!(0)),
+        );
+        map.insert("configured".into(), json!(row.is_some()));
+        projected.push(Value::Object(map));
+    }
+    Ok(PosCatalogueSettings {
+        company_id: company_id.into(),
+        user_id: user_id.into(),
+        currency: settings.currency,
+        timezone: settings.timezone,
+        settings_version: settings.version,
+        products: projected,
+        registers: owned
+            .registers
+            .iter()
+            .map(PosRegisterRow::to_wire)
+            .collect(),
     })
 }

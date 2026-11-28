@@ -14,3 +14,6 @@ pub use crate::domain::read::{
     PosFrontCatalogRow, PosFrontExternalSources, PosFrontOwnedSource, PosFrontSetup,
     PosFrontStockRow, PosFrontWorkspace,
 };
+
+pub use crate::domain::read::{PosCatalogueSettings,PosCatalogueSettingsOwned,assemble_catalogue_settings};
+pub use crate::adapters::read_http::PosCatalogueSettingsHttpResponse;

@@ -236,6 +236,7 @@ impl PosCommandHttpState {
             operation_kind,
             PosOperation::SettingsSave
                 | PosOperation::AccountingPrepare
+                | PosOperation::SettingsSchedules
                 | PosOperation::AccountingApprove
         ) && result.id != target.backend.company_id()
         {

@@ -153,12 +153,15 @@ struct PosWarehouseSetup {
 #[derive(Default)]
 struct PosInventoryQueue {
     products_setup: Option<PosProductSetup>,
+    price_updates:Vec<(CompanyId,String,i64,i64)>,
     warehouse_setup: Option<PosWarehouseSetup>,
     parts: Vec<PosConsumptionPart>,
     returns: Vec<PosReturnPart>,
 }
 
 impl PosInventoryPort for PosInventoryQueue {
+    fn update_catalog_price<'a>(&'a mut self,company:&'a CompanyId,product_id:&'a str,price_minor:i64,expected_version:i64)->PosFuture<'a,()>{Box::pin(async move {self.price_updates.push((company.clone(),product_id.to_owned(),price_minor,expected_version));Ok(())})}
+
     fn setup_products<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -660,7 +663,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             Ok("local" | "development" | "test")
                         ) || live;
                         let owned = PgPosWorkspaceRead::new(&mut *connection)
-                            .front_owned(&actor, &query, provider, live)
+                            .front_owned(&actor, &query, provider, live, now)
                             .await?;
                         let ids = owned
                             .catalog
@@ -785,6 +788,31 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
             .await
     }
 
+    pub async fn catalogue_settings<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+    ) -> Result<erpx_pos_server::public::read::PosCatalogueSettingsHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        self.authorizer.execute_with_sources_deferred(host,proof,self.input(input),WorkAuthorizationRequest{permission:"pos.configure".into(),module:Some("pos".into()),destination:"pos".into(),api:true},PosCommandSources,move|connection,current|{
+            let holding=holding.clone();let company=company.clone();Box::pin(async move{
+                if current.holding_id()!=&holding||current.selection().workspace().company_id!=company{return Err(scope().into());}
+                let workspace=current.selection().workspace();
+                if workspace.branch_id.is_some()||workspace.department_id.is_some(){return Err(BusinessError::new(FailureKind::Forbidden,"POS_COMPANY_SETTINGS","Edit the master catalogue from the Company area.").into());}
+                let actor=PosReadActor{user_id:current.user_id().as_str().to_owned(),company_id:workspace.company_id.clone(),branch_id:None,department_id:None,permissions:current.command_iam_metadata().permissions.clone(),modules:current.modules().to_vec(),expires_at:current.expires_at()};
+                let owned=PgPosWorkspaceRead::new(&mut *connection).catalogue_settings(&actor).await?;
+                let products=erpx_commerce_server::public::pos_catalog::read_pos_catalogue_settings_products(connection,&company).await?;
+                let data=erpx_pos_server::public::read::assemble_catalogue_settings(company.as_str(),current.user_id().as_str(),owned,products.into_iter().map(|p|serde_json::json!({"id":p.id,"company_id":p.company_id,"sku":p.sku,"name":p.name,"unit":p.unit,"price_minor":p.price_minor,"tax_bps":p.tax_bps,"version":p.version})).collect())?;
+                Ok(erpx_pos_server::public::read::PosCatalogueSettingsHttpResponse{data,context:context(current)})
+            })
+        }).await
+    }
+
     pub async fn command(
         &self,
         host: &str,
@@ -797,7 +825,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let clock = self.clock.clone();
         let permission = match command.operation() {
             "settings.save" | "accounting.prepare" => "pos.accounting.prepare",
-            "catalog.save" | "register.save" | "settings.operations" | "table.create" => "pos.configure",
+            "catalog.save" | "register.save" | "settings.operations" | "settings.schedules" | "table.create" => "pos.configure",
             "accounting.approve" => "pos.accounting.approve",
             "sale.approve_discount" | "shift.review" | "cash.approve" | "refund.approve" | "refund.reject" => "pos.approve",
             "payment.verify_transfer" => "finance.approve",
@@ -878,11 +906,11 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                                 let sale=PgPosCommandRepository::new(connection).sale(&company,&input.id).await.map_err(business)?;
                                 sale.map(|sale|(sale.register_id,input.product_id.clone()))
                             }
-                            PosCommandInput::SaleUpdateLine(input) if input.modifier_ids.is_some()||input.modifier_selections.is_some()=>{
+                            PosCommandInput::SaleUpdateLine(input)=>{
                                 let mut snapshot=PgPosCommandRepository::new(connection);
                                 let sale=snapshot.sale(&company,&input.id).await.map_err(business)?;
                                 match sale {
-                                    Some(sale)=>snapshot.sale_line(&sale.id,&input.line_id).await.map_err(business)?.map(|line|(sale.register_id,line.product_id)),
+                                    Some(sale)=>snapshot.sale_line(&sale.id,&input.line_id).await.map_err(business)?.filter(|line|input.modifier_ids.is_some()||input.modifier_selections.is_some()||input.quantity_milli>line.quantity_milli).map(|line|(sale.register_id,line.product_id)),
                                     None=>None,
                                 }
                             }
@@ -891,7 +919,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         let catalog=if let Some((register_id,product_id))=catalog_scope {
                             read_pos_catalog_product(connection,&company,&register_id,&product_id).await.map_err(business)?.map(|product|PosCatalogSnapshot {
                                 register_id,product:PosCatalogSnapshotProduct {
-                                    id:product.id,name:product.name,price_minor:product.price_minor,tax_bps:product.tax_bps,tax_inclusive:product.tax_inclusive,
+                                    schedule_json:product.schedule_json,id:product.id,name:product.name,price_minor:product.price_minor,tax_bps:product.tax_bps,tax_inclusive:product.tax_inclusive,
                                     kind:product.kind,station:product.station,recipe_json:product.recipe_json,modifiers_json:product.modifiers_json,catalog_version:product.catalog_version,
                                 }
                             })
@@ -988,6 +1016,12 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         )
                         .await?;
                         drop(repository);
+                        for (company,product_id,price,version) in &inventory.price_updates {
+                            if !erpx_commerce_server::public::pos_catalog::update_pos_catalog_price(connection,company,product_id,*price,*version).await.map_err(business)? {
+                                return Err(BusinessError::new(FailureKind::Conflict,"POS_CATALOG_CHANGED","The product price changed. Review the current catalogue.").into());
+                            }
+                        }
+
                         let finance_actor = FinanceActor {
                             user_id: actor.user_id.clone(),
                             holding_id: actor.holding_id.clone(),
@@ -1287,6 +1321,19 @@ impl<C: Clock + Send + Sync + 'static> CashMovementHttpBackend for PosBackend<C>
 }
 
 impl<C: Clock + Send + Sync + 'static> PosWorkspaceHttpBackend for PosBackend<C> {
+    fn read_catalogue<'a>(
+        &'a self,
+        request: PosWorkspaceHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, erpx_pos_server::public::read::PosCatalogueSettingsHttpResponse>
+    {
+        Box::pin(async move {
+            let (proof, selection) = self.context(request.headers)?;
+            self.service
+                .catalogue_settings(request.host, proof, move || Ok(selection))
+                .await
+                .map_err(business)
+        })
+    }
     fn read_front<'a>(
         &'a self,
         request: PosWorkspaceHttpRequest<'a>,

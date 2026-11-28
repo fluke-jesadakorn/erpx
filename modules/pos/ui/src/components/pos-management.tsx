@@ -1,7 +1,7 @@
 "use client";
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import {FormDrawer} from "@erpx/platform-ui/components/dialog";
-import {parsePosOptions} from "../lib/pos-options";
+import {parsePosOptions,parsePosMenuSchedule,parsePosMenuProfiles,posMenuDays,posPriceMinor,type PosMenuSchedule,parsePosCatalogueSettings,type PosCatalogueSettingsView} from "../lib/pos-options";
 import { FormDisclosure } from "@erpx/platform-ui/components/form-disclosure";
 import { ActionLink as UiActionLink } from "@erpx/platform-ui/components/foundation";
 import { Button as UiButton, Field, Select, TextInput } from "@erpx/platform-ui/components/foundation";
@@ -12,7 +12,7 @@ import { workFetch } from "@erpx/work-projection-ui/lib/work-fetch";
 import type { PosWorkspace } from "@erpx/pos-server/public/pos";
 import type {PosRow} from '@erpx/pos-server/public/pos-core';
 import Link from "@erpx/platform-workplace/components/workspace-link";
-import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import styles from "@erpx/pos-ui/components/pos.module.css";
 import { useFrontLanguage } from "@erpx/platform-front/components/front-language";
 import { frontText } from "@erpx/platform-shared-ui/lib/front-language";
@@ -331,13 +331,14 @@ export function Catalog({
   api,
   refresh,
 }: {
-  data: PosWorkspace;
+  data: Pick<PosWorkspace,"products"|"registers"|"currency">;
   busy: boolean;
   send: Send;
   allowRecipes: boolean;
   api: string;
   refresh: () => Promise<void>;
 }) {
+  const [selectedProduct,setSelectedProduct]=useState<Row|null>(null),selectedRef=useRef<Row|null>(null),editVersion=useRef(0);
   const [productId, setProductId] = useState(""),
     [catalogKind, setCatalogKind] = useState("stock"),
     [recipe, setRecipe] = useState<
@@ -350,8 +351,9 @@ export function Catalog({
     >([]),
     [modifiers,setModifiers]=useState<MenuOptionChoice[]>([]),
     [optionGroups,setOptionGroups]=useState<MenuOptionGroup[]|null>(null),
-    [optionError,setOptionError]=useState('');
-  const product = data.products.find((p) => p.id === productId);
+    [optionError,setOptionError]=useState(''),[schedule,setSchedule]=useState<PosMenuSchedule>({}),[scheduleError,setScheduleError]=useState(''),[price,setPrice]=useState('');
+  const product = selectedProduct;
+  const latestProduct=data.products.find(p=>p.id===productId),stale=Boolean(product&&latestProduct&&latestProduct.catalog_version!==product.catalog_version);
   const optionsValid=parsePosOptions(optionGroups===null?modifiers:{version:2,groups:optionGroups})!==null;
   return (
     <FeatureWidget
@@ -366,10 +368,10 @@ export function Catalog({
             value={productId}
             onChange={(e) => {
               const p = data.products.find((p) => p.id === e.target.value);
-              setProductId(e.target.value);
+              setProductId(e.target.value);setSelectedProduct(p??null);selectedRef.current=p??null;editVersion.current++;
               setCatalogKind(s(p ?? {}, "kind") || "stock");
               setRecipe(JSON.parse(s(p ?? {}, "recipe_json") || "[]"));
-              setOptionError('');
+              setOptionError('');setPrice((n(p??{},'price_minor')/100).toFixed(2));const loadedSchedule=parsePosMenuSchedule(s(p??{},'schedule_json')||'{}');setSchedule(loadedSchedule??{});setScheduleError(loadedSchedule?'':'This schedule could not be loaded. Reload before saving.');
               try {
                 const raw:unknown=JSON.parse(s(p??{},"modifiers_json")||"[]");
                 if(!parsePosOptions(raw))throw Error('invalid options');
@@ -394,14 +396,18 @@ export function Catalog({
         </p>
       ) : (
         product && (
-          <FormDrawer appearance="standard" open title={s(product,"name")} onClose={()=>setProductId('')} dismissDisabled={busy}>
+          <FormDrawer appearance="standard" open title={s(product,"name")} onClose={()=>{setProductId('');setSelectedProduct(null);selectedRef.current=null;}} dismissDisabled={busy}>
           <form
             key={`${productId}:${product.catalog_version}`}
             className={`${styles.fields} ${styles.spaced}`}
+            onChangeCapture={()=>{editVersion.current++;}}
             onSubmit={(e) => {
               const f = fields(e);
+              const submittedEditVersion=editVersion.current;
               void send("catalog.save", {
                 productId,
+                ...(typeof product.schedule_json==='string'?{schedule}:{}),
+                ...(posPriceMinor(price)!==n(product,'price_minor')?{priceMinor:posPriceMinor(price),expectedProductVersion:n(product,'version')}:{}),
                 barcode: text(f, "barcode"),
                 category: text(f, "category"),
                 kind: text(f, "kind"),
@@ -412,13 +418,18 @@ export function Catalog({
                 recipe,
                 modifiers:optionGroups===null?modifiers:{version:2,groups:optionGroups},
                 expectedVersion: product.catalog_version,
-              });
+              }).then(receipt=>{if(receipt&&selectedRef.current===product&&editVersion.current===submittedEditVersion){setProductId('');setSelectedProduct(null);selectedRef.current=null;}});
             }}
           >
             <Field orientation="inline" className={styles.check}>
               <TextInput name="enabled" type="checkbox" defaultChecked={Boolean(product.enabled)} />
               เปิดขายใน POS / Enabled for sale
             </Field>
+            <Field>Base price ({data.currency})<TextInput type="number" min="0" step="0.01" value={price} required onChange={e=>setPrice(e.target.value)}/></Field>
+            <MenuScheduleFields value={schedule} onChange={setSchedule} busy={busy}/>
+            {scheduleError&&<p role="alert">{scheduleError}</p>}
+            {stale&&<p role="alert">The saved menu changed. Your draft is retained. Close and reopen this menu to review the current version before saving.</p>}
+            {!parsePosMenuSchedule(schedule)&&<p role="alert">Review the menu schedule and demo source note.</p>}
             <fieldset>
               <legend>จุดขายที่เปิดขาย / Register catalog</legend>
               {data.registers.map((r) => (
@@ -560,7 +571,7 @@ export function Catalog({
               </>
             )}
             {!optionsValid&&<p role="status">Give every choice a name and valid price, and add enough choices to satisfy each group limit.</p>}
-            <Button type="submit" disabled={busy||!!optionError||!optionsValid}>
+            <Button type="submit" disabled={busy||stale||!!optionError||!optionsValid||!!scheduleError||!parsePosMenuSchedule(schedule)||posPriceMinor(price)===null||(posPriceMinor(price)!==n(product,'price_minor')&&n(product,'version')<1)}>
               Save POS product
             </Button>
           </form>
@@ -910,6 +921,73 @@ function RetailSetup({
   );
 }
 
+function NativeCatalogueSettings({api,companyId,busy,send}:{api:string;companyId:string;busy:boolean;send:Send}){
+ const [source,setSource]=useState<PosCatalogueSettingsView|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),mounted=useRef(false),generation=useRef(0);
+ const load=useCallback(async(signal?:AbortSignal)=>{
+  const request=++generation.current;setLoading(true);setError('');
+  try{const response=await workFetch(`${api}/catalogue-settings`,{signal,cache:'no-store'}),body:unknown=await response.json();if(!response.ok)throw Error('The Company menu catalogue could not be read. Reload to retry.');const parsed=parsePosCatalogueSettings((body as {data?:unknown}).data,companyId);if(!parsed)throw Error('The native menu catalogue does not match this Company.');if(mounted.current&&request===generation.current&&!signal?.aborted)setSource(parsed);}
+  catch(cause){if(mounted.current&&request===generation.current&&!signal?.aborted){setSource(null);setError(cause instanceof Error?cause.message:'The menu catalogue is unavailable.');}}
+  finally{if(mounted.current&&request===generation.current&&!signal?.aborted)setLoading(false);}
+ },[api,companyId]);
+ useEffect(()=>{mounted.current=true;const controller=new AbortController();queueMicrotask(()=>{if(!controller.signal.aborted)void load(controller.signal);});return()=>{mounted.current=false;controller.abort();};},[load]);
+ const save:Send=async(op,input,select)=>{const receipt=await send(op,input,select);if(receipt&&mounted.current)await load();return receipt;};
+ return <section aria-label="Company menu catalogue">{error&&<p role="alert">{error}</p>}{loading&&<p role="status">Loading native menu catalogue…</p>}<Button type="button" disabled={busy||loading} onClick={()=>void load()}>Reload catalogue</Button>
+  {source&&(source.products.length?<Catalog data={source} busy={busy||loading} send={save} allowRecipes={source.registers.some(register=>register.mode==='restaurant')} api={api} refresh={()=>load()}/>:<p>No active Company products. Add a product in Commerce before configuring its POS menu.</p>)}
+ </section>;
+}
+
+function MenuScheduleFields({value,onChange,busy,allowProfile=true}:{value:PosMenuSchedule;onChange(value:PosMenuSchedule):void;busy:boolean;allowProfile?:boolean}){
+ const patch=(next:Partial<PosMenuSchedule>)=>onChange({...value,...next});
+ return <fieldset disabled={busy}><legend>Menu hours &amp; demo provenance</legend>
+  {allowProfile&&<Field>Shared schedule profile<TextInput value={value.profileId??''} placeholder="happy-hour" maxLength={80} onChange={e=>patch({profileId:e.target.value||undefined})}/><span>Shared hours are edited once under Menu hours.</span></Field>}
+  <div className={styles.fields}><Field>From (store local time)<TextInput type="time" value={value.availableFromLocal??''} onChange={e=>patch({availableFromLocal:e.target.value||undefined})}/></Field><Field>Until (exclusive)<TextInput type="time" value={value.availableUntilLocal??''} onChange={e=>patch({availableUntilLocal:e.target.value||undefined})}/></Field></div>
+  <p className={styles.muted}>Leave both times empty for all day. An end before the start continues into the following day.</p>
+  <fieldset><legend>Service weekdays</legend>{posMenuDays.map(day=><Field key={day} orientation="inline"><TextInput type="checkbox" checked={(value.daysOfWeek??posMenuDays).includes(day)} onChange={e=>{const days=value.daysOfWeek??[...posMenuDays];patch({daysOfWeek:e.target.checked?[...days,day]:days.filter(current=>current!==day)});}}/>{day.toUpperCase()}</Field>)}</fieldset>
+  <Field orientation="inline"><TextInput type="checkbox" checked={value.disabled??false} onChange={e=>patch({disabled:e.target.checked})}/>Disable this menu schedule</Field>
+  <Field orientation="inline"><TextInput type="checkbox" checked={value.demoDefault??false} onChange={e=>patch({demoDefault:e.target.checked})}/>Demo default — pending restaurant confirmation</Field>
+  <Field>Source or confirmation note<TextInput value={value.provenance??''} maxLength={500} required={value.demoDefault===true} onChange={e=>patch({provenance:e.target.value||undefined})}/></Field>
+ </fieldset>;
+}
+
+/** This editor's version, timezone and profiles come only from the native read.
+ * It does not overlay native fields onto the retained backoffice workspace. */
+function MenuScheduleSettings({api,companyId,busy,send}:{api:string;companyId:string;busy:boolean;send:Send}){
+ type Snapshot={version:number;timezone:string;profiles:Record<string,PosMenuSchedule>};
+ const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[error,setError]=useState(''),[editing,setEditing]=useState(false),[profileId,setProfileId]=useState(''),[originalId,setOriginalId]=useState(''),[rule,setRule]=useState<PosMenuSchedule>({}),[loading,setLoading]=useState(false);
+ const mounted=useRef(false),generation=useRef(0);
+ const load=useCallback(async(signal?:AbortSignal)=>{
+  const request=++generation.current;setLoading(true);setError('');
+  try{
+   const response=await workFetch(`${api}/workspace?tab=settings`,{signal,cache:'no-store'}),body:unknown=await response.json();
+   if(!response.ok)throw Error('Menu hours could not be read. Reload the native settings.');
+   const value=body as {data?:{companyId?:unknown;settings?:{version?:unknown;timezone?:unknown;catalogue_schedules_json?:unknown}}},settings=value.data?.settings,profiles=parsePosMenuProfiles(settings?.catalogue_schedules_json);
+   if(value.data?.companyId!==companyId||!settings||!Number.isSafeInteger(settings.version)||Number(settings.version)<1||typeof settings.timezone!=='string'||!settings.timezone||!profiles)throw Error('The native menu settings do not match this Company.');
+   if(mounted.current&&request===generation.current&&!signal?.aborted)setSnapshot({version:Number(settings.version),timezone:settings.timezone,profiles});
+  }catch(cause){if(mounted.current&&request===generation.current&&!signal?.aborted){setSnapshot(null);setError(cause instanceof Error?cause.message:'Menu hours are unavailable.');}}
+  finally{if(mounted.current&&request===generation.current&&!signal?.aborted)setLoading(false);}
+ },[api,companyId]);
+ useEffect(()=>{mounted.current=true;const controller=new AbortController();queueMicrotask(()=>{if(!controller.signal.aborted)void load(controller.signal);});return()=>{mounted.current=false;controller.abort();};},[load]);
+ const save=async(profiles:Record<string,PosMenuSchedule>)=>{
+  if(!snapshot||busy||!parsePosMenuProfiles(profiles))return;
+  const result=await send('settings.schedules',{expectedVersion:snapshot.version,profiles});
+  if(result&&mounted.current){setEditing(false);await load();}
+ };
+ const validId=/^[A-Za-z0-9_-]{1,80}$/.test(profileId)&&(originalId===profileId||!snapshot?.profiles[profileId]),validRule=parsePosMenuSchedule(rule,false)!==null;
+ return <FeatureWidget title="Menu hours" id="pos-menu-schedules" className={styles.panel}>
+  <p>Shared profiles apply to every linked menu. All hours use {snapshot?.timezone??'the Company timezone'}.</p>
+  {error&&<p role="alert">{error}</p>}{loading&&<p role="status">Loading native menu settings…</p>}
+  {!snapshot&&<Button type="button" disabled={loading||busy} onClick={()=>void load()}>Reload menu hours</Button>}
+  {snapshot&&<><Button type="button" disabled={busy||loading||editing} onClick={()=>void load()}>Reload menu hours</Button><ul>{Object.entries(snapshot.profiles).map(([id,schedule])=><li key={id}><strong>{id}</strong> · {schedule.disabled?'Disabled':`${schedule.availableFromLocal??'00:00'}–${schedule.availableUntilLocal??'end of day'}`} {schedule.demoDefault&&<span> · Demo default — pending restaurant confirmation</span>}<Button type="button" disabled={busy||loading} onClick={()=>{setProfileId(id);setOriginalId(id);setRule(schedule);setEditing(true);}}>Edit hours</Button></li>)}</ul><Button type="button" disabled={busy||loading||Object.keys(snapshot.profiles).length>=20} onClick={()=>{setProfileId('');setOriginalId('');setRule({});setEditing(true);}}>Add schedule profile</Button></>}
+  {editing&&snapshot&&<FormDrawer appearance="standard" open title="Menu schedule profile" onClose={()=>setEditing(false)} dismissDisabled={busy}><form className={styles.fields} onSubmit={e=>{e.preventDefault();if(validId&&validRule)void save({...snapshot.profiles,[profileId]:rule});}}>
+   <Field>Profile ID<TextInput value={profileId} readOnly={Boolean(originalId)} pattern="[A-Za-z0-9_-]{1,80}" maxLength={80} required onChange={e=>setProfileId(e.target.value)}/></Field>
+   <MenuScheduleFields value={rule} onChange={setRule} busy={busy} allowProfile={false}/>
+   {!validRule&&<p role="alert">Choose at least one weekday, valid hours and a source note for demo defaults.</p>}
+   <Button type="submit" disabled={busy||loading||!validId||!validRule}>Save shared menu hours</Button>
+   {snapshot.profiles[profileId]&&<Button type="button" disabled={busy||loading} onClick={()=>{const next={...snapshot.profiles};delete next[profileId];void save(next);}}>Remove unused profile</Button>}
+  </form></FormDrawer>}
+ </FeatureWidget>;
+}
+
 export function Settings({
   data,
   base,
@@ -917,7 +995,6 @@ export function Settings({
   send,
   dailyPosRoot,
   storeMode = true,
-  refresh,
 }: {
   data: PosWorkspace;
   base: string;
@@ -1077,6 +1154,7 @@ export function Settings({
   return (
     <>
       {setupContent}
+      {canConfigure&&!data.branchId&&<MenuScheduleSettings key={`${data.companyId}:${base}`} api={`/api/v1${base}/pos`} companyId={data.companyId} busy={busy} send={send}/>}
       <FeatureWidget id="pos-sales-settings" title="Sales settings" className={styles.panel}>
         <form className={styles.settingsForm} onSubmit={saveSettings}>
           {canConfigure ? <div className={styles.salesSettings}>
@@ -1356,24 +1434,8 @@ export function Settings({
           <p className={styles.muted}>
             Products come from Commerce. Set barcodes, categories and restaurant menu details here.
           </p>
-          {data.products.length ? (
-            <Catalog
-              data={data}
-              busy={busy}
-              send={send}
-              allowRecipes={data.registers.some((row) => row.mode === "restaurant")}
-              api={`/api/v1${base}/pos`}
-              refresh={refresh}
-            />
-          ) : (
-            <section className={styles.panel}>
-              <h2>No active products</h2>
-              <p>
-                Add products in <Link href={canonicalUiHref(`${base}/commerce`)}>Commerce</Link> before configuring
-                barcode details or a restaurant menu.
-              </p>
-            </section>
-          )}
+          <NativeCatalogueSettings key={`${data.companyId}:${base}`} api={`/api/v1${base}/pos`} companyId={data.companyId} busy={busy} send={send}/>
+
         </div>
       </details>}
     </>

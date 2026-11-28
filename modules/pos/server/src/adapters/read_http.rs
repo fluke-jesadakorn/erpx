@@ -41,6 +41,12 @@ pub struct PosFrontWorkspaceHttpResponse {
     pub context: serde_json::Value,
 }
 
+#[derive(Clone, Debug)]
+pub struct PosCatalogueSettingsHttpResponse {
+    pub data: crate::domain::read::PosCatalogueSettings,
+    pub context: serde_json::Value,
+}
+
 impl PosWorkspaceHttpResponse {
     pub fn value(self) -> serde_json::Value {
         serde_json::json!({ "data": self.data, "context": self.context })
@@ -54,6 +60,18 @@ pub trait PosWorkspaceHttpBackend: Send + Sync {
     /// chooses this backend; normal Account authorization still admits reads.
     fn company_id(&self) -> &str;
 
+    fn read_catalogue<'a>(
+        &'a self,
+        _: PosWorkspaceHttpRequest<'a>,
+    ) -> PosWorkspaceHttpFuture<'a, PosCatalogueSettingsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_CATALOGUE_SETTINGS_UNAVAILABLE",
+                "Native catalogue settings are unavailable.",
+            ))
+        })
+    }
     fn read_front<'a>(
         &'a self,
         _: PosWorkspaceHttpRequest<'a>,
@@ -365,7 +383,10 @@ impl PosWorkspaceHttpState {
         holding_slug: &str,
         query: Option<&str>,
     ) -> Response {
-        match self.read_inner(headers, holding_slug, query, false).await {
+        match self
+            .read_inner(headers, holding_slug, query, false, false)
+            .await
+        {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
@@ -377,18 +398,36 @@ impl PosWorkspaceHttpState {
         holding_slug: &str,
         query: Option<&str>,
     ) -> Response {
-        match self.read_inner(headers, holding_slug, query, true).await {
+        match self
+            .read_inner(headers, holding_slug, query, true, false)
+            .await
+        {
             Ok(value) => bounded(value),
             Err(error) => error_response(error),
         }
     }
 
+    pub async fn read_catalogue(
+        &self,
+        headers: &HeaderMap,
+        holding_slug: &str,
+        query: Option<&str>,
+    ) -> Response {
+        match self
+            .read_inner(headers, holding_slug, query, false, true)
+            .await
+        {
+            Ok(value) => bounded(value),
+            Err(error) => error_response(error),
+        }
+    }
     async fn read_inner(
         &self,
         headers: &HeaderMap,
         holding_slug: &str,
         query: Option<&str>,
         front: bool,
+        catalogue: bool,
     ) -> Result<serde_json::Value, BusinessError> {
         let host = unique_header(headers, header::HOST.as_str())?
             .filter(|value| !value.is_empty())
@@ -404,6 +443,9 @@ impl PosWorkspaceHttpState {
             .is_some_and(|value| value != target.origin)
         {
             return Err(origin_forbidden());
+        }
+        if catalogue && query.is_some_and(|query| !query.is_empty()) {
+            return Err(request_invalid());
         }
         let query = parse_query(query)?;
         if front
@@ -425,7 +467,13 @@ impl PosWorkspaceHttpState {
             query,
             headers,
         };
-        let response = if front {
+        let response = if catalogue {
+            let response = target.backend.read_catalogue(request).await?;
+            PosWorkspaceHttpResponse {
+                data: serde_json::to_value(response.data).map_err(|_| source_invalid())?,
+                context: response.context,
+            }
+        } else if front {
             let response = target.backend.read_front(request).await?;
             PosWorkspaceHttpResponse {
                 data: serde_json::to_value(response.data).map_err(|_| source_invalid())?,
@@ -434,7 +482,7 @@ impl PosWorkspaceHttpState {
         } else {
             target.backend.read(request).await?
         };
-        if (!front && !valid_data(&response.data))
+        if (!front && !catalogue && !valid_data(&response.data))
             || !response.context.is_object()
             || response
                 .data
@@ -489,6 +537,10 @@ fn bounded(value: serde_json::Value) -> Response {
 pub fn pos_workspace_router(targets: Vec<PosWorkspaceHttpTarget>) -> Result<Router, BusinessError> {
     Ok(Router::new()
         .route(
+            "/api/v1/holdings/{holding_slug}/pos/catalogue-settings",
+            get(read_catalogue_settings),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/pos/workspace",
             get(read_workspace),
         )
@@ -516,5 +568,15 @@ async fn read_workspace(
 ) -> Response {
     state
         .read(request.headers(), &slug, request.uri().query())
+        .await
+}
+
+async fn read_catalogue_settings(
+    State(state): State<Arc<PosWorkspaceHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    state
+        .read_catalogue(request.headers(), &slug, request.uri().query())
         .await
 }

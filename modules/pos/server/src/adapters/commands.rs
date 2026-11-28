@@ -9,6 +9,7 @@ use crate::domain::commands::{
     PosLineSplitRow, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosRefund,
     PosRefundDetail, PosRefundLineRow, PosRegister, PosSale, PosSettings, PosSettledPayment,
     PosShift, RefundRequestInput, RegisterSaveInput, SaleCreateInput, SettingsSaveInput,
+    SettingsSchedulesInput,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -144,6 +145,51 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             crate::adapters::read::company_business_date(self.connection, company, now).await
         })
     }
+    fn business_local_time<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        now: TimestampMillis,
+    ) -> Fut<'a, crate::domain::schedule::PosMenuLocalTime> {
+        Box::pin(async move {
+            self.ready().await?;
+            let row:Option<(i32,i32)>=sqlx::query_as("SELECT (extract(isodow FROM company_clock.stamp)::int-1),(extract(hour FROM company_clock.stamp)::int*60+extract(minute FROM company_clock.stamp)::int) FROM pos_settings s JOIN pg_timezone_names z ON z.name=s.timezone CROSS JOIN LATERAL(SELECT to_timestamp($2::bigint::double precision/1000.0) AT TIME ZONE z.name stamp) company_clock WHERE s.company_id=$1")
+                .bind(company.as_str()).bind(now.get()).fetch_optional(&mut *self.connection).await?;
+            let (weekday, minute) = row.ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_TIMEZONE_INVALID",
+                    "Choose a valid Company IANA timezone.",
+                )
+            })?;
+            Ok(crate::domain::schedule::PosMenuLocalTime {
+                weekday: crate::domain::schedule::PosMenuWeekday::from_monday_index(weekday as u8)
+                    .ok_or_else(crate::domain::commands::source_invalid)?,
+                minute: u16::try_from(minute)
+                    .map_err(|_| crate::domain::commands::source_invalid())?,
+            })
+        })
+    }
+    fn save_schedule_profiles<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        input: &'a SettingsSchedulesInput,
+    ) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            let profiles =
+                crate::domain::schedule::parse_menu_schedule_profiles(&input.profiles_json)?;
+            let references:Vec<String>=sqlx::query_scalar("SELECT DISTINCT schedule_json::jsonb->>'profileId' FROM pos_catalog WHERE company_id=$1 AND schedule_json::jsonb->>'profileId' IS NOT NULL")
+                .bind(company.as_str()).fetch_all(&mut *self.connection).await?;
+            if references.iter().any(|id| !profiles.contains_key(id)) {
+                return Err(BusinessError::invalid(
+                    "POS_SCHEDULE_PROFILE_IN_USE",
+                    "Keep every schedule profile used by the catalogue.",
+                )
+                .into());
+            }
+            Ok(sqlx::query("UPDATE pos_settings SET catalogue_schedules_json=$1,version=version+1 WHERE company_id=$2 AND version=$3")
+                .bind(&input.profiles_json).bind(company.as_str()).bind(input.expected_version).execute(&mut *self.connection).await?.rows_affected()==1)
+        })
+    }
     fn same_person<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -167,7 +213,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
         Box::pin(async move {
             self.ready().await?;
             let row = sqlx::query(
-                "SELECT enabled,currency,cashier_discount_bps,accounts_json,accounting_approved_by,accounting_prepared_by,version \
+                "SELECT enabled,currency,cashier_discount_bps,accounts_json,accounting_approved_by,accounting_prepared_by,catalogue_schedules_json,version \
                  FROM pos_settings WHERE company_id=$1",
             )
             .bind(company.as_str())
@@ -175,6 +221,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .await?;
             row.map(|row| {
                 Ok::<_, Error>(PosSettings {
+                    catalogue_schedules_json: row.try_get("catalogue_schedules_json")?,
                     enabled: row.try_get("enabled")?,
                     currency: row.try_get("currency")?,
                     cashier_discount_bps: row.try_get("cashier_discount_bps")?,
@@ -248,12 +295,12 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 Some(input.barcode.as_str())
             };
             if previous.is_none() {
-                sqlx::query("INSERT INTO pos_catalog(product_id,company_id,barcode,category,kind,station,recipe_json,modifiers_json,tax_inclusive,enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
-                    .bind(&input.product_id).bind(actor.company_id.as_str()).bind(barcode).bind(&input.category).bind(&input.kind).bind(&input.station).bind(&input.recipe_json).bind(&input.modifiers_json).bind(input.tax_inclusive).bind(input.enabled)
+                sqlx::query("INSERT INTO pos_catalog(product_id,company_id,barcode,category,kind,station,recipe_json,modifiers_json,tax_inclusive,enabled,schedule_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,'{}'))")
+                    .bind(&input.product_id).bind(actor.company_id.as_str()).bind(barcode).bind(&input.category).bind(&input.kind).bind(&input.station).bind(&input.recipe_json).bind(&input.modifiers_json).bind(input.tax_inclusive).bind(input.enabled).bind(input.schedule_json.as_deref())
                     .execute(&mut *self.connection).await?;
             } else {
-                let changed = sqlx::query("UPDATE pos_catalog SET barcode=$3,category=$4,kind=$5,station=$6,recipe_json=$7,modifiers_json=$8,tax_inclusive=$9,enabled=$10,image_id=CASE WHEN $11 THEN NULL ELSE image_id END,version=version+1 WHERE product_id=$1 AND company_id=$2 AND version=$12")
-                    .bind(&input.product_id).bind(actor.company_id.as_str()).bind(barcode).bind(&input.category).bind(&input.kind).bind(&input.station).bind(&input.recipe_json).bind(&input.modifiers_json).bind(input.tax_inclusive).bind(input.enabled).bind(input.image_specified).bind(input.expected_version)
+                let changed = sqlx::query("UPDATE pos_catalog SET barcode=$3,category=$4,kind=$5,station=$6,recipe_json=$7,modifiers_json=$8,tax_inclusive=$9,enabled=$10,image_id=CASE WHEN $11 THEN NULL ELSE image_id END,schedule_json=COALESCE($13,schedule_json),version=version+1 WHERE product_id=$1 AND company_id=$2 AND version=$12")
+                    .bind(&input.product_id).bind(actor.company_id.as_str()).bind(barcode).bind(&input.category).bind(&input.kind).bind(&input.station).bind(&input.recipe_json).bind(&input.modifiers_json).bind(input.tax_inclusive).bind(input.enabled).bind(input.image_specified).bind(input.expected_version).bind(input.schedule_json.as_deref())
                     .execute(&mut *self.connection).await?.rows_affected();
                 if changed != 1 {
                     return Ok(false);
@@ -1074,7 +1121,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
         Box::pin(async move {
             self.ready().await?;
             let row = sqlx::query(
-                "SELECT l.id,l.product_id,l.fulfillment_id,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.note,f.state fulfillment_state FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.id=$1 AND l.sale_id=$2 FOR UPDATE OF l,f",
+                "SELECT l.id,l.product_id,l.quantity_milli,l.fulfillment_id,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.note,f.state fulfillment_state FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.id=$1 AND l.sale_id=$2 FOR UPDATE OF l,f",
             )
             .bind(line_id)
             .bind(sale_id)
@@ -1082,6 +1129,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .await?;
             row.map(|row| {
                 Ok::<_, Error>(PosLineDetail {
+                    quantity_milli:row.try_get("quantity_milli")?,
                     id: row.try_get("id")?,
                     product_id: row.try_get("product_id")?,
                     fulfillment_id: row.try_get("fulfillment_id")?,

@@ -365,14 +365,14 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                                 type="submit"
                                 variant="plain"
                                 disabled={
-                                  !sale || busy || !can("pos.sell") || sale.state === "completed"
+                                  p.schedule_available===false || !sale || busy || !can("pos.sell") || sale.state === "completed"
                                 }
                                 className={styles.product}
                                 key={s(p, "id")}
                                 onClick={() => setProduct(p)}
                               >
                                 <span className={styles.muted}>{s(p, "sku")}</span>
-                                <strong>{s(p, "name")}</strong>
+                                <strong>{s(p, "name")}</strong>{p.demo_default===true&&<span>Demo default — pending restaurant confirmation</span>}{p.schedule_available===false&&<span>{s(p,"availability_reason")}</span>}
                                 <span>{money(n(p, "price_minor"))}</span>
                                 <span className={styles.muted}>
                                   {stock && n(stock, "quality_held")
@@ -435,7 +435,7 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                               <PosOptionFields catalog={optionCatalog} selections={optionSelections} onChange={selections=>setOptionEntry({productId:s(product,'id'),selections})} money={money}/>
                               {!optionValidation.valid&&<p role="status">Complete the required selections within each group limit.</p>}
                               <div className={styles.actions}>
-                                <Button type="submit" disabled={busy || !online || !optionValidation.valid}>
+                                <Button type="submit" disabled={product.schedule_available===false || busy || !online || !optionValidation.valid}>
                                   Add to sale
                                 </Button>
                                 <Button secondary onClick={closeProduct}>

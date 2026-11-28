@@ -9,3 +9,7 @@ pub use crate::adapters::pos_catalog::{
 pub use crate::adapters::pos_catalog::{
     read_pos_setup_currency, read_pos_setup_products, read_pos_setup_warehouse,
 };
+
+pub use crate::adapters::pos_catalog::update_pos_catalog_price;
+
+pub use crate::adapters::pos_catalog::read_pos_catalogue_settings_products;

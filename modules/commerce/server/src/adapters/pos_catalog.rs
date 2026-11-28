@@ -10,6 +10,7 @@ type Error = PgTransactionError<BusinessError>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosCatalogProduct {
+    pub schedule_json:String,
     pub id: String,
     pub name: String,
     pub price_minor: i64,
@@ -66,7 +67,7 @@ pub async fn read_pos_catalog_product(
         "SELECT p.id,p.name,p.price_minor,p.tax_bps,COALESCE(c.kind,'stock') kind,\
          COALESCE(c.station,'Kitchen') station,COALESCE(c.recipe_json,'[]') recipe_json,\
          COALESCE(c.modifiers_json,'[]') modifiers_json,COALESCE(c.tax_inclusive,false) tax_inclusive,\
-         COALESCE(c.version,0) catalog_version \
+         COALESCE(c.version,0) catalog_version,c.schedule_json \
          FROM commerce_products p \
          JOIN pos_catalog c ON c.product_id=p.id AND c.company_id=p.company_id AND c.enabled=true \
          JOIN pos_register_catalog rc ON rc.product_id=c.product_id AND rc.register_id=$3 AND rc.enabled=true \
@@ -80,6 +81,7 @@ pub async fn read_pos_catalog_product(
     .await?;
     let Some(row) = row else { return Ok(None) };
     let product = PosCatalogProduct {
+        schedule_json:row.try_get("schedule_json")?,
         id: row.try_get("id")?,
         name: row.try_get("name")?,
         price_minor: row.try_get("price_minor")?,
@@ -215,4 +217,49 @@ impl PosFrontWarehouseSource {
     pub fn to_wire(&self) -> serde_json::Value {
         serde_json::json!({"id":self.id,"company_id":self.company_id,"branch_id":self.branch_id,"name":self.name,"version":self.version})
     }
+}
+
+/// Guard the Commerce-owned base price in the caller's native transaction.
+pub async fn update_pos_catalog_price(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    product_id: &str,
+    price_minor: i64,
+    expected_version: i64,
+) -> Result<bool, Error> {
+    if !connection.is_in_transaction() {
+        return Err(transaction_required().into());
+    }
+    if !(0..=9_007_199_254_740_991).contains(&price_minor) || expected_version < 1 {
+        return Err(changed().into());
+    }
+    Ok(sqlx::query("UPDATE commerce_products SET price_minor=$1,version=version+1 WHERE id=$2 AND company_id=$3 AND version=$4 AND status='active'")
+        .bind(price_minor).bind(product_id).bind(company.as_str()).bind(expected_version).execute(connection).await?.rows_affected()==1)
+}
+
+/// All active Company products for the native POS configurator, including
+/// products that have no POS catalogue row yet. No cost or posting fields.
+pub async fn read_pos_catalogue_settings_products(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+) -> Result<Vec<PosFrontProductSource>, Error> {
+    if !connection.is_in_transaction() {
+        return Err(transaction_required().into());
+    }
+    let rows=sqlx::query("SELECT id,company_id,sku,name,unit,price_minor,tax_bps,version FROM commerce_products WHERE company_id=$1 AND status='active' ORDER BY name,id LIMIT 1001")
+        .bind(company.as_str()).fetch_all(connection).await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(PosFrontProductSource {
+                id: row.try_get("id")?,
+                company_id: row.try_get("company_id")?,
+                sku: row.try_get("sku")?,
+                name: row.try_get("name")?,
+                unit: row.try_get("unit")?,
+                price_minor: row.try_get("price_minor")?,
+                tax_bps: row.try_get("tax_bps")?,
+                version: row.try_get("version")?,
+            })
+        })
+        .collect()
 }

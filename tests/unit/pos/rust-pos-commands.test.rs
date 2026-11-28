@@ -34,6 +34,7 @@ fn actor() -> PosActor {
 }
 fn settings() -> PosSettings {
     PosSettings {
+        catalogue_schedules_json:"{}".into(),
         enabled: true,
         currency: "THB".into(),
         cashier_discount_bps: 0,
@@ -2344,4 +2345,100 @@ fn accounting_prepare_keeps_its_original_operation_and_receipt_identity() {
     seller.permissions = vec!["pos.accounting.approve".into()];
     assert!(seller.require_accounting_approve(NOW).is_ok());
     assert!(seller.require_approve(NOW).is_err());
+}
+
+#[test]
+fn menu_hours_use_inclusive_start_exclusive_end_and_previous_service_day_overnight() {
+    use erpx_pos_server::public::commands::{
+        PosMenuLocalTime as Local, PosMenuSchedule as Rule, PosMenuWeekday as Day,
+        parse_menu_schedule_profiles,
+    };
+    let profiles=parse_menu_schedule_profiles(r#"{"happy-hour":{"availableFromLocal":"15:00","availableUntilLocal":"18:00","daysOfWeek":["mon","fri"],"demoDefault":true,"provenance":"Demo hours pending restaurant confirmation"}}"#).unwrap();
+    let rule = Rule::parse(r#"{"profileId":"happy-hour"}"#).unwrap();
+    for (day, minute, available) in [
+        (Day::Fri, 899, false),
+        (Day::Fri, 900, true),
+        (Day::Fri, 1079, true),
+        (Day::Fri, 1080, false),
+        (Day::Sat, 960, false),
+    ] {
+        let status = rule
+            .availability(
+                &profiles,
+                Some(Local {
+                    weekday: day,
+                    minute,
+                }),
+            )
+            .unwrap();
+        assert_eq!(status.available, available);
+        assert!(status.demo_default);
+        assert_eq!(status.provenance.len(), 1);
+    }
+    let overnight = Rule::parse(
+        r#"{"availableFromLocal":"22:00","availableUntilLocal":"02:00","daysOfWeek":["fri"]}"#,
+    )
+    .unwrap();
+    let empty = Default::default();
+    for (day, minute, available) in [
+        (Day::Fri, 1320, true),
+        (Day::Sat, 119, true),
+        (Day::Sat, 120, false),
+        (Day::Sat, 1320, false),
+        (Day::Fri, 60, false),
+    ] {
+        assert_eq!(
+            overnight
+                .availability(
+                    &empty,
+                    Some(Local {
+                        weekday: day,
+                        minute
+                    })
+                )
+                .unwrap()
+                .available,
+            available
+        );
+    }
+    assert!(!rule.availability(&empty, None).unwrap().available);
+    assert!(
+        Rule::parse("{}")
+            .unwrap()
+            .availability(&empty, None)
+            .unwrap()
+            .available
+    );
+    assert!(
+        Rule::parse(r#"{"demoDefault":true,"provenance":"Demo price, pending confirmation"}"#)
+            .unwrap()
+            .availability(&empty, None)
+            .unwrap()
+            .demo_default
+    );
+}
+
+#[test]
+fn menu_schedule_parsers_reject_unknown_invalid_or_recursive_profile_configuration() {
+    use erpx_pos_server::public::commands::{PosMenuSchedule, parse_menu_schedule_profiles};
+    for raw in [
+        "[]",
+        r#"{"timezone":"UTC"}"#,
+        r#"{"availableFromLocal":"24:00"}"#,
+        r#"{"availableFromLocal":"15:00","availableUntilLocal":"15:00"}"#,
+        r#"{"daysOfWeek":[]}"#,
+        r#"{"daysOfWeek":["mon","mon"]}"#,
+        r#"{"daysOfWeek":["monday"]}"#,
+        r#"{"demoDefault":true}"#,
+        r#"{"disabled":"true"}"#,
+        r#"{"profileId":"../foreign"}"#,
+    ] {
+        assert_eq!(
+            PosMenuSchedule::parse(raw).unwrap_err().code,
+            "POS_SCHEDULE_INVALID",
+            "{raw}"
+        );
+    }
+    assert!(parse_menu_schedule_profiles(r#"{"a":{"profileId":"b"},"b":{}}"#).is_err());
+    assert!(parse_menu_schedule_profiles(r#"{"unknown":null}"#).is_err());
 }

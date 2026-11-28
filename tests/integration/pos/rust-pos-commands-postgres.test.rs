@@ -944,6 +944,7 @@ fn non_serializable_transaction_fails_closed() {
 
 fn service_catalog() -> PosCatalogProduct {
     PosCatalogProduct {
+        schedule_json:"{}".into(),
         id: "service".into(),
         name: "Service".into(),
         price_minor: 10_000,
@@ -1004,7 +1005,7 @@ fn sale_add_and_update_line_write_the_line_totals_and_versions() {
                 "sale-update-key-0001",
                 serde_json::json!({"id":"sale-add","expectedVersion":2,"lineId":line_id,"quantityMilli":3000,"discountMinor":0,"note":"Updated line"}),
             );
-            let updated = run(&pool, actor("manager"), update).await.unwrap();
+            let updated = run_with_catalog(&pool, actor("manager"), update,Some(PosCatalogSnapshot{register_id:"register".into(),product:service_catalog()})).await.unwrap();
             assert_eq!(updated.id, "sale-add");
             assert_eq!(updated.version, Some(3));
             let updated_line: (i64, i64, i64) = sqlx::query_as(
@@ -1786,4 +1787,67 @@ fn day_close_receipt_sha256_roundtrip_conflict_and_rollback() {
         {let mut repo=PgPosDayClose::new(&mut tx);repo.lock_company("company").await.unwrap();assert_eq!(repo.replay_receipt(&identity).await.unwrap().unwrap().as_str(),r#"{"id":"close","guestAccountId":"legacy"}"#);}
         tx.rollback().await.unwrap();
     }));
+}
+
+#[test]
+fn native_menu_clock_uses_company_iana_timezone_across_both_los_angeles_dst_boundaries() {
+    use erpx_pos_server::public::commands::{PosCommandRepository, PosMenuWeekday};
+    with_database(|pool| async move {
+        setup(&pool).await;
+        sqlx::query(
+            "UPDATE pos_settings SET timezone='America/Los_Angeles' WHERE company_id='company'",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let times = PgUnitOfWork::new(pool.clone())
+            .run::<Vec<erpx_pos_server::public::commands::PosMenuLocalTime>, BusinessError, _>(
+                TransactionOptions::default(),
+                move |connection| {
+                    Box::pin(async move {
+                        let company = CompanyId::new("company").unwrap();
+                        let mut repository = PgPosCommandRepository::new(connection);
+                        let mut times = Vec::new();
+                        for stamp in [
+                            1_805_018_340_000,
+                            1_805_018_400_000,
+                            1_825_576_200_000,
+                            1_825_579_800_000,
+                            1_825_581_600_000,
+                        ] {
+                            times.push(
+                                repository
+                                    .business_local_time(&company, TimestampMillis::new(stamp))
+                                    .await?,
+                            );
+                        }
+                        Ok(times)
+                    })
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            times.iter().map(|time| time.minute).collect::<Vec<_>>(),
+            vec![119, 180, 90, 90, 120]
+        );
+        assert!(times.iter().all(|time| time.weekday == PosMenuWeekday::Sun));
+        sqlx::query("UPDATE pos_settings SET timezone='Invalid/Zone' WHERE company_id='company'")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let error = PgUnitOfWork::new(pool.clone())
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |connection| {
+                Box::pin(async move {
+                    let company = CompanyId::new("company").unwrap();
+                    PgPosCommandRepository::new(connection)
+                        .business_local_time(&company, NOW)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(business(error).code, "POS_TIMEZONE_INVALID");
+    });
 }

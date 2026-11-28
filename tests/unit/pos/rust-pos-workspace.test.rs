@@ -43,6 +43,7 @@ fn register() -> PosRegisterRow {
 
 fn settings() -> PosSettingsRow {
     PosSettingsRow {
+        catalogue_schedules_json:"{}".into(),
         enabled: true,
         currency: "THB".into(),
         timezone: "Asia/Bangkok".into(),

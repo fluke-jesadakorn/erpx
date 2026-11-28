@@ -414,6 +414,7 @@ export function StandardPosSaleWorkspace({
     const submittedFields=submittedForm?JSON.stringify(Array.from(new FormData(submittedForm))):null;
     const unchanged=()=>(completion?completion.current():latestChosen.current===product)&&(!submittedForm||submittedForm.isConnected&&JSON.stringify(Array.from(new FormData(submittedForm)))===submittedFields);
     setLocalError("");
+    if(product.schedule_available===false){setLocalError(s(product,"availability_reason")||t("เมนูอยู่นอกเวลาขาย","This menu is outside its service hours."));return;}
     const selection=validatePosOptionSelections(parsePosOptions(s(product,"modifiers_json")||"[]"),input.modifierSelections??posSelectionsFromLegacy(input.modifierIds));
     if(!selection.valid){chooseProduct(product);setLocalError(t("กรุณาเลือกตัวเลือกเมนูให้ครบก่อนเพิ่ม","Complete the menu options before adding this item."));return;}
     const draft: Draft = {
@@ -741,7 +742,7 @@ export function StandardPosSaleWorkspace({
                   clientManaged type="submit"
                   variant="primary"
                   className={styles.button}
-                  disabled={!optionValidation.valid || busy || (!!sale && !editable) || data.purchases && (!data.purchases["pos.sales"].newWork || chosen?.kind === "recipe" && !data.purchases["pos.restaurant"].newWork)}
+                  disabled={chosen.schedule_available===false || !optionValidation.valid || busy || (!!sale && !editable) || data.purchases && (!data.purchases["pos.sales"].newWork || chosen?.kind === "recipe" && !data.purchases["pos.restaurant"].newWork)}
                 >
                   {t("เพิ่มเข้าตะกร้า", "Add to cart")}
                 </Button>
@@ -759,6 +760,7 @@ export function StandardPosSaleWorkspace({
                     busy ||
                     !!data.purchases && (!data.purchases["pos.sales"].newWork || product.kind === "recipe" && !data.purchases["pos.restaurant"].newWork) ||
                     (online && !shift) ||
+                    product.schedule_available===false ||
                     (online && available(product) <= 0) ||
                     (!!sale && !editable)
                   }
@@ -770,6 +772,8 @@ export function StandardPosSaleWorkspace({
                     name={s(product, "name")}
                   />
                   <strong>{s(product, "name")}</strong>
+                  {product.demo_default===true&&<span>{t("ค่าเดโม — รอร้านยืนยัน","Demo default — pending restaurant confirmation")}</span>}
+                  {product.schedule_available===false&&<span>{s(product,"availability_reason")}</span>}
                   <span className={styles.productPrice}>{money(n(product, "price_minor"))}</span>
                   <span className={styles.productTax}>
                     {product.tax_inclusive

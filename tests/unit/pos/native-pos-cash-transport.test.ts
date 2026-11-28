@@ -243,7 +243,7 @@ describe('native POS cash command transport',()=>{
     'sale.create','sale.add','sale.update_line','sale.customer','sale.move_table','sale.remove',
     'sale.discount','sale.merge','sale.split','payment.create','payment.verify_transfer','payment.cancel_transfer','sale.complete','sale.hold','sale.resume','sale.cancel','sale.approve_discount',
     'refund.request','refund.approve','refund.reject',
-    'settings.operations','accounting.approve','table.create',
+    'settings.operations','settings.schedules','accounting.approve','table.create',
     'settings.save','accounting.prepare','register.save','catalog.save',
   ]);
   expect(nativePosCommandCapability('shift.open')).toEqual({capability:'pos.shifts',purpose:'new-work'});

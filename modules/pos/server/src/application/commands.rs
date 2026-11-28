@@ -4,6 +4,7 @@
 //! Commerce/Inventory stock and PMS room-charge facts are explicit ports; no
 //! cross-owner SQL is constructed here.
 #![allow(clippy::too_many_arguments)]
+use crate::domain::commands::PosCatalogProduct;
 use crate::domain::commands::{
     AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
     PaymentCreateInput, PaymentVerifyTransferInput, PosAcknowledgement, PosActor,
@@ -18,10 +19,11 @@ use crate::domain::commands::{
     PosStockRow, RefundApproveInput, RefundRejectInput, RefundRequestInput, RegisterSaveInput,
     SaleAddInput, SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
     SaleMergeInput, SaleMoveTableInput, SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput,
-    SaleVersionInput, SettingsOperationsInput, SettingsSaveInput, ShiftCloseInput, ShiftOpenInput,
-    ShiftReviewInput, TableCreateInput, accounting_review_required, conflict, day_closed,
-    idempotency_conflict, independent_review, not_found, parse_receipt_result, period_closed,
-    request_invalid, setup_required, source_invalid, valid_uuid, version_conflict,
+    SaleVersionInput, SettingsOperationsInput, SettingsSaveInput, SettingsSchedulesInput,
+    ShiftCloseInput, ShiftOpenInput, ShiftReviewInput, TableCreateInput,
+    accounting_review_required, conflict, day_closed, idempotency_conflict, independent_review,
+    not_found, parse_receipt_result, period_closed, request_invalid, setup_required,
+    source_invalid, valid_uuid, version_conflict,
 };
 use crate::domain::options::{modifier_recipe_parts, select_modifiers};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -58,6 +60,36 @@ pub trait PosCommandRepository: Send {
         company: &'a CompanyId,
         now: TimestampMillis,
     ) -> PosFuture<'a, String, Self::Error>;
+    fn business_local_time<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, crate::domain::schedule::PosMenuLocalTime, Self::Error> {
+        let _ = (company, now);
+        Box::pin(async {
+            Err(BusinessError::new(
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
+                "POS_SCHEDULE_CLOCK_UNAVAILABLE",
+                "The Company menu clock is unavailable.",
+            )
+            .into())
+        })
+    }
+    fn save_schedule_profiles<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        input: &'a SettingsSchedulesInput,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (company, input);
+        Box::pin(async {
+            Err(BusinessError::new(
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
+                "POS_SCHEDULE_SETTINGS_UNAVAILABLE",
+                "Menu schedule settings are unavailable.",
+            )
+            .into())
+        })
+    }
     fn same_person<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -661,6 +693,23 @@ pub trait PosFinancePort: Send {
     ) -> PosFuture<'a, ()>;
 }
 pub trait PosInventoryPort: Send {
+    fn update_catalog_price<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        product_id: &'a str,
+        price_minor: i64,
+        expected_version: i64,
+    ) -> PosFuture<'a, ()> {
+        let _ = (company, product_id, price_minor, expected_version);
+        Box::pin(async {
+            Err(BusinessError::new(
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
+                "POS_PRICE_UPDATE_UNAVAILABLE",
+                "Native product price changes are unavailable.",
+            ))
+        })
+    }
+
     fn setup_products<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -955,6 +1004,7 @@ where
         PosOperation::CatalogSave
         | PosOperation::RegisterSave
         | PosOperation::SettingsOperations
+        | PosOperation::SettingsSchedules
         | PosOperation::TableCreate => {
             actor.require_configure(now)?;
         }
@@ -1044,6 +1094,19 @@ where
         }
         PosCommandInput::SettingsSave(input) => {
             settings_save(actor, input, repository, finance).await?
+        }
+        PosCommandInput::SettingsSchedules(input) => {
+            actor.require_company_settings()?;
+            if !repository
+                .save_schedule_profiles(&actor.company_id, input)
+                .await?
+            {
+                return Err(version_conflict().into());
+            }
+            PosResult::new(
+                actor.company_id.as_str().to_owned(),
+                Some(input.expected_version + 1),
+            )
         }
         PosCommandInput::SettingsOperations(input) => {
             settings_operations(actor, input, repository).await?
@@ -1809,10 +1872,37 @@ async fn catalog_save<R: PosCommandRepository, I: PosInventoryPort>(
         )
         .into());
     }
+    if let Some(schedule) = &input.schedule_json {
+        let rule = crate::domain::schedule::PosMenuSchedule::parse(schedule)?;
+        if let Some(id) = &rule.profile_id {
+            let settings = repository
+                .settings(&actor.company_id)
+                .await?
+                .ok_or_else(setup_required)?;
+            let profiles = crate::domain::schedule::parse_menu_schedule_profiles(
+                &settings.catalogue_schedules_json,
+            )?;
+            if !profiles.contains_key(id) {
+                return Err(request_invalid(
+                    "POS_SCHEDULE_PROFILE_REQUIRED",
+                    "Choose an existing Company menu schedule profile.",
+                )
+                .into());
+            }
+        }
+    }
+    if let (Some(price), Some(version)) = (input.price_minor, input.expected_product_version) {
+        inventory
+            .update_catalog_price(&actor.company_id, &input.product_id, price, version)
+            .await?;
+    }
     if !repository.save_catalog(actor, input).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult::new(input.product_id.clone(), Some(input.expected_version + 1)))
+    Ok(PosResult::new(
+        input.product_id.clone(),
+        Some(input.expected_version + 1),
+    ))
 }
 
 async fn register_save<R: PosCommandRepository, I: PosInventoryPort>(
@@ -2089,6 +2179,41 @@ fn portion_of(total: i64, previous: i64, quantity: i64, whole: i64) -> Result<i6
         .ok_or_else(|| request_invalid("POS_SPLIT_INVALID", "Review the split quantity."))
 }
 
+async fn ensure_menu_available<R: PosCommandRepository>(
+    actor: &PosActor,
+    product: &PosCatalogProduct,
+    repository: &mut R,
+    now: TimestampMillis,
+) -> Result<(), R::Error> {
+    let rule = crate::domain::schedule::PosMenuSchedule::parse(&product.schedule_json)?;
+    let profiles = if rule.profile_id.is_some() {
+        let settings = repository
+            .settings(&actor.company_id)
+            .await?
+            .ok_or_else(setup_required)?;
+        crate::domain::schedule::parse_menu_schedule_profiles(&settings.catalogue_schedules_json)?
+    } else {
+        Default::default()
+    };
+    let local = if rule.requires_clock(&profiles) {
+        Some(
+            repository
+                .business_local_time(&actor.company_id, now)
+                .await?,
+        )
+    } else {
+        None
+    };
+    if !rule.availability(&profiles, local)?.available {
+        return Err(request_invalid(
+            "POS_PRODUCT_UNAVAILABLE",
+            "This menu is unavailable at the current store time. Review its schedule in settings.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 async fn sale_add<R>(
     actor: &PosActor,
     input: &SaleAddInput,
@@ -2126,6 +2251,7 @@ where
         .into());
     }
     let product = &snapshot.product;
+    ensure_menu_available(actor,product,repository,now).await?;
     if input
         .expected_catalog_version
         .is_some_and(|version| version != product.catalog_version)
@@ -2265,6 +2391,11 @@ where
         )
         .into());
     }
+    if input.modifier_ids.is_none()&&input.modifier_selections.is_none()&&input.quantity_milli>line.quantity_milli {
+        let product=&catalog.filter(|snapshot|snapshot.register_id==sale.register_id&&snapshot.product.id==line.product_id)
+            .ok_or_else(||request_invalid("POS_PRODUCT_UNAVAILABLE","This menu is no longer available for additional quantities."))?.product;
+        ensure_menu_available(actor,product,repository,now).await?;
+    }
     if input.modifier_ids.is_some() || input.modifier_selections.is_some() {
         let product = &catalog
             .filter(|snapshot| {
@@ -2277,6 +2408,7 @@ where
                 )
             })?
             .product;
+        ensure_menu_available(actor,product,repository,now).await?;
         if input.expected_price_minor != Some(product.price_minor)
             || input.expected_catalog_version != Some(product.catalog_version)
         {

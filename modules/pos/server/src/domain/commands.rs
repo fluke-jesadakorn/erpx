@@ -176,6 +176,7 @@ pub enum PosOperation {
     SettingsSave,
     AccountingPrepare,
     SettingsOperations,
+    SettingsSchedules,
     AccountingApprove,
     TableCreate,
     SaleApproveDiscount,
@@ -212,6 +213,7 @@ impl PosOperation {
             OPERATION_SETTINGS_SAVE => Self::SettingsSave,
             "accounting.prepare" => Self::AccountingPrepare,
             OPERATION_SETTINGS_OPERATIONS => Self::SettingsOperations,
+            "settings.schedules" => Self::SettingsSchedules,
             OPERATION_ACCOUNTING_APPROVE => Self::AccountingApprove,
             OPERATION_TABLE_CREATE => Self::TableCreate,
             OPERATION_SALE_APPROVE_DISCOUNT => Self::SaleApproveDiscount,
@@ -248,6 +250,7 @@ impl PosOperation {
             Self::SettingsSave => OPERATION_SETTINGS_SAVE,
             Self::AccountingPrepare => "accounting.prepare",
             Self::SettingsOperations => OPERATION_SETTINGS_OPERATIONS,
+            Self::SettingsSchedules => "settings.schedules",
             Self::AccountingApprove => OPERATION_ACCOUNTING_APPROVE,
             Self::TableCreate => OPERATION_TABLE_CREATE,
             Self::SaleApproveDiscount => OPERATION_SALE_APPROVE_DISCOUNT,
@@ -407,6 +410,9 @@ pub struct RefundRejectInput {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CatalogSaveInput {
+    pub schedule_json: Option<String>,
+    pub price_minor: Option<i64>,
+    pub expected_product_version: Option<i64>,
     pub product_id: String,
     pub barcode: String,
     pub category: String,
@@ -444,6 +450,11 @@ pub struct SettingsOperationsInput {
     pub expected_version: i64,
     pub enabled: bool,
     pub cashier_discount_bps: i64,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettingsSchedulesInput {
+    pub expected_version: i64,
+    pub profiles_json: String,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AccountingApproveInput {
@@ -489,6 +500,7 @@ pub enum PosCommandInput {
     RegisterSave(RegisterSaveInput),
     SettingsSave(SettingsSaveInput),
     SettingsOperations(SettingsOperationsInput),
+    SettingsSchedules(SettingsSchedulesInput),
     AccountingApprove(AccountingApproveInput),
     TableCreate(TableCreateInput),
     SaleApproveDiscount(SaleApproveDiscountInput),
@@ -616,6 +628,9 @@ fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, Business
     object(
         value,
         &[
+            "schedule",
+            "priceMinor",
+            "expectedProductVersion",
             "productId",
             "barcode",
             "category",
@@ -767,7 +782,32 @@ fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, Business
             )
         }
     };
+    let schedule_json = value
+        .get("schedule")
+        .map(|value| {
+            let rule = crate::domain::schedule::PosMenuSchedule::parse(&value.to_string())?;
+            serde_json::to_string(&rule).map_err(|_| source_invalid())
+        })
+        .transpose()?;
+    let price_minor = optional_money(value, "priceMinor")?;
+    let expected_product_version = value
+        .get("expectedProductVersion")
+        .map(|v| {
+            version(v.as_i64().ok_or_else(|| {
+                request_invalid("POS_CATALOG_CHANGED", "Review the current product version.")
+            })?)
+        })
+        .transpose()?;
+    if price_minor.is_some() != expected_product_version.is_some() {
+        return Err(request_invalid(
+            "POS_CATALOG_CHANGED",
+            "Review the current product version before changing the price.",
+        ));
+    }
     Ok(CatalogSaveInput {
+        schedule_json,
+        price_minor,
+        expected_product_version,
         product_id,
         barcode: catalog_label(value, "barcode", 100)?.trim().to_owned(),
         category: catalog_label(value, "category", 100)?,
@@ -805,6 +845,7 @@ pub struct PosSettings {
     pub accounts_json: String,
     pub accounting_approved_by: Option<String>,
     pub accounting_prepared_by: Option<String>,
+    pub catalogue_schedules_json: String,
     pub version: i64,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1073,6 +1114,7 @@ pub struct PosCatalogSnapshot {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosCatalogProduct {
+    pub schedule_json:String,
     pub id: String,
     pub name: String,
     pub price_minor: i64,
@@ -1145,6 +1187,7 @@ pub struct PosFulfillmentSplitFacts {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosLineDetail {
+    pub quantity_milli:i64,
     pub id: String,
     pub product_id: String,
     pub fulfillment_id: String,
@@ -2599,6 +2642,29 @@ impl PosCommand {
                     ("expectedVersion", input.expected_version.to_string()),
                 ]);
                 (PosCommandInput::SettingsSave(input), canonical_input)
+            }
+            PosOperation::SettingsSchedules => {
+                object(
+                    value,
+                    &["expectedVersion", "profiles"],
+                    &["expectedVersion", "profiles"],
+                )?;
+                let expected_version = version(integer(value, "expectedVersion")?)?;
+                let profiles = crate::domain::schedule::parse_menu_schedule_profiles(
+                    &value["profiles"].to_string(),
+                )?;
+                let profiles_json =
+                    serde_json::to_string(&profiles).map_err(|_| source_invalid())?;
+                (
+                    PosCommandInput::SettingsSchedules(SettingsSchedulesInput {
+                        expected_version,
+                        profiles_json: profiles_json.clone(),
+                    }),
+                    canonical(&[
+                        ("expectedVersion", expected_version.to_string()),
+                        ("profiles", profiles_json),
+                    ]),
+                )
             }
             PosOperation::SettingsOperations => {
                 object(

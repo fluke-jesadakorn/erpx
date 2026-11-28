@@ -31,3 +31,21 @@ describe('POS counted option entry',()=>{
     expect(parsePosModifierSnapshot('not a snapshot')).toBeNull();
   });
 });
+
+it('validates schedule entry and exact-cent price edits without using the browser clock for admission',async()=>{
+ const {parsePosMenuSchedule,parsePosMenuProfiles,posPriceMinor}=await import('../../../modules/pos/ui/src/lib/pos-options');
+ expect(parsePosMenuSchedule({profileId:'happy-hour',demoDefault:true,provenance:'Demo price pending confirmation'})).not.toBeNull();
+ for(const invalid of [{availableFromLocal:'24:00'},{availableFromLocal:'15:00',availableUntilLocal:'15:00'},{daysOfWeek:[]},{daysOfWeek:['fri','fri']},{timezone:'UTC'},{demoDefault:true}])expect(parsePosMenuSchedule(invalid)).toBeNull();
+ expect(parsePosMenuProfiles({'happy-hour':{availableFromLocal:'15:00',availableUntilLocal:'18:00',daysOfWeek:['fri']}})).not.toBeNull();
+ expect(parsePosMenuProfiles({nested:{profileId:'happy-hour'}})).toBeNull();
+ expect(posPriceMinor('10.95')).toBe(1095);expect(posPriceMinor('0.01')).toBe(1);expect(posPriceMinor('10.999')).toBeNull();expect(posPriceMinor('900719925474099.99')).toBeNull();
+});
+
+it('accepts the complete native catalogue metadata and refuses a foreign or redacted projection',async()=>{
+ const {parsePosCatalogueSettings}=await import('../../../modules/pos/ui/src/lib/pos-options');
+ const view={companyId:'company',userId:'operator',currency:'USD',timezone:'America/Los_Angeles',settingsVersion:2,products:[{id:'menu',company_id:'company',price_minor:1095,version:3,catalog_version:4,schedule_json:'{"profileId":"happy-hour"}',recipe_json:'[{"productId":"rice","quantityMilli":100}]'}],registers:[{id:'counter',company_id:'company'}]};
+ expect(parsePosCatalogueSettings(view,'company')).toEqual(view);
+ expect(parsePosCatalogueSettings({...view,companyId:'foreign'},'company')).toBeNull();
+ expect(parsePosCatalogueSettings({...view,products:[{...view.products[0],schedule_json:undefined}]},'company')).toBeNull();
+ expect(parsePosCatalogueSettings({...view,products:[{...view.products[0],company_id:'foreign'}]},'company')).toBeNull();
+});

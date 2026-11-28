@@ -94,7 +94,7 @@ impl<'c> PgPosWorkspaceRead<'c> {
 
     async fn settings(&mut self, actor: &PosReadActor) -> Result<Option<PosSettingsRow>, Error> {
         let row = sqlx::query(
-            "SELECT enabled,currency,timezone,cashier_discount_bps,version \
+            "SELECT enabled,currency,timezone,cashier_discount_bps,catalogue_schedules_json,version \
              FROM pos_settings WHERE company_id=$1",
         )
         .bind(actor.company_id().as_str())
@@ -102,6 +102,7 @@ impl<'c> PgPosWorkspaceRead<'c> {
         .await?;
         row.map(|row| {
             Ok::<_, Error>(PosSettingsRow {
+                catalogue_schedules_json:row.try_get("catalogue_schedules_json")?,
                 enabled: row.try_get("enabled")?,
                 currency: row.try_get("currency")?,
                 timezone: row.try_get("timezone")?,
@@ -490,6 +491,21 @@ impl PosWorkspaceRepository for PgPosWorkspaceRead<'_> {
 }
 
 impl PgPosWorkspaceRead<'_> {
+    pub async fn catalogue_settings(
+        &mut self,
+        actor: &PosReadActor,
+    ) -> Result<crate::domain::read::PosCatalogueSettingsOwned, Error> {
+        serializable(self.connection).await?;
+        let settings = self.settings(actor).await?;
+        let registers = self.registers(actor).await?;
+        let catalogue=sqlx::query_scalar::<_,serde_json::Value>("SELECT jsonb_build_object('product_id',c.product_id,'barcode',c.barcode,'category',c.category,'kind',c.kind,'station',c.station,'recipe_json',c.recipe_json,'modifiers_json',c.modifiers_json,'tax_inclusive',c.tax_inclusive,'version',c.version,'enabled',c.enabled,'image_id',c.image_id,'schedule_json',c.schedule_json,'register_ids_json',COALESCE((SELECT jsonb_agg(rc.register_id ORDER BY rc.register_id) FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=c.product_id AND r.company_id=$1),'[]'::jsonb)::text) FROM pos_catalog c WHERE c.company_id=$1 ORDER BY c.product_id LIMIT 1001")
+            .bind(actor.company_id().as_str()).fetch_all(&mut *self.connection).await?;
+        Ok(crate::domain::read::PosCatalogueSettingsOwned {
+            settings,
+            registers,
+            catalogue,
+        })
+    }
     /// POS-owned standalone front facts. Cross-owner labels, prices, stock and
     /// customers are supplied separately by composition on this transaction.
     pub async fn front_owned(
@@ -498,6 +514,7 @@ impl PgPosWorkspaceRead<'_> {
         query: &PosWorkspaceQuery,
         allow_provider: bool,
         allow_live_provider: bool,
+        now: TimestampMillis,
     ) -> Result<crate::domain::read::PosFrontOwnedSource, Error> {
         use crate::domain::read::{PosFrontCatalogRow, PosFrontOwnedSource, PosWorkspaceTab};
         use serde_json::Value;
@@ -505,11 +522,25 @@ impl PgPosWorkspaceRead<'_> {
         let company = actor.company_id().as_str();
         let branch = actor.branch_id().map(|b| b.as_str());
         let mut source = PosFrontOwnedSource::default();
+        if sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM pos_settings WHERE company_id=$1)",
+        )
+        .bind(company)
+        .fetch_one(&mut *self.connection)
+        .await?
+        {
+            use crate::application::commands::PosCommandRepository;
+            source.local_time = Some(
+                crate::adapters::commands::PgPosCommandRepository::new(self.connection)
+                    .business_local_time(actor.company_id(), now)
+                    .await?,
+            );
+        }
         source.has_linked_property=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_registers WHERE company_id=$1 AND ($2::text IS NULL OR branch_id=$2) AND property_id IS NOT NULL)")
             .bind(company).bind(branch).fetch_one(&mut *self.connection).await?;
         source.accounting_ready=sqlx::query_scalar("SELECT COALESCE((SELECT accounting_approved_by IS NOT NULL AND accounting_approved_by<>'' FROM pos_settings WHERE company_id=$1),false)")
             .bind(company).fetch_one(&mut *self.connection).await?;
-        let catalog=sqlx::query("SELECT c.product_id,c.barcode,c.category,c.kind,c.station,c.recipe_json,c.modifiers_json,c.tax_inclusive,c.version,c.image_id,
+        let catalog=sqlx::query("SELECT c.product_id,c.barcode,c.category,c.kind,c.station,c.recipe_json,c.modifiers_json,c.tax_inclusive,c.version,c.image_id,c.schedule_json,
             ARRAY(SELECT rc.register_id FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=c.product_id AND rc.enabled=true AND r.active=true AND r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$2) ORDER BY rc.register_id) register_ids
             FROM pos_catalog c WHERE c.company_id=$1 AND c.enabled=true AND EXISTS(SELECT 1 FROM pos_register_catalog rc JOIN pos_registers r ON r.id=rc.register_id WHERE rc.product_id=c.product_id AND rc.enabled=true AND r.active=true AND r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$2)) ORDER BY c.product_id LIMIT 1001")
             .bind(company).bind(branch).fetch_all(&mut *self.connection).await?;
@@ -517,6 +548,7 @@ impl PgPosWorkspaceRead<'_> {
             .into_iter()
             .map(|r| {
                 Ok::<_, Error>(PosFrontCatalogRow {
+                    schedule_json:r.try_get("schedule_json")?,
                     product_id: r.try_get("product_id")?,
                     barcode: r.try_get("barcode")?,
                     category: r.try_get("category")?,

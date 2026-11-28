@@ -48,7 +48,7 @@ export const NATIVE_POS_COMMANDS = new Set([
   'payment.cancel_transfer', 'sale.complete',
   'sale.hold', 'sale.resume', 'sale.cancel', 'sale.approve_discount',
   'refund.request', 'refund.approve', 'refund.reject',
-  'settings.operations', 'accounting.approve', 'table.create',
+  'settings.operations', 'settings.schedules', 'accounting.approve', 'table.create',
   'settings.save','accounting.prepare','register.save','catalog.save',
 ]);
 /** Day-close commands are served by the dedicated native axum day router. */
@@ -709,7 +709,7 @@ export function createNativePosCashClient(
       !keyPattern.test(key)
     )
       return failure('NATIVE_POS_CASH_REQUEST_INVALID');
-    const permission = ['settings.save','accounting.prepare'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations', 'table.create','register.save','catalog.save'].includes(operation)
+    const permission = ['settings.save','accounting.prepare'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations','settings.schedules', 'table.create','register.save','catalog.save'].includes(operation)
       ? 'pos.configure'
       : ['shift.review', 'cash.approve', 'refund.approve', 'refund.reject', 'sale.approve_discount'].includes(operation)
         ? 'pos.approve'

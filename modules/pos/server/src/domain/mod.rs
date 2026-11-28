@@ -6,3 +6,5 @@ pub mod day_close;
 pub mod day_report;
 pub mod day_receipt;
 pub mod options;
+
+pub mod schedule;

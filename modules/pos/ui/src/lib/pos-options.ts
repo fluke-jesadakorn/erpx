@@ -105,3 +105,38 @@ export function parsePosModifierSnapshot(input: unknown): PosModifierSnapshot[] 
 export function posOptionSummary(input:unknown):string {
   return parsePosModifierSnapshot(input)?.map(choice=>`${choice.groupName?choice.groupName+': ':''}${choice.name}${choice.quantity>1?' × '+choice.quantity:''}`).join(', ')??'';
 }
+
+export const posMenuDays=['mon','tue','wed','thu','fri','sat','sun'] as const;
+export type PosMenuDay=typeof posMenuDays[number];
+export type PosMenuSchedule={availableFromLocal?:string;availableUntilLocal?:string;daysOfWeek?:PosMenuDay[];profileId?:string;demoDefault?:boolean;provenance?:string;disabled?:boolean};
+export function parsePosMenuSchedule(input:unknown,allowProfile=true):PosMenuSchedule|null{
+ let value:unknown=input;if(typeof value==='string'){try{value=JSON.parse(value);}catch{return null;}}
+ if(!row(value)||Object.keys(value).some(key=>!['availableFromLocal','availableUntilLocal','daysOfWeek','profileId','demoDefault','provenance','disabled'].includes(key)))return null;
+ const time=(v:unknown)=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+ for(const key of ['availableFromLocal','availableUntilLocal'])if(value[key]!==undefined&&value[key]!==null&&!time(value[key]))return null;
+ if(value.availableFromLocal&&value.availableFromLocal===value.availableUntilLocal)return null;
+ if(value.daysOfWeek!==undefined&&value.daysOfWeek!==null&&(!Array.isArray(value.daysOfWeek)||value.daysOfWeek.length<1||value.daysOfWeek.length>7||new Set(value.daysOfWeek).size!==value.daysOfWeek.length||value.daysOfWeek.some(day=>!posMenuDays.includes(day))))return null;
+ if(value.profileId!==undefined&&value.profileId!==null&&(!allowProfile||typeof value.profileId!=='string'||! /^[A-Za-z0-9_-]{1,80}$/.test(value.profileId)))return null;
+ for(const key of ['demoDefault','disabled'])if(value[key]!==undefined&&typeof value[key]!=='boolean')return null;
+ if(value.provenance!==undefined&&value.provenance!==null&&(!label(value.provenance,500)||!value.provenance.trim()))return null;
+ if(value.demoDefault===true&&!label(value.provenance,500))return null;
+ return value as PosMenuSchedule;
+}
+export function parsePosMenuProfiles(input:unknown):Record<string,PosMenuSchedule>|null{
+ let value:unknown=input;if(typeof value==='string'){try{value=JSON.parse(value);}catch{return null;}}
+ if(!row(value)||Object.keys(value).length>20||JSON.stringify(value).length>32768)return null;
+ const result:Record<string,PosMenuSchedule>={};for(const [id,schedule] of Object.entries(value)){if(!/^[A-Za-z0-9_-]{1,80}$/.test(id))return null;const rule=parsePosMenuSchedule(schedule,false);if(!rule)return null;result[id]=rule;}return result;
+}
+export function posPriceMinor(value:string):number|null{
+ if(!/^\d+(?:\.\d{1,2})?$/.test(value))return null;
+ const [whole,fraction='']=value.split('.'),minor=BigInt(whole!)*100n+BigInt(fraction.padEnd(2,'0'));
+ return minor<=BigInt(Number.MAX_SAFE_INTEGER)?Number(minor):null;
+}
+
+export type PosCatalogueSettingsView={companyId:string;userId:string;currency:string;timezone:string;settingsVersion:number;products:Record<string,string|number|boolean|null>[];registers:Record<string,string|number|boolean|null>[]};
+export function parsePosCatalogueSettings(input:unknown,companyId:string):PosCatalogueSettingsView|null{
+ if(!row(input)||input.companyId!==companyId||!label(input.userId)||typeof input.currency!=='string'||! /^[A-Z]{3}$/.test(input.currency)||!label(input.timezone,100)||!integer(input.settingsVersion,1,Number.MAX_SAFE_INTEGER))return null;
+ const rows=(value:unknown):value is PosCatalogueSettingsView['products']=>Array.isArray(value)&&value.length<=1000&&value.every(item=>row(item)&&Object.values(item).every(v=>v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isSafeInteger(v)));
+ if(!rows(input.products)||!rows(input.registers)||input.products.some(product=>product.company_id!==companyId||!label(product.id)||!integer(product.price_minor,0,Number.MAX_SAFE_INTEGER)||!integer(product.version,1,Number.MAX_SAFE_INTEGER)||!integer(product.catalog_version,0,Number.MAX_SAFE_INTEGER)||typeof product.schedule_json!=='string'||!parsePosMenuSchedule(product.schedule_json))||input.registers.some(register=>register.company_id!==companyId||!label(register.id)))return null;
+ return input as PosCatalogueSettingsView;
+}

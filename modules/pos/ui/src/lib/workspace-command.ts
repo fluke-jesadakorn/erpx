@@ -64,7 +64,7 @@ export function validPosWorkspaceReceipt(op:string,input:Record<string,unknown>,
  if(op==='settings.bootstrap')return id===companyId&&value.mode===(input.mode??'retail')&&['registerId','registerName','warehouseId','bankAccountId'].every(key=>text(value[key]))&&typeof value.registerReused==='boolean'&&Array.isArray(value.accountsCreated);
  if(op==='settings.save'||op==='accounting.prepare')return id===companyId&&value.state==='prepared'&&int(input.expectedVersion)&&value.version===input.expectedVersion+1;
  if(op==='accounting.approve')return id===companyId&&value.state==='approved'&&version();
- if(op==='settings.operations')return id===companyId&&version();
+ if(op==='settings.operations'||op==='settings.schedules')return id===companyId&&version();
  if(op==='register.save')return text(input.id)?existing():generated();
  if(op==='table.create'||op==='connection.create'||op==='connection.refresh'||op==='settlement.refresh')return generated();
  if(op==='catalog.save')return id===input.productId;
