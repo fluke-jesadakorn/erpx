@@ -5,7 +5,7 @@ pub use crate::application::commands::{
     PosOrganizationPort, execute_pos_command,
 };
 pub use crate::domain::commands::{
-    AccountingApproveInput, CashApproveInput, PaymentCancelTransferInput,
+    PosAcknowledgement, AccountingApproveInput, CashApproveInput, PaymentCancelTransferInput,
     PaymentVerifyTransferInput, PosActor, PosBankTransaction, PosCashMovement, PosCatalogProduct,
     PosCatalogSnapshot, PosCommand, PosCommandInput, PosConsumptionPart, PosFulfillment,
     PosFulfillmentInsert, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock,

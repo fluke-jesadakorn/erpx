@@ -129,7 +129,7 @@ fn actor(user: &str) -> PosActor {
         branch_id: RecordId::new("branch").ok(),
         department_id: None,
         assignment_id: AssignmentId::new("assignment").unwrap(),
-        permissions: vec!["pos.sell".into(), "pos.approve".into()],
+        permissions: vec!["pos.sell".into(), "pos.approve".into(), "finance.approve".into()],
         modules: vec!["pos".into()],
         expires_at: NOW.get() + 60_000,
     }
@@ -1270,6 +1270,7 @@ fn payment_create_reserves_settles_cash_and_marks_the_sale_pending() {
         );
         let result = run(&pool, actor("cashier"), payment).await.unwrap();
         assert_eq!(result.version, Some(2));
+        assert_eq!(result.to_wire()["saleId"],"sale-pay");
         let payment_row: (String, i64, i64, String, String) = sqlx::query_as(
             "SELECT state,amount_minor,tendered_minor,method,created_by FROM pos_payments WHERE sale_id='sale-pay'",
         )
@@ -1519,6 +1520,7 @@ fn settings_accounting_table_and_discount_commands_persist_and_reject_stale_vers
         .await
         .unwrap();
         assert_eq!(approved.version, Some(2));
+        assert_eq!(approved.to_wire()["state"],"approved");
         let settings: (Option<String>, i64) = sqlx::query_as(
             "SELECT accounting_approved_by,version FROM pos_settings WHERE company_id='company'",
         )
@@ -1562,7 +1564,7 @@ fn settings_accounting_table_and_discount_commands_persist_and_reject_stale_vers
 
         let table = run(
             &pool,
-            actor("manager"),
+            company.clone(),
             command(
                 PosOperation::TableCreate,
                 "pos-table-create-1",
@@ -1581,7 +1583,7 @@ fn settings_accounting_table_and_discount_commands_persist_and_reject_stale_vers
         assert_eq!(saved, ("Table 1".into(), 4));
         let duplicate = run(
             &pool,
-            actor("manager"),
+            company.clone(),
             command(
                 PosOperation::TableCreate,
                 "pos-table-create-2",

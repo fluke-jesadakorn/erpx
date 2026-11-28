@@ -126,6 +126,12 @@ impl PosActor {
     pub fn require_approve(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_scope(now, "pos.approve")
     }
+    pub fn require_finance_approve(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        self.require_scope(now, "finance.approve")
+    }
+    pub fn require_accounting_approve(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        self.require_scope(now, "pos.accounting.approve")
+    }
     pub fn require_accounting_prepare(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_scope(now, "pos.accounting.prepare")
     }
@@ -168,6 +174,7 @@ pub enum PosOperation {
     CatalogSave,
     RegisterSave,
     SettingsSave,
+    AccountingPrepare,
     SettingsOperations,
     AccountingApprove,
     TableCreate,
@@ -203,6 +210,7 @@ impl PosOperation {
             OPERATION_CATALOG_SAVE => Self::CatalogSave,
             OPERATION_REGISTER_SAVE => Self::RegisterSave,
             OPERATION_SETTINGS_SAVE => Self::SettingsSave,
+            "accounting.prepare" => Self::AccountingPrepare,
             OPERATION_SETTINGS_OPERATIONS => Self::SettingsOperations,
             OPERATION_ACCOUNTING_APPROVE => Self::AccountingApprove,
             OPERATION_TABLE_CREATE => Self::TableCreate,
@@ -238,6 +246,7 @@ impl PosOperation {
             Self::CatalogSave => OPERATION_CATALOG_SAVE,
             Self::RegisterSave => OPERATION_REGISTER_SAVE,
             Self::SettingsSave => OPERATION_SETTINGS_SAVE,
+            Self::AccountingPrepare => "accounting.prepare",
             Self::SettingsOperations => OPERATION_SETTINGS_OPERATIONS,
             Self::AccountingApprove => OPERATION_ACCOUNTING_APPROVE,
             Self::TableCreate => OPERATION_TABLE_CREATE,
@@ -1197,17 +1206,114 @@ pub struct PosJournalRequest {
     pub lines: Vec<PosJournalLine>,
     pub now: TimestampMillis,
 }
+/// Captured owner facts persisted with the original command receipt.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PosAcknowledgement {
+    Prepared,
+    AccountingApproved,
+    PaymentCreated {
+        sale_id: String,
+    },
+    TransferVerified {
+        sale_id: String,
+        bank_transaction_id: String,
+    },
+    TransferCancelled {
+        sale_id: String,
+    },
+    SaleCompleted {
+        invoice_id: Option<String>,
+    },
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosResult {
     pub id: String,
     pub version: Option<i64>,
+    pub acknowledgement: Option<PosAcknowledgement>,
 }
-
 impl PosResult {
+    pub fn new(id: String, version: Option<i64>) -> Self {
+        Self {
+            id,
+            version,
+            acknowledgement: None,
+        }
+    }
+    pub fn acknowledged(mut self, acknowledgement: PosAcknowledgement) -> Self {
+        self.acknowledgement = Some(acknowledgement);
+        self
+    }
     pub fn to_wire(&self) -> serde_json::Value {
-        match self.version {
-            Some(version) => serde_json::json!({"id": self.id, "version": version}),
-            None => serde_json::json!({"id": self.id}),
+        let mut value = serde_json::json!({"id":self.id});
+        if let Some(version) = self.version {
+            value["version"] = serde_json::json!(version);
+        }
+        match &self.acknowledgement {
+            Some(PosAcknowledgement::Prepared) => value["state"] = serde_json::json!("prepared"),
+            Some(PosAcknowledgement::AccountingApproved) => {
+                value["state"] = serde_json::json!("approved")
+            }
+            Some(PosAcknowledgement::PaymentCreated { sale_id }) => {
+                value["saleId"] = serde_json::json!(sale_id)
+            }
+            Some(PosAcknowledgement::TransferVerified {
+                sale_id,
+                bank_transaction_id,
+            }) => {
+                value["saleId"] = serde_json::json!(sale_id);
+                value["state"] = serde_json::json!("succeeded");
+                value["bankTransactionId"] = serde_json::json!(bank_transaction_id);
+            }
+            Some(PosAcknowledgement::TransferCancelled { sale_id }) => {
+                value["saleId"] = serde_json::json!(sale_id);
+                value["state"] = serde_json::json!("cancelled");
+            }
+            Some(PosAcknowledgement::SaleCompleted { invoice_id }) => {
+                value["state"] = serde_json::json!("completed");
+                value["invoiceId"] = serde_json::json!(invoice_id);
+            }
+            None => {}
+        }
+        value
+    }
+    /// A receipt from another operation cannot be accepted as this result.
+    pub fn acknowledges(&self, command: &PosCommand) -> bool {
+        match (&command.input, &self.acknowledgement) {
+            (PosCommandInput::SettingsSave(_), Some(PosAcknowledgement::Prepared)) => true,
+            (
+                PosCommandInput::AccountingApprove(_),
+                Some(PosAcknowledgement::AccountingApproved),
+            ) => true,
+            (
+                PosCommandInput::PaymentCreate(input),
+                Some(PosAcknowledgement::PaymentCreated { sale_id }),
+            ) => sale_id == &input.id,
+            (
+                PosCommandInput::PaymentVerifyTransfer(input),
+                Some(PosAcknowledgement::TransferVerified {
+                    bank_transaction_id,
+                    ..
+                }),
+            ) => self.id == input.id && bank_transaction_id == &input.bank_transaction_id,
+            (
+                PosCommandInput::PaymentCancelTransfer(input),
+                Some(PosAcknowledgement::TransferCancelled { .. }),
+            ) => self.id == input.id,
+            (
+                PosCommandInput::SaleComplete(input),
+                Some(PosAcknowledgement::SaleCompleted { .. }),
+            ) => self.id == input.id,
+            (
+                PosCommandInput::SettingsSave(_)
+                | PosCommandInput::AccountingApprove(_)
+                | PosCommandInput::PaymentCreate(_)
+                | PosCommandInput::PaymentVerifyTransfer(_)
+                | PosCommandInput::PaymentCancelTransfer(_)
+                | PosCommandInput::SaleComplete(_),
+                _,
+            ) => false,
+            (_, None) => true,
+            _ => false,
         }
     }
 }
@@ -2408,7 +2514,7 @@ impl PosCommand {
                     canonical_input,
                 )
             }
-            PosOperation::SettingsSave => {
+            PosOperation::SettingsSave | PosOperation::AccountingPrepare => {
                 object(
                     value,
                     &[
@@ -2619,35 +2725,75 @@ pub fn parse_receipt_result(value: &str) -> Result<PosResult, BusinessError> {
     }
     let parsed: serde_json::Value = serde_json::from_str(value).map_err(|_| source_invalid())?;
     let object = parsed.as_object().ok_or_else(source_invalid)?;
-    if !(1..=2).contains(&object.len()) || !object.contains_key("id") {
-        return Err(source_invalid());
-    }
-    if object.len() == 2 && !object.contains_key("version") {
-        return Err(source_invalid());
-    }
-    let id = object
-        .get("id")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(source_invalid)?;
-    if id.is_empty() || id.len() > 200 {
-        return Err(source_invalid());
-    }
-    let version = match object.get("version") {
-        None => None,
-        Some(value) => Some(
+    let text = |name: &str| -> Result<String, BusinessError> {
+        object
+            .get(name)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.is_empty() && value.len() <= 200)
+            .map(str::to_owned)
+            .ok_or_else(source_invalid)
+    };
+    let id = text("id")?;
+    let version = object
+        .get("version")
+        .map(|value| {
             value
                 .as_i64()
-                .filter(|value| *value >= 1)
-                .ok_or_else(source_invalid)?,
-        ),
+                .filter(|v| *v >= 1 && *v <= 9_007_199_254_740_991)
+                .ok_or_else(source_invalid)
+        })
+        .transpose()?;
+    let exact = |extra: &[&str]| {
+        object.len() == 1 + usize::from(version.is_some()) + extra.len()
+            && object
+                .keys()
+                .all(|key| key == "id" || key == "version" || extra.contains(&key.as_str()))
+    };
+    let acknowledgement = match object.get("state").and_then(serde_json::Value::as_str) {
+        Some("prepared") if exact(&["state"]) && version.is_some() => {
+            Some(PosAcknowledgement::Prepared)
+        }
+        Some("approved") if exact(&["state"]) && version.is_some() => {
+            Some(PosAcknowledgement::AccountingApproved)
+        }
+        Some("succeeded")
+            if exact(&["state", "saleId", "bankTransactionId"]) && version.is_some() =>
+        {
+            Some(PosAcknowledgement::TransferVerified {
+                sale_id: text("saleId")?,
+                bank_transaction_id: text("bankTransactionId")?,
+            })
+        }
+        Some("cancelled") if exact(&["state", "saleId"]) && version.is_some() => {
+            Some(PosAcknowledgement::TransferCancelled {
+                sale_id: text("saleId")?,
+            })
+        }
+        Some("completed") if exact(&["state", "invoiceId"]) && version.is_some() => {
+            Some(PosAcknowledgement::SaleCompleted {
+                invoice_id: if object["invoiceId"].is_null() {
+                    None
+                } else {
+                    Some(text("invoiceId")?)
+                },
+            })
+        }
+        None if !object.contains_key("state") && exact(&["saleId"]) && version.is_some() => {
+            Some(PosAcknowledgement::PaymentCreated {
+                sale_id: text("saleId")?,
+            })
+        }
+        None if !object.contains_key("state") && exact(&[]) => None,
+        _ => return Err(source_invalid()),
     };
     Ok(PosResult {
-        id: id.to_owned(),
+        id,
         version,
+        acknowledgement,
     })
 }
 
-#[derive(Clone,Debug)]
+#[derive(Clone, Debug)]
 pub struct PosLineOptionsUpdate {
     pub line_id: String,
     pub sale_id: String,

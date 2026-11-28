@@ -796,9 +796,11 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         let permission = match command.operation() {
-            "settings.save" => "pos.accounting.prepare",
+            "settings.save" | "accounting.prepare" => "pos.accounting.prepare",
             "catalog.save" | "register.save" | "settings.operations" | "table.create" => "pos.configure",
-            "accounting.approve" | "sale.approve_discount" => "pos.approve",
+            "accounting.approve" => "pos.accounting.approve",
+            "sale.approve_discount" | "shift.review" | "cash.approve" | "refund.approve" | "refund.reject" => "pos.approve",
+            "payment.verify_transfer" => "finance.approve",
             _ => "pos.sell",
         };
         self.authorizer
@@ -1010,8 +1012,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         )
                         .await
                         .map_err(business)?;
-                        let mut data=result.to_wire();
-                        if matches!(&command.input,PosCommandInput::SettingsSave(_)) {data["state"]=serde_json::json!("prepared");}
+                        let data=result.to_wire();
                         Ok(PosCommandHttpResponse {
                             data,
                             context: context(current),

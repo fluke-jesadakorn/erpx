@@ -27,7 +27,7 @@ fn actor() -> PosActor {
         branch_id: RecordId::new("branch").ok(),
         department_id: None,
         assignment_id: AssignmentId::new("assignment").unwrap(),
-        permissions: vec!["pos.sell".into(), "pos.approve".into()],
+        permissions: vec!["pos.sell".into(), "pos.approve".into(), "finance.approve".into()],
         modules: vec!["pos".into()],
         expires_at: NOW.get() + 60_000,
     }
@@ -2233,4 +2233,115 @@ fn counted_line_edits_require_catalogue_guards_but_legacy_edits_preserve_their_s
     };
     assert_eq!(input.expected_price_minor, Some(1000));
     assert_eq!(input.modifier_selections, Some(vec![]));
+}
+
+#[test]
+fn captured_command_acknowledgements_roundtrip_strictly_and_do_not_cross_operations() {
+    use erpx_pos_server::public::commands::{PosAcknowledgement as Ack, parse_receipt_result};
+    for ack in [
+        Ack::Prepared,
+        Ack::AccountingApproved,
+        Ack::PaymentCreated {
+            sale_id: "sale".into(),
+        },
+        Ack::TransferVerified {
+            sale_id: "sale".into(),
+            bank_transaction_id: "bank".into(),
+        },
+        Ack::TransferCancelled {
+            sale_id: "sale".into(),
+        },
+        Ack::SaleCompleted {
+            invoice_id: Some("actual-invoice".into()),
+        },
+        Ack::SaleCompleted { invoice_id: None },
+    ] {
+        let result = PosResult::new("result".into(), Some(2)).acknowledged(ack);
+        assert_eq!(
+            parse_receipt_result(&result.to_wire().to_string()).unwrap(),
+            result
+        );
+    }
+    for raw in [
+        r#"{"id":"sale","version":2,"state":"completed"}"#,
+        r#"{"id":"sale","version":2,"invoiceId":"invoice"}"#,
+        r#"{"id":"sale","version":2,"state":"completed","invoiceId":null,"saleId":"sale"}"#,
+        r#"{"id":"sale","version":2,"state":"succeeded","saleId":"sale"}"#,
+        r#"{"id":"sale","state":"prepared"}"#,
+        r#"{"id":"sale","version":2,"state":"approved","unexpected":true}"#,
+        r#"{"id":"sale","version":2,"saleId":""}"#,
+    ] {
+        assert_eq!(
+            parse_receipt_result(raw).unwrap_err().code,
+            "POS_SOURCE_INVALID"
+        );
+    }
+    let request = command(
+        PosOperation::PaymentCreate,
+        serde_json::json!({"id":"sale","expectedVersion":1,"method":"cash","amountMinor":100,"tenderedMinor":100}),
+    );
+    assert!(!PosResult::new("payment".into(), Some(2)).acknowledges(&request));
+    assert!(
+        !PosResult::new("payment".into(), Some(2))
+            .acknowledged(Ack::PaymentCreated {
+                sale_id: "other".into()
+            })
+            .acknowledges(&request)
+    );
+    assert!(
+        !PosResult::new("payment".into(), Some(2))
+            .acknowledged(Ack::SaleCompleted { invoice_id: None })
+            .acknowledges(&request)
+    );
+}
+
+#[test]
+fn accounting_prepare_keeps_its_original_operation_and_receipt_identity() {
+    let mut accounts = serde_json::Map::new();
+    accounts.insert("chartId".into(), serde_json::json!("chart"));
+    for key in [
+        "cash",
+        "bank",
+        "edc",
+        "stripe",
+        "receivable",
+        "revenue",
+        "outputTax",
+        "inventory",
+        "cogs",
+        "advance",
+        "wip",
+        "waste",
+        "refund",
+        "fees",
+        "cashDifference",
+        "cashTransfer",
+        "disputes",
+    ] {
+        accounts.insert(key.into(), serde_json::json!("account"));
+    }
+    let value = serde_json::json!({"enabled":true,"currency":"USD","timezone":"America/Los_Angeles","cashierDiscountBps":0,"accounts":accounts,"expectedVersion":0});
+    let prepare = command(
+        PosOperation::parse("accounting.prepare").unwrap(),
+        value.clone(),
+    );
+    let save = command(PosOperation::SettingsSave, value);
+    assert_eq!(prepare.operation(), "accounting.prepare");
+    assert_ne!(
+        prepare.receipt_identity(&actor()),
+        save.receipt_identity(&actor())
+    );
+    let mut seller = actor();
+    seller.permissions = vec!["pos.approve".into(), "pos.sell".into()];
+    assert_eq!(
+        seller.require_accounting_approve(NOW).unwrap_err().code,
+        "POS_PERMISSION_REQUIRED"
+    );
+    assert_eq!(
+        seller.require_finance_approve(NOW).unwrap_err().code,
+        "POS_PERMISSION_REQUIRED"
+    );
+    seller.permissions = vec!["pos.accounting.approve".into()];
+    assert!(seller.require_accounting_approve(NOW).is_ok());
+    assert!(seller.require_approve(NOW).is_err());
 }

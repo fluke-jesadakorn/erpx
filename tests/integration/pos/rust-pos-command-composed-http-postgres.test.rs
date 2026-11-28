@@ -82,6 +82,7 @@ async fn grant_pos(p: &review::Prepared) {
 async fn grant_pos_with_configuration(p: &review::Prepared, configure: bool) {
     let mut permissions = vec![
         "finance.read",
+        "finance.approve",
         "records.read",
         "pos.read",
         "pos.sell",
@@ -285,6 +286,7 @@ async fn pos_http_creates_a_retail_sale_with_real_organization_and_finance_sourc
         let status = paid.status();
         let paid = json(paid).await;
         assert_eq!(status, StatusCode::OK, "{paid}");
+        assert_eq!(paid["data"]["saleId"], id);
         let payment_id = paid["data"]["id"].as_str().unwrap().to_owned();
         let payment: (String, i64, Option<String>) = sqlx::query_as(
             "SELECT state,amount_minor,finance_payment_id FROM pos_payments WHERE id=$1 AND company_id='company'",
@@ -340,6 +342,9 @@ async fn pos_http_creates_a_retail_sale_with_real_organization_and_finance_sourc
         assert_eq!(status, StatusCode::OK, "{completed}");
         assert_eq!(completed["data"]["id"], id);
         assert_eq!(completed["data"]["version"], 4);
+        assert_eq!(completed["data"]["state"], "completed");
+        let retried=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.complete",&format!(r#"{{"id":"{id}","expectedVersion":3}}"#),"pos-http-complete-1")).await.unwrap();
+        assert_eq!(json(retried).await["data"],completed["data"]);
         let sale: (String, i64, Option<String>, i64) = sqlx::query_as(
             "SELECT state,version,invoice_id,total_minor FROM pos_sales WHERE id=$1",
         )
@@ -351,6 +356,7 @@ async fn pos_http_creates_a_retail_sale_with_real_organization_and_finance_sourc
         assert_eq!(sale.1, 4);
         assert_eq!(sale.3, 10_700);
         let invoice_id = sale.2.expect("invoice attached");
+        assert_eq!(completed["data"]["invoiceId"],invoice_id);
         let invoice: (String, i64, String, String) = sqlx::query_as(
             "SELECT status,total_minor,journal_id,source_type FROM finance_invoices WHERE id=$1",
         )
@@ -688,6 +694,8 @@ async fn pos_http_verifies_and_cancels_a_bank_transfer() {
         let status = verified.status();
         let verified = json(verified).await;
         assert_eq!(status, StatusCode::OK, "{verified}");
+        assert_eq!(verified["data"]["saleId"],sale_id);assert_eq!(verified["data"]["state"],"succeeded");assert_eq!(verified["data"]["bankTransactionId"],"bank-tx");
+        let retry=app.clone().oneshot(request_with(&p.reviewer_token,"finance-fixture-b","3","/api/v1/holdings/acme/pos/commands/payment.verify_transfer",&format!(r#"{{"id":"{payment_id}","expectedVersion":1,"bankTransactionId":"bank-tx","bankVersion":1}}"#),"pos-transfer-verify-1")).await.unwrap();assert_eq!(json(retry).await["data"],verified["data"]);
         let payment: (String, Option<String>) = sqlx::query_as(
             "SELECT state,finance_payment_id FROM pos_payments WHERE id=$1",
         )
@@ -774,6 +782,8 @@ async fn pos_http_verifies_and_cancels_a_bank_transfer() {
         let status = cancelled.status();
         let cancelled = json(cancelled).await;
         assert_eq!(status, StatusCode::OK, "{cancelled}");
+        assert_eq!(cancelled["data"]["saleId"],cancel_sale);assert_eq!(cancelled["data"]["state"],"cancelled");
+        let retry=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/payment.cancel_transfer",&format!(r#"{{"id":"{cancel_payment}","expectedVersion":1}}"#),"pos-transfer-cancel-1")).await.unwrap();assert_eq!(json(retry).await["data"],cancelled["data"]);
         let payment: (String, i64) = sqlx::query_as(
             "SELECT state,version FROM pos_payments WHERE id=$1",
         )
@@ -880,6 +890,11 @@ async fn settings_save_uses_native_sources_preserves_operational_permissions_and
         let version: i64 = sqlx::query_scalar("SELECT version FROM pos_settings WHERE company_id='company'")
             .fetch_one(p.system.holdings[0].raw()).await.unwrap();
         assert_eq!(version, 2);
+        input["expectedVersion"]=serde_json::json!(2);input["timezone"]=serde_json::json!("America/Los_Angeles");
+        let path="/api/v1/holdings/acme/pos/commands/accounting.prepare";
+        let response=app.clone().oneshot(request_op(&p,path,&input.to_string(),"accounting-prepare-ack")).await.unwrap();let status=response.status();let response=json(response).await;assert_eq!(status,StatusCode::OK,"{response}");assert_eq!(response["data"],serde_json::json!({"id":"company","version":3,"state":"prepared"}));
+        let retry=app.oneshot(request_op(&p,path,&input.to_string(),"accounting-prepare-ack")).await.unwrap();assert_eq!(json(retry).await["data"],response["data"]);
+
     }).await;
 }
 
@@ -1187,5 +1202,21 @@ async fn counted_options_replay_and_replace_draft_lines_from_the_guarded_current
         let missing=serde_json::json!({"id":sale,"expectedVersion":4,"productId":"product","quantityMilli":1000,"modifierSelections":[],"expectedPriceMinor":15000,"expectedCatalogVersion":3});
         let denied=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&missing.to_string(),"counted-required")).await.unwrap();assert_eq!(json(denied).await["error"]["code"],"POS_MODIFIER_INVALID");
         let count:i64=sqlx::query_scalar("SELECT count(*) FROM pos_lines WHERE sale_id=$1").bind(sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(count,1);
+    }).await;
+}
+
+#[tokio::test]
+async fn accounting_acknowledgement_uses_exact_iam_duty_and_replays_captured_state() {
+    review::account::with_system(|system| async move {
+        let p=review::setup_with_finance(system,false).await;grant_pos(&p).await;seed_pos(&p).await;
+        let app=router(&p);let path="/api/v1/holdings/acme/pos/commands/accounting.approve";let body=r#"{"expectedVersion":1}"#;
+        let denied=app.clone().oneshot(request_op(&p,path,body,"accounting-wrong-duty")).await.unwrap();assert_eq!(denied.status(),StatusCode::FORBIDDEN);
+        let permissions=serde_json::json!(["finance.read","records.read","pos.read","pos.accounting.approve","module.pos.read"]);
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_finance_review',3,$1::jsonb,'[]','[\"holding\",\"branch\"]','fixture',0)").bind(permissions.to_string()).execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("UPDATE iam_roles SET published_revision=3 WHERE company_id='*' AND id='custom_finance_review'").execute(p.system.holdings[0].raw()).await.unwrap();
+        let approved=app.clone().oneshot(request_with(&p.reviewer_token,"finance-fixture-b","3",path,body,"accounting-actual-duty")).await.unwrap();let status=approved.status();let approved=json(approved).await;assert_eq!(status,StatusCode::OK,"{approved}");assert_eq!(approved["data"],serde_json::json!({"id":"company","version":2,"state":"approved"}));
+        let replay=app.clone().oneshot(request_with(&p.reviewer_token,"finance-fixture-b","3",path,body,"accounting-actual-duty")).await.unwrap();assert_eq!(json(replay).await["data"],approved["data"]);
+        let saved:String=sqlx::query_scalar("SELECT result_json FROM pos_receipts WHERE id='accounting-actual-duty'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(serde_json::from_str::<serde_json::Value>(&saved).unwrap(),approved["data"]);
+        let denied=app.oneshot(request_with(&p.reviewer_token,"finance-fixture-b","3","/api/v1/holdings/acme/pos/commands/sale.approve_discount",r#"{"id":"missing-sale","expectedVersion":1,"reason":"Review requested"}"#,"accounting-cannot-approve-sale")).await.unwrap();assert_eq!(denied.status(),StatusCode::FORBIDDEN);
     }).await;
 }

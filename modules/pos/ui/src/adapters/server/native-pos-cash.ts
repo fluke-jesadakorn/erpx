@@ -37,7 +37,7 @@ export type NativePosCashBody = Readonly<{
 }>;
 
 export type NativePosCashReceipt = Readonly<{ id: string }>;
-export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'prepared' }>;
+export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'prepared'|'approved'|'completed'|'succeeded'|'cancelled'; saleId?:string; invoiceId?:string|null; bankTransactionId?:string }>;
 
 /** Closed native command set. Operations outside this set remain on the
  * retained TypeScript POS application until their public ports exist. */
@@ -49,7 +49,7 @@ export const NATIVE_POS_COMMANDS = new Set([
   'sale.hold', 'sale.resume', 'sale.cancel', 'sale.approve_discount',
   'refund.request', 'refund.approve', 'refund.reject',
   'settings.operations', 'accounting.approve', 'table.create',
-  'settings.save','register.save','catalog.save',
+  'settings.save','accounting.prepare','register.save','catalog.save',
 ]);
 /** Day-close commands are served by the dedicated native axum day router. */
 export const NATIVE_POS_DAY_COMMANDS = new Set(['day.prepare', 'day.confirm']);
@@ -606,26 +606,48 @@ function dayReceipt(operation: string, value: unknown): { id: string; state: str
   return { id: value.id, state };
 }
 
-function commandReceipt(operation: string, value: unknown): NativePosCommandReceipt {
-  if (!record(value) || typeof value.id !== 'string' || !value.id || value.id.length > 200)
+function commandReceipt(operation: string, value: unknown, input:unknown, companyId:string): NativePosCommandReceipt {
+  if (!record(value) || typeof value.id !== 'string' || !value.id || value.id.length > 200 || !record(input))
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  if (Object.keys(value).some((key) => key !== 'id' && key !== 'version' && !(operation==='settings.save'&&key==='state')))
-    return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  if(operation==='settings.save'&&(value.state!=='prepared'||!integer(value.version,1)))return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  const generated = ['shift.open', 'sale.create', 'refund.request'].includes(operation);
-  if (generated && !uuidPattern.test(value.id))
-    return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  if (value.version !== undefined && !integer(value.version, 1))
-    return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  if (
-    ['sale.hold', 'sale.resume', 'sale.cancel'].includes(operation) &&
-    value.version === undefined
-  )
-    return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  if(operation==='settings.save')return {id:value.id,version:Number(value.version),state:'prepared'};
-  return value.version === undefined
-    ? { id: value.id }
-    : { id: value.id, version: value.version };
+  const invalid=()=>failure('NATIVE_POS_CASH_RESPONSE_INVALID');
+  const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=200;
+  const extra:Record<string,string[]>={
+    'settings.save':['state'],'accounting.prepare':['state'],'accounting.approve':['state'],
+    'payment.create':['saleId'],'payment.verify_transfer':['saleId','state','bankTransactionId'],
+    'payment.cancel_transfer':['saleId','state'],'sale.complete':['state','invoiceId'],
+  };
+  const allowed=['id','version',...(extra[operation]??[])];
+  if(Object.keys(value).some(key=>!allowed.includes(key))||(extra[operation]??[]).some(key=>!(key in value)))return invalid();
+  if(value.version!==undefined&&!integer(value.version,1))return invalid();
+  if(extra[operation]&&!integer(value.version,1))return invalid();
+  const generated=['shift.open','sale.create','sale.split','refund.request','payment.create','table.create'].includes(operation)||(operation==='register.save'&&!input.id);
+  if(generated&&!uuidPattern.test(value.id))return invalid();
+  if(['sale.hold','sale.resume','sale.cancel'].includes(operation)&&value.version===undefined)return invalid();
+  if(operation==='settings.save'||operation==='accounting.prepare'){
+    if(value.id!==companyId||value.state!=='prepared'||value.version!==Number(input.expectedVersion)+1)return invalid();
+    return {id:value.id,version:Number(value.version),state:'prepared'};
+  }
+  if(operation==='accounting.approve'){
+    if(value.id!==companyId||value.state!=='approved'||value.version!==Number(input.expectedVersion)+1)return invalid();
+    return {id:value.id,version:Number(value.version),state:'approved'};
+  }
+  if(operation==='payment.create'){
+    if(value.saleId!==input.id)return invalid();
+    return {id:value.id,version:Number(value.version),saleId:String(value.saleId)};
+  }
+  if(operation==='sale.complete'){
+    if(value.id!==input.id||value.state!=='completed'||!(value.invoiceId===null||text(value.invoiceId)))return invalid();
+    return {id:value.id,version:Number(value.version),state:'completed',invoiceId:value.invoiceId};
+  }
+  if(operation==='payment.verify_transfer'){
+    if(value.id!==input.id||!text(value.saleId)||value.state!=='succeeded'||value.bankTransactionId!==input.bankTransactionId||!text(value.bankTransactionId))return invalid();
+    return {id:value.id,version:Number(value.version),saleId:value.saleId,state:'succeeded',bankTransactionId:value.bankTransactionId};
+  }
+  if(operation==='payment.cancel_transfer'){
+    if(value.id!==input.id||!text(value.saleId)||value.state!=='cancelled')return invalid();
+    return {id:value.id,version:Number(value.version),saleId:value.saleId,state:'cancelled'};
+  }
+  return value.version===undefined?{id:value.id}:{id:value.id,version:Number(value.version)};
 }
 
 export function createNativePosCashClient(
@@ -687,9 +709,9 @@ export function createNativePosCashClient(
       !keyPattern.test(key)
     )
       return failure('NATIVE_POS_CASH_REQUEST_INVALID');
-    const permission = operation==='settings.save'?'pos.accounting.prepare':['settings.operations', 'table.create','register.save','catalog.save'].includes(operation)
+    const permission = ['settings.save','accounting.prepare'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations', 'table.create','register.save','catalog.save'].includes(operation)
       ? 'pos.configure'
-      : ['shift.review', 'cash.approve', 'refund.reject', 'accounting.approve', 'sale.approve_discount'].includes(operation)
+      : ['shift.review', 'cash.approve', 'refund.approve', 'refund.reject', 'sale.approve_discount'].includes(operation)
         ? 'pos.approve'
         : 'pos.sell';
     if (!(actor.iam.permissions ?? []).includes(permission))
@@ -725,7 +747,7 @@ export function createNativePosCashClient(
     if (!exact(value, ['data', 'context']))
       return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
     context(value.context, actor);
-    return commandReceipt(operation, value.data);
+    return commandReceipt(operation, value.data, JSON.parse(rawBody), actor.companyId);
   };
   const day = async (
     incoming: Pick<Headers, 'get'>,

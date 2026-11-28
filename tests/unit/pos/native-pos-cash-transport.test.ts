@@ -244,7 +244,7 @@ describe('native POS cash command transport',()=>{
     'sale.discount','sale.merge','sale.split','payment.create','payment.verify_transfer','payment.cancel_transfer','sale.complete','sale.hold','sale.resume','sale.cancel','sale.approve_discount',
     'refund.request','refund.approve','refund.reject',
     'settings.operations','accounting.approve','table.create',
-    'settings.save','register.save','catalog.save',
+    'settings.save','accounting.prepare','register.save','catalog.save',
   ]);
   expect(nativePosCommandCapability('shift.open')).toEqual({capability:'pos.shifts',purpose:'new-work'});
   expect(nativePosCommandCapability('shift.close')).toEqual({capability:'pos.shifts',purpose:'settle-existing'});
@@ -321,4 +321,45 @@ it('native setup commands preserve grouped menu JSON and the accounting prepare 
  await expect(client.command(incoming(),configure,'settings.save','settings-command-0001','{}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
  const prepared=createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn().mockResolvedValue(ok({data:{id:'company',version:1,state:'prepared'},context:{...context,branchId:null,branchSlug:null,assignmentScopeKind:'holding',permissions:['pos.accounting.prepare']}})));
  await expect(prepared.command(incoming(),preparer,'settings.save','settings-command-0002','{"expectedVersion":0}')).resolves.toEqual({id:'company',version:1,state:'prepared'});
+});
+
+it('preserves captured cashier and accounting acknowledgements across exact native retries',async()=>{
+ const paymentId='0f8fad5b-d9cb-469f-a165-70867728950e';
+ const cases:[string,Record<string,unknown>,Record<string,unknown>,string][]=[
+  ['payment.create',{id:'sale',expectedVersion:1},{id:paymentId,version:2,saleId:'sale'},'pos.sell'],
+  ['sale.complete',{id:'sale',expectedVersion:2},{id:'sale',version:3,state:'completed',invoiceId:'actual-invoice'},'pos.sell'],
+  ['payment.verify_transfer',{id:paymentId,expectedVersion:1,bankTransactionId:'bank-evidence'},{id:paymentId,version:2,saleId:'sale',state:'succeeded',bankTransactionId:'bank-evidence'},'finance.approve'],
+  ['payment.cancel_transfer',{id:paymentId,expectedVersion:1},{id:paymentId,version:2,saleId:'sale',state:'cancelled'},'pos.sell'],
+  ['accounting.approve',{expectedVersion:1},{id:'company',version:2,state:'approved'},'pos.accounting.approve'],
+  ['accounting.prepare',{expectedVersion:0},{id:'company',version:1,state:'prepared'},'pos.accounting.prepare'],
+ ];
+ for(const [op,input,data,permission] of cases){
+  const company=op.startsWith('accounting.');const a={...actor,...(company?{branchId:null,assignmentScope:'holding',scope:{kind:'holding'} as const}:{}),iam:{permissions:[permission]}};
+  const responseContext={...context,...(company?{branchId:null,branchSlug:null,assignmentScopeKind:'holding'}:{}),permissions:[permission]};
+  const transport=vi.fn(async()=>ok({data,context:responseContext}));const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+  const bytes=JSON.stringify(input),key='exact-ack-command-0001';
+  expect(await client.command(incoming(),a,op,key,bytes)).toEqual(data);
+  expect(await client.command(incoming(),a,op,key,bytes)).toEqual(data);
+  expect(transport.mock.calls).toHaveLength(2);
+ }
+});
+
+it('refuses incomplete, mixed or mismatched native cashier receipts without inventing success fields',async()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ const cases:[string,Record<string,unknown>,Record<string,unknown>][]=[
+  ['payment.create',{id:'sale',expectedVersion:1},{id,version:2}],
+  ['payment.create',{id:'sale',expectedVersion:1},{id,version:2,saleId:'other'}],
+  ['sale.complete',{id:'sale',expectedVersion:2},{id:'sale',version:3}],
+  ['sale.complete',{id:'sale',expectedVersion:2},{id:'sale',version:3,state:'completed'}],
+  ['sale.complete',{id:'sale',expectedVersion:2},{id:'sale',version:3,state:'completed',invoiceId:null,saleId:'sale'}],
+  ['payment.cancel_transfer',{id,expectedVersion:1},{id,version:2,state:'cancelled'}],
+ ];
+ for(const [op,input,data] of cases){const client=createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn(async()=>ok({data,context})));await expect(client.command(incoming(),actor,op,'invalid-ack-command-0001',JSON.stringify(input))).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});}
+});
+
+it('requires the exact accounting and Finance approval duties before transport',async()=>{
+ const transport=vi.fn();const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+ const seller={...actor,iam:{permissions:['pos.sell','pos.approve']}};
+ for(const op of ['accounting.approve','payment.verify_transfer'])await expect(client.command(incoming(),seller,op,'forbidden-ack-command-0001','{"id":"sale","expectedVersion":1}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
+ expect(transport).not.toHaveBeenCalled();
 });

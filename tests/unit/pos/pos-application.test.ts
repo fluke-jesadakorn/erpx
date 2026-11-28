@@ -780,3 +780,46 @@ it('actual catalogue drawer retains grouped definitions and ingredient quantitie
  let rendered=hooks.render(()=>Catalog(props));let nodes=genericPosNodes(rendered);const picker=nodes.find(node=>node.type==='select')!;Reflect.apply(picker.props.onChange as (event:unknown)=>unknown,undefined,[{target:{value:'menu'}}]);rendered=hooks.render(()=>Catalog(props));nodes=genericPosNodes(rendered);expect(nodes.some(node=>node.type==='aside')).toBe(true);
  const editor=nodes.find(node=>node.type==='option-groups')!;expect(editor.props.value).toEqual(groups.groups);const form=nodes.find(node=>node.type==='form')!;Reflect.apply(form.props.onSubmit as (event:unknown)=>unknown,undefined,[{preventDefault:vi.fn()}]);expect(send).toHaveBeenCalledOnce();expect(send.mock.calls[0]).toMatchObject(['catalog.save',{productId:'menu',modifiers:groups,expectedVersion:2}]);hooks.close();
 });
+
+it('actual mounted cashier consumes native transport payment and completion receipts, retries the same key, then accepts exact accounting approval',async()=>{
+ const {createNativePosCashClient}=await import('../../../modules/pos/ui/src/adapters/server/native-pos-cash');
+ const c=genericPosBrowser(),NativeFormData=FormData,form={isConnected:true,getAttribute:()=>null,reset:vi.fn()} as unknown as HTMLFormElement;
+ class PaymentFields extends NativeFormData{constructor(node?:HTMLFormElement){super();if(node===form){this.append('amount','1');this.append('tender','1');this.append('reference','');this.append('payerEmail','');}}}vi.stubGlobal('FormData',PaymentFields);
+ const permissions=['pos.sell','pos.accounting.approve'],nativeActor={userId:'worker',holdingId:'h001',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'assignment',role:'cashier',assignmentScope:'holding',scope:{kind:'holding'} as const,authority:{revision:1,assignmentVersion:1},modules:['pos'],iam:{permissions}};
+ const context={userId:'worker',holdingId:'h001',companyId:'company',branchId:null,departmentId:null,branchSlug:null,departmentSlug:null,assignmentId:'assignment',assignmentVersion:1,revision:1,role:'cashier',assignmentScopeKind:'holding',modules:['pos'],permissions,expiresAt:9_007_199_254_740_991};
+ const initial=deviceView();initial.sale={...initial.sale!,total_minor:100};initial.lines=[{id:'line',sale_id:'sale',fulfillment_id:'fulfillment',product_id:'product',name:'Service',quantity_milli:1000,price_minor:100,subtotal_minor:100,tax_minor:0,discount_minor:0,fulfillment_state:'draft',kind:'service',modifiers_json:'[]'}];
+ let current=initial,writes=0,lose=true;const receipts=new Map<string,{body:string;data:Record<string,unknown>}>(),posts:{op:string;key:string;body:string}[]=[];
+ const transport=vi.fn(async(_method:'POST',url:URL,headers:Headers,body:string)=>{
+  const op=url.pathname.split('/').at(-1)!,key=headers.get('idempotency-key')!;posts.push({op,key,body});let saved=receipts.get(key);
+  if(saved)expect(saved.body).toBe(body);else{
+   const input=JSON.parse(body) as Record<string,unknown>;let data:Record<string,unknown>;
+   if(op==='payment.create'){data={id:'00000000-0000-0000-0000-000000000001',version:2,saleId:'sale'};current={...current,sale:{...current.sale!,state:'payment_pending',version:2},payments:[{id:String(data.id),sale_id:'sale',method:'cash',state:'succeeded',amount_minor:100,version:1}]};}
+   else if(op==='sale.complete'){expect(input.id).toBe('sale');data={id:'sale',version:3,state:'completed',invoiceId:'actual-invoice'};current={...current,sale:{...current.sale!,state:'completed',version:3,invoice_id:'actual-invoice'},taxDocumentInvoiceId:'actual-invoice'};}
+   else{expect(op).toBe('accounting.approve');data={id:'company',version:2,state:'approved'};}
+   writes++;saved={body,data};receipts.set(key,saved);
+  }
+  if(op==='payment.create'&&lose){lose=false;throw Error('Committed payment response lost');}
+  return Response.json({data:saved.data,context});
+ });
+ const client=createNativePosCashClient({privateBaseUrl:'http://127.0.0.1:44994',timeoutMs:1000,holdings:[{origin:'https://acme.example.test',holdingSlug:'acme',holdingId:'h001'}]},transport);
+ const incoming=new Headers({host:'acme.example.test',origin:'https://acme.example.test',cookie:'__Host-erpx-product=session'});
+ const network=async(url:RequestInfo|URL,init?:RequestInit)=>{if(init?.method!=='POST')return Response.json({data:current});const op=String(url).split('/').slice(-2).join('.'),key=new Headers(init.headers).get('idempotency-key')!;return Response.json({data:await client.command(incoming,nativeActor,op,key,String(init.body))});};
+ const mounted=mountGenericPos(c,network,initial);
+ try{
+  mounted.renderCart();await deviceFlush();const payment=genericPosNodes(mounted.renderCart()).find(node=>node.type==='form'&&String(node.props.onSubmit).includes('payment.create'));expect(payment).toBeDefined();Reflect.apply(payment!.props.onSubmit as (event:unknown)=>unknown,undefined,[{currentTarget:form,preventDefault:vi.fn()}]);
+  await vi.waitFor(()=>{if(mounted.controller.busy||mounted.controller.pendingCommand?.op!=='payment.create')throw Error('Waiting for payment recovery');});
+  const original=mounted.controller.pendingCommand!;await mounted.controller.send(original.op,original.input,original.select);expect(mounted.controller.pendingCommand).toBeNull();expect(writes).toBe(1);expect(posts[1]).toEqual(posts[0]);expect(mounted.controller.data.payments[0].sale_id).toBe('sale');
+  const complete=genericPosNodes(mounted.renderCart()).find(node=>typeof node.props.onClick==='function'&&String(node.props.onClick).includes('sale.complete'));expect(complete).toBeDefined();Reflect.apply(complete!.props.onClick as ()=>unknown,undefined,[]);
+  await vi.waitFor(()=>{if(mounted.controller.busy||mounted.controller.data.sale?.state!=='completed')throw Error('Waiting for completion receipt');});expect(mounted.controller.pendingCommand).toBeNull();expect(mounted.controller.data.taxDocumentInvoiceId).toBe('actual-invoice');
+  await mounted.controller.send('accounting.approve',{expectedVersion:1});expect(mounted.controller.pendingCommand).toBeNull();expect(mounted.controller.error).toBeFalsy();expect(writes).toBe(3);expect(posts.map(post=>post.op)).toEqual(['payment.create','payment.create','sale.complete','accounting.approve']);
+ }finally{mounted.close();}
+});
+
+it('actual accounting settings form keeps its stored IANA timezone editable and submits the chosen timezone through accounting.prepare',()=>{
+ const require=deviceRequire(import.meta.url),ts=require('typescript') as typeof import('typescript'),source=deviceRead(deviceResolve('modules/pos/ui/src/components/pos-management.tsx'),'utf8'),tree=ts.createSourceFile('settings.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),fn=tree.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='Settings')!;
+ const hooks=deviceHooks(),keys=['cash','bank','edc','stripe','receivable','revenue','outputTax','inventory','cogs','advance','wip','waste','refund','fees','cashDifference','cashTransfer','disputes'],send=vi.fn(),fields=new FormData();for(const key of keys)fields.set(key,'account');fields.set('chartId','chart');fields.set('currency','USD');fields.set('timezone','America/New_York');fields.set('discount','0');fields.set('enabled','on');
+ const ports={exports:{},React,useState:hooks.react.useState,accountKeys:keys,s:(r:Record<string,unknown>,key:string)=>String(r[key]??''),n:(r:Record<string,unknown>,key:string)=>Number(r[key]??0),styles:new Proxy({},{get:(_target,key)=>String(key)}),FeatureWidget:'section',Field:'label',Select:'select',TextInput:'input',Button:'button',UiActionLink:'a',Link:'a',canonicalUiHref:(value:string)=>value,Tag:'tag',Catalog:'catalogue',RetailSetup:'setup',FormDisclosure:'details',fields:(event:{preventDefault():void})=>{event.preventDefault();return fields;},text:(f:FormData,key:string)=>String(f.get(key)??'')};
+ const compiled=ts.transpileModule(fn.getText(tree),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText,Settings=new Function(...Object.keys(ports),compiled+'\nreturn Settings;')(...Object.values(ports)) as (props:Record<string,unknown>)=>React.ReactNode;
+ const data=deviceView();data.currency='USD';data.settings={enabled:true,currency:'USD',timezone:'America/Los_Angeles',accounts_json:JSON.stringify({chartId:'chart',...Object.fromEntries(keys.map(key=>[key,'account']))}),version:3};data.permissions={'pos.accounting.prepare':true};data.accounts=[{id:'account',chart_id:'chart',code:'100',name:'Cash'}];data.charts=[{id:'chart',name:'USD',base_currency:'USD'}];
+ try{const nodes=genericPosNodes(hooks.render(()=>Settings({data,base:'/holdings/acme',dailyPosRoot:'/pos',busy:false,send,refresh:async()=>{}})));expect(nodes.find(node=>node.props.name==='timezone')?.props).toMatchObject({defaultValue:'America/Los_Angeles',required:true});const form=nodes.find(node=>node.type==='form')!;Reflect.apply(form.props.onSubmit as (event:unknown)=>unknown,undefined,[{preventDefault:vi.fn()}]);expect(send).toHaveBeenCalledWith('accounting.prepare',expect.objectContaining({timezone:'America/New_York',currency:'USD',expectedVersion:3}));}finally{hooks.close();}
+});

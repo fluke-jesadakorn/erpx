@@ -366,3 +366,47 @@ fn company_selector_and_response_authority_are_required() {
         assert_eq!(value["error"]["code"], "POS_SOURCE_INVALID");
     });
 }
+
+struct CapturedReceipt(serde_json::Value);
+impl PosCommandHttpBackend for CapturedReceipt {
+    fn company_id(&self) -> &str {
+        "company"
+    }
+    fn execute<'a>(
+        &'a self,
+        _: PosCommandHttpRequest<'a>,
+    ) -> PosCommandHttpFuture<'a, PosCommandHttpResponse> {
+        Box::pin(async move {
+            Ok(PosCommandHttpResponse {
+                data: self.0.clone(),
+                context: serde_json::json!({"userId":"user","companyId":"company"}),
+            })
+        })
+    }
+}
+#[test]
+fn http_preserves_captured_receipts_and_rejects_partial_or_wrong_operation_shapes() {
+    sqlx::test_block_on(async {
+        let payment = serde_json::json!({"id":"0f8fad5b-d9cb-469f-a165-70867728950e","version":2,"saleId":"sale"});
+        let raw = body(
+            r#"{"id":"sale","expectedVersion":1,"method":"cash","amountMinor":100,"tenderedMinor":100}"#,
+        );
+        let state =
+            PosCommandHttpState::new(vec![target(Arc::new(CapturedReceipt(payment.clone())))])
+                .unwrap();
+        let (status, value) = reply(&state, &headers(&[]), "payment.create", &raw).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["data"], payment);
+        for data in [
+            serde_json::json!({"id":"0f8fad5b-d9cb-469f-a165-70867728950e","version":2}),
+            serde_json::json!({"id":"0f8fad5b-d9cb-469f-a165-70867728950e","version":2,"saleId":"other-sale"}),
+            serde_json::json!({"id":"sale","version":2,"state":"completed","invoiceId":null}),
+        ] {
+            let state =
+                PosCommandHttpState::new(vec![target(Arc::new(CapturedReceipt(data)))]).unwrap();
+            let (status, value) = reply(&state, &headers(&[]), "payment.create", &raw).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(value["error"]["code"], "POS_SOURCE_INVALID");
+        }
+    });
+}

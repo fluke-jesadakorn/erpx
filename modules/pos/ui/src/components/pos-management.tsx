@@ -1023,7 +1023,7 @@ export function Settings({
     void send("accounting.prepare", {
       enabled: f.get("enabled") === "on",
       currency: text(f, "currency"),
-      timezone: "Asia/Bangkok",
+      timezone: text(f, "timezone"),
       cashierDiscountBps: Math.round(Number(f.get("discount")) * 100),
       expectedVersion: stored?.version ?? 0,
       accounts: { ...nextMappings, chartId: nextChartId },
@@ -1136,10 +1136,15 @@ export function Settings({
                   Currency
                   <TextInput
                     name="currency"
-                    defaultValue={s(stored ?? fallback, "currency") || "THB"}
+                    defaultValue={s(stored ?? fallback, "currency") || data.currency || ""}
                     pattern="[A-Z]{3}"
                     required
                   />
+                </Field>
+                <Field>
+                  Business timezone
+                  <TextInput name="timezone" defaultValue={s(stored ?? {}, "timezone")} placeholder="America/Los_Angeles" maxLength={100} required />
+                  <span className={styles.muted}>IANA timezone used for sales dates and menu schedules.</span>
                 </Field>
                 <Field>
                   Chart of accounts

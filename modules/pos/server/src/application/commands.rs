@@ -6,17 +6,17 @@
 #![allow(clippy::too_many_arguments)]
 use crate::domain::commands::{
     AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
-    PaymentCreateInput, PaymentVerifyTransferInput, PosActor, PosBankTransaction, PosCashMovement,
-    PosCatalogSnapshot, PosCommand, PosCommandInput, PosConsumptionPart, PosFulfillment,
-    PosFulfillmentInsert, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock,
-    PosInvoiceAllocation, PosInvoiceAllocationRequest, PosInvoiceRequest, PosJournalLine,
-    PosJournalRequest, PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert,
-    PosLineOptionsUpdate, PosLineSplitRow, PosOperation, PosPayment, PosPaymentInsert,
-    PosPaymentRefundRow, PosReceipt, PosReceiptRequest, PosRefund, PosRefundDetail,
-    PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult, PosReturnPart, PosSale,
-    PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift, PosStockRow, RefundApproveInput,
-    RefundRejectInput, RefundRequestInput, RegisterSaveInput, SaleAddInput,
-    SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
+    PaymentCreateInput, PaymentVerifyTransferInput, PosAcknowledgement, PosActor,
+    PosBankTransaction, PosCashMovement, PosCatalogSnapshot, PosCommand, PosCommandInput,
+    PosConsumptionPart, PosFulfillment, PosFulfillmentInsert, PosFulfillmentReturnFacts,
+    PosFulfillmentSplitFacts, PosFulfillmentStock, PosInvoiceAllocation,
+    PosInvoiceAllocationRequest, PosInvoiceRequest, PosJournalLine, PosJournalRequest, PosLine,
+    PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineOptionsUpdate, PosLineSplitRow,
+    PosOperation, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosReceiptRequest,
+    PosRefund, PosRefundDetail, PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult,
+    PosReturnPart, PosSale, PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift,
+    PosStockRow, RefundApproveInput, RefundRejectInput, RefundRequestInput, RegisterSaveInput,
+    SaleAddInput, SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
     SaleMergeInput, SaleMoveTableInput, SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput,
     SaleVersionInput, SettingsOperationsInput, SettingsSaveInput, ShiftCloseInput, ShiftOpenInput,
     ShiftReviewInput, TableCreateInput, accounting_review_required, conflict, day_closed,
@@ -940,16 +940,22 @@ where
     O: PosOrganizationPort,
 {
     match command.operation {
-        PosOperation::SettingsSave => actor.require_accounting_prepare(now)?,
+        PosOperation::SettingsSave | PosOperation::AccountingPrepare => {
+            actor.require_accounting_prepare(now)?
+        }
+        PosOperation::AccountingApprove => actor.require_accounting_approve(now)?,
+        PosOperation::PaymentVerifyTransfer => actor.require_finance_approve(now)?,
         PosOperation::ShiftReview
         | PosOperation::CashApprove
         | PosOperation::RefundApprove
         | PosOperation::RefundReject
-        | PosOperation::AccountingApprove
         | PosOperation::SaleApproveDiscount => {
             actor.require_approve(now)?;
         }
-        PosOperation::CatalogSave | PosOperation::RegisterSave | PosOperation::SettingsOperations | PosOperation::TableCreate => {
+        PosOperation::CatalogSave
+        | PosOperation::RegisterSave
+        | PosOperation::SettingsOperations
+        | PosOperation::TableCreate => {
             actor.require_configure(now)?;
         }
         _ => actor.require_sell(now)?,
@@ -963,7 +969,11 @@ where
         if receipt.request_hash != hash {
             return Err(idempotency_conflict().into());
         }
-        return parse_receipt_result(&receipt.result_json).map_err(Into::into);
+        let result = parse_receipt_result(&receipt.result_json)?;
+        if !result.acknowledges(command) {
+            return Err(source_invalid().into());
+        }
+        return Ok(result);
     }
     let result = match &command.input {
         PosCommandInput::ShiftOpen(input) => {
@@ -1026,9 +1036,15 @@ where
             refund_approve(actor, input, repository, finance, inventory, now).await?
         }
         PosCommandInput::RefundReject(input) => refund_reject(actor, input, repository).await?,
-        PosCommandInput::CatalogSave(input) => catalog_save(actor, input, repository, inventory).await?,
-        PosCommandInput::RegisterSave(input) => register_save(actor, input, repository, inventory).await?,
-        PosCommandInput::SettingsSave(input) => settings_save(actor, input, repository, finance).await?,
+        PosCommandInput::CatalogSave(input) => {
+            catalog_save(actor, input, repository, inventory).await?
+        }
+        PosCommandInput::RegisterSave(input) => {
+            register_save(actor, input, repository, inventory).await?
+        }
+        PosCommandInput::SettingsSave(input) => {
+            settings_save(actor, input, repository, finance).await?
+        }
         PosCommandInput::SettingsOperations(input) => {
             settings_operations(actor, input, repository).await?
         }
@@ -1040,6 +1056,9 @@ where
             sale_approve_discount(actor, input, repository).await?
         }
     };
+    if !result.acknowledges(command) {
+        return Err(source_invalid().into());
+    }
     let result_json = serde_json::to_string(&result.to_wire()).map_err(|_| source_invalid())?;
     if !repository
         .insert_receipt(
@@ -1149,7 +1168,7 @@ where
             now,
         )
         .await?;
-    Ok(PosResult { id, version: None })
+    Ok(PosResult::new(id, None))
 }
 
 async fn shift_close<R>(
@@ -1217,10 +1236,7 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: shift.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(shift.id, Some(input.expected_version + 1)))
 }
 
 async fn shift_review<R, F>(
@@ -1295,10 +1311,7 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: shift.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(shift.id, Some(input.expected_version + 1)))
 }
 
 async fn cash_approve<R, F>(
@@ -1376,10 +1389,7 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: shift.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(shift.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_create<R, F, H, O>(
@@ -1520,7 +1530,7 @@ where
             now,
         )
         .await?;
-    Ok(PosResult { id, version: None })
+    Ok(PosResult::new(id, None))
 }
 
 async fn sale_version<R>(
@@ -1585,10 +1595,7 @@ where
             return Err(version_conflict().into());
         }
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn refund_request<R, H>(
@@ -1739,7 +1746,7 @@ where
             now,
         )
         .await?;
-    Ok(PosResult { id, version: None })
+    Ok(PosResult::new(id, None))
 }
 
 async fn refund_reject<R>(
@@ -1775,10 +1782,7 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: refund.id,
-        version: None,
-    })
+    Ok(PosResult::new(refund.id, None))
 }
 
 async fn catalog_save<R: PosCommandRepository, I: PosInventoryPort>(
@@ -1808,10 +1812,7 @@ async fn catalog_save<R: PosCommandRepository, I: PosInventoryPort>(
     if !repository.save_catalog(actor, input).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: input.product_id.clone(),
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(input.product_id.clone(), Some(input.expected_version + 1)))
 }
 
 async fn register_save<R: PosCommandRepository, I: PosInventoryPort>(
@@ -1857,10 +1858,7 @@ async fn register_save<R: PosCommandRepository, I: PosInventoryPort>(
     if !repository.save_register(actor, input, &id, &branch).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(id, Some(input.expected_version + 1)))
 }
 
 async fn settings_save<R: PosCommandRepository, F: PosFinancePort>(
@@ -1896,10 +1894,11 @@ async fn settings_save<R: PosCommandRepository, F: PosFinancePort>(
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: actor.company_id.as_str().to_owned(),
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(
+        actor.company_id.as_str().to_owned(),
+        Some(input.expected_version + 1),
+    )
+    .acknowledged(PosAcknowledgement::Prepared))
 }
 
 async fn settings_operations<R>(
@@ -1927,10 +1926,7 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: actor.company_id.as_str().to_owned(),
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(actor.company_id.as_str().to_owned(), Some(input.expected_version + 1)))
 }
 
 async fn accounting_approve<R>(
@@ -1968,10 +1964,11 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: actor.company_id.as_str().to_owned(),
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(
+        actor.company_id.as_str().to_owned(),
+        Some(input.expected_version + 1),
+    )
+    .acknowledged(PosAcknowledgement::AccountingApproved))
 }
 
 async fn table_create<R>(
@@ -2004,7 +2001,7 @@ where
     repository
         .insert_table(&id, &register.id, &input.name, input.seats)
         .await?;
-    Ok(PosResult { id, version: None })
+    Ok(PosResult::new(id, None))
 }
 
 async fn sale_approve_discount<R>(
@@ -2042,10 +2039,7 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: None,
-    })
+    Ok(PosResult::new(sale.id, None))
 }
 
 fn sale_amounts(
@@ -2234,10 +2228,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_update_line<R>(
@@ -2368,10 +2359,7 @@ where
         if !repository.refresh_sale(&sale.id, now).await? {
             return Err(version_conflict().into());
         }
-        return Ok(PosResult {
-            id: sale.id,
-            version: Some(input.expected_version + 1),
-        });
+        return Ok(PosResult::new(sale.id, Some(input.expected_version + 1)));
     }
     if line.fulfillment_state == "draft" {
         repository
@@ -2402,10 +2390,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_customer<R, F>(
@@ -2446,10 +2431,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_move_table<R>(
@@ -2486,10 +2468,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_remove<R>(
@@ -2530,10 +2509,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_discount<R>(
@@ -2614,10 +2590,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_merge<R>(
@@ -2672,10 +2645,7 @@ where
     if !repository.refresh_sale(&target.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: source.id,
-        version: Some(input.expected_version + 1),
-    })
+    Ok(PosResult::new(source.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_split<R>(
@@ -2792,10 +2762,7 @@ where
     if !repository.refresh_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: target_id,
-        version: None,
-    })
+    Ok(PosResult::new(target_id, None))
 }
 
 fn ingredients(
@@ -3057,10 +3024,8 @@ where
     if !repository.bump_payment_pending(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: payment_id,
-        version: Some(sale.version + 1),
-    })
+    Ok(PosResult::new(payment_id, Some(sale.version + 1))
+        .acknowledged(PosAcknowledgement::PaymentCreated { sale_id: sale.id }))
 }
 
 struct SaleAccounts {
@@ -3122,10 +3087,11 @@ where
     scope_sale(actor, &sale)?;
     version_matches(sale.version, input.expected_version)?;
     if sale.state == "completed" {
-        return Ok(PosResult {
-            id: sale.id,
-            version: Some(sale.version),
-        });
+        return Ok(PosResult::new(sale.id, Some(sale.version)).acknowledged(
+            PosAcknowledgement::SaleCompleted {
+                invoice_id: sale.invoice_id,
+            },
+        ));
     }
     if !matches!(sale.state.as_str(), "open" | "held" | "payment_pending") {
         return Err(conflict("POS_SALE_LOCKED", "This bill cannot be closed.").into());
@@ -3427,10 +3393,13 @@ where
     if !repository.complete_sale(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: sale.id,
-        version: Some(sale.version + 1),
-    })
+    Ok(
+        PosResult::new(sale.id, Some(sale.version + 1)).acknowledged(
+            PosAcknowledgement::SaleCompleted {
+                invoice_id: Some(invoice_id),
+            },
+        ),
+    )
 }
 
 fn settings_chart_id(settings: &PosSettings) -> Result<String, BusinessError> {
@@ -3588,10 +3557,14 @@ where
     if !repository.bump_payment_pending(&sale.id, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: payment.id,
-        version: Some(payment.version + 1),
-    })
+    Ok(
+        PosResult::new(payment.id, Some(payment.version + 1)).acknowledged(
+            PosAcknowledgement::TransferVerified {
+                sale_id: sale.id,
+                bank_transaction_id: bank.id,
+            },
+        ),
+    )
 }
 
 async fn payment_cancel_transfer<R>(
@@ -3626,10 +3599,8 @@ where
     if !repository.reopen_sale(&sale.id, state, now).await? {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: payment.id,
-        version: Some(payment.version + 1),
-    })
+    Ok(PosResult::new(payment.id, Some(payment.version + 1))
+        .acknowledged(PosAcknowledgement::TransferCancelled { sale_id: sale.id }))
 }
 
 struct RefundAccounts {
@@ -4079,8 +4050,5 @@ where
     {
         return Err(version_conflict().into());
     }
-    Ok(PosResult {
-        id: refund.id,
-        version: Some(refund.version + 1),
-    })
+    Ok(PosResult::new(refund.id, Some(refund.version + 1)))
 }

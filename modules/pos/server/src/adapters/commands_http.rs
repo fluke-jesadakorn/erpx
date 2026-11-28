@@ -203,6 +203,7 @@ impl PosCommandHttpState {
         let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| invalid())?;
         let command = PosCommand::parse(operation_kind, key, &value)?;
         let key = command.key.as_str().to_owned();
+        let acknowledgement_command=command.clone();
         let response = target
             .backend
             .execute(PosCommandHttpRequest {
@@ -227,6 +228,19 @@ impl PosCommandHttpState {
                 "The POS command acknowledgement could not be read back.",
             ));
         }
+        let result = crate::domain::commands::parse_receipt_result(&response.data.to_string())?;
+        if !result.acknowledges(&acknowledgement_command) {
+            return Err(crate::domain::commands::source_invalid());
+        }
+        if matches!(
+            operation_kind,
+            PosOperation::SettingsSave
+                | PosOperation::AccountingPrepare
+                | PosOperation::AccountingApprove
+        ) && result.id != target.backend.company_id()
+        {
+            return Err(crate::domain::commands::source_invalid());
+        }
         let Some(id) = response.data.get("id").and_then(serde_json::Value::as_str) else {
             return Err(BusinessError::new(
                 FailureKind::Unavailable,
@@ -236,7 +250,12 @@ impl PosCommandHttpState {
         };
         let generated = matches!(
             operation_kind,
-            PosOperation::ShiftOpen | PosOperation::SaleCreate | PosOperation::RefundRequest
+            PosOperation::ShiftOpen
+                | PosOperation::SaleCreate
+                | PosOperation::SaleSplit
+                | PosOperation::PaymentCreate
+                | PosOperation::TableCreate
+                | PosOperation::RefundRequest
         );
         if id.is_empty()
             || id.len() > 200
