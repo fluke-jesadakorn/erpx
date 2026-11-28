@@ -77,6 +77,12 @@ const labels: Record<string, string> = {
 };
 
 
+/** Stable widget page identity; never derive it from a client-only tab transition. */
+export function posWidgetPageKey(tab:string, queue:string|null):string {
+  return tab === "settings" ? "pos-settings" : tab === "reports" ? "pos-reports" : tab === "history" && queue === "approval" ? "pos-approvals" : "pos-front";
+}
+
+
 const kitchenLabels: Record<string, [string, string]> = {
   draft: ["ยังไม่ส่งครัว", "Not sent"],
   queued: ["รอครัวรับงาน", "Kitchen pending"],
@@ -163,6 +169,7 @@ function useBackofficePosConsoleState({
 }) {
   const pathname = usePathname();
   const {online, language, tr, searchParams, tab, setTab, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send} = usePosController({initial, base, initialTab, frontMode, commandScopeKey, financeMode, initialRead, recordOnly});
+  const widgetPageKey = posWidgetPageKey(tab, searchParams.get("queue"));
   const currentTabLoaded = loadedTab === tab;
   const can = (p: string) => Boolean(data.permissions[p]),
     sale = data.sale,
@@ -207,7 +214,7 @@ function useBackofficePosConsoleState({
     {error && <p role="alert">{error}<Button onClick={()=>void refresh().catch(()=>{})}>Retry</Button></p>}
     {data.sale && s(data.sale,"id") === searchParams.get("detailId") ? <PosRecordDetail key={s(data.sale,"id")} canEdit={can("pos.sell")} canVerifyTransfer={!frontMode && can("finance.approve")} online={online} data={data} api={api} erpBase={erpBase} busy={busy} send={send} registerId={registerId} setRegisterId={setRegisterId} pickSale={pickSale} openShifts={()=>setTab("shifts")}/> : <p role="status">Loading receipt…</p>}
   </RecordDrawer> : null;
-  return {initial, base, erpBase, initialTab, frontMode, commandScopeKey, frontHref, recordOnly, financeMode, initialRead, online, language, tr, searchParams, tab, setTab, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send, currentTabLoaded, can, sale, register, shift, dailyPosRoot, due, saleCommand, pickSale, filtered, recovery, receiptDrawer};
+  return {initial, base, erpBase, initialTab, frontMode, commandScopeKey, frontHref, recordOnly, financeMode, initialRead, online, language, tr, searchParams, tab, setTab, widgetPageKey, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send, currentTabLoaded, can, sale, register, shift, dailyPosRoot, due, saleCommand, pickSale, filtered, recovery, receiptDrawer};
 }
 export type BackofficePosConsoleContext = ReturnType<typeof useBackofficePosConsoleState>;
 export function StandardBackofficePosConsole(props: {
@@ -223,7 +230,7 @@ export function StandardBackofficePosConsole(props: {
   initialRead?: PosInitialRead;
 }) {
   const context = useBackofficePosConsoleState(props);
-  const {erpBase, frontMode, recordOnly, financeMode, online, language, tr, tab, setTab, data, registerId, setRegisterId, error, setError, notice, busy, printing, api, refresh, send, currentTabLoaded, can, sale, pickSale, recovery, receiptDrawer} = context;
+  const {erpBase, frontMode, recordOnly, financeMode, online, language, tr, tab, setTab, widgetPageKey, data, registerId, setRegisterId, error, setError, notice, busy, printing, api, refresh, send, currentTabLoaded, can, sale, pickSale, recovery, receiptDrawer} = context;
 
   if (recordOnly) return <div className="ui-stack">{recovery}{error && <p role="alert">{error}<Button onClick={()=>void refresh().catch(()=>{})}>Retry</Button></p>}{data.sale ? <PosRecordDetail key={s(data.sale,"id")} canEdit={can("pos.sell")} canVerifyTransfer={!frontMode && can("finance.approve")} online={online} data={data} api={api} erpBase={erpBase} busy={busy} send={send} registerId={registerId} setRegisterId={setRegisterId} pickSale={pickSale} openShifts={()=>setTab("shifts")}/> : <p role="alert">Receipt unavailable in this work scope.</p>}</div>;
   return (
@@ -256,7 +263,7 @@ export function StandardBackofficePosConsole(props: {
           onSelect={setTab}
         />
         {!financeMode && can("pos.approve") && tab === "history" && <BackofficePosConsoleHistoryReversalsScreen context={context}/>}
-        <WidgetGrid>
+        <WidgetGrid pageKey={widgetPageKey}>
           <PosPackageNotice data={data} />
           {error && (
             <div className={`${styles.alert} ${styles.error}`} role="alert">
