@@ -1257,7 +1257,7 @@ fn payment_create_reserves_settles_cash_and_marks_the_sale_pending() {
     with_database(|pool| async move {
         setup(&pool).await;
         sqlx::raw_sql(
-            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-pay','company','branch','register','shift','POS-P','THB','2027-01-15','open',9300,700,0,10000,'cashier',0,0,'{}','retail',1);\
+            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-pay','company','branch','register','shift','POS-P','THB','2027-01-15','open',9300,700,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'retail',1);\
              INSERT INTO pos_fulfillments(id,company_id,branch_id,warehouse_id,product_id,quantity_milli,kind,station,recipe_json,accounts_json,currency,business_date,created_at,state) VALUES('pay-fulfilment','company','branch','warehouse','product',1000,'service','Shop','[]','{}','THB','2027-01-15',0,'draft');\
              INSERT INTO pos_lines(id,sale_id,fulfillment_id,product_id,name,quantity_milli,price_minor,tax_bps,tax_inclusive,discount_minor,subtotal_minor,tax_minor,modifiers_json) VALUES('pay-line','sale-pay','pay-fulfilment','product','Service',1000,10000,700,false,0,9300,700,'[]');"
         )
@@ -1294,7 +1294,7 @@ fn sale_complete_consumes_stock_and_marks_the_bill_completed() {
     with_database(|pool| async move {
         setup(&pool).await;
         sqlx::raw_sql(
-            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-complete','company','branch','register','shift','POS-C','THB','2027-01-15','payment_pending',10000,0,0,10000,'cashier',0,0,'{}','retail',1);\
+            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-complete','company','branch','register','shift','POS-C','THB','2027-01-15','payment_pending',10000,0,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'retail',1);\
              INSERT INTO pos_payments(id,sale_id,company_id,method,amount_minor,tendered_minor,state,created_by,created_at,updated_at) VALUES('pay','sale-complete','company','cash',10000,10000,'succeeded','cashier',0,0);\
              INSERT INTO pos_fulfillments(id,company_id,branch_id,warehouse_id,product_id,quantity_milli,kind,station,recipe_json,accounts_json,currency,business_date,created_at,state,reserved) VALUES('complete-fulfilment','company','branch','warehouse','product',1000,'stock','Shop','[{\"productId\":\"product\",\"quantityMilli\":1000}]','{}','THB','2027-01-15',0,'draft',true);\
              INSERT INTO pos_reservations(fulfillment_id,warehouse_id,product_id,quantity_milli) VALUES('complete-fulfilment','warehouse','product',1000);\
@@ -1368,7 +1368,7 @@ fn payment_verify_transfer_matches_bank_evidence_and_settles() {
             transaction_date: "2027-01-15".into(),
         }));
         sqlx::raw_sql(
-            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-transfer','company','branch','register','shift','POS-T','THB','2027-01-15','payment_pending',10000,0,0,10000,'cashier',0,0,'{}','retail',1);\
+            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-transfer','company','branch','register','shift','POS-T','THB','2027-01-15','payment_pending',10000,0,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'retail',1);\
              INSERT INTO pos_payments(id,sale_id,company_id,method,amount_minor,tendered_minor,reference,state,created_by,created_at,updated_at,version) VALUES('transfer-payment','sale-transfer','company','transfer',10000,10000,'REF-1','pending','cashier',0,0,1);"
         )
         .execute(pool.raw())
@@ -1442,7 +1442,7 @@ fn refund_approve_returns_stock_and_settles_the_cash_refund() {
     with_database(|pool| async move {
         setup(&pool).await;
         sqlx::raw_sql(
-            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-refund','company','branch','register','shift','POS-R','THB','2027-01-15','completed',10000,0,0,10000,'cashier',0,0,'{}','retail',5);\
+            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-refund','company','branch','register','shift','POS-R','THB','2027-01-15','completed',10000,0,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'retail',5);\
              INSERT INTO pos_payments(id,sale_id,company_id,method,amount_minor,tendered_minor,state,created_by,created_at,updated_at) VALUES('refund-payment','sale-refund','company','cash',10000,10000,'succeeded','cashier',0,0);\
              INSERT INTO pos_fulfillments(id,company_id,branch_id,warehouse_id,product_id,quantity_milli,kind,station,recipe_json,accounts_json,currency,business_date,created_at,state,cost_minor) VALUES('refund-fulfilment','company','branch','warehouse','product',1000,'stock','Shop','[]','{}','THB','2027-01-15',0,'delivered',1000);\
              INSERT INTO pos_lines(id,sale_id,fulfillment_id,product_id,name,quantity_milli,price_minor,tax_bps,tax_inclusive,discount_minor,subtotal_minor,tax_minor,modifiers_json) VALUES('refund-line','sale-refund','refund-fulfilment','product','Product',1000,10000,0,false,0,10000,0,'[]');\

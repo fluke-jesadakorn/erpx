@@ -1,6 +1,8 @@
 //! PostgreSQL adapter for native POS register-session, bill, void and refund
 //! commands. All SQL is POS-owned; cross-owner journals, parties, stock and
 //! hotel facts remain caller-supplied ports.
+use crate::domain::service_policy::{PosSaleCharge, PosRefundChargeBasis, PosServiceChargeAmounts, PosServicePolicy, service_charge_amounts};
+use crate::domain::commands::{SaleGuestsInput,SettingsServicePolicyInput,PosInvoiceLine};
 use crate::application::commands::{PosCommandRepository, PosFuture};
 use crate::domain::commands::{
     CashApproveInput, CatalogSaveInput, PosActor, PosCashMovement, PosCommand, PosFulfillment,
@@ -43,6 +45,41 @@ impl<'c> PgPosCommandRepository<'c> {
             return Err(PersistenceError::new("POS_COMMAND_SERIALIZABLE_REQUIRED").into());
         }
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PosSaleTotals { subtotal:i64, tax:i64, discount:i64, total:i64 }
+impl PgPosCommandRepository<'_> {
+    async fn read_charge(&mut self,sale_id:&str)->Result<Option<PosSaleCharge>,Error>{
+        self.ready().await?;
+        let row=sqlx::query("SELECT sale_id,policy_json,guest_count,label,base_minor,subtotal_minor,tax_minor,total_minor FROM pos_sale_charges WHERE sale_id=$1").bind(sale_id).fetch_optional(&mut *self.connection).await?;
+        row.map(|r|Ok(PosSaleCharge{sale_id:r.try_get("sale_id")?,policy:PosServicePolicy::parse(&r.try_get::<String,_>("policy_json")?)?,guest_count:i64::from(r.try_get::<i32,_>("guest_count")?),label:r.try_get("label")?,amounts:PosServiceChargeAmounts{base_minor:r.try_get("base_minor")?,subtotal_minor:r.try_get("subtotal_minor")?,tax_minor:r.try_get("tax_minor")?,total_minor:r.try_get("total_minor")?}})).transpose()
+    }
+    async fn insert_charge_snapshot(&mut self,id:&str,company:&CompanyId,settings:&PosSettings,guests:i64,now:TimestampMillis)->Result<(),Error>{
+        let approved=settings.accounting_approved_by.as_deref().filter(|x|!x.is_empty()).ok_or_else(crate::domain::commands::accounting_review_required)?;
+        let raw:Option<String>=sqlx::query_scalar("SELECT service_policy_json FROM pos_settings WHERE company_id=$1 AND version=$2 AND accounting_approved_by=$3").bind(company.as_str()).bind(settings.version).bind(approved).fetch_optional(&mut *self.connection).await?;
+        let raw=raw.ok_or_else(crate::domain::commands::version_conflict)?;
+        let policy=PosServicePolicy::parse(&raw)?;
+        let rate=if policy.rate_bps%100==0{(policy.rate_bps/100).to_string()}else{format!("{}.{:02}",policy.rate_bps/100,policy.rate_bps%100).trim_end_matches('0').to_owned()};
+        let label=format!("Mandatory gratuity ({rate}%)");
+        sqlx::query("INSERT INTO pos_sale_charges(sale_id,company_id,policy_json,policy_settings_version,approved_by,label,guest_count,revenue_account_id,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)")
+            .bind(id).bind(company.as_str()).bind(raw).bind(settings.version).bind(approved).bind(label).bind(i32::try_from(guests).map_err(|_|crate::domain::commands::source_invalid())?).bind(policy.revenue_account_id).bind(now.get()).execute(&mut *self.connection).await?;
+        Ok(())
+    }
+    async fn reprice_sale(&mut self,sale_id:&str,now:TimestampMillis)->Result<PosSaleTotals,Error>{
+        let (subtotal,tax,discount):(i64,i64,i64)=sqlx::query_as("SELECT COALESCE(SUM(subtotal_minor),0)::bigint,COALESCE(SUM(tax_minor),0)::bigint,COALESCE(SUM(discount_minor),0)::bigint FROM pos_lines WHERE sale_id=$1").bind(sale_id).fetch_one(&mut *self.connection).await?;
+        let mut charge_subtotal=0;let mut charge_tax=0;
+        if let Some(charge)=self.read_charge(sale_id).await?{
+            let (guests,mode):(i64,String)=sqlx::query_as("SELECT guests,service_mode FROM pos_sales WHERE id=$1").bind(sale_id).fetch_one(&mut *self.connection).await?;
+            let amounts=service_charge_amounts(&charge.policy,subtotal,tax,guests,&mode)?;
+            sqlx::query("UPDATE pos_sale_charges SET guest_count=$1,base_minor=$2,subtotal_minor=$3,tax_minor=$4,total_minor=$5,updated_at=$6 WHERE sale_id=$7")
+                .bind(i32::try_from(guests).map_err(|_|crate::domain::commands::source_invalid())?).bind(amounts.base_minor).bind(amounts.subtotal_minor).bind(amounts.tax_minor).bind(amounts.total_minor).bind(now.get()).bind(sale_id).execute(&mut *self.connection).await?;
+            charge_subtotal=amounts.subtotal_minor;charge_tax=amounts.tax_minor;
+        }
+        let safe=|a:i64,b:i64|a.checked_add(b).filter(|n|(0..=9_007_199_254_740_991).contains(n)).ok_or_else(crate::domain::commands::source_invalid);
+        let subtotal=safe(subtotal,charge_subtotal)?;let tax=safe(tax,charge_tax)?;let total=safe(subtotal,tax)?;
+        Ok(PosSaleTotals{subtotal,tax,discount,total})
     }
 }
 
@@ -195,6 +232,59 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             }
             Ok(sqlx::query("UPDATE pos_settings SET catalogue_schedules_json=$1,version=version+1 WHERE company_id=$2 AND version=$3")
                 .bind(&input.profiles_json).bind(company.as_str()).bind(input.expected_version).execute(&mut *self.connection).await?.rows_affected()==1)
+        })
+    }
+    fn save_service_policy<'a>(&'a mut self,company:&'a CompanyId,input:&'a SettingsServicePolicyInput,actor:&'a PosActor)->Fut<'a,bool>{
+        Box::pin(async move{
+            self.ready().await?;input.policy.validate()?;
+            let policy=serde_json::to_string(&input.policy).map_err(|_|crate::domain::commands::source_invalid())?;
+            Ok(sqlx::query("UPDATE pos_settings SET service_policy_json=$1,accounting_prepared_by=$2,accounting_approved_by=NULL,version=version+1 WHERE company_id=$3 AND version=$4")
+                .bind(policy).bind(actor.user_id.as_str()).bind(company.as_str()).bind(input.expected_version).execute(&mut *self.connection).await?.rows_affected()==1)
+        })
+    }
+    fn invoice_menu_lines<'a>(&'a mut self,sale_id:&'a str,revenue_account:&'a str)->Fut<'a,Vec<PosInvoiceLine>>{
+        Box::pin(async move{
+            self.ready().await?;
+            let rows:Vec<serde_json::Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,product_id,name,quantity_milli,price_minor,tax_bps,tax_inclusive,discount_minor,bill_discount_minor,subtotal_minor,tax_minor,modifiers_json,note FROM pos_lines WHERE sale_id=$1 ORDER BY id LIMIT 201) r").bind(sale_id).fetch_all(&mut *self.connection).await?;
+            if rows.is_empty()||rows.len()>200{return Err(crate::domain::commands::source_invalid().into());}
+            rows.into_iter().map(|r|{
+                let text=|k:&str|r[k].as_str().map(str::to_owned).ok_or_else(crate::domain::commands::source_invalid);
+                let num=|k:&str|r[k].as_i64().ok_or_else(crate::domain::commands::source_invalid);
+                Ok(PosInvoiceLine{source_line_id:text("id")?,description:text("name")?,quantity_milli:num("quantity_milli")?,unit_price_minor:num("price_minor")?,tax_bps:num("tax_bps")?,subtotal_minor:num("subtotal_minor")?,tax_minor:num("tax_minor")?,account_id:revenue_account.to_owned(),source_snapshot:r})
+            }).collect()
+        })
+    }
+    fn service_policy<'a>(&'a mut self,company:&'a CompanyId)->Fut<'a,PosServicePolicy>{Box::pin(async move{self.ready().await?;let raw:Option<String>=sqlx::query_scalar("SELECT service_policy_json FROM pos_settings WHERE company_id=$1").bind(company.as_str()).fetch_optional(&mut *self.connection).await?;match raw{Some(raw)=>Ok(PosServicePolicy::parse(&raw)?),None=>Ok(PosServicePolicy::default())}})}
+    fn sale_charge<'a>(&'a mut self,sale_id:&'a str)->Fut<'a,Option<PosSaleCharge>>{Box::pin(async move{self.read_charge(sale_id).await})}
+    fn set_sale_guests<'a>(&'a mut self,input:&'a SaleGuestsInput,now:TimestampMillis)->Fut<'a,bool>{
+        Box::pin(async move{
+            self.ready().await?;
+            let rows=sqlx::query("UPDATE pos_sales SET guests=$1 WHERE id=$2 AND version=$3 AND state IN ('open','held') AND NOT EXISTS(SELECT 1 FROM pos_payments p WHERE p.sale_id=$2 AND (p.state IN ('requested','pending','exception') OR (p.state='succeeded' AND p.amount_minor>p.refunded_minor)))")
+                .bind(input.guests).bind(&input.id).bind(input.expected_version).execute(&mut *self.connection).await?.rows_affected();
+            if rows!=1{return Ok(false);}self.refresh_sale(&input.id,now).await
+        })
+    }
+    fn refund_charge_basis<'a>(&'a mut self,sale_id:&'a str)->Fut<'a,Option<PosRefundChargeBasis>>{
+        Box::pin(async move{
+            let Some(charge)=self.read_charge(sale_id).await? else{return Ok(None)};
+            let original:i64=sqlx::query_scalar("SELECT COALESCE(SUM(subtotal_minor),0)::bigint FROM pos_lines WHERE sale_id=$1").bind(sale_id).fetch_one(&mut *self.connection).await?;
+            let (reserved,subtotal,tax):(i64,i64,i64)=sqlx::query_as("SELECT COALESCE(SUM(r.amount_minor-r.tax_minor-COALESCE(c.subtotal_minor,0)),0)::bigint,COALESCE(SUM(c.subtotal_minor),0)::bigint,COALESCE(SUM(c.tax_minor),0)::bigint FROM pos_refunds r LEFT JOIN pos_refund_charges c ON c.refund_id=r.id WHERE r.sale_id=$1 AND r.kind='sale' AND r.state NOT IN ('rejected','cancelled')")
+                .bind(sale_id).fetch_one(&mut *self.connection).await?;
+            Ok(Some(PosRefundChargeBasis{charge,original_menu_minor:original,reserved_menu_minor:reserved,reserved_charge_subtotal_minor:subtotal,reserved_charge_tax_minor:tax}))
+        })
+    }
+    fn save_refund_charge<'a>(&'a mut self,refund_id:&'a str,sale_id:&'a str,amounts:&'a PosServiceChargeAmounts,now:TimestampMillis)->Fut<'a,()>{
+        Box::pin(async move{
+            if amounts.total_minor==0{return Ok(());}self.ready().await?;
+            let rows=sqlx::query("INSERT INTO pos_refund_charges(refund_id,sale_id,company_id,subtotal_minor,tax_minor,revenue_account_id,created_at) SELECT $1,c.sale_id,c.company_id,$2,$3,c.revenue_account_id,$4 FROM pos_sale_charges c JOIN pos_refunds r ON r.id=$1 AND r.sale_id=c.sale_id AND r.company_id=c.company_id WHERE c.sale_id=$5 AND c.revenue_account_id IS NOT NULL")
+                .bind(refund_id).bind(amounts.subtotal_minor).bind(amounts.tax_minor).bind(now.get()).bind(sale_id).execute(&mut *self.connection).await?.rows_affected();
+            if rows!=1{return Err(crate::domain::commands::source_invalid().into());}Ok(())
+        })
+    }
+    fn refund_charge<'a>(&'a mut self,refund_id:&'a str)->Fut<'a,Option<(PosServiceChargeAmounts,String)>>{
+        Box::pin(async move{
+            self.ready().await?;let row=sqlx::query("SELECT subtotal_minor,tax_minor,revenue_account_id FROM pos_refund_charges WHERE refund_id=$1").bind(refund_id).fetch_optional(&mut *self.connection).await?;
+            row.map(|r|{let subtotal:i64=r.try_get("subtotal_minor")?;let tax:i64=r.try_get("tax_minor")?;Ok((PosServiceChargeAmounts{base_minor:0,subtotal_minor:subtotal,tax_minor:tax,total_minor:subtotal+tax},r.try_get("revenue_account_id")?))}).transpose()
         })
     }
     fn same_person<'a>(
@@ -915,31 +1005,11 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .await?)
         })
     }
-    fn set_sale_state<'a>(
-        &'a mut self,
-        sale_id: &'a str,
-        expected_version: i64,
-        state: &'a str,
-        now: TimestampMillis,
-    ) -> Fut<'a, bool> {
-        Box::pin(async move {
-            self.ready().await?;
-            let changed = sqlx::query(
-                "UPDATE pos_sales SET state=$3,\
-                 subtotal_minor=(SELECT COALESCE(SUM(subtotal_minor),0) FROM pos_lines WHERE sale_id=$1),\
-                 tax_minor=(SELECT COALESCE(SUM(tax_minor),0) FROM pos_lines WHERE sale_id=$1),\
-                 discount_minor=(SELECT COALESCE(SUM(discount_minor),0) FROM pos_lines WHERE sale_id=$1),\
-                 total_minor=(SELECT COALESCE(SUM(subtotal_minor+tax_minor),0) FROM pos_lines WHERE sale_id=$1),\
-                 version=version+1,updated_at=$4 WHERE id=$1 AND version=$2",
-            )
-            .bind(sale_id)
-            .bind(expected_version)
-            .bind(state)
-            .bind(now.get())
-            .execute(&mut *self.connection)
-            .await?
-            .rows_affected();
-            Ok(changed == 1)
+    fn set_sale_state<'a>(&'a mut self,sale_id:&'a str,expected_version:i64,state:&'a str,now:TimestampMillis)->Fut<'a,bool>{
+        Box::pin(async move{
+            self.ready().await?;let totals=self.reprice_sale(sale_id,now).await?;
+            Ok(sqlx::query("UPDATE pos_sales SET state=$1,subtotal_minor=$2,tax_minor=$3,discount_minor=$4,total_minor=$5,version=version+1,updated_at=$6 WHERE id=$7 AND version=$8")
+                .bind(state).bind(totals.subtotal).bind(totals.tax).bind(totals.discount).bind(totals.total).bind(now.get()).bind(sale_id).bind(expected_version).execute(&mut *self.connection).await?.rows_affected()==1)
         })
     }
     fn sale_fulfillments<'a>(&'a mut self, sale_id: &'a str) -> Fut<'a, Vec<PosFulfillment>> {
@@ -1067,6 +1137,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .bind(issuer_json)
             .execute(&mut *self.connection)
             .await?;
+            self.insert_charge_snapshot(id,&actor.company_id,settings,input.guests,now).await?;
             Ok(())
         })
     }
@@ -1120,21 +1191,11 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             Ok(())
         })
     }
-    fn refresh_sale<'a>(&'a mut self, sale_id: &'a str, now: TimestampMillis) -> Fut<'a, bool> {
-        Box::pin(async move {
-            self.ready().await?;
-            let rows = sqlx::query(
-                "UPDATE pos_sales SET subtotal_minor=(SELECT COALESCE(SUM(subtotal_minor),0) FROM pos_lines WHERE sale_id=$1),tax_minor=(SELECT COALESCE(SUM(tax_minor),0) FROM pos_lines WHERE sale_id=$2),discount_minor=(SELECT COALESCE(SUM(discount_minor),0) FROM pos_lines WHERE sale_id=$3),total_minor=(SELECT COALESCE(SUM(subtotal_minor+tax_minor),0) FROM pos_lines WHERE sale_id=$4),version=version+1,updated_at=$5,discount_approved_by=NULL,discount_reason=NULL WHERE id=$6",
-            )
-            .bind(sale_id)
-            .bind(sale_id)
-            .bind(sale_id)
-            .bind(sale_id)
-            .bind(now.get())
-            .bind(sale_id)
-            .execute(&mut *self.connection)
-            .await?;
-            Ok(rows.rows_affected() == 1)
+    fn refresh_sale<'a>(&'a mut self, sale_id:&'a str, now:TimestampMillis)->Fut<'a,bool>{
+        Box::pin(async move{
+            self.ready().await?;let totals=self.reprice_sale(sale_id,now).await?;
+            Ok(sqlx::query("UPDATE pos_sales SET subtotal_minor=$1,tax_minor=$2,discount_minor=$3,total_minor=$4,version=version+1,updated_at=$5,discount_approved_by=NULL,discount_reason=NULL WHERE id=$6")
+                .bind(totals.subtotal).bind(totals.tax).bind(totals.discount).bind(totals.total).bind(now.get()).bind(sale_id).execute(&mut *self.connection).await?.rows_affected()==1)
         })
     }
     fn sale_line<'a>(
@@ -1406,6 +1467,8 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             .bind(source_id)
             .execute(&mut *self.connection)
             .await?;
+            sqlx::query("INSERT INTO pos_sale_charges(sale_id,company_id,policy_json,policy_settings_version,approved_by,label,guest_count,revenue_account_id,created_at,updated_at) SELECT $1,company_id,policy_json,policy_settings_version,approved_by,label,guest_count,revenue_account_id,$2,$2 FROM pos_sale_charges WHERE sale_id=$3")
+                .bind(target_id).bind(now.get()).bind(source_id).execute(&mut *self.connection).await?;
             Ok(())
         })
     }
@@ -2204,7 +2267,12 @@ impl PgPosCommandRepository<'_> {
         use serde_json::Value;
         self.ready().await?;
         let sale:Value=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,company_id,branch_id,party_id,number,currency,business_date,state,invoice_id,issuer_json,subtotal_minor,discount_minor,tax_minor,total_minor FROM pos_sales WHERE id=$1 AND company_id=$2 AND branch_id=$3) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::commands::not_found)?;
-        let lines=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT l.id,l.sale_id,l.product_id,l.name,l.quantity_milli,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.subtotal_minor,l.tax_minor,l.modifiers_json,l.note FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.sale_id=$1 AND s.company_id=$2 AND s.branch_id=$3 ORDER BY l.id LIMIT 201) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_all(&mut *self.connection).await?;
+        let mut lines:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT l.id,l.sale_id,l.product_id,l.name,l.quantity_milli,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.subtotal_minor,l.tax_minor,l.modifiers_json,l.note FROM pos_lines l JOIN pos_sales s ON s.id=l.sale_id WHERE l.sale_id=$1 AND s.company_id=$2 AND s.branch_id=$3 ORDER BY l.id LIMIT 201) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_all(&mut *self.connection).await?;
+        if let Some(charge)=self.read_charge(&request.sale_id).await? {
+            if charge.amounts.total_minor>0 {
+                lines.push(serde_json::json!({"id":format!("charge:{}",request.sale_id),"sale_id":request.sale_id,"product_id":null,"name":charge.label,"quantity_milli":1000,"price_minor":if charge.policy.tax_inclusive {charge.amounts.total_minor}else{charge.amounts.subtotal_minor},"tax_bps":charge.policy.tax_bps,"tax_inclusive":charge.policy.tax_inclusive,"discount_minor":0,"bill_discount_minor":0,"subtotal_minor":charge.amounts.subtotal_minor,"tax_minor":charge.amounts.tax_minor,"modifiers_json":"[]","note":format!("{} guests; approved bill policy",charge.guest_count)}));
+            }
+        }
         let payments=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT p.id,p.sale_id,p.method,p.state,p.amount_minor,p.tendered_minor,p.reference,p.refunded_minor FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.sale_id=$1 AND p.company_id=$2 AND s.company_id=$2 AND s.branch_id=$3 AND p.state='succeeded' ORDER BY p.created_at,p.id LIMIT 101) r").bind(&request.sale_id).bind(request.company_id.as_str()).bind(request.branch_id.as_str()).fetch_all(&mut *self.connection).await?;
         let snapshot = crate::domain::commands::build_pos_sale_document(
             request, sale, lines, payments, customer,

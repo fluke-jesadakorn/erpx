@@ -1,4 +1,5 @@
 "use client";
+import {parsePosServiceCharge} from "../lib/pos-options";
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import dynamic from "next/dynamic";
 import {FormDrawer} from "@erpx/platform-ui/components/dialog";
@@ -202,6 +203,7 @@ function Button({
 }
 export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePosConsoleContext}) {
   const {shift, send, register, registerId, setRegisterId, setSelected, data, busy, currentTabLoaded, can, setTab, sale, search, saleCommand, setSearch, category, setCategory, filtered, setProduct, money, product, online, erpBase, saleMoney, due, paymentMethod, setPaymentMethod, setPrinting, pickSale, currency} = context;
+  const serviceCharge=parsePosServiceCharge(s(sale??{},"service_charge_json"));
   const [optionEntry,setOptionEntry]=useState<{productId:string;selections:PosModifierSelection[]}>({productId:'',selections:[]});
   const optionCatalog=product?parsePosOptions(s(product,'modifiers_json')||'[]'):null;
   const optionSelections=optionEntry.productId===product?.id?optionEntry.selections:[];
@@ -274,7 +276,7 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                           </Field>
                           <Field>
                             Guests
-                            <TextInput name="guests" type="number" min="1" defaultValue="1" />
+                            <TextInput name="guests" type="number" min="1" max="100" defaultValue="1" />
                           </Field>
                         </>
                       )}
@@ -510,6 +512,8 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                             <span>Tax</span>
                             <span>{saleMoney(n(sale, "tax_minor"))}</span>
                           </div>
+                          {serviceCharge&&<div className={styles.row}><span>{serviceCharge.label} · {serviceCharge.guestCount} guests</span><span>{saleMoney(serviceCharge.subtotalMinor)}</span></div>}
+                          <FormDisclosure key={`guests:${sale.id}:${sale.version}`}><summary>Guests · {n(sale,"guests")}</summary><form onSubmit={event=>{event.preventDefault();void saleCommand("sale.guests",{guests:Number(new FormData(event.currentTarget).get("guests"))});}}><Field>Guests<TextInput name="guests" type="number" min="1" max="100" step="1" required defaultValue={n(sale,"guests")} disabled={busy||!online||!['open','held'].includes(s(sale,'state'))||data.payments.some(p=>!['cancelled','failed'].includes(s(p,'state')))}/></Field><Button type="submit" disabled={busy||!online||!['open','held'].includes(s(sale,'state'))||data.payments.some(p=>!['cancelled','failed'].includes(s(p,'state')))}>Save guests</Button></form></FormDisclosure>
                           <div className={styles.total}>
                             <span>Total</span>
                             <span>{saleMoney(n(sale, "total_minor"))}</span>

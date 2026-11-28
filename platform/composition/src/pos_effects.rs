@@ -11,7 +11,7 @@ use erpx_finance_server::public::money_snapshot::{
     MoneySnapshotInput, lock_money_snapshot_sources, prepare_money_snapshot,
 };
 use erpx_finance_server::public::pos_journal::{
-    PosInvoiceRecord, PosJournalLine as FinancePosJournalLine, PosJournalPosting, PosReceiptRecord,
+    PosInvoiceRecord, PosInvoiceLineRecord, PosJournalLine as FinancePosJournalLine, PosJournalPosting, PosReceiptRecord,
     insert_pos_invoice, insert_pos_receipt, insert_pos_refund_payment, post_pos_journal,
 };
 use erpx_finance_server::public::pos_sources::attach_pos_bank_payment;
@@ -165,6 +165,7 @@ pub async fn flush_pos_effects<C: Clock + Sync>(
         insert_pos_invoice(
             connection,
             &PosInvoiceRecord {
+                lines:invoice.lines.iter().map(|l|PosInvoiceLineRecord{source_line_id:l.source_line_id.clone(),description:l.description.clone(),quantity_milli:l.quantity_milli,unit_price_minor:l.unit_price_minor,tax_bps:l.tax_bps,subtotal_minor:l.subtotal_minor,tax_minor:l.tax_minor,account_id:l.account_id.clone(),source_snapshot:l.source_snapshot.clone()}).collect(),
                 invoice_id: invoice.invoice_id.clone(),
                 company_id: invoice.company_id.as_str().to_owned(),
                 party_id: invoice.party_id.clone(),

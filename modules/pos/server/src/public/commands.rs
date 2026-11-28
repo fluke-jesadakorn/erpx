@@ -36,3 +36,13 @@ pub use crate::domain::schedule::{
 pub use crate::domain::commands::SettingsSchedulesInput;
 
 pub use crate::domain::commands::{PosSaleDocumentRequest, build_pos_sale_document};
+pub use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput};
+
+pub use crate::domain::service_policy::{
+    PosChargeBase, PosChargeRounding, PosRefundChargeBasis, PosSaleCharge,
+    PosServiceChargeAmounts, PosServicePolicy, refund_service_charge, service_charge_amounts,
+};
+
+pub use crate::domain::commands::PosInvoiceLine;
+
+pub use crate::domain::options::{select_modifiers_with_policy,apply_modifiers_to_recipe};

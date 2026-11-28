@@ -151,6 +151,7 @@ pub enum PosOperation {
     ShiftReview,
     CashApprove,
     SaleCreate,
+    SaleGuests,
     SaleAdd,
     SaleUpdateLine,
     SaleCustomer,
@@ -175,6 +176,7 @@ pub enum PosOperation {
     AccountingPrepare,
     SettingsOperations,
     SettingsSchedules,
+    SettingsServicePolicy,
     AccountingApprove,
     TableCreate,
     SaleApproveDiscount,
@@ -188,6 +190,7 @@ impl PosOperation {
             OPERATION_SHIFT_REVIEW => Self::ShiftReview,
             OPERATION_CASH_APPROVE => Self::CashApprove,
             OPERATION_SALE_CREATE => Self::SaleCreate,
+            "sale.guests" => Self::SaleGuests,
             OPERATION_SALE_ADD => Self::SaleAdd,
             OPERATION_SALE_UPDATE_LINE => Self::SaleUpdateLine,
             OPERATION_SALE_CUSTOMER => Self::SaleCustomer,
@@ -212,6 +215,7 @@ impl PosOperation {
             "accounting.prepare" => Self::AccountingPrepare,
             OPERATION_SETTINGS_OPERATIONS => Self::SettingsOperations,
             "settings.schedules" => Self::SettingsSchedules,
+            "settings.service_policy" => Self::SettingsServicePolicy,
             OPERATION_ACCOUNTING_APPROVE => Self::AccountingApprove,
             OPERATION_TABLE_CREATE => Self::TableCreate,
             OPERATION_SALE_APPROVE_DISCOUNT => Self::SaleApproveDiscount,
@@ -225,6 +229,7 @@ impl PosOperation {
             Self::ShiftReview => OPERATION_SHIFT_REVIEW,
             Self::CashApprove => OPERATION_CASH_APPROVE,
             Self::SaleCreate => OPERATION_SALE_CREATE,
+            Self::SaleGuests => "sale.guests",
             Self::SaleAdd => OPERATION_SALE_ADD,
             Self::SaleUpdateLine => OPERATION_SALE_UPDATE_LINE,
             Self::SaleCustomer => OPERATION_SALE_CUSTOMER,
@@ -249,6 +254,7 @@ impl PosOperation {
             Self::AccountingPrepare => "accounting.prepare",
             Self::SettingsOperations => OPERATION_SETTINGS_OPERATIONS,
             Self::SettingsSchedules => "settings.schedules",
+            Self::SettingsServicePolicy => "settings.service_policy",
             Self::AccountingApprove => OPERATION_ACCOUNTING_APPROVE,
             Self::TableCreate => OPERATION_TABLE_CREATE,
             Self::SaleApproveDiscount => OPERATION_SALE_APPROVE_DISCOUNT,
@@ -450,6 +456,17 @@ pub struct SettingsOperationsInput {
     pub cashier_discount_bps: i64,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettingsServicePolicyInput {
+    pub expected_version: i64,
+    pub policy: crate::domain::service_policy::PosServicePolicy,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SaleGuestsInput {
+    pub id: String,
+    pub expected_version: i64,
+    pub guests: i64,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SettingsSchedulesInput {
     pub expected_version: i64,
     pub profiles_json: String,
@@ -478,6 +495,7 @@ pub enum PosCommandInput {
     ShiftReview(ShiftReviewInput),
     CashApprove(CashApproveInput),
     SaleCreate(SaleCreateInput),
+    SaleGuests(SaleGuestsInput),
     SaleAdd(SaleAddInput),
     SaleUpdateLine(SaleUpdateLineInput),
     SaleCustomer(SaleCustomerInput),
@@ -499,6 +517,7 @@ pub enum PosCommandInput {
     SettingsSave(SettingsSaveInput),
     SettingsOperations(SettingsOperationsInput),
     SettingsSchedules(SettingsSchedulesInput),
+    SettingsServicePolicy(SettingsServicePolicyInput),
     AccountingApprove(AccountingApproveInput),
     TableCreate(TableCreateInput),
     SaleApproveDiscount(SaleApproveDiscountInput),
@@ -580,7 +599,7 @@ fn catalog_choice(
 ) -> Result<(i64, bool), BusinessError> {
     object(
         value,
-        &["id", "name", "priceMinor", "ingredients", "maximumQuantity"],
+        &["id", "name", "priceMinor", "ingredients", "maximumQuantity", "substitution", "replacesProductIds"],
         &["id", "name", "priceMinor"],
     )?;
     let id = text(value, "id")?;
@@ -619,6 +638,13 @@ fn catalog_choice(
             "Use at most 30 ingredients per modifier.",
         ));
     }
+    if value.get("substitution").is_some_and(|v|v.as_bool().is_none()){return Err(request_invalid("POS_MODIFIER_INVALID","Review substitution eligibility."));}
+    if value.get("substitution").and_then(serde_json::Value::as_bool)==Some(true){
+        if maximum!=1||ingredients==0 {return Err(request_invalid("POS_MODIFIER_INVALID","A substitution needs one replacement choice with real ingredients."));}
+        let replaced=value.get("replacesProductIds").and_then(serde_json::Value::as_array).filter(|ids|!ids.is_empty()&&ids.len()<=30).ok_or_else(||request_invalid("POS_MODIFIER_INVALID","Choose the base ingredients this substitution replaces."))?;
+        let mut seen=std::collections::BTreeSet::new();
+        for id in replaced {let id=id.as_str().filter(|id|!id.is_empty()).ok_or_else(source_invalid)?;if !seen.insert(id){return Err(request_invalid("POS_MODIFIER_INVALID","Do not repeat a replaced ingredient."));}}
+    }else if value.get("replacesProductIds").is_some_and(|v|v.as_array().is_none_or(|ids|!ids.is_empty())){return Err(request_invalid("POS_MODIFIER_INVALID","Only substitutions may replace ingredients."));}
     Ok((maximum, ingredients > 0))
 }
 
@@ -694,7 +720,8 @@ fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, Business
             ingredient_modifiers |= catalog_choice(choice, &mut ingredient_ids, &mut choice_ids)?.1;
         }
     } else {
-        object(modifiers, &["version", "groups"], &["version", "groups"])?;
+        object(modifiers, &["version", "groups", "substitutionsAllowed"], &["version", "groups"])?;
+        if modifiers.get("substitutionsAllowed").is_some_and(|v|v.as_bool().is_none()){return Err(request_invalid("POS_MODIFIER_INVALID","Review menu substitution eligibility."));}
         if integer(modifiers, "version")? != 2 {
             return Err(request_invalid(
                 "POS_MODIFIER_INVALID",
@@ -745,6 +772,15 @@ fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, Business
                     "Required selections exceed the available choices.",
                 ));
             }
+        }
+    }
+    let allowed=modifiers.get("substitutionsAllowed").and_then(serde_json::Value::as_bool)==Some(true);
+    if allowed&&kind!="recipe"{return Err(request_invalid("POS_RECIPE_REQUIRED","Substitutions require a recipe menu."));}
+    let base_ids:std::collections::BTreeSet<&str>=recipe.as_array().ok_or_else(source_invalid)?.iter().filter_map(|p|p["productId"].as_str()).collect();
+    let choices:Vec<&serde_json::Value>=if let Some(flat)=modifiers.as_array(){flat.iter().collect()}else{modifiers["groups"].as_array().ok_or_else(source_invalid)?.iter().flat_map(|g|g["choices"].as_array().into_iter().flatten()).collect()};
+    for choice in choices {
+        if choice.get("substitution").and_then(serde_json::Value::as_bool)==Some(true){
+            if choice["replacesProductIds"].as_array().is_none_or(|ids|ids.iter().any(|id|id.as_str().is_none_or(|id|!base_ids.contains(id)))){return Err(request_invalid("POS_MODIFIER_INVALID","Explicitly enable substitutions and choose existing base ingredients to replace."));}
         }
     }
     if kind != "recipe" && ingredient_modifiers {
@@ -1076,7 +1112,20 @@ pub struct PosConsumptionPart {
     pub expected_value_minor: i64,
 }
 #[derive(Clone, Debug)]
+pub struct PosInvoiceLine {
+    pub source_line_id: String,
+    pub description: String,
+    pub quantity_milli: i64,
+    pub unit_price_minor: i64,
+    pub tax_bps: i64,
+    pub subtotal_minor: i64,
+    pub tax_minor: i64,
+    pub account_id: String,
+    pub source_snapshot: serde_json::Value,
+}
+#[derive(Clone, Debug)]
 pub struct PosInvoiceRequest {
+    pub lines: Vec<PosInvoiceLine>,
     pub invoice_id: String,
     pub company_id: CompanyId,
     pub party_id: Option<String>,
@@ -1344,8 +1393,10 @@ impl PosResult {
                 PosCommandInput::SaleComplete(input),
                 Some(PosAcknowledgement::SaleCompleted { .. }),
             ) => self.id == input.id,
+            (PosCommandInput::SettingsServicePolicy(input), Some(PosAcknowledgement::Prepared)) => self.version == Some(input.expected_version + 1),
             (
                 PosCommandInput::SettingsSave(_)
+                | PosCommandInput::SettingsServicePolicy(_)
                 | PosCommandInput::AccountingApprove(_)
                 | PosCommandInput::PaymentCreate(_)
                 | PosCommandInput::PaymentVerifyTransfer(_)
@@ -2669,6 +2720,22 @@ impl PosCommand {
                 ]);
                 (PosCommandInput::SettingsSave(input), canonical_input)
             }
+            PosOperation::SettingsServicePolicy => {
+                object(value, &["expectedVersion", "policy"], &["expectedVersion", "policy"])?;
+                let expected_version = version(integer(value, "expectedVersion")?)?;
+                let policy = crate::domain::service_policy::PosServicePolicy::parse(&value["policy"].to_string())?;
+                let canonical_input = serde_json::to_string(value).map_err(|_| source_invalid())?;
+                (PosCommandInput::SettingsServicePolicy(SettingsServicePolicyInput {expected_version, policy}), canonical_input)
+            }
+            PosOperation::SaleGuests => {
+                object(value, &["id", "expectedVersion", "guests"], &["id", "expectedVersion", "guests"])?;
+                let id = text(value, "id")?;
+                let expected_version = version(integer(value, "expectedVersion")?)?;
+                let guests = integer(value, "guests")?;
+                if !(1..=100).contains(&guests) {return Err(request_invalid("POS_GUESTS_INVALID", "Choose between 1 and 100 guests."));}
+                let canonical_input = serde_json::to_string(value).map_err(|_| source_invalid())?;
+                (PosCommandInput::SaleGuests(SaleGuestsInput {id, expected_version, guests}), canonical_input)
+            }
             PosOperation::SettingsSchedules => {
                 object(
                     value,
@@ -2967,7 +3034,7 @@ pub fn build_pos_sale_document(
         }
     }
     if request.subtotal_minor.checked_add(request.tax_minor) != Some(request.total_minor)
-        || lines.len() > 200
+        || lines.len() > 201
         || payments.len() > 100
     {
         return Err(receipt_source_invalid());

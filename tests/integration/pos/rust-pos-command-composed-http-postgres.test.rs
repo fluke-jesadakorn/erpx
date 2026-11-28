@@ -1614,3 +1614,79 @@ async fn native_receipt_refuses_a_paid_invoice_without_actual_finance_payment_al
     })
     .await;
 }
+
+async fn policy_command(p:&review::Prepared,app:&axum::Router,op:&str,input:serde_json::Value,key:&str,reviewer:bool)->serde_json::Value{
+    let path=format!("/api/v1/holdings/acme/pos/commands/{op}");
+    let req=if reviewer{request_with(&p.reviewer_token,"finance-fixture-b","3",&path,&input.to_string(),key)}else{request_op(p,&path,&input.to_string(),key)};
+    let response=app.clone().oneshot(req).await.unwrap();let status=response.status();let value=json(response).await;assert_eq!(status,StatusCode::OK,"{op}: {value}");value["data"].clone()
+}
+
+#[tokio::test]
+async fn native_gratuity_policy_posts_real_invoice_receipt_partial_refund_and_preserves_old_bills(){
+ review::account::with_system(|system|async move{
+    use erpx_pos_server::public::commands::PosServicePolicy;
+    use serde_json::json;
+    let p=review::setup_with_finance(system,false).await;grant_pos(&p).await;seed_pos(&p).await;
+    sqlx::raw_sql("INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,created_at,updated_at) VALUES('gratuity','company','chart','402','Mandatory gratuity','revenue',0,0); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) SELECT company_id,role_id,3,permissions_json::jsonb||'[\"pos.accounting.approve\"]'::jsonb,grantable_json,scopes_json,created_by,created_at FROM iam_role_revisions WHERE role_id='custom_finance_review' AND revision=2; UPDATE iam_roles SET published_revision=3 WHERE id='custom_finance_review' AND company_id='*'").execute(p.system.holdings[0].raw()).await.unwrap();
+    let app=router(&p);
+    let old=policy_command(&p,&app,"sale.create",json!({"shiftId":"shift","guests":6,"serviceMode":"retail"}),"policy-old-bill",false).await;
+    let old=old["id"].as_str().unwrap().to_owned();
+    let mut policy=PosServicePolicy::default();policy.enabled=true;policy.dine_in_only=false;policy.revenue_account_id=Some("gratuity".into());
+    let input=json!({"expectedVersion":1,"policy":policy});
+    let saved=policy_command(&p,&app,"settings.service_policy",input.clone(),"policy-prepare",false).await;assert_eq!(saved,json!({"id":"company","version":2,"state":"prepared"}));
+    let again=policy_command(&p,&app,"settings.service_policy",input,"policy-prepare",false).await;assert_eq!(again,saved);
+    let approved:Option<String>=sqlx::query_scalar("SELECT accounting_approved_by FROM pos_settings WHERE company_id='company'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(approved,None);
+    let denied=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/accounting.approve",r#"{"expectedVersion":2}"#,"policy-self-review")).await.unwrap();assert_ne!(denied.status(),StatusCode::OK);
+    policy_command(&p,&app,"accounting.approve",json!({"expectedVersion":2}),"policy-independent-review",true).await;
+    policy_command(&p,&app,"sale.add",json!({"id":old,"expectedVersion":1,"productId":"product","quantityMilli":1000,"modifierIds":[]}),"policy-old-add",false).await;
+    let old_total:i64=sqlx::query_scalar("SELECT total_minor FROM pos_sales WHERE id=$1").bind(&old).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(old_total,10700);
+    let created=policy_command(&p,&app,"sale.create",json!({"shiftId":"shift","guests":5,"serviceMode":"retail"}),"policy-create",false).await;
+    let sale=created["id"].as_str().unwrap().to_owned();
+    policy_command(&p,&app,"sale.add",json!({"id":sale,"expectedVersion":1,"productId":"product","quantityMilli":1000,"modifierIds":[]}),"policy-add",false).await;
+    let total:i64=sqlx::query_scalar("SELECT total_minor FROM pos_sales WHERE id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(total,10700);
+    let guests=json!({"id":sale,"expectedVersion":2,"guests":6});
+    let ack=policy_command(&p,&app,"sale.guests",guests.clone(),"policy-guests",false).await;assert_eq!(ack["version"],3);
+    assert_eq!(policy_command(&p,&app,"sale.guests",guests,"policy-guests",false).await,ack);
+    let totals:(i64,i64,i64)=sqlx::query_as("SELECT subtotal_minor,tax_minor,total_minor FROM pos_sales WHERE id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(totals,(11800,700,12500));
+    let response=app.clone().oneshot(native_read_request(&p,&format!("/api/v1/holdings/acme/pos/front-workspace?tab=sale&sale={sale}"))).await.unwrap();let status=response.status();let view=json(response).await;assert_eq!(status,StatusCode::OK,"{view}");let charge:serde_json::Value=serde_json::from_str(view["data"]["sale"]["service_charge_json"].as_str().unwrap()).unwrap();assert_eq!(charge["totalMinor"],1800);assert!(charge["policy"].get("revenueAccountId").is_none());
+    policy_command(&p,&app,"payment.create",json!({"id":sale,"expectedVersion":3,"method":"cash","amountMinor":12500,"tenderedMinor":13000,"reference":""}),"policy-pay",false).await;
+    let complete=json!({"id":sale,"expectedVersion":4});let completed=policy_command(&p,&app,"sale.complete",complete.clone(),"policy-complete",false).await;assert_eq!(completed["version"],5);
+    assert_eq!(policy_command(&p,&app,"sale.complete",complete,"policy-complete",false).await,completed);
+    let invoice=completed["invoiceId"].as_str().unwrap();
+    let lines:Vec<(String,i64,i64)>=sqlx::query_as("SELECT account_id,subtotal_minor,tax_minor FROM finance_invoice_line_versions WHERE invoice_id=$1 ORDER BY ordinal").bind(invoice).fetch_all(p.system.holdings[0].raw()).await.unwrap();assert_eq!(lines,vec![("revenue".into(),10000,700),("gratuity".into(),1800,0)]);
+    let journal:Vec<(String,i64,i64)>=sqlx::query_as("SELECT account_id,debit_minor,credit_minor FROM finance_journal_lines WHERE journal_id=$1 ORDER BY ordinal").bind(format!("journal-sale:{sale}")).fetch_all(p.system.holdings[0].raw()).await.unwrap();assert!(journal.contains(&("gratuity".into(),0,1800)));assert_eq!(journal.iter().map(|l|l.1).sum::<i64>(),12500);assert_eq!(journal.iter().map(|l|l.2).sum::<i64>(),12500);
+    let receipt:serde_json::Value=sqlx::query_scalar("SELECT snapshot_json FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(receipt["totalMinor"],12500);assert_eq!(receipt["lines"].as_array().unwrap().len(),2);assert_eq!(receipt["lines"][1]["subtotal_minor"],1800);assert!(receipt["lines"][1]["name"].as_str().unwrap().contains("18%"));
+    assert!(sqlx::query("UPDATE pos_sale_charges SET subtotal_minor=0,total_minor=0 WHERE sale_id=$1").bind(&sale).execute(p.system.holdings[0].raw()).await.is_err());
+    // Later valid Company mapping edits cannot redirect this bill's reversal.
+    sqlx::raw_sql("INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,created_at,updated_at) VALUES('changed-revenue','company','chart','403','Later sales revenue','revenue',0,0); UPDATE pos_settings SET accounts_json=jsonb_set(jsonb_set(accounts_json::jsonb,'{revenue}',to_jsonb('changed-revenue'::text)),'{cash}',to_jsonb('bank'::text))::text,version=version+1 WHERE company_id='company'").execute(p.system.holdings[0].raw()).await.unwrap();
+    let line:String=sqlx::query_scalar("SELECT id FROM pos_lines WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+    for part in 0..2 {
+        let refund=policy_command(&p,&app,"refund.request",json!({"id":sale,"expectedVersion":5,"reason":"Partial customer return","payoutShiftId":"shift","lines":[{"lineId":line,"quantityMilli":500,"restock":true}]}),&format!("policy-refund-{part}"),false).await;
+        let refund=refund["id"].as_str().unwrap();
+        let amounts:(i64,i64,i64)=sqlx::query_as("SELECT r.amount_minor,c.subtotal_minor,c.tax_minor FROM pos_refunds r JOIN pos_refund_charges c ON c.refund_id=r.id WHERE r.id=$1").bind(refund).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(amounts,(6250,900,0));
+        policy_command(&p,&app,"refund.approve",json!({"id":refund,"expectedVersion":1,"reason":"Independent return review"}),&format!("policy-refund-approve-{part}"),true).await;
+        let fee:i64=sqlx::query_scalar("SELECT debit_minor FROM finance_journal_lines WHERE journal_id=$1 AND account_id='gratuity'").bind(format!("journal-refund:{refund}")).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(fee,900);
+        let item_net:i64=sqlx::query_scalar("SELECT debit_minor FROM finance_journal_lines WHERE journal_id=$1 AND account_id='revenue'").bind(format!("journal-refund:{refund}")).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(item_net,5000);
+        let redirected:i64=sqlx::query_scalar("SELECT count(*) FROM finance_journal_lines l JOIN finance_journals j ON j.id=l.journal_id WHERE j.source_id=$1 AND l.account_id IN ('changed-revenue','bank')").bind(refund).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(redirected,0);
+
+    }
+    let refunded:i64=sqlx::query_scalar("SELECT refunded_minor FROM pos_payments WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(refunded,12500);
+    let receipt_after:serde_json::Value=sqlx::query_scalar("SELECT snapshot_json FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(receipt_after,receipt);
+    let response=app.clone().oneshot(native_read_request(&p,"/api/v1/holdings/acme/pos/backoffice-workspace?tab=reports")).await.unwrap();let status=response.status();let report=json(response).await;assert_eq!(status,StatusCode::OK,"{report}");assert_eq!(report["data"]["reports"][0]["refunds_minor"],12500);assert_eq!(report["data"]["reports"][0]["gross_profit_minor"],0);
+
+ }).await;
+}
+
+#[tokio::test]
+async fn finance_pos_invoice_port_refuses_overflow_before_creating_any_document(){
+ review::account::with_system(|system|async move{
+    use erpx_finance_server::public::pos_journal::{PosInvoiceRecord,insert_pos_invoice};
+    let p=review::setup_with_finance(system,false).await;
+    let mut tx=p.system.holdings[0].raw().begin().await.unwrap();
+    let invoice=PosInvoiceRecord{lines:vec![],invoice_id:"unsafe-pos-invoice".into(),company_id:"company".into(),party_id:None,number:"UNSAFE".into(),invoice_date:"2027-01-15".into(),currency:"THB".into(),subtotal_minor:i64::MAX,tax_minor:i64::MAX,total_minor:1,receivable_account_id:"receivable".into(),revenue_account_id:"revenue".into(),tax_account_id:"tax".into(),journal_id:"journal".into(),source_id:"sale".into(),actor_id:"fixture-a".into(),now:1800000000000};
+    let error=insert_pos_invoice(&mut tx,&invoice).await.unwrap_err();
+    match error{erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)=>assert_eq!(error.code,"POS_FINANCE_INVOICE_INVALID"),other=>panic!("Expected bounded invoice error: {other:?}")};
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM finance_invoices WHERE id='unsafe-pos-invoice'").fetch_one(&mut *tx).await.unwrap();assert_eq!(count,0);
+    tx.rollback().await.unwrap();
+ }).await;
+}

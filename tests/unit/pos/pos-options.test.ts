@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {parsePosOptions,validatePosOptionSelections,posSelectionsFromLegacy,parsePosModifierSnapshot,posOptionSummary} from '../../../modules/pos/ui/src/lib/pos-options';
+import {parsePosOptions,validatePosOptionSelections,posSelectionsFromLegacy,parsePosModifierSnapshot,posOptionSummary,parsePosServiceCharge} from '../../../modules/pos/ui/src/lib/pos-options';
 const groups={version:2,groups:[
   {id:'base',name:'Base',minSelections:1,maxSelections:1,choices:[{id:'rice',name:'White rice',priceMinor:0}]},
   {id:'extras',name:'Extras',minSelections:0,maxSelections:2,choices:[{id:'fish',name:'Salmon',priceMinor:350,maximumQuantity:2}]},
@@ -48,4 +48,20 @@ it('accepts the complete native catalogue metadata and refuses a foreign or reda
  expect(parsePosCatalogueSettings({...view,companyId:'foreign'},'company')).toBeNull();
  expect(parsePosCatalogueSettings({...view,products:[{...view.products[0],schedule_json:undefined}]},'company')).toBeNull();
  expect(parsePosCatalogueSettings({...view,products:[{...view.products[0],company_id:'foreign'}]},'company')).toBeNull();
+});
+
+it('a natively disabled substitution stays visible but cannot become a cashier selection',()=>{
+ const catalog=parsePosOptions({version:2,substitutionsAllowed:true,groups:[{id:'protein',name:'Protein',minSelections:1,maxSelections:1,choices:[{id:'standard',name:'Standard fish',priceMinor:0},{id:'substitution',name:'Vegetable replacement',priceMinor:200,substitution:true,disabled:true}]}]});
+ expect(catalog?.groups[0]?.choices[1]).toMatchObject({name:'Vegetable replacement',priceMinor:200,disabled:true,substitution:true});
+ expect(validatePosOptionSelections(catalog,[{groupId:'protein',choiceId:'substitution',quantity:1}]).valid).toBe(false);
+ expect(validatePosOptionSelections(catalog,[{groupId:'protein',choiceId:'standard',quantity:1}])).toMatchObject({valid:true,priceMinor:0});
+});
+
+it('native charge parsing accepts stored cents and refuses unbalanced, unsafe or private account facts',()=>{
+ const snapshot={label:'Mandatory gratuity (18%)',guestCount:6,baseMinor:10000,subtotalMinor:1800,taxMinor:158,totalMinor:1958,policy:{version:1,rateBps:1800,demoDefault:true}};
+ expect(parsePosServiceCharge(JSON.stringify(snapshot))).toEqual(snapshot);
+ expect(parsePosServiceCharge(JSON.stringify({...snapshot,totalMinor:1957}))).toBeNull();
+ expect(parsePosServiceCharge({...snapshot,baseMinor:Number.MAX_SAFE_INTEGER+1})).toBeNull();
+ expect(parsePosServiceCharge({...snapshot,policy:{...snapshot.policy,revenueAccountId:'private-ledger'}})).toBeNull();
+ expect(parsePosServiceCharge('not-json')).toBeNull();
 });

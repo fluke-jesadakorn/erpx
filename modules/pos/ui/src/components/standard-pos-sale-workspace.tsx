@@ -1,6 +1,7 @@
 "use client";
 import type {PosWorkspaceCompletion} from "@erpx/pos-ui/lib/workspace-command";
 import WorkspaceLink from '@erpx/platform-workplace/components/workspace-link';
+import {parsePosServiceCharge} from "../lib/pos-options";
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import dynamic from "next/dynamic";
 const RoomChargeReversalRequest = dynamic(() => import("@erpx/platform-shared-ui/components/hospitality/room-charge-reversals").then(module => module.RoomChargeReversalRequest));
@@ -204,8 +205,8 @@ export function PosOptionFields({catalog,selections,onChange,money,language='en'
       {group.choices.map(choice=>{
         const quantity=selections.find(item=>item.choiceId===choice.id)?.quantity??0;
         return <Field appearance="standard" orientation="inline" key={choice.id}>
-          {choice.maximumQuantity===1?<TextInput appearance="standard" type="checkbox" name={`option-${choice.id}`} value="1" checked={quantity===1} onChange={event=>change(group,choice.id,event.target.checked?1:0)}/>:<TextInput appearance="standard" type="number" name={`option-${choice.id}`} step="1" min="0" max={choice.maximumQuantity} value={quantity} onChange={event=>change(group,choice.id,Number(event.target.value))}/>}
-          {choice.name}{choice.priceMinor>0&&` +${money(choice.priceMinor)}`}{choice.maximumQuantity>1&&` · ${language==='th'?'สูงสุด':'up to'} ${choice.maximumQuantity}`}
+          {choice.maximumQuantity===1?<TextInput appearance="standard" type="checkbox" name={`option-${choice.id}`} disabled={choice.disabled} value="1" checked={quantity===1} onChange={event=>change(group,choice.id,event.target.checked?1:0)}/>:<TextInput appearance="standard" type="number" name={`option-${choice.id}`} disabled={choice.disabled} step="1" min="0" max={choice.maximumQuantity} value={quantity} onChange={event=>change(group,choice.id,Number(event.target.value))}/>}
+          {choice.name}{choice.disabled&&` · ${language==='th'?'ไม่เปิดให้ทดแทนในบิลนี้':'Substitution unavailable for this bill'}`}{choice.priceMinor>0&&!choice.disabled&&` +${money(choice.priceMinor)}`}{choice.maximumQuantity>1&&` · ${language==='th'?'สูงสุด':'up to'} ${choice.maximumQuantity}`}
         </Field>;
       })}
     </fieldset>;
@@ -271,6 +272,7 @@ export function StandardPosSaleWorkspace({
     [customerQuery, setCustomerQuery] = useState(""),
     [customers, setCustomers] = useState<Row[]>(data.customers),
     [customerId, setCustomerId] = useState(""),
+    [newGuests,setNewGuests]=useState(1),
     [newCustomer, setNewCustomer] = useState(false),
     [localError, setLocalError] = useState(""),
     [method, setMethod] = useState("cash"),
@@ -283,6 +285,7 @@ export function StandardPosSaleWorkspace({
   const sale = data.sale,
     register = data.registers.find((r) => r.id === registerId),
     shift = data.shifts.find((r) => r.register_id === registerId && r.state === "open");
+  const serviceCharge=parsePosServiceCharge(s(sale??{},"service_charge_json"));
   const money = (v: number) => formatPosMoney(v, sale ? s(sale, "currency") : data.currency);
   const editable =
     !!sale &&
@@ -302,6 +305,7 @@ export function StandardPosSaleWorkspace({
   );
   const available = (p: Row) =>
     Number(JSON.parse(s(p, "availability_json") || "{}")[registerId] ?? 0);
+  const canChooseSubstitution=(p:Row)=>parsePosOptions(s(p,"modifiers_json")||"[]")?.groups.some(group=>group.choices.some(choice=>choice.substitution&&!choice.disabled))??false;
   useEffect(() => {
     if (chosen) selectionRef.current?.scrollIntoView({ block: "center" });
   }, [chosen]);
@@ -396,7 +400,7 @@ export function StandardPosSaleWorkspace({
           register?.mode === "restaurant" ? (tableId ? "dine_in" : "takeaway") : "retail",
         tableId,
         partyId: customerId || null,
-        guests: 1,
+        guests: newGuests,
       },
       selectCreated,
       undefined,
@@ -761,7 +765,7 @@ export function StandardPosSaleWorkspace({
                     !!data.purchases && (!data.purchases["pos.sales"].newWork || product.kind === "recipe" && !data.purchases["pos.restaurant"].newWork) ||
                     (online && !shift) ||
                     product.schedule_available===false ||
-                    (online && available(product) <= 0) ||
+                    (online && available(product) <= 0 && !canChooseSubstitution(product)) ||
                     (!!sale && !editable)
                   }
                   onClick={() => chooseProduct(product)}
@@ -780,6 +784,7 @@ export function StandardPosSaleWorkspace({
                       ? t("รวมภาษีแล้ว", "Tax included")
                       : t("ยังไม่รวมภาษี", "Before tax")}
                   </span>
+                  {available(product)<=0&&canChooseSubstitution(product)&&<small>{t("วัตถุดิบเดิมไม่พร้อม ตรวจตัวเลือกทดแทนก่อนส่งครัว","Base ingredients unavailable. Review a substitution before sending to kitchen.")}</small>}
                   <small>
                     {s(product, "sku")} ·{" "}
                     {available(product) >= 999999999
@@ -809,6 +814,14 @@ export function StandardPosSaleWorkspace({
             {sale && <span className={styles.tag}>{s(sale, "state")}</span>}
           </div>
           {sale && <><p className={styles.muted}>{s(sale, "number")}</p><SourceSupportLink base={api.replace(/^\/api\/v1/,"").replace(/\/pos$/,"")} kind="pos_sale" id={s(sale,"id")} version={n(sale,"version")} label={t("แจ้งปัญหาบิลนี้","Report an issue with this bill")}/></>}
+          <FormDisclosure appearance="standard" key={`guests:${sale?.id??'new'}:${sale?.version??0}`}>
+            <summary>{t("จำนวนแขก", "Guests")} · {sale?n(sale,"guests"):newGuests}</summary>
+            <form onSubmit={event=>{event.preventDefault();const guests=Number(new FormData(event.currentTarget).get("guests"));if(Number.isInteger(guests)&&guests>=1&&guests<=100){if(sale)void command("sale.guests",{guests});else setNewGuests(guests);}}}>
+              <Field appearance="standard">{t("จำนวนแขกในบิลนี้", "Guests on this bill")}<TextInput appearance="standard" name="guests" type="number" min="1" max="100" step="1" required defaultValue={sale?n(sale,"guests"):newGuests} disabled={busy||!online||Boolean(sale&&!editable)}/></Field>
+              <p>{t("ค่าบริการใช้กติกาที่อนุมัติไว้เมื่อเปิดบิล จำนวนแขกแก้ได้ก่อนเริ่มรับเงิน", "Gratuity uses the policy approved when this bill opened. Change guests before payment starts.")}</p>
+              <Button appearance="standard" type="submit" disabled={busy||!online||Boolean(sale&&!editable)}>{t("บันทึกจำนวนแขก", "Save guests")}</Button>
+            </form>
+          </FormDisclosure>
           <FormDisclosure appearance="standard" className={styles.customerPicker}>
             <summary>
               {t("ลูกค้า", "Customer")} ·{" "}
@@ -1227,6 +1240,7 @@ export function StandardPosSaleWorkspace({
                 <span>{t("ภาษี", "Tax")}</span>
                 <span>{money(n(sale, "tax_minor"))}</span>
               </div>
+              {serviceCharge&&<div className={styles.row}><span>{serviceCharge.label} · {serviceCharge.guestCount} {t("ท่าน","guests")}</span><span>{money(serviceCharge.subtotalMinor)}</span></div>}
               <div className={styles.total}>
                 <span>{t("รวมสุทธิ", "Total")}</span>
                 <strong>{money(n(sale, "total_minor"))}</strong>

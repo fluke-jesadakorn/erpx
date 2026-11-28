@@ -4,13 +4,15 @@
 //! Commerce/Inventory stock and PMS room-charge facts are explicit ports; no
 //! cross-owner SQL is constructed here.
 #![allow(clippy::too_many_arguments)]
+use crate::domain::service_policy::{PosRefundChargeBasis, PosSaleCharge, PosServiceChargeAmounts, PosServicePolicy, refund_service_charge};
+use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput};
 use crate::domain::commands::{
     AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
     PaymentCreateInput, PaymentVerifyTransferInput, PosAcknowledgement, PosActor,
     PosBankTransaction, PosCashMovement, PosCatalogSnapshot, PosCommand, PosCommandInput,
     PosConsumptionPart, PosFulfillment, PosFulfillmentInsert, PosFulfillmentReturnFacts,
     PosFulfillmentSplitFacts, PosFulfillmentStock, PosInvoiceAllocation,
-    PosInvoiceAllocationRequest, PosInvoiceRequest, PosJournalLine, PosJournalRequest, PosLine,
+    PosInvoiceAllocationRequest, PosInvoiceRequest, PosInvoiceLine, PosJournalLine, PosJournalRequest, PosLine,
     PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineOptionsUpdate, PosLineSplitRow,
     PosOperation, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosReceiptRequest,
     PosRefund, PosRefundDetail, PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult,
@@ -25,9 +27,9 @@ use crate::domain::commands::{
     source_invalid, valid_uuid, version_conflict,
 };
 use crate::domain::commands::{PosCatalogProduct, PosSaleDocumentRequest};
-use crate::domain::options::{modifier_recipe_parts, select_modifiers};
+use crate::domain::options::{apply_modifiers_to_recipe, select_modifiers_with_policy};
 use erpx_platform_shared_server::public::RecordId;
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use std::future::Future;
 
 pub type PosFuture<'a, T, E = BusinessError> =
@@ -91,6 +93,26 @@ pub trait PosCommandRepository: Send {
             .into())
         })
     }
+    fn save_service_policy<'a>(&'a mut self, company:&'a CompanyId, input:&'a SettingsServicePolicyInput, actor:&'a PosActor) -> PosFuture<'a,bool,Self::Error> {
+        let _=(company,input,actor);Box::pin(async {Err(BusinessError::new(FailureKind::Unavailable,"POS_SERVICE_POLICY_UNAVAILABLE","Company pricing policy is unavailable.").into())})
+    }
+    fn invoice_menu_lines<'a>(&'a mut self, sale_id:&'a str, revenue_account:&'a str)->PosFuture<'a,Vec<PosInvoiceLine>,Self::Error>{
+        let _=(sale_id,revenue_account);Box::pin(async {Ok(Vec::new())})
+    }
+    fn service_policy<'a>(&'a mut self, company:&'a CompanyId)->PosFuture<'a,PosServicePolicy,Self::Error>{let _=company;Box::pin(async{Ok(PosServicePolicy::default())})}
+    fn sale_charge<'a>(&'a mut self, sale_id:&'a str) -> PosFuture<'a,Option<PosSaleCharge>,Self::Error> {
+        let _=sale_id;Box::pin(async {Ok(None)})
+    }
+    fn set_sale_guests<'a>(&'a mut self, input:&'a SaleGuestsInput, now:TimestampMillis) -> PosFuture<'a,bool,Self::Error> {
+        let _=(input,now);Box::pin(async {Err(BusinessError::new(FailureKind::Unavailable,"POS_GUESTS_UNAVAILABLE","Guest count changes are unavailable.").into())})
+    }
+    fn refund_charge_basis<'a>(&'a mut self, sale_id:&'a str)->PosFuture<'a,Option<PosRefundChargeBasis>,Self::Error>{
+        let _=sale_id;Box::pin(async {Ok(None)})
+    }
+    fn save_refund_charge<'a>(&'a mut self, refund_id:&'a str, sale_id:&'a str, amounts:&'a PosServiceChargeAmounts, now:TimestampMillis)->PosFuture<'a,(),Self::Error>{
+        let _=(refund_id,sale_id,now);let positive=amounts.total_minor!=0;Box::pin(async move{if positive{Err(BusinessError::new(FailureKind::Unavailable,"POS_REFUND_CHARGE_UNAVAILABLE","The gratuity refund source is unavailable.").into())}else{Ok(())}})
+    }
+    fn refund_charge<'a>(&'a mut self, refund_id:&'a str)->PosFuture<'a,Option<(PosServiceChargeAmounts,String)>,Self::Error>{let _=refund_id;Box::pin(async{Ok(None)})}
     fn same_person<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -649,6 +671,9 @@ pub trait PosCommandRepository: Send {
 }
 
 pub trait PosFinancePort: Send {
+    fn validate_service_policy_account<'a>(&'a mut self, company:&'a CompanyId, chart:&'a str, currency:&'a str, account:&'a str)->PosFuture<'a,()> {
+        let _=(company,chart,currency,account);Box::pin(async{Err(BusinessError::invalid("POS_POLICY_FINANCE_SOURCE_REQUIRED","The gratuity revenue account needs Finance validation."))})
+    }
     /// Validate the exact Company/chart/accounts and Commerce currency snapshot
     /// prepared by composition on the command transaction.
     fn validate_settings<'a>(
@@ -1006,7 +1031,7 @@ where
     O: PosOrganizationPort,
 {
     match command.operation {
-        PosOperation::SettingsSave | PosOperation::AccountingPrepare => {
+        PosOperation::SettingsSave | PosOperation::AccountingPrepare | PosOperation::SettingsServicePolicy => {
             actor.require_accounting_prepare(now)?
         }
         PosOperation::AccountingApprove => actor.require_accounting_approve(now)?,
@@ -1125,11 +1150,17 @@ where
                 Some(input.expected_version + 1),
             )
         }
+        PosCommandInput::SettingsServicePolicy(input) => {
+            settings_service_policy(actor,input,repository,finance).await?
+        }
+        PosCommandInput::SaleGuests(input) => {
+            sale_guests(actor,input,repository,now).await?
+        }
         PosCommandInput::SettingsOperations(input) => {
             settings_operations(actor, input, repository).await?
         }
         PosCommandInput::AccountingApprove(input) => {
-            accounting_approve(actor, input, repository).await?
+            accounting_approve(actor, input, repository,finance).await?
         }
         PosCommandInput::TableCreate(input) => table_create(actor, input, repository).await?,
         PosCommandInput::SaleApproveDiscount(input) => {
@@ -1511,6 +1542,7 @@ where
     if !settings.enabled {
         return Err(conflict("POS_DISABLED", "New transactions are temporarily paused.").into());
     }
+    validate_current_service_policy(actor,&settings,repository,finance).await?;
     if let Some(currency) = &input.currency
         && currency != &settings.currency
     {
@@ -1613,6 +1645,37 @@ where
         )
         .await?;
     Ok(PosResult::new(id, None))
+}
+
+async fn validate_current_service_policy<R:PosCommandRepository,F:PosFinancePort>(actor:&PosActor,settings:&PosSettings,repository:&mut R,finance:&mut F)->Result<(),R::Error>{
+    let policy=repository.service_policy(&actor.company_id).await?;
+    if policy.enabled {
+        let account=policy.revenue_account_id.as_deref().ok_or_else(source_invalid)?;
+        if account==sale_accounts(settings)?.revenue {return Err(request_invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Mandatory gratuity requires a separate revenue account.").into());}
+        finance.validate_service_policy_account(&actor.company_id,&settings_chart_id(settings)?,&settings.currency,account).await.map_err(R::Error::from)?;
+    }
+    Ok(())
+}
+
+async fn settings_service_policy<R:PosCommandRepository,F:PosFinancePort>(actor:&PosActor,input:&SettingsServicePolicyInput,repository:&mut R,finance:&mut F)->Result<PosResult,R::Error>{
+    actor.require_company_settings()?;
+    let settings=repository.settings(&actor.company_id).await?.ok_or_else(setup_required)?;
+    version_matches(settings.version,input.expected_version)?;
+    input.policy.validate()?;
+    if input.policy.enabled {
+        let account=input.policy.revenue_account_id.as_deref().ok_or_else(source_invalid)?;
+        if account==sale_accounts(&settings)?.revenue {return Err(request_invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Choose a separate reviewed revenue account for mandatory gratuity.").into());}
+        finance.validate_service_policy_account(&actor.company_id,&settings_chart_id(&settings)?,&settings.currency,account).await.map_err(R::Error::from)?;
+    }
+    if !repository.save_service_policy(&actor.company_id,input,actor).await? {return Err(version_conflict().into());}
+    Ok(PosResult::new(actor.company_id.as_str().to_owned(),Some(input.expected_version+1)).acknowledged(PosAcknowledgement::Prepared))
+}
+async fn sale_guests<R:PosCommandRepository>(actor:&PosActor,input:&SaleGuestsInput,repository:&mut R,now:TimestampMillis)->Result<PosResult,R::Error>{
+    let sale=repository.sale(&actor.company_id,&input.id).await?.ok_or_else(not_found)?;
+    scope_sale(actor,&sale)?;version_matches(sale.version,input.expected_version)?;
+    if !["open","held"].contains(&sale.state.as_str())||repository.payment_started(&sale.id).await? {return Err(conflict("POS_PAYMENT_STARTED","Guest count is locked after payment starts.").into());}
+    if !repository.set_sale_guests(input,now).await? {return Err(version_conflict().into());}
+    Ok(PosResult::new(sale.id,Some(input.expected_version+1)))
 }
 
 async fn sale_version<R>(
@@ -1809,6 +1872,16 @@ where
             .into());
         }
     }
+    let charge = if !advance {
+        match repository.refund_charge_basis(&sale.id).await? {
+            Some(source) => Some(refund_service_charge(&source, amount-tax)?),
+            None => None,
+        }
+    } else { None };
+    if let Some(charge) = &charge {
+        amount=amount.checked_add(charge.total_minor).filter(|v|*v<=9_007_199_254_740_991).ok_or_else(source_invalid)?;
+        tax=tax.checked_add(charge.tax_minor).ok_or_else(source_invalid)?;
+    }
     let id = repository.new_id().await?;
     if !valid_uuid(&id) {
         return Err(source_invalid().into());
@@ -1828,6 +1901,7 @@ where
             now,
         )
         .await?;
+    if let Some(charge)=charge { repository.save_refund_charge(&id,&sale.id,&charge,now).await?; }
     Ok(PosResult::new(id, None))
 }
 
@@ -1982,6 +2056,14 @@ async fn settings_save<R: PosCommandRepository, F: PosFinancePort>(
         return Err(version_conflict().into());
     }
     finance.validate_settings(&actor.company_id, input).await?;
+    let policy=repository.service_policy(&actor.company_id).await?;
+    if policy.enabled {
+        let account=policy.revenue_account_id.as_deref().ok_or_else(source_invalid)?;
+        let accounts:serde_json::Value=serde_json::from_str(&input.accounts_json).map_err(|_|source_invalid())?;
+        if accounts["revenue"].as_str()==Some(account){return Err(request_invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Mandatory gratuity requires a separate revenue account.").into());}
+        finance.validate_service_policy_account(&actor.company_id,accounts["chartId"].as_str().ok_or_else(source_invalid)?,&input.currency,account).await.map_err(R::Error::from)?;
+    }
+
     let configure = actor
         .permissions
         .iter()
@@ -2041,13 +2123,15 @@ where
     ))
 }
 
-async fn accounting_approve<R>(
+async fn accounting_approve<R,F>(
     actor: &PosActor,
     input: &AccountingApproveInput,
     repository: &mut R,
+    finance: &mut F,
 ) -> Result<PosResult, R::Error>
 where
     R: PosCommandRepository,
+    F: PosFinancePort,
 {
     actor.require_company_settings()?;
     let settings = repository
@@ -2066,6 +2150,7 @@ where
     {
         return Err(independent_review().into());
     }
+    validate_current_service_policy(actor,&settings,repository,finance).await?;
     if !repository
         .approve_accounting(
             &actor.company_id,
@@ -2287,10 +2372,12 @@ where
         )
         .into());
     }
-    let modifiers = select_modifiers(
+    let policy=repository.sale_charge(&sale.id).await?.map(|c|c.policy);
+    let modifiers = select_modifiers_with_policy(
         &product.modifiers_json,
         &input.modifier_ids,
         input.modifier_selections.as_deref(),
+        policy.as_ref().and_then(PosServicePolicy::substitution_fee),
     )?;
     let price = modifiers
         .iter()
@@ -2312,7 +2399,7 @@ where
         )
         .into());
     }
-    let mut recipe = match product.kind.as_str() {
+    let recipe = match product.kind.as_str() {
         "stock" => vec![serde_json::json!({
             "productId": input.product_id,
             "quantityMilli": 1000,
@@ -2320,7 +2407,7 @@ where
         "recipe" => recipe_parts(&product.recipe_json)?,
         _ => Vec::new(),
     };
-    recipe.extend(modifier_recipe_parts(&modifiers)?);
+    let recipe=apply_modifiers_to_recipe(recipe,&modifiers)?;
     let register = repository
         .register(&actor.company_id, &sale.register_id)
         .await?
@@ -2459,10 +2546,12 @@ where
             )
             .into());
         }
-        let modifiers = select_modifiers(
+        let policy=repository.sale_charge(&sale.id).await?.map(|c|c.policy);
+        let modifiers = select_modifiers_with_policy(
             &product.modifiers_json,
             input.modifier_ids.as_deref().unwrap_or(&[]),
             input.modifier_selections.as_deref(),
+            policy.as_ref().and_then(PosServicePolicy::substitution_fee),
         )?;
         let price = modifiers
             .iter()
@@ -2482,12 +2571,12 @@ where
             product.tax_inclusive,
             discount,
         )?;
-        let mut recipe = match product.kind.as_str() {
+        let recipe = match product.kind.as_str() {
             "stock" => vec![serde_json::json!({"productId":product.id,"quantityMilli":1000})],
             "recipe" => recipe_parts(&product.recipe_json)?,
             _ => Vec::new(),
         };
-        recipe.extend(modifier_recipe_parts(&modifiers)?);
+        let recipe=apply_modifiers_to_recipe(recipe,&modifiers)?;
         let modifiers_json = serde_json::to_string(
             &modifiers
                 .iter()
@@ -2803,6 +2892,11 @@ where
         )
         .into());
     }
+    let source_policy=repository.sale_charge(&source.id).await?.map(|c|c.policy);
+    let target_policy=repository.sale_charge(&target.id).await?.map(|c|c.policy);
+    if source_policy!=target_policy || source.service_mode!=target.service_mode {
+        return Err(conflict("POS_MERGE_POLICY_CHANGED","These bills use different captured pricing policies or service modes. Close them separately.").into());
+    }
     repository.move_lines(&target.id, &source.id).await?;
     repository.mark_merged(&source.id).await?;
     if !repository.refresh_sale(&source.id, now).await? {
@@ -2995,10 +3089,11 @@ where
     if !matches!(sale.state.as_str(), "open" | "held" | "payment_pending") {
         return Err(conflict("POS_SALE_LOCKED", "Bill is not ready for payment.").into());
     }
-    let settings = repository
+    let mut settings = repository
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
+    settings.accounts_json=sale.accounts_json.clone();
     if settings
         .accounting_approved_by
         .as_deref()
@@ -3264,10 +3359,11 @@ where
     if !matches!(sale.state.as_str(), "open" | "held" | "payment_pending") {
         return Err(conflict("POS_SALE_LOCKED", "This bill cannot be closed.").into());
     }
-    let settings = repository
+    let mut settings = repository
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
+    settings.accounts_json=sale.accounts_json.clone();
     finance
         .open_period(&actor.company_id, &sale.business_date)
         .await
@@ -3434,6 +3530,9 @@ where
         return Err(source_invalid().into());
     }
     let journal_id = format!("journal-sale:{}", sale.id);
+    let charge=repository.sale_charge(&sale.id).await?;
+    let charge_net=charge.as_ref().map_or(0,|c|c.amounts.subtotal_minor);
+    let item_net=sale.subtotal_minor.checked_sub(charge_net).filter(|v|*v>=0).ok_or_else(source_invalid)?;
     finance
         .post_journal(&PosJournalRequest {
             company_id: actor.company_id.clone(),
@@ -3454,9 +3553,13 @@ where
                     PosJournalLine {
                         account_id: accounts.revenue.clone(),
                         debit: 0,
-                        credit: sale.subtotal_minor,
+                        credit: item_net,
                     },
                 ];
+                if charge_net>0 {
+                    lines.push(PosJournalLine{account_id:charge.as_ref().and_then(|c|c.policy.revenue_account_id.clone()).ok_or_else(source_invalid)?,debit:0,credit:charge_net});
+                }
+                lines.retain(|l|l.debit>0||l.credit>0);
                 if sale.tax_minor > 0 {
                     lines.push(PosJournalLine {
                         account_id: accounts.output_tax.clone(),
@@ -3500,8 +3603,15 @@ where
             .await
             .map_err(R::Error::from)?;
     }
+    let mut invoice_lines=repository.invoice_menu_lines(&sale.id,&accounts.revenue).await?;
+    if let Some(charge)=&charge {
+        if charge.amounts.total_minor>0 {
+            invoice_lines.push(PosInvoiceLine{source_line_id:format!("charge:{}",sale.id),description:charge.label.clone(),quantity_milli:1000,unit_price_minor:if charge.policy.tax_inclusive{charge.amounts.total_minor}else{charge.amounts.subtotal_minor},tax_bps:charge.policy.tax_bps,subtotal_minor:charge.amounts.subtotal_minor,tax_minor:charge.amounts.tax_minor,account_id:charge.policy.revenue_account_id.clone().ok_or_else(source_invalid)?,source_snapshot:serde_json::json!({"kind":"pos_service_charge","saleId":sale.id,"policy":charge.policy,"guests":charge.guest_count,"baseMinor":charge.amounts.base_minor})});
+        }
+    }
     finance
         .record_invoice(&PosInvoiceRequest {
+            lines:invoice_lines,
             invoice_id: invoice_id.clone(),
             company_id: actor.company_id.clone(),
             party_id: sale.party_id.clone(),
@@ -3651,10 +3761,11 @@ where
     {
         return Err(independent_review().into());
     }
-    let settings = repository
+    let mut settings = repository
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
+    settings.accounts_json=sale.accounts_json.clone();
     let accounts = payment_accounts(&settings)?;
     finance
         .open_period(&actor.company_id, &sale.business_date)
@@ -3944,10 +4055,11 @@ where
     {
         return Err(conflict("POS_REFUND_CHANGED", "Bill status changed.").into());
     }
-    let settings = repository
+    let mut settings = repository
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
+    settings.accounts_json=sale.accounts_json.clone();
     let accounts = refund_accounts(&settings)?;
     finance
         .open_period(&actor.company_id, &refund.accounting_date)
@@ -4093,11 +4205,13 @@ where
     } else {
         accounts.revenue.clone()
     };
-    let mut refund_lines = vec![PosJournalLine {
-        account_id: credit,
-        debit: refund.amount_minor - refund.tax_minor,
-        credit: 0,
-    }];
+    let charge=repository.refund_charge(&refund.id).await?;
+    if refund.kind!="sale" && charge.is_some(){return Err(source_invalid().into());}
+    let charge_net=charge.as_ref().map_or(0,|(c,_)|c.subtotal_minor);
+    let item_net=(refund.amount_minor-refund.tax_minor).checked_sub(charge_net).filter(|v|*v>=0).ok_or_else(source_invalid)?;
+    let mut refund_lines = Vec::new();
+    if item_net>0 {refund_lines.push(PosJournalLine {account_id:credit,debit:item_net,credit:0});}
+    if let Some((amounts,account))=charge {if amounts.subtotal_minor>0 {refund_lines.push(PosJournalLine{account_id:account,debit:amounts.subtotal_minor,credit:0});}}
     if refund.tax_minor > 0 {
         refund_lines.push(PosJournalLine {
             account_id: accounts.output_tax.clone(),

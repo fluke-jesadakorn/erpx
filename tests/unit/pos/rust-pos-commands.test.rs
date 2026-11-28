@@ -2896,3 +2896,200 @@ fn immutable_sale_document_rejects_foreign_customer_unpaid_or_mismatched_owner_r
         build_pos_sale_document(&request, assigned, wrong_lines, vec![], Some(customer)).is_err()
     );
 }
+
+fn reviewed_service_policy() -> erpx_pos_server::public::commands::PosServicePolicy {
+    use erpx_pos_server::public::commands::PosServicePolicy;
+    PosServicePolicy {
+        enabled: true,
+        revenue_account_id: Some("service-charge-revenue".into()),
+        ..PosServicePolicy::default()
+    }
+}
+#[test]
+fn mandatory_gratuity_uses_guest_threshold_net_items_and_per_bill_rounding() {
+    use erpx_pos_server::public::commands::{
+        PosChargeBase, PosChargeRounding, service_charge_amounts,
+    };
+    let mut policy = reviewed_service_policy();
+    assert_eq!(
+        service_charge_amounts(&policy, 10000, 875, 5, "dine_in")
+            .unwrap()
+            .total_minor,
+        0
+    );
+    let charge = service_charge_amounts(&policy, 10000, 875, 6, "dine_in").unwrap();
+    assert_eq!(
+        (
+            charge.base_minor,
+            charge.subtotal_minor,
+            charge.tax_minor,
+            charge.total_minor
+        ),
+        (10000, 1800, 0, 1800)
+    );
+    assert_eq!(
+        service_charge_amounts(&policy, 10000, 875, 6, "takeaway")
+            .unwrap()
+            .total_minor,
+        0
+    );
+    assert_eq!(
+        service_charge_amounts(&policy, 103, 0, 6, "dine_in")
+            .unwrap()
+            .total_minor,
+        19
+    );
+    policy.rounding = PosChargeRounding::Down;
+    assert_eq!(
+        service_charge_amounts(&policy, 103, 0, 6, "dine_in")
+            .unwrap()
+            .total_minor,
+        18
+    );
+    policy.rounding = PosChargeRounding::HalfUp;
+    policy.base = PosChargeBase::NetItemsIncludingTax;
+    assert_eq!(
+        service_charge_amounts(&policy, 10000, 875, 6, "dine_in")
+            .unwrap()
+            .total_minor,
+        1958
+    );
+}
+#[test]
+fn service_charge_tax_is_explicit_and_never_changes_the_charge_base() {
+    use erpx_pos_server::public::commands::service_charge_amounts;
+    let mut policy = reviewed_service_policy();
+    policy.tax_bps = 875;
+    let exclusive = service_charge_amounts(&policy, 10000, 875, 6, "dine_in").unwrap();
+    assert_eq!(
+        (
+            exclusive.subtotal_minor,
+            exclusive.tax_minor,
+            exclusive.total_minor
+        ),
+        (1800, 158, 1958)
+    );
+    policy.tax_inclusive = true;
+    let inclusive = service_charge_amounts(&policy, 10000, 875, 6, "dine_in").unwrap();
+    assert_eq!(
+        (
+            inclusive.subtotal_minor,
+            inclusive.tax_minor,
+            inclusive.total_minor
+        ),
+        (1655, 145, 1800)
+    );
+    assert_eq!(inclusive.base_minor, 10000);
+}
+#[test]
+fn pricing_policy_rejects_unreviewable_accounts_unknown_fields_and_unsafe_money() {
+    use erpx_pos_server::public::commands::{PosServicePolicy, service_charge_amounts};
+    let mut policy = reviewed_service_policy();
+    policy.revenue_account_id = None;
+    assert!(policy.validate().is_err());
+    policy = reviewed_service_policy();
+    assert!(service_charge_amounts(&policy, 9_007_199_254_740_991, 0, 6, "dine_in").is_err());
+    assert!(service_charge_amounts(&policy, 100, 0, 101, "dine_in").is_err());
+    assert!(service_charge_amounts(&policy, 100, 0, 6, "unknown").is_err());
+    let mut json = serde_json::to_value(&policy).unwrap();
+    json["callerFeeMinor"] = serde_json::json!(0);
+    assert!(PosServicePolicy::parse(&json.to_string()).is_err());
+    let disabled = PosServicePolicy::default();
+    assert_eq!(disabled.substitution_fee(), None);
+}
+fn service_refund_basis(
+    subtotal: i64,
+    tax: i64,
+    original: i64,
+) -> erpx_pos_server::public::commands::PosRefundChargeBasis {
+    use erpx_pos_server::public::commands::{
+        PosRefundChargeBasis, PosSaleCharge, PosServiceChargeAmounts,
+    };
+    PosRefundChargeBasis {
+        charge: PosSaleCharge {
+            sale_id: "sale".into(),
+            policy: reviewed_service_policy(),
+            guest_count: 6,
+            label: "Mandatory gratuity (18%)".into(),
+            amounts: PosServiceChargeAmounts {
+                base_minor: original,
+                subtotal_minor: subtotal,
+                tax_minor: tax,
+                total_minor: subtotal + tax,
+            },
+        },
+        original_menu_minor: original,
+        reserved_menu_minor: 0,
+        reserved_charge_subtotal_minor: 0,
+        reserved_charge_tax_minor: 0,
+    }
+}
+#[test]
+fn service_charge_refunds_keep_the_last_cent_after_an_earlier_request_is_rejected() {
+    use erpx_pos_server::public::commands::refund_service_charge;
+    let mut basis = service_refund_basis(18, 1, 100);
+    // A surviving later request reserved a cent while an earlier request was
+    // still present. Its cent remains real after that earlier request rejects.
+    basis.reserved_menu_minor = 2;
+    basis.reserved_charge_subtotal_minor = 1;
+    let remaining = refund_service_charge(&basis, 98).unwrap();
+    assert_eq!(
+        (
+            remaining.subtotal_minor,
+            remaining.tax_minor,
+            remaining.total_minor
+        ),
+        (17, 1, 18)
+    );
+    assert!(refund_service_charge(&basis, 99).is_err());
+}
+#[test]
+fn complete_partial_returns_allocate_every_posted_charge_cent_exactly_once() {
+    use erpx_pos_server::public::commands::refund_service_charge;
+    for amount in 0..=100 {
+        let mut basis = service_refund_basis(amount, 7, 100);
+        for quantity in [1, 32, 33, 34] {
+            let refund = refund_service_charge(&basis, quantity).unwrap();
+            basis.reserved_menu_minor += quantity;
+            basis.reserved_charge_subtotal_minor += refund.subtotal_minor;
+            basis.reserved_charge_tax_minor += refund.tax_minor;
+        }
+        assert_eq!(basis.reserved_charge_subtotal_minor, amount);
+        assert_eq!(basis.reserved_charge_tax_minor, 7);
+    }
+}
+
+#[test]
+fn substitution_fee_replaces_real_ingredients_and_keeps_ordinary_choices_free(){
+ use erpx_pos_server::public::commands::{select_modifiers_with_policy,apply_modifiers_to_recipe,PosModifierSelection};
+ let raw=serde_json::json!({"version":2,"substitutionsAllowed":true,"groups":[{"id":"protein","name":"Protein","minSelections":1,"maxSelections":1,"choices":[{"id":"normal","name":"Standard fish","priceMinor":0,"maximumQuantity":1,"ingredients":[]},{"id":"replace","name":"Vegetable replacement","priceMinor":999,"maximumQuantity":1,"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}]}]}).to_string();
+ let choice=|id:&str|vec![PosModifierSelection{group_id:Some("protein".into()),choice_id:id.into(),quantity:1}];
+ let base=vec![serde_json::json!({"productId":"fish","quantityMilli":100}),serde_json::json!({"productId":"rice","quantityMilli":200})];
+ let normal=select_modifiers_with_policy(&raw,&[],Some(&choice("normal")),Some(200)).unwrap();
+ assert_eq!(normal[0].price_minor,0);
+ assert_eq!(apply_modifiers_to_recipe(base.clone(),&normal).unwrap(),base);
+ let replacement=select_modifiers_with_policy(&raw,&[],Some(&choice("replace")),Some(200)).unwrap();
+ assert_eq!(replacement[0].price_minor,200);assert_eq!(replacement[0].value["priceMinor"],200);
+ assert_eq!(apply_modifiers_to_recipe(base,&replacement).unwrap(),vec![serde_json::json!({"productId":"rice","quantityMilli":200}),serde_json::json!({"productId":"vegetables","quantityMilli":150})]);
+ assert!(select_modifiers_with_policy(&raw,&[],Some(&choice("replace")),None).is_err());
+ let mut disabled:serde_json::Value=serde_json::from_str(&raw).unwrap();disabled["substitutionsAllowed"]=serde_json::Value::Bool(false);
+ assert!(select_modifiers_with_policy(&disabled.to_string(),&[],Some(&choice("replace")),Some(200)).is_err());
+}
+#[test]
+fn substitution_cannot_remove_missing_or_twice_replaced_ingredients(){
+ use erpx_pos_server::public::commands::{apply_modifiers_to_recipe,SelectedPosModifier};
+ let choice=SelectedPosModifier{value:serde_json::json!({"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}),price_minor:200,quantity:1};
+ assert!(apply_modifiers_to_recipe(vec![serde_json::json!({"productId":"rice","quantityMilli":100})],&[choice.clone()]).is_err());
+ assert!(apply_modifiers_to_recipe(vec![serde_json::json!({"productId":"fish","quantityMilli":100})],&[choice.clone(),choice]).is_err());
+}
+
+#[test]
+fn configured_substitutions_can_be_paused_without_losing_the_replacement_recipe(){
+    let input=serde_json::json!({"productId":"menu","kind":"recipe","station":"Kitchen","recipe":[{"productId":"fish","quantityMilli":100}],"modifiers":{"version":2,"substitutionsAllowed":false,"groups":[{"id":"protein","name":"Protein","minSelections":0,"maxSelections":1,"choices":[{"id":"vegetable","name":"Vegetable replacement","priceMinor":0,"maximumQuantity":1,"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}]}]},"taxInclusive":false,"expectedVersion":1});
+    assert!(PosCommand::parse(PosOperation::CatalogSave,CommandKey::new("pause-substitution-menu").unwrap(),&input).is_ok());
+    let mut bad=input.clone();bad["modifiers"]["groups"][0]["choices"][0]["replacesProductIds"]=serde_json::json!(["missing-base"]);
+    assert!(PosCommand::parse(PosOperation::CatalogSave,CommandKey::new("bad-paused-substitution-menu").unwrap(),&bad).is_err());
+    use erpx_pos_server::public::commands::{select_modifiers_with_policy,PosModifierSelection};
+    let selected=[PosModifierSelection{group_id:Some("protein".into()),choice_id:"vegetable".into(),quantity:1}];
+    assert!(select_modifiers_with_policy(&input["modifiers"].to_string(),&[],Some(&selected),Some(200)).is_err());
+}

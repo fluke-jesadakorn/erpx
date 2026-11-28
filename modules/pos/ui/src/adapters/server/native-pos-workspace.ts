@@ -1,3 +1,4 @@
+import {parsePosServiceCharge} from "../../lib/pos-options";
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { PosWorkspace } from '@erpx/pos-server/public/pos';
@@ -177,7 +178,7 @@ export type PosFrontWorkspace = PosWorkspace & {
 const FRONT_ARRAYS = ['hotelLinks','registers','products','warehouses','shifts','tables','sales','lines','payments','transferEvidence','roomChargeStays','kitchen','refunds','cashMovements','stock','jobs','reports','paymentMix','bankTransactions','customers','branches','dayCloses','accounts','charts','bankAccounts','settlements'] as const;
 const FRONT_NULLS = ['salesPage','commerce','roomCharge','settlementConnection','connection'] as const;
 const FRONT_REDACTED_ARRAYS = ['hotelLinks','transferEvidence','roomChargeStays','jobs','reports','paymentMix','bankTransactions','branches','dayCloses','accounts','charts','bankAccounts','settlements'] as const;
-const FRONT_PRIVATE = new Set(['accounts_json','chart_id','account_id','bank_account','journal_id','finance_payment_id','invoice_id','debit_account_id','credit_account_id','tax_account_id','provider_id','provider_customer_id','provider_payment_intent','provider_received_at','secret_json','payload_json','recipe_json','cost_minor','cost_price','unit_cost_minor','fulfillment_cost','margin_minor','gross_profit_minor','source_key','external_id','bank_transaction_id','returned_cost_minor','stripe_account']);
+const FRONT_PRIVATE = new Set(['accounts_json','chart_id','account_id','bank_account','journal_id','finance_payment_id','invoice_id','debit_account_id','credit_account_id','tax_account_id','provider_id','provider_customer_id','provider_payment_intent','provider_received_at','secret_json','payload_json','recipe_json','cost_minor','cost_price','unit_cost_minor','fulfillment_cost','margin_minor','gross_profit_minor','source_key','external_id','bank_transaction_id','returned_cost_minor','stripe_account','replacesProductIds','revenueAccountId']);
 function record(value:unknown):value is Record<string,unknown> {return value!==null && typeof value==='object' && !Array.isArray(value);}
 function publicValue(value:unknown):boolean {
   if(typeof value==='number')return Number.isSafeInteger(value);
@@ -197,6 +198,8 @@ export function validPosFrontWorkspace(value:unknown):value is PosFrontWorkspace
   if(value.settings!==null&&(!record(value.settings)||typeof value.settings.enabled!=='boolean'||typeof value.settings.currency!=='string'||typeof value.settings.timezone!=='string'||!publicValue(value.settings)))return false;
   if(!Array.isArray(value.availableTenderMethods)||!value.availableTenderMethods.every(method=>typeof method==='string'&&['cash','transfer','edc','stripe_card','stripe_promptpay'].includes(method)))return false;
   if(value.sale!==null&&(!record(value.sale)||!publicValue(value.sale)))return false;
+  if(record(value.sale)&&'service_charge' in value.sale)return false;
+  if(record(value.sale)&&value.sale.service_charge_json!==undefined){const charge=parsePosServiceCharge(value.sale.service_charge_json);if(!charge||!publicValue(charge.policy))return false;}
   if(value.taxDocumentInvoiceId!==null&&typeof value.taxDocumentInvoiceId!=='string')return false;
   if(value.purchases!==null&&!record(value.purchases))return false;
   if(value.receipt!==null) {

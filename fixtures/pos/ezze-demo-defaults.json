@@ -16,13 +16,44 @@
     {
       "field": "happyHourSchedule",
       "value": {
-        "daysOfWeek": ["mon", "tue", "wed", "thu", "fri"],
+        "daysOfWeek": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
         "fromLocal": "15:00",
         "untilLocal": "18:00"
       },
       "timezoneSource": "pos_settings.timezone",
       "label": "Demo default",
       "confirmation": "pending restaurant confirmation"
+    },
+    {
+      "field": "mandatoryGratuityCalculation",
+      "value": {
+        "base": "net_items_excluding_tax",
+        "rounding": "half_up",
+        "dineInOnly": true,
+        "taxBps": 0,
+        "taxInclusive": false
+      },
+      "publishedRule": "18% mandatory gratuity for parties of 6 or more, from the unchanged source fixture.",
+      "activation": "Requires a separate active Company revenue account and independent native accounting approval. Applies only to new bills.",
+      "label": "Demo application and tax rules",
+      "confirmation": "pending restaurant confirmation"
+    },
+    {
+      "field": "substitutionEligibility",
+      "value": {
+        "substitutionsEnabled": false,
+        "eligibleChoices": []
+      },
+      "publishedRule": "$2 substitutions from the unchanged source fixture.",
+      "activation": "The restaurant must explicitly enable eligible recipe menus and configure each choice with its removed base ingredients and replacement ingredients. Ordinary menu choices retain their menu prices.",
+      "label": "No substitution eligibility inferred",
+      "confirmation": "pending restaurant configuration"
     }
   ],
   "unresolvedNotDefaulted": [

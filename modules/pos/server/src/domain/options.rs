@@ -264,3 +264,60 @@ pub fn modifier_recipe_parts(
     }
     Ok(parts)
 }
+
+/// Only a manager-marked substitution on an explicitly eligible menu uses the
+/// bill's frozen substitution fee. Ordinary choices retain their menu price.
+pub fn select_modifiers_with_policy(raw:&str,legacy_ids:&[String],counted:Option<&[PosModifierSelection]>,fee:Option<i64>)->Result<Vec<SelectedPosModifier>,BusinessError>{
+    let mut value:Value=serde_json::from_str(raw).map_err(|_|invalid())?;
+    let allowed=value.get("substitutionsAllowed").and_then(Value::as_bool)==Some(true);
+    let mut disabled=BTreeSet::new();
+    if let Some(groups)=value.get_mut("groups").and_then(Value::as_array_mut){
+        for group in groups {
+            for choice in group.get_mut("choices").and_then(Value::as_array_mut).ok_or_else(invalid)? {
+                if choice.get("substitution").and_then(Value::as_bool)==Some(true){
+                    if allowed && fee.is_some_and(|f|(0..=9_007_199_254_740_991).contains(&f)){
+                        choice["priceMinor"]=json!(fee.ok_or_else(invalid)?);
+                    }else{disabled.insert(label(choice.get("id").ok_or_else(invalid)?)?);}
+                }
+            }
+        }
+    }
+    let selected=select_modifiers(&value.to_string(),legacy_ids,counted)?;
+    if selected.iter().any(|m|m.value["id"].as_str().is_some_and(|id|disabled.contains(id)) || m.value["substitution"].as_bool()==Some(true)&&(!allowed||fee.is_none())){return Err(BusinessError::invalid("POS_SUBSTITUTION_UNAVAILABLE","This bill or menu does not allow ingredient substitutions."));}
+    Ok(selected)
+}
+
+/// Replace each named base ingredient once, then add the selected replacement
+/// quantities. Extras remain additive; replacement parts are never negative.
+pub fn apply_modifiers_to_recipe(mut recipe:Vec<Value>,selected:&[SelectedPosModifier])->Result<Vec<Value>,BusinessError>{
+    let mut replaced=BTreeSet::new();
+    for modifier in selected {
+        if modifier.value.get("substitution").and_then(Value::as_bool)==Some(true){
+            if modifier.quantity!=1||modifier.value.get("ingredients").and_then(Value::as_array).is_none_or(Vec::is_empty){return Err(invalid());}
+            let ids=modifier.value.get("replacesProductIds").and_then(Value::as_array).filter(|ids|!ids.is_empty()&&ids.len()<=30).ok_or_else(invalid)?;
+            for id in ids {
+                let id=label(id)?;
+                if !replaced.insert(id.clone())||!recipe.iter().any(|p|p["productId"]==id){return Err(invalid());}
+            }
+        }
+    }
+    recipe.retain(|p|!p["productId"].as_str().is_some_and(|id|replaced.contains(id)));
+    recipe.extend(modifier_recipe_parts(selected)?);
+    Ok(recipe)
+}
+
+/// Presentation from the same frozen policy used by sale.add. Unavailable
+/// substitutions remain visible and cannot be selected by the cashier.
+pub fn public_modifier_policy(raw:&str,fee:Option<i64>)->Result<String,BusinessError>{
+    let mut value:Value=serde_json::from_str(raw).map_err(|_|invalid())?;
+    let allowed=value.get("substitutionsAllowed").and_then(Value::as_bool)==Some(true);
+    if let Some(groups)=value.get_mut("groups").and_then(Value::as_array_mut){
+        for group in groups {for choice in group.get_mut("choices").and_then(Value::as_array_mut).ok_or_else(invalid)? {
+            if choice.get("substitution").and_then(Value::as_bool)==Some(true){
+                choice["disabled"]=json!(!allowed||fee.is_none());
+                if let Some(fee)=fee.filter(|_|allowed){choice["priceMinor"]=json!(fee);}
+            }
+        }}
+    }
+    Ok(value.to_string())
+}

@@ -1169,6 +1169,7 @@ pub struct PosFrontCatalogRow {
 
 #[derive(Clone, Debug, Default)]
 pub struct PosFrontOwnedSource {
+    pub service_policy: Option<Value>,
     pub local_time: Option<crate::domain::schedule::PosMenuLocalTime>,
     pub catalog: Vec<PosFrontCatalogRow>,
     pub tables: Vec<Value>,
@@ -1333,7 +1334,7 @@ fn strip_option_ingredients(value: &mut Value) {
     match value {
         Value::Object(map) => {
             map.retain(|key, _| {
-                key != "ingredients" && !FRONT_PRIVATE_KEYS.contains(&key.as_str())
+                key != "ingredients" && key != "replacesProductIds" && !FRONT_PRIVATE_KEYS.contains(&key.as_str())
             });
             for child in map.values_mut() {
                 strip_option_ingredients(child);
@@ -1442,6 +1443,9 @@ pub fn assemble_front(
             .map(|s| s.catalogue_schedules_json.as_str())
             .unwrap_or("{}"),
     )?;
+    let bill_charge=owned.sale.as_ref().and_then(|sale|sale["service_charge_json"].as_str()).map(serde_json::from_str::<Value>).transpose().map_err(|_|source_invalid())?;
+    let selected_policy=if owned.sale.is_some(){bill_charge.as_ref().and_then(|c|c.get("policy"))}else{owned.service_policy.as_ref()};
+    let substitution_fee=selected_policy.filter(|p|p["substitutionsEnabled"]==true).and_then(|p|p["substitutionPriceMinor"].as_i64());
     let mut products = Vec::new();
     for mut product in sources.products {
         let id = product
@@ -1493,7 +1497,7 @@ pub fn assemble_front(
         map.insert("category".into(), json!(catalog.category));
         map.insert("kind".into(), json!(catalog.kind));
         map.insert("station".into(), json!(catalog.station));
-        map.insert("modifiers_json".into(), json!(catalog.modifiers_json));
+        map.insert("modifiers_json".into(), json!(crate::domain::options::public_modifier_policy(&catalog.modifiers_json,substitution_fee)?));
         map.insert("tax_inclusive".into(), json!(catalog.tax_inclusive));
         map.insert("catalog_version".into(), json!(catalog.version));
         map.insert("enabled".into(), json!(true));
@@ -1518,7 +1522,7 @@ pub fn assemble_front(
     let settings = core
         .settings
         .as_ref()
-        .map(|s| json!({"enabled":s.enabled,"currency":s.currency,"timezone":s.timezone}));
+        .map(|s| json!({"enabled":s.enabled,"currency":s.currency,"timezone":s.timezone,"servicePolicy":owned.service_policy}));
     let has_products = !products.is_empty();
     let front_ready = core.settings.as_ref().is_some_and(|s| s.enabled)
         && owned.accounting_ready
@@ -1825,6 +1829,12 @@ pub fn assemble_backoffice(
         return Err(source_invalid());
     }
     if let Some(settings) = owned.settings.as_mut() {
+        if !accounting {
+            if let Some(raw)=settings["service_policy_json"].as_str() {
+                let policy=crate::domain::service_policy::PosServicePolicy::parse(raw)?;
+                settings["service_policy_json"]=Value::String(policy.public_value()?.to_string());
+            }
+        }
         if !accounting && !reports {
             settings
                 .as_object_mut()

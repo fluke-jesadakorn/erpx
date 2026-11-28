@@ -31,3 +31,12 @@ pub async fn validate_pos_setup_accounts(
     .await?;
     Ok(accounts.into_iter().collect::<BTreeSet<_>>() == account_ids.iter().cloned().collect())
 }
+
+/// Exact active revenue account for an independently reviewed POS gratuity
+/// policy. The caller owns the Finance/Company locks and transaction.
+pub async fn validate_pos_service_charge_account(
+    connection:&mut PgConnection,company:&CompanyId,chart:&str,currency:&str,account:&str,
+)->Result<bool,sqlx::Error>{
+    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id AND c.company_id=a.company_id WHERE a.id=$1 AND a.company_id=$2 AND a.chart_id=$3 AND a.status='active' AND a.category='revenue' AND (a.currency IS NULL OR a.currency=$4) AND c.status='active' AND c.base_currency=$4)")
+        .bind(account).bind(company.as_str()).bind(chart).bind(currency).fetch_one(connection).await
+}

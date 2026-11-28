@@ -112011,7 +112011,7 @@
       },
       "ci": {
         "critical": true,
-        "reason": "Composed native POS command HTTP over the real Account session/IAM, Finance period/party sources and Organization issuer; proves retail sale create, idempotent replay and persisted readback."
+        "reason": "Composed native POS over real Account session/IAM and Finance, Inventory and Organization ports; verifies Company authority, paid invoices and allocations, immutable receipts, reviewed gratuity, separate revenue, partial refunds, captured-account reversal, rollback and idempotent replay."
       },
       "framework": "cargo",
       "verificationInputs": [

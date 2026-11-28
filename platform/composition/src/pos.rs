@@ -126,7 +126,9 @@ struct PosSettingsSetup {
     commerce_currency: Option<String>,
 }
 
+struct PosPolicyAccountSource {company:CompanyId,chart:String,currency:String,account:String,valid:bool}
 struct PosFinanceQueue {
+    policy_account:Option<PosPolicyAccountSource>,
     settings_setup: Option<PosSettingsSetup>,
     business_date: String,
     period_open: bool,
@@ -236,6 +238,13 @@ impl PosInventoryPort for PosInventoryQueue {
 }
 
 impl PosFinancePort for PosFinanceQueue {
+    fn validate_service_policy_account<'a>(&'a mut self,company:&'a CompanyId,chart:&'a str,currency:&'a str,account:&'a str)->PosFuture<'a,()>{
+        Box::pin(async move{
+            let source=self.policy_account.as_ref().ok_or_else(||BusinessError::invalid("POS_POLICY_FINANCE_SOURCE_REQUIRED","The gratuity revenue account needs Finance validation."))?;
+            if &source.company!=company||source.chart!=chart||source.currency!=currency||source.account!=account {return Err(BusinessError::invalid("POS_SOURCE_INVALID","Review the current pricing policy source."));}
+            if !source.valid{return Err(BusinessError::invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Choose an active revenue account in the Company chart and currency."));}Ok(())
+        })
+    }
     fn validate_settings<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -1025,7 +1034,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         let permission = match command.operation() {
-            "settings.save" | "accounting.prepare" => "pos.accounting.prepare",
+            "settings.save" | "accounting.prepare" | "settings.service_policy" => "pos.accounting.prepare",
             "catalog.save"
             | "register.save"
             | "settings.operations"
@@ -1193,8 +1202,34 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             let active = erpx_commerce_server::public::pos_catalog::read_pos_setup_products(connection, &company, &requested).await?;
                             Some(PosProductSetup { company: company.clone(), requested, active })
                         } else { None };
+                        let policy_request=match &command.input {
+                            PosCommandInput::SettingsServicePolicy(input) if input.policy.enabled=>{
+                                let settings=PgPosCommandRepository::new(connection).settings(&company).await.map_err(business)?.ok_or_else(||BusinessError::invalid("POS_SETUP_REQUIRED","Configure POS before its pricing policy."))?;
+                                let accounts:Value=serde_json::from_str(&settings.accounts_json).map_err(|_|BusinessError::invalid("POS_ACCOUNT_INVALID","Review the POS accounts."))?;
+                                Some((input.policy.clone(),accounts,settings.currency))
+                            },
+                            PosCommandInput::SettingsSave(input)=>{
+                                let policy=PgPosCommandRepository::new(connection).service_policy(&company).await.map_err(business)?;
+                                if policy.enabled{Some((policy,serde_json::from_str(&input.accounts_json).map_err(|_|BusinessError::invalid("POS_ACCOUNT_INVALID","Review the POS accounts."))?,input.currency.clone()))}else{None}
+                            },
+                            PosCommandInput::SaleCreate(_)|PosCommandInput::AccountingApprove(_)=>{
+                                let mut repo=PgPosCommandRepository::new(connection);
+                                let policy=repo.service_policy(&company).await.map_err(business)?;
+                                if policy.enabled{
+                                    let settings=repo.settings(&company).await.map_err(business)?.ok_or_else(||BusinessError::invalid("POS_SETUP_REQUIRED","Configure the POS Company."))?;
+                                    Some((policy,serde_json::from_str(&settings.accounts_json).map_err(|_|BusinessError::invalid("POS_ACCOUNT_INVALID","Review the POS accounts."))?,settings.currency))
+                                }else{None}
+                            },_=>None
+                        };
+                        let policy_account=if let Some((policy,accounts,currency))=policy_request {
+                            let account=policy.revenue_account_id.ok_or_else(||BusinessError::invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Choose the gratuity revenue account."))?;
+                            let chart=accounts["chartId"].as_str().ok_or_else(||BusinessError::invalid("POS_ACCOUNT_INVALID","Choose the POS chart."))?.to_owned();
+                            let valid=erpx_finance_server::public::pos_setup::validate_pos_service_charge_account(connection,&company,&chart,&currency,&account).await?;
+                            Some(PosPolicyAccountSource{company:company.clone(),chart,currency,account,valid})
+                        }else{None};
                         let mut repository = PgPosCommandRepository::new(connection);
                         let mut finance = PosFinanceQueue {
+                            policy_account,
                             settings_setup,
                             business_date,
                             period_open,

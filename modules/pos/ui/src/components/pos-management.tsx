@@ -295,9 +295,15 @@ function Ingredients({
 }
 
 type MenuOptionIngredient={productId:string;quantityMilli:number;unitLabel?:string;conversionMicros?:number};
-type MenuOptionChoice={id:string;name:string;priceMinor:number;maximumQuantity?:number;ingredients:MenuOptionIngredient[]};
+type MenuOptionChoice={id:string;name:string;priceMinor:number;maximumQuantity?:number;ingredients:MenuOptionIngredient[];substitution?:boolean;replacesProductIds?:string[]};
 type MenuOptionGroup={id:string;name:string;minSelections:number;maxSelections:number;choices:MenuOptionChoice[]};
-function GroupedOptionsEditor({value,onChange,products,recipe,busy}:{value:MenuOptionGroup[];onChange(value:MenuOptionGroup[]):void;products:Row[];recipe:boolean;busy:boolean}) {
+function SubstitutionChoiceFields({entry,onChange,base,products,enabled,busy}:{entry:MenuOptionChoice;onChange(patch:Partial<MenuOptionChoice>):void;base:MenuOptionIngredient[];products:Row[];enabled:boolean;busy:boolean}){
+ return <div>
+  <Field><input type="checkbox" checked={entry.substitution===true} disabled={busy||!enabled} onChange={event=>onChange(event.target.checked?{substitution:true,maximumQuantity:1,priceMinor:0,replacesProductIds:[]}:{substitution:false,replacesProductIds:[]})}/> Ingredient substitution at the approved Company price captured on this bill</Field>
+  {entry.substitution&&<><p>Choose base ingredients removed from the recipe. The replacement ingredients below are consumed instead. Each substitution can be selected once.</p>{base.map(part=><Field key={part.productId}><input type="checkbox" checked={entry.replacesProductIds?.includes(part.productId)??false} disabled={busy||!enabled} onChange={event=>onChange({replacesProductIds:event.target.checked?[...(entry.replacesProductIds??[]),part.productId]:(entry.replacesProductIds??[]).filter(id=>id!==part.productId)})}/>{s(products.find(p=>p.id===part.productId)??{},'name')||part.productId}</Field>)}{(!entry.replacesProductIds?.length||!entry.ingredients.length)&&<p role="status">Select at least one base ingredient and add its real replacement ingredient before saving.</p>}</>}
+ </div>;
+}
+function GroupedOptionsEditor({value,onChange,products,recipe,busy,base,substitutionsAllowed}:{value:MenuOptionGroup[];onChange(value:MenuOptionGroup[]):void;products:Row[];recipe:boolean;busy:boolean;base:MenuOptionIngredient[];substitutionsAllowed:boolean}) {
   const change=(index:number,patch:Partial<MenuOptionGroup>)=>onChange(value.map((group,i)=>i===index?{...group,...patch}:group));
   const choice=(index:number,item:number,patch:Partial<MenuOptionChoice>)=>change(index,{choices:value[index]!.choices.map((entry,i)=>i===item?{...entry,...patch}:entry)});
   return <div>{value.map((group,index)=><fieldset key={group.id} className={styles.panel}>
@@ -308,8 +314,9 @@ function GroupedOptionsEditor({value,onChange,products,recipe,busy}:{value:MenuO
     <p className={styles.muted}>Limits count the total portions chosen in this group.</p>
     {group.choices.map((entry,item)=><div key={entry.id} className={styles.panel}>
       <Field>Choice name<TextInput value={entry.name} maxLength={100} required onChange={event=>choice(index,item,{name:event.target.value})}/></Field>
-      <Field>Additional price<TextInput type="number" min="0" step="0.01" value={entry.priceMinor/100} required onChange={event=>choice(index,item,{priceMinor:Math.round(Number(event.target.value)*100)})}/></Field>
-      <Field>Maximum portions of this choice<TextInput type="number" min="1" max="99" step="1" value={entry.maximumQuantity??1} required onChange={event=>choice(index,item,{maximumQuantity:Number(event.target.value)})}/></Field>
+      {entry.substitution?<p>The approved Company substitution price is captured when a new bill opens.</p>:<Field>Additional price<TextInput type="number" min="0" step="0.01" value={entry.priceMinor/100} required onChange={event=>choice(index,item,{priceMinor:Math.round(Number(event.target.value)*100)})}/></Field>}
+      <Field>Maximum portions of this choice<TextInput type="number" min="1" max="99" step="1" value={entry.maximumQuantity??1} disabled={entry.substitution===true} required onChange={event=>choice(index,item,{maximumQuantity:Number(event.target.value)})}/></Field>
+      {recipe&&<SubstitutionChoiceFields entry={entry} onChange={patch=>choice(index,item,patch)} base={base} products={products} enabled={substitutionsAllowed} busy={busy}/>}
       {(recipe||entry.ingredients.length>0)&&<>
         {!recipe&&<p role="status">Ingredient choices require a recipe item. Remove their ingredients or choose Recipe before saving.</p>}
         <Ingredients products={products} value={entry.ingredients} onChange={ingredients=>choice(index,item,{ingredients})}/>
@@ -351,10 +358,13 @@ export function Catalog({
     >([]),
     [modifiers,setModifiers]=useState<MenuOptionChoice[]>([]),
     [optionGroups,setOptionGroups]=useState<MenuOptionGroup[]|null>(null),
+    [substitutionsAllowed,setSubstitutionsAllowed]=useState(false),
     [optionError,setOptionError]=useState(''),[schedule,setSchedule]=useState<PosMenuSchedule>({}),[scheduleError,setScheduleError]=useState(''),[price,setPrice]=useState('');
   const product = selectedProduct;
   const latestProduct=data.products.find(p=>p.id===productId),stale=Boolean(product&&latestProduct&&latestProduct.catalog_version!==product.catalog_version);
-  const optionsValid=parsePosOptions(optionGroups===null?modifiers:{version:2,groups:optionGroups})!==null;
+  const choices=optionGroups?.flatMap(group=>group.choices)??modifiers;
+  const substitutionsValid=choices.every(choice=>!choice.substitution||(catalogKind==='recipe'&&choice.maximumQuantity===1&&choice.ingredients.length>0&&Boolean(choice.replacesProductIds?.length)&&choice.replacesProductIds?.every(id=>recipe.some(part=>part.productId===id))));
+  const optionsValid=parsePosOptions(optionGroups===null?modifiers:{version:2,groups:optionGroups})!==null&&substitutionsValid;
   return (
     <FeatureWidget
       id="pos-products-menus-recipes"
@@ -374,6 +384,7 @@ export function Catalog({
               setOptionError('');setPrice((n(p??{},'price_minor')/100).toFixed(2));const loadedSchedule=parsePosMenuSchedule(s(p??{},'schedule_json')||'{}');setSchedule(loadedSchedule??{});setScheduleError(loadedSchedule?'':'This schedule could not be loaded. Reload before saving.');
               try {
                 const raw:unknown=JSON.parse(s(p??{},"modifiers_json")||"[]");
+                setSubstitutionsAllowed(Boolean(raw&&!Array.isArray(raw)&&typeof raw==='object'&&(raw as {substitutionsAllowed?:unknown}).substitutionsAllowed===true));
                 if(!parsePosOptions(raw))throw Error('invalid options');
                 const normalize=(choice:MenuOptionChoice)=>({...choice,ingredients:choice.ingredients??[]});
                 if(Array.isArray(raw)){setModifiers((raw as MenuOptionChoice[]).map(normalize));setOptionGroups(null);}
@@ -416,7 +427,7 @@ export function Catalog({
                 enabled: f.get("enabled") === "on",
                 registerIds: f.getAll("register").map(String),
                 recipe,
-                modifiers:optionGroups===null?modifiers:{version:2,groups:optionGroups},
+                modifiers:optionGroups===null?modifiers:{version:2,groups:optionGroups,...(substitutionsAllowed?{substitutionsAllowed:true}:{})},
                 expectedVersion: product.catalog_version,
               }).then(receipt=>{if(receipt&&selectedRef.current===product&&editVersion.current===submittedEditVersion){setProductId('');setSelectedProduct(null);selectedRef.current=null;}});
             }}
@@ -494,7 +505,8 @@ export function Catalog({
                 <div>
                   <strong>{catalogKind === "recipe" ? "Menu modifiers" : "Product options"}</strong>
                   {optionError&&<p role="alert">{optionError}</p>}
-                  {optionGroups!==null&&<GroupedOptionsEditor value={optionGroups} onChange={setOptionGroups} products={data.products} recipe={catalogKind==='recipe'} busy={busy}/>}
+                  {optionGroups!==null&&catalogKind==='recipe'&&<Field><input type="checkbox" checked={substitutionsAllowed} disabled={busy} onChange={event=>setSubstitutionsAllowed(event.target.checked)}/> This menu explicitly permits configured ingredient substitutions</Field>}
+                  {optionGroups!==null&&<GroupedOptionsEditor value={optionGroups} onChange={setOptionGroups} products={data.products} recipe={catalogKind==='recipe'} busy={busy} base={recipe} substitutionsAllowed={substitutionsAllowed}/>}
                   {optionGroups===null&&modifiers.map((m, i) => (
                     <div key={m.id} className={styles.panel}>
                       <Field>
@@ -570,6 +582,7 @@ export function Catalog({
                 </div>
               </>
             )}
+            {!substitutionsValid&&<p role="status">Review substitution eligibility, the removed base ingredients and their replacement ingredients. Substitutions must allow one portion.</p>}
             {!optionsValid&&<p role="status">Give every choice a name and valid price, and add enough choices to satisfy each group limit.</p>}
             <Button type="submit" disabled={busy||stale||!!optionError||!optionsValid||!!scheduleError||!parsePosMenuSchedule(schedule)||posPriceMinor(price)===null||(posPriceMinor(price)!==n(product,'price_minor')&&n(product,'version')<1)}>
               Save POS product
@@ -1322,6 +1335,7 @@ export function Settings({
         </form>
       </FeatureWidget>}
       {canApprove && stored && <Button disabled={busy || Boolean(stored.accounting_approved_by)} onClick={() => void send("accounting.approve", {expectedVersion:stored.version})}>Approve accounting mapping</Button>}
+      {companyScope&&stored&&(canPrepare||canApprove)&&<ServicePolicySettings data={data} busy={busy} send={send} canPrepare={canPrepare}/>}
       {canConfigure && <FormDisclosure className={styles.settingsDisclosure}>
         <summary>
           <span>Registers</span>
@@ -1451,4 +1465,48 @@ export function Settings({
       </details>}
     </>
   );
+}
+
+/** Company rules are prepared on the native owner and require the existing
+ * independent accounting approval before any new bill captures them. */
+function ServicePolicySettings({data,busy,send,canPrepare}:{data:PosWorkspace;busy:boolean;send:Send;canPrepare:boolean}){
+ const [editing,setEditing]=useState(false),[error,setError]=useState(""),[draft,setDraft]=useState<{version:number;policy:Record<string,unknown>}|null>(null);
+ const stored=data.settings;
+ let policy:Record<string,unknown>|null=null;
+ try{const value:unknown=JSON.parse(s(stored??{},"service_policy_json"));if(value&&typeof value==='object'&&!Array.isArray(value))policy=value as Record<string,unknown>;}catch{}
+ if(!stored||!policy)return <p role="status">Pricing policy is unavailable. Reload Company settings before editing.</p>;
+ const captured=draft?.policy??policy;
+ const accounts:PosAccounts=JSON.parse(s(stored,"accounts_json")||"{}");
+ async function save(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();setError("");const element=event.currentTarget,form=new FormData(element),image=JSON.stringify(Array.from(form));
+  const number=(name:string)=>Number(form.get(name));
+  const next={...captured,enabled:form.get("enabled")==="on",rateBps:Math.round(number("rate")*100),minimumGuests:number("guests"),base:String(form.get("base")),rounding:String(form.get("rounding")),dineInOnly:form.get("dineInOnly")==="on",taxBps:Math.round(number("tax")*100),taxInclusive:form.get("taxInclusive")==="on",revenueAccountId:String(form.get("account")||"")||null,substitutionsEnabled:form.get("substitutions")==="on",substitutionPriceMinor:posPriceMinor(String(form.get("substitutionPrice"))),demoDefault:form.get("demoDefault")==="on",provenance:String(form.get("provenance")||"").trim()};
+  if(next.substitutionPriceMinor===null){setError("Enter a valid substitution amount in the Company currency.");return;}
+  const result=await send("settings.service_policy",{expectedVersion:draft?.version,policy:next});
+  if(result?.state==="prepared"&&element.isConnected&&JSON.stringify(Array.from(new FormData(element)))===image){setEditing(false);setDraft(null);}
+ }
+ return <FeatureWidget id="pos-service-policy" title="Gratuity and substitutions" className={styles.panel}>
+  <p>{captured.enabled?`${Number(captured.rateBps)/100}% mandatory gratuity for ${captured.minimumGuests}+ guests`:'Mandatory gratuity is disabled.'} · {captured.dineInOnly?'Dine-in only':'All service modes'}</p>
+  <p>{captured.substitutionsEnabled?`Substitution charge: ${Number(captured.substitutionPriceMinor)/100} ${data.currency}`:'Substitution choices are disabled.'} Only explicitly eligible menu choices replace ingredients. Ordinary meal choices keep their menu prices.</p>
+  <p>{captured.demoDefault?'Demo default — pending restaurant confirmation. ':''}{String(captured.provenance??'')}</p>
+  <p>Changes apply to new bills after independent accounting approval. Open bills keep their captured policy.</p>
+  {canPrepare&&<Button type="button" disabled={busy} onClick={()=>{setError("");setDraft({version:n(stored,"version"),policy:{...policy}});setEditing(true);}}>Prepare pricing policy</Button>}
+  {editing&&<FormDrawer appearance="standard" open title="Company gratuity and substitution policy" onClose={()=>{setEditing(false);setDraft(null);}} dismissDisabled={busy}><form className={styles.fields} onSubmit={event=>void save(event)}>
+   <Field appearance="standard"><input name="enabled" type="checkbox" defaultChecked={Boolean(captured.enabled)}/> Enable mandatory gratuity</Field>
+   <Field appearance="standard">Gratuity percentage<TextInput appearance="standard" name="rate" type="number" min="0" max="100" step="0.01" defaultValue={Number(captured.rateBps)/100} required/></Field>
+   <Field appearance="standard">Minimum guests<TextInput appearance="standard" name="guests" type="number" min="1" max="100" step="1" defaultValue={Number(captured.minimumGuests)} required/></Field>
+   <Field appearance="standard">Calculation base<Select appearance="standard" name="base" defaultValue={String(captured.base)}><option value="net_items_excluding_tax">Discounted items and options, excluding tax</option><option value="net_items_including_tax">Discounted items and options, including tax</option></Select></Field>
+   <Field appearance="standard">Rounding<Select appearance="standard" name="rounding" defaultValue={String(captured.rounding)}><option value="half_up">Nearest cent, half up</option><option value="down">Round down to a cent</option></Select></Field>
+   <Field appearance="standard"><input name="dineInOnly" type="checkbox" defaultChecked={Boolean(captured.dineInOnly)}/> Apply to dine-in bills only</Field>
+   <Field appearance="standard">Gratuity tax percentage<TextInput appearance="standard" name="tax" type="number" min="0" max="100" step="0.01" defaultValue={Number(captured.taxBps)/100} required/></Field>
+   <Field appearance="standard"><input name="taxInclusive" type="checkbox" defaultChecked={Boolean(captured.taxInclusive)}/> Gratuity percentage includes its tax</Field>
+   <Field appearance="standard">Separate gratuity revenue account<Select appearance="standard" name="account" defaultValue={String(captured.revenueAccountId??'')}><option value="">Choose when enabling gratuity</option>{data.accounts.filter(a=>a.chart_id===accounts.chartId&&a.category==='revenue'&&a.status==='active'&&a.id!==accounts.revenue).map(a=><option key={s(a,'id')} value={s(a,'id')}>{s(a,'code')} · {s(a,'name')}</option>)}</Select></Field>
+   <Field appearance="standard"><input name="substitutions" type="checkbox" defaultChecked={Boolean(captured.substitutionsEnabled)}/> Enable explicitly configured ingredient substitutions</Field>
+   <Field appearance="standard">Substitution price ({data.currency})<TextInput appearance="standard" name="substitutionPrice" type="number" min="0" step="0.01" defaultValue={Number(captured.substitutionPriceMinor)/100} required/></Field>
+   <Field appearance="standard"><input name="demoDefault" type="checkbox" defaultChecked={Boolean(captured.demoDefault)}/> Demo default awaiting restaurant confirmation</Field>
+   <Field appearance="standard">Policy source and confirmation notes<TextInput appearance="standard" name="provenance" maxLength={500} defaultValue={String(captured.provenance)} required/></Field>
+   <p>The published menu states 18% for parties of 6 or more and $2 substitutions. Calculation base, tax treatment, service modes and eligible replacements require restaurant review.</p>
+   {error&&<p role="alert">{error}</p>}<Button type="submit" disabled={busy}>Prepare for independent accounting approval</Button>
+  </form></FormDrawer>}
+ </FeatureWidget>;
 }

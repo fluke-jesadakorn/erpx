@@ -35,7 +35,7 @@ export function decodePosWorkspacePending(value:unknown):PosWorkspacePending|nul
  * source sale/shift/product. No result fields are synthesized here. */
 export function validPosWorkspaceReceipt(op:string,input:Record<string,unknown>,companyId:string,value:unknown,links:{saleId?:string}={}):value is Record<string,unknown>{
  if(!row(value)||!text(value.id)||op!=='connection.oauth'&&'url' in value)return false;
- const captured:Record<string,string[]>={'settings.save':['id','version','state'],'accounting.prepare':['id','version','state'],'accounting.approve':['id','version','state'],'payment.create':['id','version','saleId'],'sale.complete':['id','version','state','invoiceId'],'payment.verify_transfer':['id','version','saleId','state','bankTransactionId'],'payment.cancel_transfer':['id','version','saleId','state']};
+ const captured:Record<string,string[]>={'settings.save':['id','version','state'],'accounting.prepare':['id','version','state'],'settings.service_policy':['id','version','state'],'accounting.approve':['id','version','state'],'payment.create':['id','version','saleId'],'sale.complete':['id','version','state','invoiceId'],'payment.verify_transfer':['id','version','saleId','state','bankTransactionId'],'payment.cancel_transfer':['id','version','saleId','state']};
  const keys=captured[op];if(keys&&(keys.some(key=>!(key in value))||Object.keys(value).some(key=>!keys.includes(key))||!int(value.version,1)))return false;
  const id=value.id,existing=()=>id===input.id,generated=()=>uuid(id),version=()=>int(input.expectedVersion,1)&&value.version===input.expectedVersion+1;
  if(op==='sale.create')return generated();
@@ -44,7 +44,7 @@ export function validPosWorkspaceReceipt(op:string,input:Record<string,unknown>,
  if(op==='sale.complete')return existing()&&value.state==='completed'&&(value.invoiceId===null||text(value.invoiceId));
  if(op==='sale.charge_to_room')return existing()&&value.state==='completed'&&value.tender==='room_charge'&&value.propertyId===input.propertyId&&value.stayId===input.stayId&&text(value.guestAccountEntryId);
  if(op==='sale.approve_discount')return existing();
- if(['sale.add','sale.remove','sale.update_line','sale.customer','sale.discount','sale.move_table','sale.cancel','sale.hold','sale.resume'].includes(op))return existing()&&version();
+ if(['sale.add','sale.remove','sale.update_line','sale.customer','sale.guests','sale.discount','sale.move_table','sale.cancel','sale.hold','sale.resume'].includes(op))return existing()&&version();
  if(op==='refund.request')return generated();
  if(op==='refund.approve'||op==='refund.reject')return existing();
  if(op==='payment.create')return generated()&&value.saleId===input.id;
@@ -62,7 +62,7 @@ export function validPosWorkspaceReceipt(op:string,input:Record<string,unknown>,
  if(op==='room_charge_reversal.reject_pos'||op==='room_charge_reversal.reject_pms')return existing()&&text(value.saleId)&&(!links.saleId||value.saleId===links.saleId)&&value.state==='rejected'&&version();
  if(op==='room_charge_reversal.approve_pms')return existing()&&text(value.saleId)&&(!links.saleId||value.saleId===links.saleId)&&value.state==='room_charge_reversed'&&text(value.reversalEntryId)&&int(value.restoredCostMinor)&&int(value.wastedCostMinor);
  if(op==='settings.bootstrap')return id===companyId&&value.mode===(input.mode??'retail')&&['registerId','registerName','warehouseId','bankAccountId'].every(key=>text(value[key]))&&typeof value.registerReused==='boolean'&&Array.isArray(value.accountsCreated);
- if(op==='settings.save'||op==='accounting.prepare')return id===companyId&&value.state==='prepared'&&int(input.expectedVersion)&&value.version===input.expectedVersion+1;
+ if(op==='settings.save'||op==='accounting.prepare'||op==='settings.service_policy')return id===companyId&&value.state==='prepared'&&int(input.expectedVersion)&&value.version===input.expectedVersion+1;
  if(op==='accounting.approve')return id===companyId&&value.state==='approved'&&version();
  if(op==='settings.operations'||op==='settings.schedules')return id===companyId&&version();
  if(op==='register.save')return text(input.id)?existing():generated();

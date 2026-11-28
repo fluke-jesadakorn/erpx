@@ -1,6 +1,6 @@
 /** Display/entry validation only. The native POS owner validates every sale. */
 export type PosModifierSelection = { groupId?: string; choiceId: string; quantity: number };
-export type PosOptionChoice = { id: string; name: string; priceMinor: number; maximumQuantity: number };
+export type PosOptionChoice = { id: string; name: string; priceMinor: number; maximumQuantity: number; disabled?: boolean; substitution?: boolean };
 export type PosOptionGroup = { id: string; name: string; minSelections: number; maxSelections: number; choices: PosOptionChoice[] };
 export type PosOptionCatalog = { structured: boolean; groups: PosOptionGroup[] };
 export type PosOptionValidation = {
@@ -25,7 +25,7 @@ export function parsePosOptions(input: unknown): PosOptionCatalog | null {
     const maximum = raw.maximumQuantity ?? 1;
     if (!integer(maximum, 1, 99)) return null;
     ids.add(raw.id);
-    return { id: raw.id, name: raw.name, priceMinor: raw.priceMinor, maximumQuantity: maximum };
+    return { id: raw.id, name: raw.name, priceMinor: raw.priceMinor, maximumQuantity: maximum, ...(raw.disabled===true?{disabled:true}:{}), ...(raw.substitution===true?{substitution:true}:{}) };
   };
   if (Array.isArray(value)) {
     if (value.length > 30) return null;
@@ -69,7 +69,7 @@ export function validatePosOptionSelections(catalog: PosOptionCatalog | null, se
     if (!integer(entry.quantity, 1, 99)) return invalid('quantity');
     const group = catalog.groups.find(item => item.choices.some(choice => choice.id === entry.choiceId));
     const choice = group?.choices.find(item => item.id === entry.choiceId);
-    if (!group || !choice || (entry.groupId !== undefined && entry.groupId !== group.id)) return invalid('choice');
+    if (!group || !choice || choice.disabled || (entry.groupId !== undefined && entry.groupId !== group.id)) return invalid('choice');
     if (entry.quantity > choice.maximumQuantity) return invalid('quantity', group.id);
     seen.add(entry.choiceId);
     counts.set(group.id, (counts.get(group.id) ?? 0) + entry.quantity);
@@ -139,4 +139,13 @@ export function parsePosCatalogueSettings(input:unknown,companyId:string):PosCat
  const rows=(value:unknown):value is PosCatalogueSettingsView['products']=>Array.isArray(value)&&value.length<=1000&&value.every(item=>row(item)&&Object.values(item).every(v=>v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isSafeInteger(v)));
  if(!rows(input.products)||!rows(input.registers)||input.products.some(product=>product.company_id!==companyId||!label(product.id)||!integer(product.price_minor,0,Number.MAX_SAFE_INTEGER)||!integer(product.version,1,Number.MAX_SAFE_INTEGER)||!integer(product.catalog_version,0,Number.MAX_SAFE_INTEGER)||typeof product.schedule_json!=='string'||!parsePosMenuSchedule(product.schedule_json))||input.registers.some(register=>register.company_id!==companyId||!label(register.id)))return null;
  return input as PosCatalogueSettingsView;
+}
+
+export type PosServiceChargeView={label:string;guestCount:number;baseMinor:number;subtotalMinor:number;taxMinor:number;totalMinor:number;policy:Record<string,unknown>};
+/** Scalar PosRow wire parity: money is parsed from the native charge snapshot;
+ * the browser never calculates a gratuity or supplies its own account. */
+export function parsePosServiceCharge(input:unknown):PosServiceChargeView|null{
+ let value:unknown=input;if(typeof input==='string'){try{value=JSON.parse(input);}catch{return null;}}
+ if(!row(value)||!label(value.label)||!integer(value.guestCount,0,100)||!['baseMinor','subtotalMinor','taxMinor','totalMinor'].every(key=>integer(value[key],0,Number.MAX_SAFE_INTEGER))||Number(value.subtotalMinor)+Number(value.taxMinor)!==value.totalMinor||!row(value.policy)||'revenueAccountId' in value.policy)return null;
+ return value as PosServiceChargeView;
 }
