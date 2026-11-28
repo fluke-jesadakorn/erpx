@@ -244,6 +244,7 @@ describe('native POS cash command transport',()=>{
     'sale.discount','sale.merge','sale.split','payment.create','payment.verify_transfer','payment.cancel_transfer','sale.complete','sale.hold','sale.resume','sale.cancel','sale.approve_discount',
     'refund.request','refund.approve','refund.reject',
     'settings.operations','accounting.approve','table.create',
+    'settings.save','register.save','catalog.save',
   ]);
   expect(nativePosCommandCapability('shift.open')).toEqual({capability:'pos.shifts',purpose:'new-work'});
   expect(nativePosCommandCapability('shift.close')).toEqual({capability:'pos.shifts',purpose:'settle-existing'});
@@ -267,7 +268,7 @@ describe('native POS cash command transport',()=>{
   expect(nativePosWorkflowOperation('payment.create')).toBe(true);
   expect(nativePosWorkflowOperation('refund.approve')).toBe(true);
   expect(nativePosWorkflowOperation('connection.oauth')).toBe(false);
-  expect(nativePosWorkflowOperation('settings.save')).toBe(false);
+  expect(nativePosWorkflowOperation('settings.save')).toBe(true);
   const previous=process.env.ERPX_NATIVE_POS_CASH_CONFIG;
   delete process.env.ERPX_NATIVE_POS_CASH_CONFIG;
   expect(nativePosCommandAvailable()).toBe(false);
@@ -307,4 +308,17 @@ describe('native POS workspace cutover boundary',()=>{
   await expect(nativePosWorkspace(actor as never,incoming(),new URLSearchParams('finance=1')))
    .rejects.toMatchObject({code:'NATIVE_POS_WORKSPACE_UNSUPPORTED_QUERY',status:422});
  });
+});
+
+it('native setup commands preserve grouped menu JSON and the accounting prepare permission',async()=>{
+ const configure={...actor,iam:{permissions:['pos.configure']}},preparer={...actor,branchId:null,assignmentScope:'holding',scope:{kind:'holding'},iam:{permissions:['pos.accounting.prepare']}} as NativePosCashActor;
+ const grouped=JSON.stringify({productId:'product',kind:'service',modifiers:{version:2,groups:[{id:'base',name:'Base',minSelections:1,maxSelections:1,choices:[{id:'rice',name:'Rice',priceMinor:0}]}]},expectedVersion:0});
+ const transport=vi.fn().mockResolvedValue(ok({data:{id:'product',version:1},context:{...context,permissions:['pos.configure']}}));
+ const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+ await expect(client.command(incoming(),configure,'catalog.save','catalog-command-0001',grouped)).resolves.toEqual({id:'product',version:1});
+ expect(transport.mock.calls[0][1].pathname).toBe('/api/v1/holdings/acme/pos/commands/catalog.save');expect(transport.mock.calls[0][3]).toBe(grouped);
+ await expect(client.command(incoming(),actor,'catalog.save','catalog-command-0002',grouped)).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
+ await expect(client.command(incoming(),configure,'settings.save','settings-command-0001','{}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
+ const prepared=createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn().mockResolvedValue(ok({data:{id:'company',version:1,state:'prepared'},context:{...context,branchId:null,branchSlug:null,assignmentScopeKind:'holding',permissions:['pos.accounting.prepare']}})));
+ await expect(prepared.command(incoming(),preparer,'settings.save','settings-command-0002','{"expectedVersion":0}')).resolves.toEqual({id:'company',version:1,state:'prepared'});
 });

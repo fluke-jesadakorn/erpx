@@ -1,5 +1,7 @@
 "use client";
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
+import {FormDrawer} from "@erpx/platform-ui/components/dialog";
+import {parsePosOptions} from "../lib/pos-options";
 import { FormDisclosure } from "@erpx/platform-ui/components/form-disclosure";
 import { ActionLink as UiActionLink } from "@erpx/platform-ui/components/foundation";
 import { Button as UiButton, Field, Select, TextInput } from "@erpx/platform-ui/components/foundation";
@@ -292,6 +294,35 @@ function Ingredients({
   );
 }
 
+type MenuOptionIngredient={productId:string;quantityMilli:number;unitLabel?:string;conversionMicros?:number};
+type MenuOptionChoice={id:string;name:string;priceMinor:number;maximumQuantity?:number;ingredients:MenuOptionIngredient[]};
+type MenuOptionGroup={id:string;name:string;minSelections:number;maxSelections:number;choices:MenuOptionChoice[]};
+function GroupedOptionsEditor({value,onChange,products,recipe,busy}:{value:MenuOptionGroup[];onChange(value:MenuOptionGroup[]):void;products:Row[];recipe:boolean;busy:boolean}) {
+  const change=(index:number,patch:Partial<MenuOptionGroup>)=>onChange(value.map((group,i)=>i===index?{...group,...patch}:group));
+  const choice=(index:number,item:number,patch:Partial<MenuOptionChoice>)=>change(index,{choices:value[index]!.choices.map((entry,i)=>i===item?{...entry,...patch}:entry)});
+  return <div>{value.map((group,index)=><fieldset key={group.id} className={styles.panel}>
+    <legend>Option group {index+1}</legend>
+    <Field>Group name<TextInput value={group.name} maxLength={100} required onChange={event=>change(index,{name:event.target.value})}/></Field>
+    <Field>Minimum selections<TextInput type="number" min="0" max="99" step="1" value={group.minSelections} required onChange={event=>change(index,{minSelections:Number(event.target.value)})}/></Field>
+    <Field>Maximum selections<TextInput type="number" min={group.minSelections} max="99" step="1" value={group.maxSelections} required onChange={event=>change(index,{maxSelections:Number(event.target.value)})}/></Field>
+    <p className={styles.muted}>Limits count the total portions chosen in this group.</p>
+    {group.choices.map((entry,item)=><div key={entry.id} className={styles.panel}>
+      <Field>Choice name<TextInput value={entry.name} maxLength={100} required onChange={event=>choice(index,item,{name:event.target.value})}/></Field>
+      <Field>Additional price<TextInput type="number" min="0" step="0.01" value={entry.priceMinor/100} required onChange={event=>choice(index,item,{priceMinor:Math.round(Number(event.target.value)*100)})}/></Field>
+      <Field>Maximum portions of this choice<TextInput type="number" min="1" max="99" step="1" value={entry.maximumQuantity??1} required onChange={event=>choice(index,item,{maximumQuantity:Number(event.target.value)})}/></Field>
+      {(recipe||entry.ingredients.length>0)&&<>
+        {!recipe&&<p role="status">Ingredient choices require a recipe item. Remove their ingredients or choose Recipe before saving.</p>}
+        <Ingredients products={products} value={entry.ingredients} onChange={ingredients=>choice(index,item,{ingredients})}/>
+      </>}
+      <Button secondary disabled={busy} onClick={()=>change(index,{choices:group.choices.filter((_,i)=>i!==item)})}>Remove choice</Button>
+    </div>)}
+    <Button secondary disabled={busy||group.choices.length>=100} onClick={()=>change(index,{choices:[...group.choices,{id:crypto.randomUUID(),name:'',priceMinor:0,maximumQuantity:1,ingredients:[]}]})}>Add choice</Button>
+    <Button secondary disabled={busy} onClick={()=>onChange(value.filter((_,i)=>i!==index))}>Remove group</Button>
+  </fieldset>)}
+    <Button secondary disabled={busy||value.length>=30} onClick={()=>onChange([...value,{id:crypto.randomUUID(),name:'',minSelections:1,maxSelections:1,choices:[]}])}>Add option group</Button>
+  </div>;
+}
+
 export function Catalog({
   data,
   busy,
@@ -317,20 +348,11 @@ export function Catalog({
         conversionMicros?: number;
       }>
     >([]),
-    [modifiers, setModifiers] = useState<
-      Array<{
-        id: string;
-        name: string;
-        priceMinor: number;
-        ingredients: Array<{
-          productId: string;
-          quantityMilli: number;
-          unitLabel?: string;
-          conversionMicros?: number;
-        }>;
-      }>
-    >([]);
+    [modifiers,setModifiers]=useState<MenuOptionChoice[]>([]),
+    [optionGroups,setOptionGroups]=useState<MenuOptionGroup[]|null>(null),
+    [optionError,setOptionError]=useState('');
   const product = data.products.find((p) => p.id === productId);
+  const optionsValid=parsePosOptions(optionGroups===null?modifiers:{version:2,groups:optionGroups})!==null;
   return (
     <FeatureWidget
       id="pos-products-menus-recipes"
@@ -347,7 +369,14 @@ export function Catalog({
               setProductId(e.target.value);
               setCatalogKind(s(p ?? {}, "kind") || "stock");
               setRecipe(JSON.parse(s(p ?? {}, "recipe_json") || "[]"));
-              setModifiers(JSON.parse(s(p ?? {}, "modifiers_json") || "[]"));
+              setOptionError('');
+              try {
+                const raw:unknown=JSON.parse(s(p??{},"modifiers_json")||"[]");
+                if(!parsePosOptions(raw))throw Error('invalid options');
+                const normalize=(choice:MenuOptionChoice)=>({...choice,ingredients:choice.ingredients??[]});
+                if(Array.isArray(raw)){setModifiers((raw as MenuOptionChoice[]).map(normalize));setOptionGroups(null);}
+                else {const grouped=raw as {version:2;groups:MenuOptionGroup[]};setModifiers([]);setOptionGroups(grouped.groups.map(group=>({...group,choices:group.choices.map(normalize)})));}
+              } catch {setOptionError('These menu options could not be loaded. Reload before saving.');setModifiers([]);setOptionGroups(null);}
             }}
           >
             <option value="">Select product</option>
@@ -365,6 +394,7 @@ export function Catalog({
         </p>
       ) : (
         product && (
+          <FormDrawer appearance="standard" open title={s(product,"name")} onClose={()=>setProductId('')} dismissDisabled={busy}>
           <form
             key={`${productId}:${product.catalog_version}`}
             className={`${styles.fields} ${styles.spaced}`}
@@ -380,7 +410,7 @@ export function Catalog({
                 enabled: f.get("enabled") === "on",
                 registerIds: f.getAll("register").map(String),
                 recipe,
-                modifiers,
+                modifiers:optionGroups===null?modifiers:{version:2,groups:optionGroups},
                 expectedVersion: product.catalog_version,
               });
             }}
@@ -452,7 +482,9 @@ export function Catalog({
                 )}
                 <div>
                   <strong>{catalogKind === "recipe" ? "Menu modifiers" : "Product options"}</strong>
-                  {modifiers.map((m, i) => (
+                  {optionError&&<p role="alert">{optionError}</p>}
+                  {optionGroups!==null&&<GroupedOptionsEditor value={optionGroups} onChange={setOptionGroups} products={data.products} recipe={catalogKind==='recipe'} busy={busy}/>}
+                  {optionGroups===null&&modifiers.map((m, i) => (
                     <div key={m.id} className={styles.panel}>
                       <Field>
                         Name
@@ -512,7 +544,7 @@ export function Catalog({
                       </Button>
                     </div>
                   ))}
-                  <Button
+                  {optionGroups===null&&<Button
                     secondary
                     onClick={() =>
                       setModifiers([
@@ -522,14 +554,17 @@ export function Catalog({
                     }
                   >
                     Add modifier
-                  </Button>
+                  </Button>}
+                  {optionGroups===null&&<Button secondary disabled={busy||!!optionError} onClick={()=>setOptionGroups([{id:crypto.randomUUID(),name:'Options',minSelections:0,maxSelections:Math.min(99,Math.max(1,modifiers.reduce((sum,choice)=>sum+(choice.maximumQuantity??1),0))),choices:modifiers}])}>Organize choices into groups</Button>}
                 </div>
               </>
             )}
-            <Button type="submit" disabled={busy}>
+            {!optionsValid&&<p role="status">Give every choice a name and valid price, and add enough choices to satisfy each group limit.</p>}
+            <Button type="submit" disabled={busy||!!optionError||!optionsValid}>
               Save POS product
             </Button>
           </form>
+          </FormDrawer>
         )
       )}
       {product && n(product, "catalog_version") > 0 && (

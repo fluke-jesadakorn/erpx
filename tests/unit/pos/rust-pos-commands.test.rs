@@ -2139,3 +2139,98 @@ fn catalogue_setup_validates_options_and_keeps_master_menu_at_company_scope() {
         "POS_RECIPE_REQUIRED"
     );
 }
+
+#[test]
+fn counted_option_groups_validate_quantities_prices_and_ingredient_snapshots() {
+    use erpx_pos_server::public::commands::{
+        modifier_recipe_parts, parse_modifier_selections, select_modifiers,
+    };
+    let catalog=serde_json::json!({"version":2,"groups":[
+        {"id":"base","name":"Base","minSelections":1,"maxSelections":1,"choices":[{"id":"rice","name":"Rice","priceMinor":0}]},
+        {"id":"extras","name":"Extras","minSelections":0,"maxSelections":2,"choices":[{"id":"fish","name":"Fish","priceMinor":350,"maximumQuantity":2,"ingredients":[{"productId":"salmon","quantityMilli":200}]}]}
+    ]}).to_string();
+    let input = serde_json::json!([{"groupId":"base","choiceId":"rice","quantity":1},{"groupId":"extras","choiceId":"fish","quantity":2}]);
+    let selected = parse_modifier_selections(Some(&input)).unwrap().unwrap();
+    let snapshot = select_modifiers(&catalog, &[], Some(&selected)).unwrap();
+    assert_eq!(snapshot.iter().map(|m| m.price_minor).sum::<i64>(), 700);
+    assert_eq!(snapshot[1].value["priceMinor"], 350);
+    assert_eq!(snapshot[1].value["quantity"], 2);
+    assert_eq!(snapshot[1].value["groupName"], "Extras");
+    let ingredients = modifier_recipe_parts(&snapshot).unwrap();
+    assert_eq!(ingredients[0]["quantityMilli"], 400);
+    for input in [
+        serde_json::json!([]),
+        serde_json::json!([{"choiceId":"unknown","quantity":1}]),
+        serde_json::json!([{"groupId":"other","choiceId":"rice","quantity":1}]),
+        serde_json::json!([{"choiceId":"rice","quantity":2}]),
+    ] {
+        let choices = parse_modifier_selections(Some(&input)).unwrap().unwrap();
+        assert_eq!(
+            select_modifiers(&catalog, &[], Some(&choices))
+                .unwrap_err()
+                .code,
+            "POS_MODIFIER_INVALID"
+        );
+    }
+    for input in [
+        serde_json::json!([{"choiceId":"rice","quantity":0}]),
+        serde_json::json!([{"choiceId":"rice","quantity":100}]),
+        serde_json::json!([{"choiceId":"rice","quantity":1},{"choiceId":"rice","quantity":1}]),
+    ] {
+        assert_eq!(
+            parse_modifier_selections(Some(&input)).unwrap_err().code,
+            "POS_MODIFIER_INVALID"
+        );
+    }
+    let legacy = select_modifiers(
+        r#"[{"id":"extra","name":"Extra","priceMinor":100}]"#,
+        &["extra".into()],
+        None,
+    )
+    .unwrap();
+    assert_eq!(legacy[0].price_minor, 100);
+    assert_eq!(legacy[0].value["quantity"], 1);
+}
+
+#[test]
+fn counted_line_edits_require_catalogue_guards_but_legacy_edits_preserve_their_shape() {
+    let legacy = serde_json::json!({"id":"sale","expectedVersion":1,"lineId":"line","quantityMilli":1000,"discountMinor":0,"note":"No wasabi"});
+    let parsed = PosCommand::parse(
+        PosOperation::SaleUpdateLine,
+        CommandKey::new("legacy-option-edit").unwrap(),
+        &legacy,
+    )
+    .unwrap();
+    let erpx_pos_server::public::commands::PosCommandInput::SaleUpdateLine(input) = parsed.input
+    else {
+        panic!("line input")
+    };
+    assert!(input.modifier_ids.is_none());
+    assert!(input.modifier_selections.is_none());
+    let mut edit = legacy;
+    edit["modifierSelections"] = serde_json::json!([]);
+    assert_eq!(
+        PosCommand::parse(
+            PosOperation::SaleUpdateLine,
+            CommandKey::new("counted-option-edit").unwrap(),
+            &edit
+        )
+        .unwrap_err()
+        .code,
+        "POS_CATALOG_CHANGED"
+    );
+    edit["expectedPriceMinor"] = serde_json::json!(1000);
+    edit["expectedCatalogVersion"] = serde_json::json!(2);
+    let parsed = PosCommand::parse(
+        PosOperation::SaleUpdateLine,
+        CommandKey::new("counted-option-edit").unwrap(),
+        &edit,
+    )
+    .unwrap();
+    let erpx_pos_server::public::commands::PosCommandInput::SaleUpdateLine(input) = parsed.input
+    else {
+        panic!("line input")
+    };
+    assert_eq!(input.expected_price_minor, Some(1000));
+    assert_eq!(input.modifier_selections, Some(vec![]));
+}

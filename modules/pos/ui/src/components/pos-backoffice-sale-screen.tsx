@@ -1,13 +1,16 @@
 "use client";
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import dynamic from "next/dynamic";
+import {FormDrawer} from "@erpx/platform-ui/components/dialog";
+import {parsePosOptions,validatePosOptionSelections,type PosModifierSelection} from "../lib/pos-options";
+import {PosOptionFields} from "@erpx/pos-ui/components/standard-pos-sale-workspace";
 import { FormDisclosure } from "@erpx/platform-ui/components/form-disclosure";
 import { ActionAnchor as UiActionAnchor } from "@erpx/platform-ui/components/foundation";
 import { Button as UiButton, Field, Select, TextInput } from "@erpx/platform-ui/components/foundation";
 import { FeatureWidget as FeatureWidgetBase } from "@erpx/platform-shared-ui/components/features/feature-page";
 import type {PosRow} from '@erpx/pos-server/public/pos-core';
 import Link from "@erpx/platform-workplace/components/workspace-link";
-import { useEffect, useLayoutEffect, useRef, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import styles from "@erpx/pos-ui/components/pos.module.css";
 import { SourceSupportLink } from "@erpx/support-ui/components/source-support-link";
 import { FrontLocalizedTree, useFrontLanguage } from "@erpx/platform-front/components/front-language";
@@ -199,6 +202,11 @@ function Button({
 }
 export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePosConsoleContext}) {
   const {shift, send, register, registerId, setRegisterId, setSelected, data, busy, currentTabLoaded, can, setTab, sale, search, saleCommand, setSearch, category, setCategory, filtered, setProduct, money, product, online, erpBase, saleMoney, due, paymentMethod, setPaymentMethod, setPrinting, pickSale, currency} = context;
+  const [optionEntry,setOptionEntry]=useState<{productId:string;selections:PosModifierSelection[]}>({productId:'',selections:[]});
+  const optionCatalog=product?parsePosOptions(s(product,'modifiers_json')||'[]'):null;
+  const optionSelections=optionEntry.productId===product?.id?optionEntry.selections:[];
+  const optionValidation=validatePosOptionSelections(optionCatalog,optionSelections);
+  const closeProduct=()=>{setProduct(null);setOptionEntry({productId:'',selections:[]});};
   const latestProduct=useRef(product);useLayoutEffect(()=>{latestProduct.current=product;},[product]);
   return <FrontLocalizedTree>{(
                 <>
@@ -309,6 +317,8 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                               (p) => p.barcode === search || p.sku === search,
                             );
                             if (p && sale) {
+                              const options=parsePosOptions(s(p,"modifiers_json")||"[]");
+                              if(!options||!validatePosOptionSelections(options,[]).valid){setProduct(p);return;}
                               void saleCommand("sale.add", {
                                 productId: p.id,
                                 quantityMilli: 1000,
@@ -381,20 +391,20 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                           <p className={styles.empty}>No products match the search</p>
                         )}
                         {product && sale && (
-                          <section className={`${styles.panel} ${styles.spaced}`}>
-                            <h2>{s(product, "name")}</h2>
+                          <FormDrawer appearance="standard" open title={s(product,"name")} onClose={closeProduct} dismissDisabled={busy}>
                             <form
                               className={styles.fields}
                               onSubmit={(e) => {
                                 const f = fields(e);
+                                if(!optionValidation.valid)return;
                                 void send("sale.add", {
                                   id:sale.id,expectedVersion:sale.version,
                                   productId: product.id,
                                   quantityMilli: quantity(f, "qty"),
-                                  modifierIds: f.getAll("modifier").map(String),
+                                  modifierIds: [],modifierSelections:optionValidation.selections,expectedPriceMinor:n(product,"price_minor"),expectedCatalogVersion:n(product,"catalog_version"),
                                   discountMinor: amount(f, "discount"),
                                   note: text(f, "note"),
-                                }, false, undefined, {form:e.currentTarget,current:()=>latestProduct.current===product,acknowledged:()=>{setProduct(null);}});
+                                }, false, undefined, {form:e.currentTarget,current:()=>latestProduct.current===product,acknowledged:closeProduct});
                               }}
                             >
                               <Field>
@@ -422,28 +432,18 @@ export function BackofficePosConsoleSaleScreen({context}: {context: BackofficePo
                                 Notes
                                 <TextInput name="note" maxLength={500} />
                               </Field>
-                              {(
-                                JSON.parse(s(product, "modifiers_json") || "[]") as Array<{
-                                  id: string;
-                                  name: string;
-                                  priceMinor: number;
-                                }>
-                              ).map((m) => (
-                                <Field orientation="inline" className={styles.check} key={m.id}>
-                                  <TextInput type="checkbox" name="modifier" value={m.id} />
-                                  {m.name} +{money(m.priceMinor)}
-                                </Field>
-                              ))}
+                              <PosOptionFields catalog={optionCatalog} selections={optionSelections} onChange={selections=>setOptionEntry({productId:s(product,'id'),selections})} money={money}/>
+                              {!optionValidation.valid&&<p role="status">Complete the required selections within each group limit.</p>}
                               <div className={styles.actions}>
-                                <Button type="submit" disabled={busy || !online}>
+                                <Button type="submit" disabled={busy || !online || !optionValidation.valid}>
                                   Add to sale
                                 </Button>
-                                <Button secondary onClick={() => setProduct(null)}>
+                                <Button secondary onClick={closeProduct}>
                                   Close
                                 </Button>
                               </div>
                             </form>
-                          </section>
+                          </FormDrawer>
                         )}
                       </FeatureWidget>
                     )}

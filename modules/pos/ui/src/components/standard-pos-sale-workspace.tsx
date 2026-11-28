@@ -8,6 +8,8 @@ const TaxDocumentReference = dynamic(() => import("@erpx/platform-shared-ui/comp
 import {PosPendingTransfer} from "@erpx/pos-ui/components/pos-pending-transfer";
 import {PosReceipt} from "@erpx/pos-ui/components/pos-receipt";
 
+import { FormDrawer } from "@erpx/platform-ui/components/dialog";
+import {parsePosOptions,validatePosOptionSelections,posSelectionsFromLegacy,parsePosModifierSnapshot,posOptionSummary,type PosModifierSelection,type PosOptionCatalog,type PosOptionGroup} from "../lib/pos-options";
 import { FormDisclosure } from "@erpx/platform-ui/components/form-disclosure";
 import { Button, Card, Field, Select, TextInput } from "@erpx/platform-ui/components/foundation";
 
@@ -188,6 +190,52 @@ export function StandardPosPromptPayEmailRecovery({
 
 
 
+export function PosOptionFields({catalog,selections,onChange,money,language='en'}:{
+  catalog:PosOptionCatalog|null;selections:PosModifierSelection[];onChange(value:PosModifierSelection[]):void;money(value:number):string;language?:string;
+}) {
+  if(!catalog)return <p role="alert">{language==='th'?'ข้อมูลตัวเลือกเมนูไม่ครบ กรุณาโหลดเมนูใหม่':'Menu options are unavailable. Reload the menu.'}</p>;
+  const change=(group:PosOptionGroup,choiceId:string,quantity:number)=>{
+    onChange([...selections.filter(item=>item.choiceId!==choiceId),...(quantity>0?[{choiceId,quantity,...(catalog.structured?{groupId:group.id}:{})}]:[])]);
+  };
+  return <div className={styles.modifierChoices}>{catalog.groups.filter(group=>group.choices.length>0).map(group=>{
+    const count=selections.filter(item=>group.choices.some(choice=>choice.id===item.choiceId)).reduce((sum,item)=>sum+item.quantity,0);
+    return <fieldset key={group.id||'simple-options'}>
+      <legend>{group.name||(language==='th'?'ตัวเลือก':'Options')}{catalog.structured&&` · ${language==='th'?'เลือก':'Choose'} ${group.minSelections===group.maxSelections?group.minSelections:`${group.minSelections}–${group.maxSelections}`} · ${count} ${language==='th'?'ที่เลือก':'selected'}`}</legend>
+      {group.choices.map(choice=>{
+        const quantity=selections.find(item=>item.choiceId===choice.id)?.quantity??0;
+        return <Field appearance="standard" orientation="inline" key={choice.id}>
+          {choice.maximumQuantity===1?<TextInput appearance="standard" type="checkbox" name={`option-${choice.id}`} value="1" checked={quantity===1} onChange={event=>change(group,choice.id,event.target.checked?1:0)}/>:<TextInput appearance="standard" type="number" name={`option-${choice.id}`} step="1" min="0" max={choice.maximumQuantity} value={quantity} onChange={event=>change(group,choice.id,Number(event.target.value))}/>}
+          {choice.name}{choice.priceMinor>0&&` +${money(choice.priceMinor)}`}{choice.maximumQuantity>1&&` · ${language==='th'?'สูงสุด':'up to'} ${choice.maximumQuantity}`}
+        </Field>;
+      })}
+    </fieldset>;
+  })}</div>;
+}
+
+function PosLineOptionEditor({line,sale,product,busy,send,money,language,onClose}:{line:Row;sale:Row;product:Row;busy:boolean;send:PosSend;money(value:number):string;language:string;onClose():void}) {
+  const catalog=parsePosOptions(s(product,'modifiers_json')||'[]');
+  const [selections,setSelections]=useState<PosModifierSelection[]>(()=>parsePosModifierSnapshot(s(line,'modifiers_json')||'[]')?.map(choice=>({choiceId:choice.id,quantity:choice.quantity,...(choice.groupId?{groupId:choice.groupId}:{})}))??[]);
+  const selected=validatePosOptionSelections(catalog,selections);
+  const t=(th:string,en:string)=>language==='th'?th:en;
+  return <FormDrawer appearance="standard" open title={t('แก้ไขตัวเลือก · ','Change options · ')+s(line,'name')} onClose={onClose} dismissDisabled={busy}>
+    <form className={styles.fields} onSubmit={event=>{
+      const f=form(event);if(!selected.valid)return;
+      void send('sale.update_line',{id:sale.id,expectedVersion:sale.version,lineId:line.id,quantityMilli:quantity(f,'quantity'),discountMinor:amount(f,'discount'),note:String(f.get('note')??''),modifierSelections:selected.selections,expectedPriceMinor:n(product,'price_minor'),expectedCatalogVersion:n(product,'catalog_version')},false,undefined,{form:event.currentTarget,acknowledged:onClose});
+    }}>
+      <p>{t('การบันทึกจะใช้ราคาและตัวเลือกจากเมนูปัจจุบัน','Saving uses the current menu price and choices.')}</p>
+      <p>{t('ตัวเลือกเดิม','Original choices')}: {posOptionSummary(s(line,'modifiers_json'))||t('ไม่มี','None')}</p>
+      <Field appearance="standard">{t('จำนวน','Quantity')}<TextInput appearance="standard" name="quantity" type="number" min="0.001" step="0.001" defaultValue={n(line,'quantity_milli')/1000} required/></Field>
+      <Field appearance="standard">{t('ส่วนลดรายการ','Line discount')}<TextInput appearance="standard" name="discount" type="number" min="0" step="0.01" defaultValue={(n(line,'discount_minor')-n(line,'bill_discount_minor'))/100}/></Field>
+      <Field appearance="standard">{t('หมายเหตุ','Notes')}<TextInput appearance="standard" name="note" maxLength={500} defaultValue={s(line,'note')}/></Field>
+      <PosOptionFields catalog={catalog} selections={selections} onChange={setSelections} money={money} language={language}/>
+      {!selected.valid&&<p role="status">{t('ตรวจตัวเลือกตามเมนูปัจจุบัน และเลือกให้ครบตามจำนวนที่กำหนด','Review the current choices and complete the group requirements.')}</p>}
+      <Button appearance="standard" type="button" onClick={()=>setSelections([])} disabled={busy}>{t('ล้างตัวเลือกเพื่อเลือกใหม่','Clear choices')}</Button>
+      {selected.valid&&<p>{t('ราคาต่อหน่วย','Price each')}: {money(n(product,'price_minor')+selected.priceMinor)}</p>}
+      <Button appearance="standard" type="submit" variant="primary" disabled={busy||!selected.valid}>{t('บันทึกตัวเลือก','Save choices')}</Button>
+    </form>
+  </FormDrawer>;
+}
+
 type Draft = PosDeviceDraft;
 export function StandardPosSaleWorkspace({
   data,
@@ -218,6 +266,8 @@ export function StandardPosSaleWorkspace({
   const [search, setSearch] = useState(""),
     [category, setCategory] = useState(""),
     [chosen, setChosen] = useState<Row | null>(null),
+    [optionSelections,setOptionSelections]=useState<PosModifierSelection[]>([]),
+    [editingOptions,setEditingOptions]=useState<Row|null>(null),
     [customerQuery, setCustomerQuery] = useState(""),
     [customers, setCustomers] = useState<Row[]>(data.customers),
     [customerId, setCustomerId] = useState(""),
@@ -227,6 +277,9 @@ export function StandardPosSaleWorkspace({
     [online, setOnline] = useState(true),
     [drafts, setDrafts] = useState<Draft[]>([]),
     [loadedDraftKey, setLoadedDraftKey] = useState("");
+  function chooseProduct(product:Row|null){setChosen(product);setOptionSelections([]);}
+  const optionCatalog=chosen?parsePosOptions(s(chosen,"modifiers_json")||"[]"):null;
+  const optionValidation=validatePosOptionSelections(optionCatalog,optionSelections);
   const sale = data.sale,
     register = data.registers.find((r) => r.id === registerId),
     shift = data.shifts.find((r) => r.register_id === registerId && r.state === "open");
@@ -354,13 +407,15 @@ export function StandardPosSaleWorkspace({
   const latestSearch=useRef(search);useLayoutEffect(()=>{latestSearch.current=search;},[search]);
   async function addProduct(
     product: Row,
-    input: { quantityMilli: number; modifierIds: string[]; discountMinor: number; note: string },
+    input: { quantityMilli: number; modifierIds: string[]; modifierSelections?:PosModifierSelection[]; discountMinor: number; note: string },
     submittedForm?:HTMLFormElement,
     completion?:{current():boolean;acknowledged():void},
   ) {
     const submittedFields=submittedForm?JSON.stringify(Array.from(new FormData(submittedForm))):null;
     const unchanged=()=>(completion?completion.current():latestChosen.current===product)&&(!submittedForm||submittedForm.isConnected&&JSON.stringify(Array.from(new FormData(submittedForm)))===submittedFields);
     setLocalError("");
+    const selection=validatePosOptionSelections(parsePosOptions(s(product,"modifiers_json")||"[]"),input.modifierSelections??posSelectionsFromLegacy(input.modifierIds));
+    if(!selection.valid){chooseProduct(product);setLocalError(t("กรุณาเลือกตัวเลือกเมนูให้ครบก่อนเพิ่ม","Complete the menu options before adding this item."));return;}
     const draft: Draft = {
       key: crypto.randomUUID(),
       productId: s(product, "id"),
@@ -373,7 +428,7 @@ export function StandardPosSaleWorkspace({
     };
     if (!online) {
       setDrafts((rows) => [...rows, draft]);
-      setChosen(null);
+      chooseProduct(null);
       if(unchanged())completion?.acknowledged();
       return;
     }
@@ -389,7 +444,7 @@ export function StandardPosSaleWorkspace({
       },
       true,
       undefined,
-      {form:submittedForm,current:unchanged,acknowledged:()=>{setChosen(null);completion?.acknowledged();}},
+      {form:submittedForm,current:unchanged,acknowledged:()=>{chooseProduct(null);completion?.acknowledged();}},
     );
     if (!sale) {
       // A lost constructor acknowledgement retains this exact dependent add.
@@ -471,6 +526,7 @@ export function StandardPosSaleWorkspace({
   );
   return (
     <>
+      {editingOptions&&sale&&data.products.find(product=>product.id===editingOptions.product_id)&&<PosLineOptionEditor key={String(editingOptions.id)} line={editingOptions} sale={sale} product={data.products.find(product=>product.id===editingOptions.product_id)!} busy={busy} send={send} money={money} language={language} onClose={()=>setEditingOptions(null)}/>}
       <div className={styles.registerBar}>
         <Field appearance="standard">
           {t("จุดขาย", "Register")}
@@ -642,6 +698,7 @@ export function StandardPosSaleWorkspace({
               ))}
             </div>
             {chosen && (
+              <FormDrawer appearance="standard" open title={s(chosen,"name")} onClose={()=>chooseProduct(null)} dismissDisabled={busy}>
               <form
                 ref={selectionRef}
                 className={styles.selectionCard}
@@ -649,23 +706,13 @@ export function StandardPosSaleWorkspace({
                   const f = form(e);
                   void addProduct(chosen, {
                     quantityMilli: quantity(f, "quantity"),
-                    modifierIds: f.getAll("modifier").map(String),
+                    modifierIds: [],
+                    modifierSelections:optionValidation.selections,
                     discountMinor: amount(f, "discount"),
                     note: String(f.get("note") ?? ""),
                   }, e.currentTarget);
                 }}
               >
-                <div className={styles.header}>
-                  <h3>{s(chosen, "name")}</h3>
-                  <Button appearance="standard"
-                    variant="secondary"
-                    type="button"
-                    className={`${styles.button} ${styles.secondary}`}
-                    onClick={() => setChosen(null)}
-                  >
-                    {t("ปิด", "Close")}
-                  </Button>
-                </div>
                 <div className={styles.fields}>
                   <Field appearance="standard">
                     {t("จำนวน", "Quantity")}
@@ -687,29 +734,19 @@ export function StandardPosSaleWorkspace({
                     <TextInput appearance="standard" name="note" maxLength={500} />
                   </Field>
                 </div>
-                <div className={styles.modifierChoices}>
-                  {(
-                    JSON.parse(s(chosen, "modifiers_json") || "[]") as Array<{
-                      id: string;
-                      name: string;
-                      priceMinor: number;
-                    }>
-                  ).map((m) => (
-                    <Field appearance="standard" orientation="inline" key={m.id}>
-                      <TextInput appearance="standard" type="checkbox" name="modifier" value={m.id} />
-                      {m.name} +{money(m.priceMinor)}
-                    </Field>
-                  ))}
-                </div>
+                <PosOptionFields catalog={optionCatalog} selections={optionSelections} onChange={setOptionSelections} money={money} language={language}/>
+                {!optionValidation.valid&&<p role="status">{t("เลือกตัวเลือกให้ครบตามจำนวนที่กำหนด","Complete the required selections within each group limit.")}</p>}
+                {optionValidation.valid&&<p>{t("ราคาต่อหน่วย","Price each")}: {money(n(chosen,"price_minor")+optionValidation.priceMinor)}</p>}
                 <Button appearance="standard"
                   clientManaged type="submit"
                   variant="primary"
                   className={styles.button}
-                  disabled={busy || (!!sale && !editable) || data.purchases && (!data.purchases["pos.sales"].newWork || chosen?.kind === "recipe" && !data.purchases["pos.restaurant"].newWork)}
+                  disabled={!optionValidation.valid || busy || (!!sale && !editable) || data.purchases && (!data.purchases["pos.sales"].newWork || chosen?.kind === "recipe" && !data.purchases["pos.restaurant"].newWork)}
                 >
                   {t("เพิ่มเข้าตะกร้า", "Add to cart")}
                 </Button>
               </form>
+              </FormDrawer>
             )}
             <div className={styles.products}>
               {visible.map((product) => (
@@ -725,7 +762,7 @@ export function StandardPosSaleWorkspace({
                     (online && available(product) <= 0) ||
                     (!!sale && !editable)
                   }
-                  onClick={() => setChosen(product)}
+                  onClick={() => chooseProduct(product)}
                 >
                   <ProductImage
                     api={api}
@@ -891,6 +928,9 @@ export function StandardPosSaleWorkspace({
               <small>
                 {s(line, "note")} · {s(line, "fulfillment_state")}
               </small>
+              {posOptionSummary(s(line,"modifiers_json"))&&<p>{posOptionSummary(s(line,"modifiers_json"))}</p>}
+              {editable&&line.fulfillment_state==='draft'&&<Button appearance="standard" type="button" disabled={busy||!online||!data.products.some(product=>product.id===line.product_id)} onClick={()=>setEditingOptions(line)}>{t("เปลี่ยนตัวเลือก","Change options")}</Button>}
+
               {editable && (
                 <FormDisclosure appearance="standard">
                   <summary>{t("แก้ไข / แยกบิล", "Edit / split")}</summary>

@@ -3,12 +3,12 @@
 //! hotel facts remain caller-supplied ports.
 use crate::application::commands::{PosCommandRepository, PosFuture};
 use crate::domain::commands::{
-    CashApproveInput, PosActor, PosCashMovement, PosCommand, PosFulfillment, PosFulfillmentInsert,
-    PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock, PosLine,
-    PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow, PosPayment,
-    PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosRefund, PosRefundDetail,
-    PosRefundLineRow, PosRegister, PosSale, PosSettings, PosSettledPayment, PosShift,
-    RefundRequestInput, SaleCreateInput, SettingsSaveInput, RegisterSaveInput, CatalogSaveInput,
+    CashApproveInput, CatalogSaveInput, PosActor, PosCashMovement, PosCommand, PosFulfillment,
+    PosFulfillmentInsert, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock,
+    PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineOptionsUpdate,
+    PosLineSplitRow, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosRefund,
+    PosRefundDetail, PosRefundLineRow, PosRegister, PosSale, PosSettings, PosSettledPayment,
+    PosShift, RefundRequestInput, RegisterSaveInput, SaleCreateInput, SettingsSaveInput,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -1074,7 +1074,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
         Box::pin(async move {
             self.ready().await?;
             let row = sqlx::query(
-                "SELECT l.id,l.fulfillment_id,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.note,f.state fulfillment_state FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.id=$1 AND l.sale_id=$2 FOR UPDATE OF l,f",
+                "SELECT l.id,l.product_id,l.fulfillment_id,l.price_minor,l.tax_bps,l.tax_inclusive,l.discount_minor,l.bill_discount_minor,l.note,f.state fulfillment_state FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.id=$1 AND l.sale_id=$2 FOR UPDATE OF l,f",
             )
             .bind(line_id)
             .bind(sale_id)
@@ -1083,6 +1083,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             row.map(|row| {
                 Ok::<_, Error>(PosLineDetail {
                     id: row.try_get("id")?,
+                    product_id: row.try_get("product_id")?,
                     fulfillment_id: row.try_get("fulfillment_id")?,
                     price_minor: row.try_get("price_minor")?,
                     tax_bps: row.try_get("tax_bps")?,
@@ -1094,6 +1095,21 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 })
             })
             .transpose()
+        })
+    }
+    fn replace_line_options<'a>(&'a mut self, input: &'a PosLineOptionsUpdate) -> Fut<'a, bool> {
+        Box::pin(async move {
+            self.ready().await?;
+            let changed=sqlx::query("UPDATE pos_fulfillments f SET kind=$2,station=$3,quantity_milli=$4,note=$5,recipe_json=$6,version=version+1 WHERE f.id=$1 AND f.state='draft' AND f.reserved=false AND EXISTS(SELECT 1 FROM pos_lines l WHERE l.id=$7 AND l.sale_id=$8 AND l.fulfillment_id=f.id AND l.product_id=$9)")
+                .bind(&input.fulfillment_id).bind(&input.kind).bind(&input.station).bind(input.quantity_milli).bind(&input.note).bind(&input.recipe_json).bind(&input.line_id).bind(&input.sale_id).bind(&input.product_id)
+                .execute(&mut *self.connection).await?.rows_affected();
+            if changed != 1 {
+                return Ok(false);
+            }
+            let changed=sqlx::query("UPDATE pos_lines SET name=$1,quantity_milli=$2,price_minor=$3,tax_bps=$4,tax_inclusive=$5,discount_minor=$6,subtotal_minor=$7,tax_minor=$8,modifiers_json=$9,note=$10 WHERE id=$11 AND sale_id=$12 AND fulfillment_id=$13")
+                .bind(&input.name).bind(input.quantity_milli).bind(input.price_minor).bind(input.tax_bps).bind(input.tax_inclusive).bind(input.discount_minor).bind(input.subtotal_minor).bind(input.tax_minor).bind(&input.modifiers_json).bind(&input.note).bind(&input.line_id).bind(&input.sale_id).bind(&input.fulfillment_id)
+                .execute(&mut *self.connection).await?.rows_affected();
+            Ok(changed == 1)
         })
     }
     fn update_fulfillment<'a>(

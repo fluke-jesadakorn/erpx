@@ -5,23 +5,25 @@
 //! cross-owner SQL is constructed here.
 #![allow(clippy::too_many_arguments)]
 use crate::domain::commands::{
-    AccountingApproveInput, CashApproveInput, PaymentCancelTransferInput, PaymentCreateInput,
-    PaymentVerifyTransferInput, PosActor, PosBankTransaction, PosCashMovement, PosCatalogSnapshot,
-    PosCommand, PosCommandInput, PosConsumptionPart, PosFulfillment, PosFulfillmentInsert,
-    PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock, PosInvoiceAllocation,
-    PosInvoiceAllocationRequest, PosInvoiceRequest, PosJournalLine, PosJournalRequest, PosLine,
-    PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow, PosOperation, PosPayment,
-    PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosReceiptRequest, PosRefund,
-    PosRefundDetail, PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult,
-    PosReturnPart, PosSale, PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift,
-    PosStockRow, RefundApproveInput, RefundRejectInput, RefundRequestInput, SaleAddInput,
+    AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
+    PaymentCreateInput, PaymentVerifyTransferInput, PosActor, PosBankTransaction, PosCashMovement,
+    PosCatalogSnapshot, PosCommand, PosCommandInput, PosConsumptionPart, PosFulfillment,
+    PosFulfillmentInsert, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock,
+    PosInvoiceAllocation, PosInvoiceAllocationRequest, PosInvoiceRequest, PosJournalLine,
+    PosJournalRequest, PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert,
+    PosLineOptionsUpdate, PosLineSplitRow, PosOperation, PosPayment, PosPaymentInsert,
+    PosPaymentRefundRow, PosReceipt, PosReceiptRequest, PosRefund, PosRefundDetail,
+    PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult, PosReturnPart, PosSale,
+    PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift, PosStockRow, RefundApproveInput,
+    RefundRejectInput, RefundRequestInput, RegisterSaveInput, SaleAddInput,
     SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
     SaleMergeInput, SaleMoveTableInput, SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput,
-    SaleVersionInput, SettingsOperationsInput, ShiftCloseInput, ShiftOpenInput, ShiftReviewInput,
-    TableCreateInput, SettingsSaveInput, RegisterSaveInput, CatalogSaveInput, accounting_review_required, conflict, day_closed, idempotency_conflict,
-    independent_review, not_found, parse_receipt_result, period_closed, request_invalid,
-    setup_required, source_invalid, valid_uuid, version_conflict,
+    SaleVersionInput, SettingsOperationsInput, SettingsSaveInput, ShiftCloseInput, ShiftOpenInput,
+    ShiftReviewInput, TableCreateInput, accounting_review_required, conflict, day_closed,
+    idempotency_conflict, independent_review, not_found, parse_receipt_result, period_closed,
+    request_invalid, setup_required, source_invalid, valid_uuid, version_conflict,
 };
+use crate::domain::options::{modifier_recipe_parts, select_modifiers};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use std::future::Future;
 
@@ -290,6 +292,20 @@ pub trait PosCommandRepository: Send {
         sale_id: &'a str,
         line_id: &'a str,
     ) -> PosFuture<'a, Option<PosLineDetail>, Self::Error>;
+    fn replace_line_options<'a>(
+        &'a mut self,
+        input: &'a PosLineOptionsUpdate,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = input;
+        Box::pin(async {
+            Err(BusinessError::new(
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
+                "POS_OPTIONS_UNAVAILABLE",
+                "Native line option replacement is unavailable.",
+            )
+            .into())
+        })
+    }
     fn update_fulfillment<'a>(
         &'a mut self,
         fulfillment_id: &'a str,
@@ -962,7 +978,7 @@ where
         }
         PosCommandInput::SaleAdd(input) => sale_add(actor, input, catalog, repository, now).await?,
         PosCommandInput::SaleUpdateLine(input) => {
-            sale_update_line(actor, input, repository, now).await?
+            sale_update_line(actor, input, catalog, repository, now).await?
         }
         PosCommandInput::SaleCustomer(input) => {
             sale_customer(actor, input, repository, finance, now).await?
@@ -2056,41 +2072,6 @@ fn sale_amounts(
     }
 }
 
-struct SelectedModifier {
-    value: serde_json::Value,
-    price_minor: i64,
-}
-
-fn selected_modifiers(
-    modifiers_json: &str,
-    ids: &[String],
-) -> Result<Vec<SelectedModifier>, BusinessError> {
-    let invalid = || {
-        request_invalid(
-            "POS_MODIFIER_INVALID",
-            "Review the selected product options.",
-        )
-    };
-    let value: serde_json::Value = serde_json::from_str(modifiers_json).map_err(|_| invalid())?;
-    let all = value.as_array().ok_or_else(invalid)?;
-    let mut selected = Vec::new();
-    for id in ids {
-        let modifier = all
-            .iter()
-            .find(|item| item.get("id").and_then(|value| value.as_str()) == Some(id.as_str()))
-            .ok_or_else(invalid)?;
-        let price_minor = modifier
-            .get("priceMinor")
-            .and_then(|value| value.as_i64())
-            .ok_or_else(invalid)?;
-        selected.push(SelectedModifier {
-            value: modifier.clone(),
-            price_minor,
-        });
-    }
-    Ok(selected)
-}
-
 fn recipe_parts(recipe_json: &str) -> Result<Vec<serde_json::Value>, BusinessError> {
     let value: serde_json::Value = serde_json::from_str(recipe_json).map_err(|_| {
         request_invalid("POS_PRODUCT_INVALID", "The product recipe is unavailable.")
@@ -2164,7 +2145,11 @@ where
         )
         .into());
     }
-    let modifiers = selected_modifiers(&product.modifiers_json, &input.modifier_ids)?;
+    let modifiers = select_modifiers(
+        &product.modifiers_json,
+        &input.modifier_ids,
+        input.modifier_selections.as_deref(),
+    )?;
     let price = modifiers
         .iter()
         .try_fold(product.price_minor, |total, modifier| {
@@ -2193,15 +2178,7 @@ where
         "recipe" => recipe_parts(&product.recipe_json)?,
         _ => Vec::new(),
     };
-    for modifier in &modifiers {
-        if let Some(ingredients) = modifier
-            .value
-            .get("ingredients")
-            .and_then(|value| value.as_array())
-        {
-            recipe.extend(ingredients.iter().cloned());
-        }
-    }
+    recipe.extend(modifier_recipe_parts(&modifiers)?);
     let register = repository
         .register(&actor.company_id, &sale.register_id)
         .await?
@@ -2266,6 +2243,7 @@ where
 async fn sale_update_line<R>(
     actor: &PosActor,
     input: &SaleUpdateLineInput,
+    catalog: Option<&PosCatalogSnapshot>,
     repository: &mut R,
     now: TimestampMillis,
 ) -> Result<PosResult, R::Error>
@@ -2296,6 +2274,105 @@ where
         )
         .into());
     }
+    if input.modifier_ids.is_some() || input.modifier_selections.is_some() {
+        let product = &catalog
+            .filter(|snapshot| {
+                snapshot.register_id == sale.register_id && snapshot.product.id == line.product_id
+            })
+            .ok_or_else(|| {
+                request_invalid(
+                    "POS_PRODUCT_INVALID",
+                    "This product is no longer available at the sales point.",
+                )
+            })?
+            .product;
+        if input.expected_price_minor != Some(product.price_minor)
+            || input.expected_catalog_version != Some(product.catalog_version)
+        {
+            return Err(conflict(
+                "POS_CATALOG_CHANGED",
+                "The catalogue changed. Review the line options.",
+            )
+            .into());
+        }
+        if product.kind == "recipe" && sale.service_mode == "retail" {
+            return Err(request_invalid(
+                "POS_RESTAURANT_REQUIRED",
+                "Prepared menus require a restaurant sales point.",
+            )
+            .into());
+        }
+        let modifiers = select_modifiers(
+            &product.modifiers_json,
+            input.modifier_ids.as_deref().unwrap_or(&[]),
+            input.modifier_selections.as_deref(),
+        )?;
+        let price = modifiers
+            .iter()
+            .try_fold(product.price_minor, |total, modifier| {
+                total.checked_add(modifier.price_minor)
+            })
+            .filter(|price| *price <= 9_007_199_254_740_991)
+            .ok_or_else(|| request_invalid("POS_MODIFIER_INVALID", "Review the option prices."))?;
+        let discount = input
+            .discount_minor
+            .checked_add(line.bill_discount_minor)
+            .ok_or_else(|| request_invalid("POS_COMMAND_INVALID", "Review the line discount."))?;
+        let (subtotal, tax) = sale_amounts(
+            input.quantity_milli,
+            price,
+            product.tax_bps,
+            product.tax_inclusive,
+            discount,
+        )?;
+        let mut recipe = match product.kind.as_str() {
+            "stock" => vec![serde_json::json!({"productId":product.id,"quantityMilli":1000})],
+            "recipe" => recipe_parts(&product.recipe_json)?,
+            _ => Vec::new(),
+        };
+        recipe.extend(modifier_recipe_parts(&modifiers)?);
+        let modifiers_json = serde_json::to_string(
+            &modifiers
+                .iter()
+                .map(|m| m.value.clone())
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|_| source_invalid())?;
+        let recipe_json = serde_json::to_string(&recipe).map_err(|_| source_invalid())?;
+        let replacement = PosLineOptionsUpdate {
+            line_id: line.id.clone(),
+            sale_id: sale.id.clone(),
+            fulfillment_id: line.fulfillment_id.clone(),
+            product_id: line.product_id.clone(),
+            name: product.name.clone(),
+            kind: product.kind.clone(),
+            station: product.station.clone(),
+            quantity_milli: input.quantity_milli,
+            price_minor: price,
+            tax_bps: product.tax_bps,
+            tax_inclusive: product.tax_inclusive,
+            discount_minor: discount,
+            subtotal_minor: subtotal,
+            tax_minor: tax,
+            modifiers_json,
+            recipe_json,
+            note: input.note.clone(),
+        };
+        if !repository.replace_line_options(&replacement).await? {
+            return Err(conflict(
+                "POS_ITEM_IN_KITCHEN",
+                "The item is already reserved for payment or kitchen work.",
+            )
+            .into());
+        }
+        if !repository.refresh_sale(&sale.id, now).await? {
+            return Err(version_conflict().into());
+        }
+        return Ok(PosResult {
+            id: sale.id,
+            version: Some(input.expected_version + 1),
+        });
+    }
     if line.fulfillment_state == "draft" {
         repository
             .update_fulfillment(&line.fulfillment_id, input.quantity_milli, &input.note)
@@ -2314,7 +2391,9 @@ where
         .update_line(
             &line.id,
             input.quantity_milli,
-            input.discount_minor,
+            input
+                .discount_minor
+                .saturating_add(line.bill_discount_minor),
             subtotal,
             tax,
             &input.note,

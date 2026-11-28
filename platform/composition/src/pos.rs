@@ -871,40 +871,29 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             modules: current.modules().to_vec(),
                             expires_at: current.expires_at(),
                         };
-                        let catalog = match &command.input {
-                            PosCommandInput::SaleAdd(input) => {
-                                let mut snapshot = PgPosCommandRepository::new(connection);
-                                let sale =
-                                    snapshot.sale(&company, &input.id).await.map_err(business)?;
+                        let catalog_scope=match &command.input {
+                            PosCommandInput::SaleAdd(input)=>{
+                                let sale=PgPosCommandRepository::new(connection).sale(&company,&input.id).await.map_err(business)?;
+                                sale.map(|sale|(sale.register_id,input.product_id.clone()))
+                            }
+                            PosCommandInput::SaleUpdateLine(input) if input.modifier_ids.is_some()||input.modifier_selections.is_some()=>{
+                                let mut snapshot=PgPosCommandRepository::new(connection);
+                                let sale=snapshot.sale(&company,&input.id).await.map_err(business)?;
                                 match sale {
-                                    Some(sale) => read_pos_catalog_product(
-                                        connection,
-                                        &company,
-                                        &sale.register_id,
-                                        &input.product_id,
-                                    )
-                                    .await
-                                    .map_err(business)?
-                                    .map(|product| PosCatalogSnapshot {
-                                        register_id: sale.register_id,
-                                        product: PosCatalogSnapshotProduct {
-                                            id: product.id,
-                                            name: product.name,
-                                            price_minor: product.price_minor,
-                                            tax_bps: product.tax_bps,
-                                            tax_inclusive: product.tax_inclusive,
-                                            kind: product.kind,
-                                            station: product.station,
-                                            recipe_json: product.recipe_json,
-                                            modifiers_json: product.modifiers_json,
-                                            catalog_version: product.catalog_version,
-                                        },
-                                    }),
-                                    None => None,
+                                    Some(sale)=>snapshot.sale_line(&sale.id,&input.line_id).await.map_err(business)?.map(|line|(sale.register_id,line.product_id)),
+                                    None=>None,
                                 }
                             }
-                            _ => None,
+                            _=>None,
                         };
+                        let catalog=if let Some((register_id,product_id))=catalog_scope {
+                            read_pos_catalog_product(connection,&company,&register_id,&product_id).await.map_err(business)?.map(|product|PosCatalogSnapshot {
+                                register_id,product:PosCatalogSnapshotProduct {
+                                    id:product.id,name:product.name,price_minor:product.price_minor,tax_bps:product.tax_bps,tax_inclusive:product.tax_inclusive,
+                                    kind:product.kind,station:product.station,recipe_json:product.recipe_json,modifiers_json:product.modifiers_json,catalog_version:product.catalog_version,
+                                }
+                            })
+                        } else {None};
                         let stock = match &command.input {
                             PosCommandInput::PaymentCreate(_)
                             | PosCommandInput::SaleComplete(_) => {
@@ -1021,8 +1010,10 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         )
                         .await
                         .map_err(business)?;
+                        let mut data=result.to_wire();
+                        if matches!(&command.input,PosCommandInput::SettingsSave(_)) {data["state"]=serde_json::json!("prepared");}
                         Ok(PosCommandHttpResponse {
-                            data: result.to_wire(),
+                            data,
                             context: context(current),
                         })
                     })

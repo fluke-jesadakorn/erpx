@@ -37,7 +37,7 @@ export type NativePosCashBody = Readonly<{
 }>;
 
 export type NativePosCashReceipt = Readonly<{ id: string }>;
-export type NativePosCommandReceipt = Readonly<{ id: string; version?: number }>;
+export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'prepared' }>;
 
 /** Closed native command set. Operations outside this set remain on the
  * retained TypeScript POS application until their public ports exist. */
@@ -49,6 +49,7 @@ export const NATIVE_POS_COMMANDS = new Set([
   'sale.hold', 'sale.resume', 'sale.cancel', 'sale.approve_discount',
   'refund.request', 'refund.approve', 'refund.reject',
   'settings.operations', 'accounting.approve', 'table.create',
+  'settings.save','register.save','catalog.save',
 ]);
 /** Day-close commands are served by the dedicated native axum day router. */
 export const NATIVE_POS_DAY_COMMANDS = new Set(['day.prepare', 'day.confirm']);
@@ -608,8 +609,9 @@ function dayReceipt(operation: string, value: unknown): { id: string; state: str
 function commandReceipt(operation: string, value: unknown): NativePosCommandReceipt {
   if (!record(value) || typeof value.id !== 'string' || !value.id || value.id.length > 200)
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
-  if (Object.keys(value).some((key) => key !== 'id' && key !== 'version'))
+  if (Object.keys(value).some((key) => key !== 'id' && key !== 'version' && !(operation==='settings.save'&&key==='state')))
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
+  if(operation==='settings.save'&&(value.state!=='prepared'||!integer(value.version,1)))return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
   const generated = ['shift.open', 'sale.create', 'refund.request'].includes(operation);
   if (generated && !uuidPattern.test(value.id))
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
@@ -620,6 +622,7 @@ function commandReceipt(operation: string, value: unknown): NativePosCommandRece
     value.version === undefined
   )
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
+  if(operation==='settings.save')return {id:value.id,version:Number(value.version),state:'prepared'};
   return value.version === undefined
     ? { id: value.id }
     : { id: value.id, version: value.version };
@@ -684,7 +687,7 @@ export function createNativePosCashClient(
       !keyPattern.test(key)
     )
       return failure('NATIVE_POS_CASH_REQUEST_INVALID');
-    const permission = ['settings.operations', 'table.create'].includes(operation)
+    const permission = operation==='settings.save'?'pos.accounting.prepare':['settings.operations', 'table.create','register.save','catalog.save'].includes(operation)
       ? 'pos.configure'
       : ['shift.review', 'cash.approve', 'refund.reject', 'accounting.approve', 'sale.approve_discount'].includes(operation)
         ? 'pos.approve'

@@ -3,6 +3,7 @@
 //! POS owns its shift, sale, line, fulfilment, refund, receipt and audit rows.
 //! Cross-owner Finance, Inventory/Commerce and PMS effects are explicit ports;
 //! this module never invents their SQL, stock movement or journal authority.
+use crate::domain::options::{PosModifierSelection, parse_modifier_selections};
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
     TimestampMillis, UserId,
@@ -285,6 +286,7 @@ pub struct SaleAddInput {
     pub product_id: String,
     pub quantity_milli: i64,
     pub modifier_ids: Vec<String>,
+    pub modifier_selections: Option<Vec<PosModifierSelection>>,
     pub discount_minor: i64,
     pub note: String,
     pub expected_price_minor: Option<i64>,
@@ -298,6 +300,10 @@ pub struct SaleUpdateLineInput {
     pub quantity_milli: i64,
     pub discount_minor: i64,
     pub note: String,
+    pub modifier_ids: Option<Vec<String>>,
+    pub modifier_selections: Option<Vec<PosModifierSelection>>,
+    pub expected_price_minor: Option<i64>,
+    pub expected_catalog_version: Option<i64>,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SaleCustomerInput {
@@ -1131,6 +1137,7 @@ pub struct PosFulfillmentSplitFacts {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PosLineDetail {
     pub id: String,
+    pub product_id: String,
     pub fulfillment_id: String,
     pub price_minor: i64,
     pub tax_bps: i64,
@@ -1414,6 +1421,40 @@ fn attachments(value: &serde_json::Value) -> Result<(), BusinessError> {
     }
 }
 
+fn parse_modifier_ids(
+    value: Option<&serde_json::Value>,
+) -> Result<Option<Vec<String>>, BusinessError> {
+    let Some(value) = value else { return Ok(None) };
+    let invalid = || {
+        request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Review the selected product options.",
+        )
+    };
+    let entries = value.as_array().ok_or_else(invalid)?;
+    let mut ids = Vec::new();
+    for entry in entries {
+        let id = entry
+            .as_str()
+            .filter(|id| !id.is_empty() && id.len() <= 128)
+            .ok_or_else(invalid)?;
+        if !ids.iter().any(|current| current == id) {
+            ids.push(id.to_owned());
+        }
+        if ids.len() > 30 {
+            return Err(invalid());
+        }
+    }
+    Ok(Some(ids))
+}
+fn counted_json(value: &[PosModifierSelection]) -> Result<String, BusinessError> {
+    serde_json::to_string(value).map_err(|_| {
+        request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Review the selected product options.",
+        )
+    })
+}
 fn canonical(values: &[(&str, String)]) -> String {
     format!(
         "{{{}}}",
@@ -1697,6 +1738,7 @@ impl PosCommand {
                         "productId",
                         "quantityMilli",
                         "modifierIds",
+                        "modifierSelections",
                         "discountMinor",
                         "note",
                         "expectedPriceMinor",
@@ -1709,41 +1751,21 @@ impl PosCommand {
                 let product_id = text(value, "productId")?;
                 let quantity_milli = integer(value, "quantityMilli")?;
                 if !(1..=999_999_999).contains(&quantity_milli) {
-                    return Err(request_invalid("POS_COMMAND_INVALID", "Review the line quantity."));
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the line quantity.",
+                    ));
                 }
-                let modifier_ids = match value.get("modifierIds") {
-                    None => Vec::new(),
-                    Some(serde_json::Value::Array(entries)) => {
-                        let mut ids = Vec::new();
-                        for entry in entries {
-                            let id = entry
-                                .as_str()
-                                .filter(|value| !value.is_empty() && value.len() <= 128)
-                                .ok_or_else(|| {
-                                    request_invalid(
-                                        "POS_MODIFIER_INVALID",
-                                        "Review the selected product options.",
-                                    )
-                                })?;
-                            if !ids.iter().any(|current| current == id) {
-                                ids.push(id.to_owned());
-                            }
-                        }
-                        if ids.len() > 30 {
-                            return Err(request_invalid(
-                                "POS_MODIFIER_INVALID",
-                                "Review the selected product options.",
-                            ));
-                        }
-                        ids
-                    }
-                    _ => {
-                        return Err(request_invalid(
-                            "POS_MODIFIER_INVALID",
-                            "Review the selected product options.",
-                        ));
-                    }
-                };
+                let modifier_ids =
+                    parse_modifier_ids(value.get("modifierIds"))?.unwrap_or_default();
+                let modifier_selections =
+                    parse_modifier_selections(value.get("modifierSelections"))?;
+                if modifier_selections.is_some() && !modifier_ids.is_empty() {
+                    return Err(request_invalid(
+                        "POS_MODIFIER_INVALID",
+                        "Use one product option selection format.",
+                    ));
+                }
                 let discount_minor = optional_money(value, "discountMinor")?.unwrap_or(0);
                 let note = optional_note(value, "note")?;
                 let expected_price_minor = optional_money(value, "expectedPriceMinor")?;
@@ -1760,51 +1782,115 @@ impl PosCommand {
                         product_id: product_id.clone(),
                         quantity_milli,
                         modifier_ids: modifier_ids.clone(),
+                        modifier_selections: modifier_selections.clone(),
                         discount_minor,
                         note: note.clone(),
                         expected_price_minor,
                         expected_catalog_version,
                     }),
-                    canonical(&[
-                        ("id", json_string(&id)),
-                        ("expectedVersion", expected_version.to_string()),
-                        ("productId", json_string(&product_id)),
-                        ("quantityMilli", quantity_milli.to_string()),
-                        (
-                            "modifierIds",
-                            format!(
-                                "[{}]",
-                                modifier_ids.iter().map(|id| json_string(id)).collect::<Vec<_>>().join(",")
+                    {
+                        let mut fields = vec![
+                            ("id", json_string(&id)),
+                            ("expectedVersion", expected_version.to_string()),
+                            ("productId", json_string(&product_id)),
+                            ("quantityMilli", quantity_milli.to_string()),
+                            (
+                                "modifierIds",
+                                format!(
+                                    "[{}]",
+                                    modifier_ids
+                                        .iter()
+                                        .map(|id| json_string(id))
+                                        .collect::<Vec<_>>()
+                                        .join(",")
+                                ),
                             ),
-                        ),
-                        ("discountMinor", discount_minor.to_string()),
-                        ("note", json_string(&note)),
-                        (
-                            "expectedPriceMinor",
-                            optional_json(expected_price_minor.map(|v| v.to_string()).as_deref()),
-                        ),
-                        (
-                            "expectedCatalogVersion",
-                            optional_json(expected_catalog_version.map(|v| v.to_string()).as_deref()),
-                        ),
-                    ]),
+                            ("discountMinor", discount_minor.to_string()),
+                            ("note", json_string(&note)),
+                            (
+                                "expectedPriceMinor",
+                                optional_json(
+                                    expected_price_minor.map(|v| v.to_string()).as_deref(),
+                                ),
+                            ),
+                            (
+                                "expectedCatalogVersion",
+                                optional_json(
+                                    expected_catalog_version.map(|v| v.to_string()).as_deref(),
+                                ),
+                            ),
+                        ];
+                        if let Some(selections) = &modifier_selections {
+                            fields.push(("modifierSelections", counted_json(selections)?));
+                        }
+                        canonical(&fields)
+                    },
                 )
             }
             PosOperation::SaleUpdateLine => {
                 object(
                     value,
-                    &["id", "expectedVersion", "lineId", "quantityMilli", "discountMinor", "note"],
-                    &["id", "expectedVersion", "lineId", "quantityMilli", "discountMinor"],
+                    &[
+                        "id",
+                        "expectedVersion",
+                        "lineId",
+                        "quantityMilli",
+                        "discountMinor",
+                        "note",
+                        "modifierIds",
+                        "modifierSelections",
+                        "expectedPriceMinor",
+                        "expectedCatalogVersion",
+                    ],
+                    &[
+                        "id",
+                        "expectedVersion",
+                        "lineId",
+                        "quantityMilli",
+                        "discountMinor",
+                    ],
                 )?;
                 let id = text(value, "id")?;
                 let expected_version = version(integer(value, "expectedVersion")?)?;
                 let line_id = text(value, "lineId")?;
                 let quantity_milli = integer(value, "quantityMilli")?;
                 if !(1..=999_999_999).contains(&quantity_milli) {
-                    return Err(request_invalid("POS_COMMAND_INVALID", "Review the line quantity."));
+                    return Err(request_invalid(
+                        "POS_COMMAND_INVALID",
+                        "Review the line quantity.",
+                    ));
                 }
                 let discount_minor = money(integer(value, "discountMinor")?)?;
                 let note = optional_note(value, "note")?;
+                let modifier_ids = parse_modifier_ids(value.get("modifierIds"))?;
+                let modifier_selections =
+                    parse_modifier_selections(value.get("modifierSelections"))?;
+                if modifier_selections.is_some()
+                    && modifier_ids.as_ref().is_some_and(|ids| !ids.is_empty())
+                {
+                    return Err(request_invalid(
+                        "POS_MODIFIER_INVALID",
+                        "Use one product option selection format.",
+                    ));
+                }
+                let expected_price_minor = optional_money(value, "expectedPriceMinor")?;
+                let expected_catalog_version = value
+                    .get("expectedCatalogVersion")
+                    .map(|v| {
+                        version(v.as_i64().ok_or_else(|| {
+                            request_invalid("POS_CATALOG_CHANGED", "Review the current catalogue.")
+                        })?)
+                    })
+                    .transpose()?;
+                if (modifier_ids.is_some() || modifier_selections.is_some())
+                    && (expected_price_minor.is_none() || expected_catalog_version.is_none())
+                {
+                    return Err(request_invalid(
+                        "POS_CATALOG_CHANGED",
+                        "Review the current catalogue before changing options.",
+                    ));
+                }
+
                 (
                     PosCommandInput::SaleUpdateLine(SaleUpdateLineInput {
                         id: id.clone(),
@@ -1813,15 +1899,37 @@ impl PosCommand {
                         quantity_milli,
                         discount_minor,
                         note: note.clone(),
+                        modifier_ids: modifier_ids.clone(),
+                        modifier_selections: modifier_selections.clone(),
+                        expected_price_minor,
+                        expected_catalog_version,
                     }),
-                    canonical(&[
-                        ("id", json_string(&id)),
-                        ("expectedVersion", expected_version.to_string()),
-                        ("lineId", json_string(&line_id)),
-                        ("quantityMilli", quantity_milli.to_string()),
-                        ("discountMinor", discount_minor.to_string()),
-                        ("note", json_string(&note)),
-                    ]),
+                    {
+                        let mut fields = vec![
+                            ("id", json_string(&id)),
+                            ("expectedVersion", expected_version.to_string()),
+                            ("lineId", json_string(&line_id)),
+                            ("quantityMilli", quantity_milli.to_string()),
+                            ("discountMinor", discount_minor.to_string()),
+                            ("note", json_string(&note)),
+                        ];
+                        if let Some(ids) = &modifier_ids {
+                            fields.push((
+                                "modifierIds",
+                                serde_json::to_string(ids).map_err(|_| source_invalid())?,
+                            ));
+                        }
+                        if let Some(selections) = &modifier_selections {
+                            fields.push(("modifierSelections", counted_json(selections)?));
+                        }
+                        if let Some(price) = expected_price_minor {
+                            fields.push(("expectedPriceMinor", price.to_string()));
+                        }
+                        if let Some(version) = expected_catalog_version {
+                            fields.push(("expectedCatalogVersion", version.to_string()));
+                        }
+                        canonical(&fields)
+                    },
                 )
             }
             PosOperation::SaleCustomer => {
@@ -2537,4 +2645,25 @@ pub fn parse_receipt_result(value: &str) -> Result<PosResult, BusinessError> {
         id: id.to_owned(),
         version,
     })
+}
+
+#[derive(Clone,Debug)]
+pub struct PosLineOptionsUpdate {
+    pub line_id: String,
+    pub sale_id: String,
+    pub fulfillment_id: String,
+    pub product_id: String,
+    pub name: String,
+    pub kind: String,
+    pub station: String,
+    pub quantity_milli: i64,
+    pub price_minor: i64,
+    pub tax_bps: i64,
+    pub tax_inclusive: bool,
+    pub discount_minor: i64,
+    pub subtotal_minor: i64,
+    pub tax_minor: i64,
+    pub modifiers_json: String,
+    pub recipe_json: String,
+    pub note: String,
 }

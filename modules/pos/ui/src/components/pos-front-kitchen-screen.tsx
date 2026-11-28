@@ -1,4 +1,5 @@
 "use client";
+import {posOptionSummary} from "../lib/pos-options";
 import { Button as UiButton, Field, Select, TextInput } from "@erpx/platform-ui/components/foundation";
 import type {PosRow} from '@erpx/pos-server/public/pos-core';
 import { type FormEvent, type ReactNode } from "react";
@@ -94,9 +95,7 @@ function Tag({ value, kitchen = false }: { value: string; kitchen?: boolean }) {
 
 
 function KitchenInstructions({ item }: { item: Row }) {
-  const modifiers = (JSON.parse(s(item, "modifiers_json") || "[]") as Array<{ name: string }>)
-    .map((m) => m.name)
-    .join(" · ");
+  const modifiers = posOptionSummary(s(item,"modifiers_json")||"[]");
   return (
     <>
       {s(item, "note") && <p style={{ whiteSpace: "pre-wrap" }}>{s(item, "note")}</p>}

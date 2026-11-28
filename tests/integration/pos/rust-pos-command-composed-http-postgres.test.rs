@@ -866,6 +866,7 @@ async fn settings_save_uses_native_sources_preserves_operational_permissions_and
         let saved = json(response).await;
         assert_eq!(status, StatusCode::OK, "{saved}");
         assert_eq!(saved["data"]["version"], 2);
+        assert_eq!(saved["data"]["state"], "prepared");
         let settings: (String, bool, i64, String, Option<String>, i64) = sqlx::query_as("SELECT timezone,enabled,cashier_discount_bps,accounting_prepared_by,accounting_approved_by,version FROM pos_settings WHERE company_id='company'")
             .fetch_one(p.system.holdings[0].raw()).await.unwrap();
         assert_eq!(settings, ("America/Los_Angeles".into(), true, 0, "fixture-a".into(), None, 2));
@@ -1142,5 +1143,49 @@ async fn native_front_projects_operational_sources_and_redacts_finance_and_recip
             .execute(p.system.holdings[0].raw()).await.unwrap();
         let response=app.oneshot(read("sale")).await.unwrap();let status=response.status();let value=json(response).await;
         assert_eq!(status,StatusCode::SERVICE_UNAVAILABLE);assert_eq!(value["error"]["code"],"POS_HOTEL_WORKSPACE_UNAVAILABLE");
+    }).await;
+}
+
+#[tokio::test]
+async fn counted_options_replay_and_replace_draft_lines_from_the_guarded_current_menu() {
+    review::account::with_system(|system| async move {
+        let p=review::setup_with_finance(system,false).await;grant_pos_with_configuration(&p,true).await;seed_pos(&p).await;
+        let options=|fish_price:i64,fish_quantity:i64,rice_quantity:i64|serde_json::json!({"version":2,"groups":[
+            {"id":"base","name":"Base","minSelections":1,"maxSelections":1,"choices":[{"id":"rice","name":"Rice","priceMinor":0,"ingredients":[{"productId":"product","quantityMilli":rice_quantity}]}]},
+            {"id":"extras","name":"Extras","minSelections":0,"maxSelections":2,"choices":[{"id":"fish","name":"Fish","priceMinor":fish_price,"maximumQuantity":2,"ingredients":[{"productId":"product","quantityMilli":fish_quantity}]}]}
+        ]});
+        sqlx::query("UPDATE pos_registers SET mode='restaurant' WHERE id='register'").execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("UPDATE pos_catalog SET kind='recipe',recipe_json='[{\"productId\":\"product\",\"quantityMilli\":1000}]',modifiers_json=$1 WHERE product_id='product'")
+            .bind(options(350,200,100).to_string()).execute(p.system.holdings[0].raw()).await.unwrap();
+        let app=router(&p);
+        let created=app.clone().oneshot(request(&p,r#"{"shiftId":"shift","guests":1,"serviceMode":"takeaway","currency":"THB"}"#,"counted-create")).await.unwrap();let status=created.status();let created=json(created).await;assert_eq!(status,StatusCode::OK,"{created}");
+        let sale=created["data"]["id"].as_str().unwrap();
+        let add=serde_json::json!({"id":sale,"expectedVersion":1,"productId":"product","quantityMilli":1000,"modifierSelections":[{"groupId":"base","choiceId":"rice","quantity":1},{"groupId":"extras","choiceId":"fish","quantity":2}],"expectedPriceMinor":10000,"expectedCatalogVersion":1});
+        let response=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&add.to_string(),"counted-add")).await.unwrap();let status=response.status();let response=json(response).await;assert_eq!(status,StatusCode::OK,"{response}");
+        let replay=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&add.to_string(),"counted-add")).await.unwrap();assert_eq!(json(replay).await["data"],response["data"]);
+        let row:(String,String,i64,String,String)=sqlx::query_as("SELECT l.id,l.fulfillment_id,l.price_minor,l.modifiers_json,f.recipe_json FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.sale_id=$1").bind(sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(row.2,10700);let snapshot:serde_json::Value=serde_json::from_str(&row.3).unwrap();assert_eq!(snapshot[1]["quantity"],2);assert_eq!(snapshot[1]["priceMinor"],350);assert_eq!(snapshot[1]["groupName"],"Extras");
+        let quantity_sum=|recipe:&str|serde_json::from_str::<serde_json::Value>(recipe).unwrap().as_array().unwrap().iter().map(|p|p["quantityMilli"].as_i64().unwrap()).sum::<i64>();assert_eq!(quantity_sum(&row.4),1500);
+        sqlx::query("UPDATE commerce_products SET price_minor=12000,tax_bps=1000 WHERE id='product'").execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("UPDATE pos_catalog SET version=2,recipe_json='[{\"productId\":\"product\",\"quantityMilli\":2000}]',modifiers_json=$1 WHERE product_id='product'").bind(options(500,300,50).to_string()).execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("UPDATE pos_lines SET discount_minor=50,bill_discount_minor=50 WHERE id=$1").bind(&row.0).execute(p.system.holdings[0].raw()).await.unwrap();
+        let mut edit=serde_json::json!({"id":sale,"expectedVersion":2,"lineId":row.0,"quantityMilli":2000,"discountMinor":100,"modifierSelections":[{"choiceId":"rice","quantity":1},{"choiceId":"fish","quantity":1}],"expectedPriceMinor":10000,"expectedCatalogVersion":1,"note":"Extra ginger"});
+        let denied=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&edit.to_string(),"counted-stale-edit")).await.unwrap();assert_eq!(json(denied).await["error"]["code"],"POS_CATALOG_CHANGED");
+        edit["expectedPriceMinor"]=serde_json::json!(12000);edit["expectedCatalogVersion"]=serde_json::json!(2);
+        let saved=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&edit.to_string(),"counted-replace")).await.unwrap();let status=saved.status();let saved=json(saved).await;assert_eq!(status,StatusCode::OK,"{saved}");assert_eq!(saved["data"]["version"],3);
+        let replay=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&edit.to_string(),"counted-replace")).await.unwrap();assert_eq!(json(replay).await["data"],saved["data"]);
+        let replaced:(i64,i64,i64,i64,i64,String,String,i64)=sqlx::query_as("SELECT l.price_minor,l.subtotal_minor,l.tax_minor,l.discount_minor,l.bill_discount_minor,l.modifiers_json,f.recipe_json,f.version FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.id=$1").bind(&row.0).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!((replaced.0,replaced.1,replaced.2,replaced.3,replaced.4,replaced.7),(12500,24850,2485,150,50,2));assert_eq!(quantity_sum(&replaced.6),2350);
+        sqlx::query("UPDATE commerce_products SET price_minor=15000 WHERE id='product'").execute(p.system.holdings[0].raw()).await.unwrap();
+        sqlx::query("UPDATE pos_catalog SET version=3,recipe_json='[{\"productId\":\"product\",\"quantityMilli\":3000}]' WHERE product_id='product'").execute(p.system.holdings[0].raw()).await.unwrap();
+        let legacy=serde_json::json!({"id":sale,"expectedVersion":3,"lineId":row.0,"quantityMilli":1000,"discountMinor":100,"note":"Keep original options"});
+        let saved=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&legacy.to_string(),"counted-legacy-edit")).await.unwrap();let status=saved.status();let saved=json(saved).await;assert_eq!(status,StatusCode::OK,"{saved}");
+        let retained:(i64,String,String,i64,i64)=sqlx::query_as("SELECT l.price_minor,l.modifiers_json,f.recipe_json,l.discount_minor,l.bill_discount_minor FROM pos_lines l JOIN pos_fulfillments f ON f.id=l.fulfillment_id WHERE l.id=$1").bind(&row.0).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(retained,(12500,replaced.5,replaced.6,150,50));
+        sqlx::query("UPDATE pos_fulfillments SET state='queued' WHERE id=$1").bind(&row.1).execute(p.system.holdings[0].raw()).await.unwrap();
+        edit["expectedVersion"]=serde_json::json!(4);edit["expectedPriceMinor"]=serde_json::json!(15000);edit["expectedCatalogVersion"]=serde_json::json!(3);
+        let denied=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.update_line",&edit.to_string(),"counted-kitchen-edit")).await.unwrap();assert_eq!(json(denied).await["error"]["code"],"POS_ITEM_IN_KITCHEN");
+        let missing=serde_json::json!({"id":sale,"expectedVersion":4,"productId":"product","quantityMilli":1000,"modifierSelections":[],"expectedPriceMinor":15000,"expectedCatalogVersion":3});
+        let denied=app.clone().oneshot(request_op(&p,"/api/v1/holdings/acme/pos/commands/sale.add",&missing.to_string(),"counted-required")).await.unwrap();assert_eq!(json(denied).await["error"]["code"],"POS_MODIFIER_INVALID");
+        let count:i64=sqlx::query_scalar("SELECT count(*) FROM pos_lines WHERE sale_id=$1").bind(sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(count,1);
     }).await;
 }

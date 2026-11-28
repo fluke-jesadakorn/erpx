@@ -20,3 +20,6 @@ pub use crate::domain::commands::{
     CatalogSaveInput, RegisterSaveInput, SettingsSaveInput, SettingsOperationsInput, ShiftCloseInput, ShiftOpenInput, ShiftReviewInput, TableCreateInput,
     parse_receipt_result, valid_date, valid_uuid,
 };
+pub use crate::domain::options::{PosModifierSelection,SelectedPosModifier,parse_modifier_selections,select_modifiers,modifier_recipe_parts};
+
+pub use crate::domain::commands::PosLineOptionsUpdate;
