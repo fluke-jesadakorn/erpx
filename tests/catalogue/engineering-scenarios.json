@@ -647,7 +647,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/platform_administration/native-platform-administration-transport.test.ts",
-          "title": "sends one keyed provisioning command with the exact origin and returns the receipt",
+          "title": "native Platform Administration transport sends one keyed provisioning command with the exact origin and returns the receipt",
           "proof": "One keyed provisioning command is sent with the exact registered origin and returns the bounded receipt."
         }
       ],
@@ -668,7 +668,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/platform_administration/native-platform-administration-transport.test.ts",
-          "title": "requires the exact Platform Holding, role and current work context",
+          "title": "native Platform Administration transport requires the exact Platform Holding, role and current work context",
           "proof": "The registered Platform Holding, role and current work context are required before an owner request."
         }
       ],
@@ -763,7 +763,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/platform_administration/native-platform-administration-transport.test.ts",
-          "title": "reads the native operations projection and executive metrics without a retained fallback",
+          "title": "native Platform Administration transport reads the native operations projection and executive metrics without a retained fallback",
           "proof": "The native operations projection and executive metrics are read without a retained TypeScript fallback."
         }
       ],
@@ -784,7 +784,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/platform_administration/native-platform-administration-transport.test.ts",
-          "title": "sends one keyed Holding migration command and rejects an invalid receipt",
+          "title": "native Platform Administration transport sends one keyed Holding migration command and rejects an invalid receipt",
           "proof": "One keyed Holding migration command is sent and an invalid owner receipt is rejected."
         }
       ],
@@ -2857,7 +2857,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/operations/operations-services.test.ts",
-          "title": "exception routing delegates to the native owner plan and keeps no local SQL",
+          "title": "Field command owner native reads exception routing delegates to the native owner plan and keeps no local SQL",
           "proof": "Exception routing delegates to the native owner plan and keeps no local SQL fallback."
         }
       ],
@@ -2965,7 +2965,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/operations/operations-services.test.ts",
-          "title": "workspace queue policies delegate to the native owner plan without local SQL",
+          "title": "Operations exceptions native reads workspace queue policies delegate to the native owner plan without local SQL",
           "proof": "Workspace queue policies delegate to the native owner plan without local SQL."
         },
         {
@@ -5082,7 +5082,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/benefits/benefits-native-read.test.ts",
-          "title": "keeps only active elections and derives the actor Person from dependents",
+          "title": "Benefits native work projection keeps only active elections and derives the actor Person from dependents",
           "proof": "Dependent facts derive the actor Person and keep only active elections."
         }
       ],
@@ -5136,7 +5136,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/benefits/benefits-services.test.ts",
-          "title": "preserves independent publishing, verification and Payroll release even for full purchase and reviewer roles",
+          "title": "Benefits original role, independent review and minimal purchase presentation preserves independent publishing, verification and Payroll release even for full purchase and reviewer roles",
           "proof": "Plan publishing, verification and Payroll release remain independent even for full purchase and reviewer roles."
         }
       ],
@@ -5156,7 +5156,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/benefits/benefits-services.test.ts",
-          "title": "keeps active-only publication/new enrollment separate from completion and retained exact history retry",
+          "title": "Benefits original role, independent review and minimal purchase presentation keeps active-only publication/new enrollment separate from completion and retained exact history retry",
           "proof": "Active-only publication and new enrollment stay separate from completion and exact history retry."
         }
       ],
@@ -5648,7 +5648,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/agent/catalog-company-list-dedupe.test.ts",
-          "title": "the native port owns the byte-equivalent catalog joins with Company binds",
+          "title": "Agent read-tail r20 catalog-joined company list retired to native the native port owns the byte-equivalent catalog joins with Company binds",
           "proof": "The native port owns the byte-equivalent catalog joins with Company binds."
         }
       ],
@@ -5668,7 +5668,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/agent/agent-services.test.ts",
-          "title": "expired private sessions get a stable incremented generation and controls together",
+          "title": "Agent independent governance and private sessions expired private sessions get a stable incremented generation and controls together",
           "proof": "Expired private sessions receive one stable incremented generation and their controls together."
         }
       ],
@@ -5688,7 +5688,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/agent/agent-services.test.ts",
-          "title": "governance effects lock the assigned pool before checking policy facts",
+          "title": "Agent independent governance and private sessions governance effects lock the assigned pool before checking policy facts",
           "proof": "Governance effects lock the assigned pool before checking policy facts."
         }
       ],
@@ -5708,7 +5708,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/agent/assistant-quota-dedupe.test.ts",
-          "title": "r10: authors the byte-identical pool-member access EXISTS once",
+          "title": "Agent read-tail r7 fixed SQL dedupe r10: authors the byte-identical pool-member access EXISTS once",
           "proof": "Pool-member access EXISTS is authored once and reused without a second query."
         }
       ],
@@ -6571,7 +6571,7 @@
         {
           "runner": "vitest",
           "file": "tests/unit/manage_erpx/native-manage-erpx-transport.test.ts",
-          "title": "forwards the exact Host/session and returns the bounded owner view",
+          "title": "native Manage ERPX onboarding transport forwards the exact Host/session and returns the bounded owner view",
           "proof": "The exact Host/session is forwarded and the bounded owner view is returned."
         },
         {
