@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ATTACHMENT_EVENT_EVENT_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r38-source-sql';
+import { historicalSource } from './historical-source';
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -37,7 +38,7 @@ describe('Files read-tail r38 parameterized family', () => {
     expect((ATTACHMENT_EVENT_EVENT_HEAD_SQL.match(/SELECT /g) ?? []).length).toBe(1);
     expect(ATTACHMENT_EVENT_EVENT_HEAD_SQL).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     for (const site of SITES) {
-      const before = git('show', `368b84963a94cff5a0d5c729b026bc96acd88b83:${rel(site)}`);
+      const before = historicalSource('368b84963a94cff5a0d5c729b026bc96acd88b83', rel(site));
       expect(before).toContain(HEAD);
     }
     // novel: no r10-r37 helper already carried this head
@@ -46,7 +47,7 @@ describe('Files read-tail r38 parameterized family', () => {
 
   test('all three call sites compose the head and render byte-identically', () => {
     for (const site of SITES) {
-      const before = git('show', `368b84963a94cff5a0d5c729b026bc96acd88b83:${rel(site)}`);
+      const before = historicalSource('368b84963a94cff5a0d5c729b026bc96acd88b83', rel(site));
       const after = readFileSync(resolve(rootDir, rel(site)), 'utf8');
       const oi = before.indexOf(HEAD);
       const ci = after.indexOf(PH);
@@ -75,7 +76,7 @@ describe('Files read-tail r38 parameterized family', () => {
   });
 
   test('advisory locks, row locks, native writes and r1-r37 helpers stay untouched', () => {
-    const before = git('show', `368b84963a94cff5a0d5c729b026bc96acd88b83:${rel('attachments/service-repository.ts')}`);
+    const before = historicalSource('368b84963a94cff5a0d5c729b026bc96acd88b83', rel('attachments/service-repository.ts'));
     const after = src('attachments/service-repository.ts');
     for (const needle of [
       'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SANITIZATION_ATTESTED_HEAD_SQL } from '../../../modules/files/server/src/adapters/read-tail-r40-source-sql';
+import { historicalSource } from './historical-source';
 
 const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
@@ -30,14 +31,14 @@ describe('Files read-tail r40 parameterized family', () => {
     expect(SANITIZATION_ATTESTED_HEAD_SQL).toBe(HEAD);
     expect((SANITIZATION_ATTESTED_HEAD_SQL.match(/SELECT /g) ?? []).length).toBe(1);
     expect(SANITIZATION_ATTESTED_HEAD_SQL).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
-    const before = git('show', `2737e31c318d7bf883edb9c057710a916ae9d8e9:${rel(SR)}`);
+    const before = historicalSource('2737e31c318d7bf883edb9c057710a916ae9d8e9', rel(SR));
     expect(before.split(HEAD).length - 1).toBe(2);
     // novel: no r1-r39 helper already carried this head
     for (const h of PRIOR_HELPERS) expect(src(h)).not.toContain(HEAD);
   });
 
   test('both call sites compose the head and render byte-identically', () => {
-    const before = git('show', `2737e31c318d7bf883edb9c057710a916ae9d8e9:${rel(SR)}`);
+    const before = historicalSource('2737e31c318d7bf883edb9c057710a916ae9d8e9', rel(SR));
     const after = src(SR);
     let bi = -1, ai = -1, checked = 0;
     while ((bi = before.indexOf(HEAD, bi + 1)) !== -1) {
@@ -65,7 +66,7 @@ describe('Files read-tail r40 parameterized family', () => {
   });
 
   test('advisory locks, row locks, native writes and r1-r39 helpers stay untouched', () => {
-    const before = git('show', `2737e31c318d7bf883edb9c057710a916ae9d8e9:${rel(SR)}`);
+    const before = historicalSource('2737e31c318d7bf883edb9c057710a916ae9d8e9', rel(SR));
     const after = src(SR);
     for (const needle of [
       'const advisoryLockSql = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))"',

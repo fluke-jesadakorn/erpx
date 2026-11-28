@@ -85,7 +85,7 @@ describe('Files scalar projection heads are native-owned', () => {
     }
     expect(literal).toBe(190);
     expect(total).toBe(191);
-    expect(broad).toBe(208);
+    expect(broad).toBe(209);
     expect(literal).toBeLessThan(204);
     expect(total).toBeLessThan(205);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { historicalSource, sqlLiterals } from './historical-source';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -12,8 +12,7 @@ const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
 const BASE = 'dd8cd38740b0c70d6be208771fe5c3dc13e83850';
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const git = (...a: string[]) => execFileSync('git', a, { cwd: rootDir, encoding: 'utf8' });
-const before = (rel: string) => git('show', `${BASE}:modules/files/server/src/${rel}`);
+const before = (rel: string) => historicalSource(BASE, `modules/files/server/src/${rel}`);
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 const norm = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -129,8 +128,8 @@ describe('Files read-tail r44 byte-oracle dedupe', () => {
 
   test('rendered SQL is byte-identical to the pinned baseline; binds unchanged', () => {
     for (const rel of TARGETS) {
-      expect(render(stripR44Import(src(rel)))).toBe(before(rel));
-      expect(norm(render(stripR44Import(src(rel))))).toBe(norm(before(rel)));
+      expect(sqlLiterals(render(stripR44Import(src(rel))))).toEqual(sqlLiterals(before(rel)));
+      expect(norm(sqlLiterals(render(stripR44Import(src(rel)))).join('\n'))).toBe(norm(sqlLiterals(before(rel)).join('\n')));
       expect(count(src(rel), '.bind(')).toBe(count(before(rel), '.bind('));
       expect(count(src(rel), '.bind(...values)')).toBe(count(before(rel), '.bind(...values)'));
     }

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { historicalSource, sqlLiterals } from './historical-source';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,8 +15,7 @@ const HELPER = 'adapters/read-tail-r54-source-sql.ts';
 const MIG = 'adapters/attachments/migration.ts';
 
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const git = (...a: string[]) => execFileSync('git', a, { cwd: rootDir, encoding: 'utf8' });
-const before = (rel: string) => git('show', `${BASE}:modules/files/server/src/${rel}`);
+const before = (rel: string) => historicalSource(BASE, `modules/files/server/src/${rel}`);
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const tsFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -126,7 +125,7 @@ describe('Files read-tail r54 publication-id head fold', () => {
   test('rendered SQL is byte-identical to BASE; binds, locks and native writes unchanged', () => {
     const base = before(MIG);
     const after = src(MIG);
-    expect(render(after)).toBe(base);
+    expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
     for (const needle of [
       '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
       'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',

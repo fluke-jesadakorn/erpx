@@ -58,8 +58,9 @@ describe('maintenance read-tail r30 alias-row head delegation', () => {
   it('keeps one head definition, both callers and no inline alias-qualified head', async () => {
     const helper = await src('read-tail-r30-alias-rows.ts');
     const pkg = await src('package-obligations.ts');
-    expect(helper.match(/SELECT/g)).toHaveLength(1);
-    expect(helper).toContain('export const aliasRowsSql = (alias: string, tail: string): string => `SELECT ${alias}.*${tail}`;');
+    expect(helper.match(/SELECT/g)).toBeNull();
+    expect(helper).toContain('renderHead(heads.aliasRows');
+    expect((JSON.parse(await src('read-head-sources.json')) as { aliasRows: string }).aliasRows).toBe('SELECT {alias}.*{tail}');
     expect(pkg).toContain('import {aliasRowsSql} from "./read-tail-r30-alias-rows"');
     expect(pkg).toContain('aliasRowsSql(alias,`,COALESCE(asset.source_valid');
     expect(pkg).toContain('export const scopedSourceCte=(alias:"work"|"plan",source:string,extra:string)=>aliasRowsSql(alias,` FROM (${source})');
@@ -99,7 +100,7 @@ describe('maintenance read-tail r30 alias-row head delegation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(15);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(18);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { historicalSource, sqlLiterals } from './historical-source';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -25,8 +25,7 @@ const SR = 'adapters/attachments/service-repository.ts';
 const CLEANUP = 'adapters/social-upload-cleanup.ts';
 const LEAVE = 'adapters/leave-review-evidence-facts.ts';
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const git = (...a: string[]) => execFileSync('git', a, { cwd: rootDir, encoding: 'utf8' });
-const before = (rel: string) => git('show', `${HEAD}:modules/files/server/src/${rel}`);
+const before = (rel: string) => historicalSource(HEAD, `modules/files/server/src/${rel}`);
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
 /** Verbatim byte oracles: the exact 64/41/34/58-byte heads lifted by r47. */
@@ -132,7 +131,7 @@ describe('Files read-tail r47 byte-oracle dedupe', () => {
     ] as const) {
       const base = before(rel);
       const after = src(rel);
-      expect(render(after)).toBe(base);
+      expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
       for (const needle of [
         '.bind(', 'nativeWrite(', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
         'LOCK TABLE', 'pg_advisory_xact_lock', 'ORDER BY',

@@ -37,7 +37,9 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
       'calendar-maintenance-facts.ts', 'executive-metric-projections.ts',
     ];
     const texts = await Promise.all(names.map(src));
-    expect(texts[0].match(/SELECT/g)).toHaveLength(1);
+    expect(texts[0].match(/SELECT/g)).toBeNull();
+    expect(texts[0]).toContain('renderHead(heads.settlementRef');
+    expect((JSON.parse(await src('read-head-sources.json')) as { settlementRef: string }).settlementRef).toBe('SELECT {columns} FROM {source}{tail}');
     expect(texts[0]).toContain('export const settlementRefSource');
     expect(texts[0]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
     for (const symbol of ['export const projectionHead', 'export const projectionLookup', 'export const existsGuardPrefix', 'export const notExistsGuardPrefix']) {
@@ -65,7 +67,7 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(15);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(18);
   });
 });

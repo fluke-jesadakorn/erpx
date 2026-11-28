@@ -701,7 +701,9 @@ describe('Maintenance record-image fixed SQL',()=>{
   const attachment=readFileSync(new URL(`${dir}attachment-read-sources.ts`,import.meta.url),'utf8');
   const purchase=readFileSync(new URL(`${dir}purchase-sources.ts`,import.meta.url),'utf8');
   expect(helper.match(/export const recordImageSql = \(fields: string, source: string\): string =>/g)).toHaveLength(1);
-  expect(helper.match(/SELECT/g)).toHaveLength(1);
+  expect(helper.match(/SELECT/g)).toBeNull();
+  expect(helper).toContain('renderHead(heads.recordImage');
+  expect((JSON.parse(readFileSync(new URL(`${dir}read-head-sources.json`,import.meta.url),'utf8')) as {recordImage:string}).recordImage).toBe('SELECT jsonb_build_object({fields})::text image{source}');
   expect(attachment.match(/SELECT/g)).toBeNull();
   // r13 moved the purchase eligibility EXISTS witness into the shared IAM guard.
   expect(purchase.match(/SELECT/g)).toBeNull();
@@ -745,7 +747,7 @@ describe('Maintenance record-image fixed SQL',()=>{
    }
   };
   walk(srcRoot);
-  expect(total).toBe(15);
+  expect(total).toBe(8);
   expect(total).toBeLessThan(18);
  });
 });
@@ -842,9 +844,14 @@ describe('Maintenance projection lookup fixed SQL',()=>{
    const executive=readFileSync(new URL(`${dir}executive-metric-projections.ts`,import.meta.url),'utf8');
    const packageSources=readFileSync(new URL(`${dir}package-obligations.ts`,import.meta.url),'utf8');
    expect(helper.match(/export const projectionLookup = \(select: string, source: string, alias: string, where: string\): string =>/g)).toHaveLength(1);
-   expect(helper.match(/SELECT/g)).toHaveLength(3);
-   expect(helper).toContain('export const existsGuardPrefix = (source: string): string => `EXISTS(SELECT 1 FROM ${source} WHERE `;');
-   expect(helper).toContain('export const subqueryHead = (body: string): string => `(SELECT ${body})`;');
+   expect(helper.match(/SELECT/g)).toBeNull();
+   expect(helper).toContain('renderHead(heads.projectionHead');
+   expect(helper).toContain('renderHead(heads.existsGuard');
+   expect(helper).toContain('renderHead(heads.subqueryHead');
+   const contract=JSON.parse(readFileSync(new URL(`${dir}read-head-sources.json`,import.meta.url),'utf8')) as Record<string,string>;
+   expect(contract.projectionHead).toBe('SELECT {fields} FROM ({source}) {alias} {tail}');
+   expect(contract.existsGuard).toBe('EXISTS(SELECT 1 FROM {source} WHERE ');
+   expect(contract.subqueryHead).toBe('(SELECT {body})');
    expect(helper).not.toMatch(/LOCK\s+TABLE/);
    expect(calendar).toContain('projectionLookup("user_id",people_payrollProjectionSources.hr_people,"hr_people","id=? AND company_id=s.company_id")');
    expect(executive).toContain('projectionLookup("n.display_name",organizationProjectionSources.organization_nodes,"n",');
@@ -933,9 +940,9 @@ describe('Maintenance work/asset source fixed SQL',()=>{
   // r24 reuses the existsGuardPrefix head for the Work assets absent-source guard (5 -> 4);
   // r25 reuses the shared row-projection head for the row scan (4 -> 3);
   // r27 routes the Work event-history read through the shared settlement
-  // ref-source head (3 -> 2); r-next delegates the Work/Asset head itself to
-  // that same renderer (2 -> 1, owner 16 -> 15).
-  expect(source.match(/SELECT/g)).toHaveLength(1);
+  // ref-source head (3 -> 2); the next cut delegates the Work/Asset head itself
+  // to that same renderer (2 -> 1); the native contract now owns the sole head.
+  expect(source.match(/SELECT/g)).toBeNull();
   expect(source).not.toContain('SELECT w.*,a.code asset_code,a.name asset_name,CASE WHEN');
   expect(source).not.toContain('`SELECT w.id,w.version::text version');
   expect(source).not.toMatch(/LOCK\s+TABLE/i);
@@ -983,10 +990,11 @@ describe('Maintenance asset settlement ref source fixed SQL',()=>{
  it('single-sources the settlement ref template and keeps both refs byte-identical',async()=>{
   const {readFileSync}=await import('node:fs');
   const source=readFileSync(new URL(`${dir}asset-settlement-refs.ts`,import.meta.url),'utf8');
-  // Only one fixed SELECT template remains in the file (pre-dedupe had two).
-  expect(source.match(/SELECT/g)).toHaveLength(1);
+  // The native read-head contract owns the sole fixed SELECT template.
+  expect(source.match(/SELECT/g)).toBeNull();
+  expect(source).toContain('renderHead(heads.settlementRef');
+  expect((JSON.parse(readFileSync(new URL(`${dir}read-head-sources.json`,import.meta.url),'utf8')) as {settlementRef:string}).settlementRef).toBe('SELECT {columns} FROM {source}{tail}');
   expect(source.match(/export const settlementRefSource = \(columns: string, source: string, tail = ""\): string =>/g)).toHaveLength(1);
-  expect(source.match(/`SELECT \$\{columns\} FROM \$\{source\}\$\{tail\}`/g)).toHaveLength(1);
   expect(source).not.toContain('"SELECT company_id,asset_id FROM maintenance_preventive_plans"');
   expect(source).not.toContain('`SELECT consumption.company_id,work.asset_id FROM (');
   // The owner lock is untouched and no write/row-lock statement was introduced.
@@ -1026,7 +1034,8 @@ describe('Maintenance Work event-history head reuse fixed SQL',()=>{
   const shared=readFileSync(new URL(`${dir}asset-settlement-refs.ts`,import.meta.url),'utf8');
   const work=readFileSync(new URL(`${dir}work.ts`,import.meta.url),'utf8');
   expect(shared.split('export const settlementRefSource =').length-1).toBe(1);
-  expect(shared.match(/SELECT/g)).toHaveLength(1);
+  expect(shared.match(/SELECT/g)).toBeNull();
+  expect(shared).toContain('renderHead(heads.settlementRef');
   expect(work).not.toContain("'SELECT * FROM maintenance_work_events WHERE work_order_id=? ORDER BY version'");
   expect(work).toContain('settlementRefSource("*","maintenance_work_events"," WHERE work_order_id=? ORDER BY version")');
   expect(work).not.toMatch(/LOCK\s+TABLE|INSERT\s+INTO|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
@@ -1117,7 +1126,10 @@ describe('Maintenance projection row-scan fixed SQL',()=>{
   const source=readFileSync(new URL(`${dir}work.ts`,import.meta.url),'utf8');
   // The row scan reuses the shared head instead of carrying its own literal.
   expect(source.match(/export const projectionRowScan = \(fields: string, source: string, alias: string, tail: string\) =>\s*\n\s*projectionHead\(fields, source, alias, tail\)/g)).toHaveLength(1);
-  expect(source.match(/projectionRowScan\(/g)).toHaveLength(3);
+  expect(source.match(/projectionRowScan\(/g)).toHaveLength(2);
+  // Org nodes moved to the native owner read, so only assets and consumptions
+  // keep the shared row-scan renderer.
+  expect(source).toContain('nodes:async()=>nativeMaintenanceOrgNodes(a)');
   expect(source).not.toContain('`SELECT a.id,a.code,a.name,a.version,a.condition,a.lifecycle_status FROM (');
   expect(source).not.toContain('`SELECT id,kind,display_name,branch_id FROM (');
   expect(source).not.toContain('`SELECT p.*,j.status journal_status,product.name product_name FROM (');
@@ -1126,8 +1138,8 @@ describe('Maintenance projection row-scan fixed SQL',()=>{
   // r25 reuses the shared row-projection head for the row scan (4 -> 3);
   // r27 routes the Work event-history read through the shared settlement
   // ref-source head (3 -> 2); the next cut delegates the Work/Asset head to
-  // that same renderer (2 -> 1).
-  expect(source.match(/SELECT/g)).toHaveLength(1);
+  // that same renderer (2 -> 1); the native contract owns the sole head.
+  expect(source.match(/SELECT/g)).toBeNull();
   // No write, row-lock or native read is accepted or changed.
   expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
@@ -1170,7 +1182,8 @@ describe('Maintenance EXISTS head and owner-name reuse fixed SQL',()=>{
   const pkg=readFileSync(new URL(`${dir}package-obligations.ts`,import.meta.url),'utf8');
   const owner=readFileSync(new URL(`${dir}maintenance-owner-name.ts`,import.meta.url),'utf8');
   expect(shared.split('export const existsGuardPrefix =').length-1).toBe(1);
-  expect(shared).toContain('`EXISTS(SELECT 1 FROM ${source} WHERE `');
+  expect(shared).toContain('renderHead(heads.existsGuard');
+  expect((JSON.parse(readFileSync(new URL(`${dir}read-head-sources.json`,import.meta.url),'utf8')) as {existsGuard:string}).existsGuard).toBe('EXISTS(SELECT 1 FROM {source} WHERE ');
   for(const s of [att,iam,pkg]) expect(s).not.toContain('EXISTS(SELECT 1 FROM');
   expect(att).toContain('${existsGuardPrefix(table)}');
   expect(iam).toContain('${existsGuardPrefix(from)}');
@@ -1213,7 +1226,8 @@ describe('Maintenance negated EXISTS head reuse fixed SQL',()=>{
    const work=readFileSync(new URL(`${dir}work.ts`,import.meta.url),'utf8');
    expect(shared.split('export const notExistsGuardPrefix =').length-1).toBe(1);
    expect(shared).toContain('`NOT ${existsGuardPrefix(source)}`');
-   expect(shared.split('EXISTS(SELECT 1 FROM').length-1).toBe(1);
+   expect(shared.split('EXISTS(SELECT 1 FROM').length-1).toBe(0);
+   expect((JSON.parse(readFileSync(new URL(`${dir}read-head-sources.json`,import.meta.url),'utf8')) as {existsGuard:string}).existsGuard.split('EXISTS(SELECT 1 FROM').length-1).toBe(1);
    expect(work).not.toContain('AND NOT EXISTS(SELECT 1 FROM');
    expect(work).toContain("AND ${notExistsGuardPrefix('maintenance_work_orders w')}w.asset_id=a.id");
    expect(work).not.toMatch(/LOCK\s+TABLE|INSERT\s+INTO|UPDATE\s+\w+\s+SET|FOR\s+UPDATE/i);
@@ -1239,7 +1253,8 @@ describe('Maintenance row-projection head reuse fixed SQL',()=>{
    const shared=readFileSync(new URL(`${dir}projection-lookup.ts`,import.meta.url),'utf8');
    const work=readFileSync(new URL(`${dir}work.ts`,import.meta.url),'utf8');
    expect(shared.split('export const projectionHead =').length-1).toBe(1);
-   expect(shared).toContain('`SELECT ${fields} FROM (${source}) ${alias} ${tail}`');
+   expect(shared).toContain('renderHead(heads.projectionHead');
+   expect((JSON.parse(readFileSync(new URL(`${dir}read-head-sources.json`,import.meta.url),'utf8')) as {projectionHead:string}).projectionHead).toBe('SELECT {fields} FROM ({source}) {alias} {tail}');
    expect(shared).toContain('`(${projectionHead(select, source, alias, `WHERE ${where}`)})`');
    expect(work).toContain('projectionHead(fields, source, alias, tail)');
    expect(work).not.toContain('`SELECT ${fields} FROM (${source}) ${alias} ${tail}`');

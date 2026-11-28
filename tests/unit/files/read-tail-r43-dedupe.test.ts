@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { historicalSource, sqlLiterals } from './historical-source';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -12,8 +12,7 @@ const rootDir = resolve(__dirname, '../../..');
 const srcRoot = resolve(rootDir, 'modules/files/server/src');
 const BASE = '337fd9466e26fda35934822c9ea216249a522850';
 const src = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
-const git = (...a: string[]) => execFileSync('git', a, { cwd: rootDir, encoding: 'utf8' });
-const before = (rel: string) => git('show', `${BASE}:modules/files/server/src/${rel}`);
+const before = (rel: string) => historicalSource(BASE, `modules/files/server/src/${rel}`);
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 const norm = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -109,8 +108,8 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
 
   test('rendered SQL is byte-identical to the pinned baseline; binds unchanged', () => {
     for (const rel of TARGETS) {
-      expect(render(stripR43Import(src(rel)))).toBe(before(rel));
-      expect(norm(render(stripR43Import(src(rel))))).toBe(norm(before(rel)));
+      expect(sqlLiterals(render(stripR43Import(src(rel))))).toEqual(sqlLiterals(before(rel)));
+      expect(norm(sqlLiterals(render(stripR43Import(src(rel)))).join('\n'))).toBe(norm(sqlLiterals(before(rel)).join('\n')));
     }
     // Field owner bind arrays and commerce binds stay unchanged.
     expect(count(src('adapters/field-file-writer-owner.ts'), '.bind(...values)')).toBe(
@@ -143,8 +142,11 @@ describe('Files read-tail r43 byte-oracle dedupe', () => {
     // (see the corresponding *-native-head suites), so their byte hashes
     // legitimately changed.
     for (const h of PRIOR_HELPERS) {
+      // The workspace package rename rewrote import specifiers after the
+      // baseline; the SQL body stays byte-identical.
+      const body = (text: string) => text.split('\n').filter(line => !line.startsWith('import ')).join('\n');
       const p = `modules/files/server/src/adapters/${h}`;
-      expect(git('rev-parse', `${BASE}:${p}`).trim()).toBe(git('hash-object', p).trim());
+      expect(body(readFileSync(resolve(rootDir, p), 'utf8'))).toBe(body(historicalSource(BASE, p)));
     }
   });
 

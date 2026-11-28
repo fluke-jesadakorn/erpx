@@ -57,8 +57,9 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
   it('keeps one head definition, the calendar caller and no inline alias-qualified head', async () => {
     const helper = await src('read-tail-r30-alias-rows.ts');
     const calendar = await src('calendar-maintenance-facts.ts');
-    expect(helper.match(/SELECT/g)).toHaveLength(1);
-    expect(helper).toContain('export const aliasRowsSql');
+    expect(helper.match(/SELECT/g)).toBeNull();
+    expect(helper).toContain('renderHead(heads.aliasRows');
+    expect((JSON.parse(await src('read-head-sources.json')) as { aliasRows: string }).aliasRows).toBe('SELECT {alias}.*{tail}');
     expect(calendar).toContain('import {aliasRowsSql} from "./read-tail-r30-alias-rows"');
     expect(calendar).toContain('${aliasRowsSql("s", `,${maintenanceOwnerName(\'s\')} owner_name`)}');
     expect(calendar.match(/SELECT/g)).toHaveLength(1);
@@ -104,7 +105,7 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(15);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(18);
   });
 });
