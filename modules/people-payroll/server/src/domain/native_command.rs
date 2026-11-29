@@ -14,11 +14,19 @@ pub const MAX_VALUE_BYTES: usize = 16 * 1024;
 
 /// A validated native write command. `kind` is checked against the owner
 /// allow-list by the ingress before the application layer is reached.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct NativeCommand {
     pub kind: String,
     pub values: Vec<Value>,
     pub now: i64,
+    /// Optional workflow-compatible envelope. The statement kind still selects
+    /// the owner SQL; these fields carry the caller's replay/result identity so
+    /// one native command can write the same receipt shape as `executeCommand`.
+    pub operation: Option<String>,
+    pub record_id: Option<String>,
+    pub request_hash: Option<String>,
+    pub result: Option<Value>,
+    pub authority: Option<Value>,
 }
 
 impl NativeCommand {
@@ -68,10 +76,43 @@ impl NativeCommand {
                 .ok_or_else(invalid)?,
             Some(_) => return Err(invalid()),
         };
+        let operation = envelope_string(raw, "operation", 180)?;
+        if let Some(value) = operation.as_deref()
+            && (value.is_empty()
+                || !value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')))
+        {
+            return Err(invalid());
+        }
+        let record_id = envelope_string(raw, "recordId", 200)?;
+        if let Some(value) = record_id.as_deref()
+            && (value.is_empty()
+                || value.contains('\0')
+                || value.bytes().any(|b| b.is_ascii_control()))
+        {
+            return Err(invalid());
+        }
+        let request_hash = envelope_string(raw, "requestHash", 128)?;
+        if let Some(value) = request_hash.as_deref()
+            && (value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err(invalid());
+        }
+        let result = envelope_value(raw, "result", 64 * 1024)?;
+        let authority = envelope_value(raw, "authority", 16 * 1024)?;
+        if authority.as_ref().is_some_and(|value| !value.is_object()) {
+            return Err(invalid());
+        }
         Ok(Self {
             kind: kind.to_owned(),
             values: values.clone(),
             now,
+            operation,
+            record_id,
+            request_hash,
+            result,
+            authority,
         })
     }
 
@@ -99,6 +140,30 @@ pub struct CommandPlan<'a> {
     pub sql: &'a str,
     pub values: &'a [Value],
     pub now: i64,
+}
+
+fn envelope_string(
+    raw: &Value,
+    field: &str,
+    max: usize,
+) -> Result<Option<String>, BusinessError> {
+    match raw.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) if value.len() <= max => Ok(Some(value.clone())),
+        Some(_) => Err(invalid()),
+    }
+}
+
+fn envelope_value(
+    raw: &Value,
+    field: &str,
+    max: usize,
+) -> Result<Option<Value>, BusinessError> {
+    match raw.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) if value.to_string().len() <= max => Ok(Some(value.clone())),
+        Some(_) => Err(invalid()),
+    }
 }
 
 fn serialized_len(value: &Value) -> usize {

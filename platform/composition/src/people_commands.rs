@@ -61,11 +61,7 @@ impl NativeCommandHttpBackend for PeopleCommandBackend {
                     "Not found.",
                 )
             })?;
-            let command = NativeCommand {
-                kind: request.command.kind.clone(),
-                values: request.command.values.clone(),
-                now: request.command.now,
-            };
+            let command = request.command.clone();
             let key = request.key.as_str().to_owned();
             let label = company.clone();
             PgUnitOfWork::new(pool)

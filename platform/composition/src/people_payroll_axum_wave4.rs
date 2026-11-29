@@ -9,7 +9,7 @@
 //! receipt/audit/outbox ledger. No SQL for business rows and no authority
 //! minting lives here.
 use erpx_people_payroll_server::public::native_command::{
-    PgNativeCommandRepository, execute_native_command,
+    NativeCommand, PgNativeCommandRepository, execute_native_command,
 };
 use erpx_people_payroll_server::public::native_command_http::{
     NativeCommandHttpBackend, NativeCommandHttpFuture, NativeCommandHttpRequest,
@@ -115,38 +115,89 @@ impl<C: Clock + Send + Sync + 'static> PeoplePayrollNativeBackend<C> {
 
 /// Receipt/audit/outbox committed in the caller's Control unit. The owner write
 /// has already committed in the Holding unit; the command key correlates them.
+#[derive(Clone)]
+struct Receipt {
+    operation: String,
+    record_id: String,
+    request_hash: String,
+    result_json: String,
+    authority_json: String,
+    record_version: i64,
+    record_type: String,
+}
+
+impl Receipt {
+    fn from_command(caller: &Caller, command: &NativeCommand, key: &str, rows: u64) -> Self {
+        let operation = command
+            .operation
+            .clone()
+            .unwrap_or_else(|| command.kind.clone());
+        let record_id = command
+            .record_id
+            .clone()
+            .unwrap_or_else(|| command.kind.clone());
+        let request_hash = command
+            .request_hash
+            .clone()
+            .unwrap_or_else(|| key.to_owned());
+        let result = command
+            .result
+            .clone()
+            .unwrap_or_else(|| json!({"kind": command.kind, "rows": rows}));
+        let authority = command.authority.clone().unwrap_or_else(|| {
+            json!({
+                "companyId": caller.company_id,
+                "assignmentId": caller.assignment_id,
+                "revision": caller.revision,
+                "assignmentVersion": caller.assignment_version,
+            })
+        });
+        let record_version = result
+            .get("version")
+            .and_then(serde_json::Value::as_i64)
+            .filter(|value| *value >= 1)
+            .unwrap_or(1);
+        let record_type = operation
+            .split('.')
+            .next()
+            .unwrap_or(operation.as_str())
+            .to_owned();
+        Self {
+            operation,
+            record_id,
+            request_hash,
+            result_json: result.to_string(),
+            authority_json: authority.to_string(),
+            record_version,
+            record_type,
+        }
+    }
+}
+
+/// Receipt/audit/outbox committed in the caller's Control unit. The owner write
+/// has already committed in the Holding unit; the command key correlates them.
 async fn ledger(
     connection: &mut PgConnection,
     caller: &Caller,
-    kind: &str,
     key: &str,
     now: i64,
-    rows: u64,
+    receipt: &Receipt,
 ) -> Result<(), Error> {
-    let authority = format!(
-        "{{\"companyId\":{},\"assignmentId\":{},\"revision\":{},\"assignmentVersion\":{}}}",
-        json!(caller.company_id),
-        json!(caller.assignment_id),
-        json!(caller.revision),
-        json!(caller.assignment_version),
-    );
-    let result = json!({"kind": kind, "rows": rows}).to_string();
-
     let stored = sqlx::query_scalar::<_, String>(
         "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
          VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id RETURNING request_hash",
     )
     .bind(key)
-    .bind(kind)
+    .bind(&receipt.operation)
     .bind(caller.user_id.as_str())
-    .bind(key)
-    .bind(kind)
-    .bind(&result)
+    .bind(&receipt.request_hash)
+    .bind(&receipt.record_id)
+    .bind(&receipt.result_json)
     .bind(now)
-    .bind(&authority)
+    .bind(&receipt.authority_json)
     .fetch_one(&mut *connection)
     .await?;
-    if stored != key {
+    if stored != receipt.request_hash {
         return Err(BusinessError::new(
             FailureKind::Conflict,
             "IDEMPOTENCY_CONFLICT",
@@ -155,7 +206,6 @@ async fn ledger(
         .into());
     }
 
-    let record_type = kind.split('_').next().unwrap_or(kind).to_owned();
     sqlx::query(
         "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
          VALUES($1,$2,$3,$4,$9,$5,$6,$7,$9,$8,(SELECT authority_json FROM command_receipts WHERE command_id=$2))",
@@ -164,11 +214,11 @@ async fn ledger(
     .bind(key)
     .bind(caller.user_id.as_str())
     .bind(caller.assignment_id.as_str())
-    .bind(&record_type)
-    .bind(kind)
-    .bind(1_i64)
+    .bind(&receipt.record_type)
+    .bind(&receipt.record_id)
+    .bind(receipt.record_version)
     .bind(now)
-    .bind(kind)
+    .bind(&receipt.operation)
     .execute(&mut *connection)
     .await?;
 
@@ -178,11 +228,11 @@ async fn ledger(
     )
     .bind(format!("pp-native-outbox-{key}"))
     .bind(key)
-    .bind(kind)
-    .bind(&record_type)
-    .bind(kind)
-    .bind(1_i64)
-    .bind(&result)
+    .bind(&receipt.operation)
+    .bind(&receipt.record_type)
+    .bind(&receipt.record_id)
+    .bind(receipt.record_version)
+    .bind(&receipt.result_json)
     .bind(now)
     .execute(&mut *connection)
     .await?;
@@ -225,27 +275,22 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrol
                 .await
                 .map_err(business)?;
 
+            let receipt = Receipt::from_command(&caller, &command, &key, rows);
+            let response = serde_json::from_str(&receipt.result_json)
+                .unwrap_or_else(|_| json!({"kind": kind, "rows": rows}));
             let control = self.control.clone();
             let ledger_caller = caller.clone();
-            let ledger_kind = kind.clone();
             let ledger_key = key.clone();
             PgUnitOfWork::new(control)
                 .run_once::<(), BusinessError, _>(
                     TransactionOptions::default(),
                     move |connection| {
                         let ledger_caller = ledger_caller.clone();
-                        let ledger_kind = ledger_kind.clone();
+                        let ledger_receipt = receipt.clone();
                         let ledger_key = ledger_key.clone();
                         Box::pin(async move {
-                            ledger(
-                                connection,
-                                &ledger_caller,
-                                &ledger_kind,
-                                &ledger_key,
-                                now,
-                                rows,
-                            )
-                            .await
+                            ledger(connection, &ledger_caller, &ledger_key, now, &ledger_receipt)
+                                .await
                         })
                     },
                 )
@@ -253,7 +298,7 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PeoplePayrol
                 .map_err(business)?;
 
             Ok(NativeCommandHttpResponse {
-                data: json!({"kind": kind, "rows": rows}),
+                data: response,
                 context: json!({"companyId": caller.company_id}),
             })
         })
