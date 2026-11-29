@@ -115,4 +115,21 @@ describe('native submit-review command envelope', () => {
     expect(source).toContain('requestHash');
     expect(source).toContain('retainPayrollOtherRemittance(database,actor,runId,input,key,plan)');
   });
+
+  it('keeps the evaluation-AI queue commit on one allow-listed native write', () => {
+    const source = readFileSync(
+      new URL('../../../modules/people-payroll/server/src/adapters/people-evaluation-ai.ts', import.meta.url),
+      'utf8',
+    );
+    expect(source).not.toContain('executeCommand');
+    expect(source).toContain('nativePpCommand(');
+    expect(source).toContain("nativePpStatement('pp_people_evaluation_ai_stmt_1')");
+    expect(source).not.toContain('commit:(...args)=>executeCommand');
+    expect(source).toContain('commit:(...args)=>nativeCommit(database,...args)');
+    expect(source).toContain('workContextGuards(database,actor,key)');
+    expect(source).toContain('iamMutationGuards(database,actor,key)');
+    expect(source).toContain('workflowAssignmentGuard(database,actor,key)');
+    expect(source).toContain('aiSnapshotGuard');
+    expect(source).toContain('requestHash');
+  });
 });
