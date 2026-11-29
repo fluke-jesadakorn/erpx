@@ -409,7 +409,9 @@ function journalBatchService(provided?: SqlDatabase) {
                 steps.push(...flow.before, assertion(write, childKey, "batch-lines", "(SELECT jsonb_agg(jsonb_build_array(id,account_id,debit_minor,credit_minor,base_debit_minor,base_credit_minor,dimension_json,ordinal) ORDER BY ordinal) FROM finance_journal_lines WHERE journal_id=?)=?::jsonb", [item.id, fingerprint]), ...await journalPostStatements(write, actor, journal, childKey, item, posting), ...flow.after, await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_15', [id, item.id, actor.companyId, item.expectedVersion, actor.userId, actor.assignmentId, evidenceDigest, input.reason, now]), clearWorkflowCommandAssertions(write, childKey));
                 posted.push({ id: item.id, version: item.expectedVersion + 1 });
             }
-            return executeCommand(write, actor, id, "finance.batch.post", input, batchId, 1, { id: batchId, status: "posted", journals: posted, lineCount }, steps);
+            // The native journal-batch owner write carries command effects in this unit.
+            await write.batch(steps);
+            return { id: batchId, status: "posted", journals: posted, lineCount };
         } });
 }
 function invoiceService(provided?: SqlDatabase) {
@@ -588,7 +590,8 @@ function bankService(provided?: SqlDatabase,refundEvidence?:RefundBankEvidenceWi
         }, commitReconciliation: async ({ actor, transactionId, input, key, now }) => {
             const write = await db(actor);
             const attachmentBinding = input.attachmentSetIds.length ? await prepareAttachmentBinding(write, actor, { attachmentSetIds: input.attachmentSetIds, bindingContract: { targetType: "finance_bank_transaction", bindingType: "finance_bank_reconciliation", contexts: [{ purposeKey: "reconciliation_workpaper", componentKind: "action", componentRef: "reconcile" }] }, targetId: transactionId, expectedTargetVersion: input.expectedVersion, commandId: key, bindingId: `${transactionId}:${input.expectedVersion + 1}` }) : null;
-            return executeCommand(write, actor, key, "finance.bank.reconcile", input, transactionId, input.expectedVersion + 1, { id: transactionId, status: "matched", version: input.expectedVersion + 1 }, [
+            // The native bank owner write carries command effects in this unit.
+            await write.batch([
                 ...(attachmentBinding?.guards ?? []),
                 assertion(write, key, "payment-match", "EXISTS(SELECT 1 FROM finance_bank_transactions t JOIN finance_bank_statements s ON s.id=t.statement_id JOIN finance_payments p ON p.id=? JOIN finance_journals j ON j.id=p.journal_id WHERE t.id=? AND t.company_id=? AND p.company_id=t.company_id AND t.version=? AND t.match_status IN ('unmatched','proposed') AND p.currency=t.currency AND p.bank_account=s.bank_account AND p.status IN ('released','settled') AND j.status='posted' AND t.amount_minor=CASE WHEN p.kind='receipt' THEN p.amount_minor ELSE -(p.amount_minor-p.withheld_minor) END)", [input.matchedId, transactionId, actor.companyId, input.expectedVersion]),
                 assertion(write, key, "already-matched", "NOT EXISTS(SELECT 1 FROM finance_bank_transactions WHERE company_id=? AND matched_type='payment' AND matched_id=? AND match_status='matched')", [actor.companyId, input.matchedId]),
@@ -597,6 +600,7 @@ function bankService(provided?: SqlDatabase,refundEvidence?:RefundBankEvidenceWi
                 ...(attachmentBinding?.steps ?? []),
                 financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:key,recordId:transactionId,action:"finance.bank.reconcile",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now}),
             ]);
+            return { id: transactionId, status: "matched", version: input.expectedVersion + 1 };
         } });
 }
 function fxService(provided?: SqlDatabase) {

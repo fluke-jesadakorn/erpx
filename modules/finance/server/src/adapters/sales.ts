@@ -23,7 +23,7 @@ import { commerceFinanceSalesSources } from "@erpx/commerce-server/public/financ
 import {commerceSalesDocuments} from '@erpx/commerce-server/public/commerce-pages';
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {createInvoice} from '@erpx/finance-server/public/finance';
 import {withSalesCustomerReceiptRead,withSalesCustomerReceiptIssue} from '@erpx/finance-server/adapters/sales-customer-receipts';
 import {salesDefaultsReferences,withSalesPostingCommand} from '@erpx/finance-server/adapters/sales-posting-setup';
@@ -51,10 +51,12 @@ async function validateDefaults(db: SqlDatabase, actor: WorkContext, input: z.in
 async function prepareDefaults(tx:SqlDatabase,actor:WorkContext,input:z.infer<typeof salesDefaultsSchema>,key:string,request:unknown){
  const id=`sales-defaults-${key}`,previous=await replayCommand<{id:string;status:'draft';version:1}>(tx,actor,key,'finance.sales-defaults.prepare',id,request);if(previous)return previous;
  const accounts=await validateDefaults(tx,actor,input),now=Date.now();
- return executeCommand(tx,actor,key,'finance.sales-defaults.prepare',request,id,1,{id,status:'draft' as const,version:1 as const},[
+ // The native owner write carries receipt/audit/outbox for this command.
+ await tx.batch([
   ...accounts.map((account,index)=>assertion(tx,key,`account-${index}`,versionStatusGuard("finance_accounts"),[account.id,actor.companyId,account.version])),
   await financeSalesDefaults(tx,actor.companyId).create({id,companyId:actor.companyId,chartId:input.chartId,currency:input.currency,receivableAccountId:input.receivableAccountId,revenueAccountId:input.revenueAccountId,taxAccountId:input.taxAccountId??null,reason:input.reason,userId:actor.userId,now}),
  ]);
+ return {id,status:'draft' as const,version:1 as const};
 }
 async function decideDefaults(tx:SqlDatabase,actor:WorkContext,id:string,input:z.infer<typeof salesDefaultsDecisionSchema>,key:string,request:unknown){
  const previous=await replayCommand<{id:string;status:'approved'|'rejected';version:number}>(tx,actor,key,'finance.sales-defaults.decide',id,request);if(previous)return previous;
@@ -63,10 +65,12 @@ async function decideDefaults(tx:SqlDatabase,actor:WorkContext,id:string,input:z
  if(samePerson(actor,row.created_by))throw new ApiError(403,'INDEPENDENT_APPROVER_REQUIRED','A different Finance approver must review these defaults.');
  await validateDefaults(tx,actor,{chartId:row.chart_id,currency:row.currency,receivableAccountId:row.receivable_account_id,revenueAccountId:row.revenue_account_id,taxAccountId:row.tax_account_id??undefined,reason:row.reason});
  const status=input.action==='approve'?'approved' as const:'rejected' as const,now=Date.now();
- return executeCommand(tx,actor,key,'finance.sales-defaults.decide',request,id,input.expectedVersion+1,{id,status,version:input.expectedVersion+1},[
+ // Native owner writes carry receipt/audit/outbox for this decision.
+ await tx.batch([
   ...(status==='approved'?[await financeSalesDefaults(tx,actor.companyId).supersede({now,companyId:actor.companyId,currency:row.currency})]:[]),
   await financeSalesDefaults(tx,actor.companyId).decide({status,userId:actor.userId,reason:input.reason,now,id}),
  ]);
+ return {id,status,version:input.expectedVersion+1};
 }
 export async function prepareSalesDefaults(actor:WorkContext,raw:z.input<typeof salesDefaultsSchema>,key:string){
  const input=salesDefaultsSchema.parse(raw);return withSalesPostingCommand(actor,'defaults',input,key,tx=>prepareDefaults(tx,actor,input,key,input),true,`sales-defaults-${key}`);
@@ -106,7 +110,8 @@ export async function issueCustomerReceipt(actor:WorkContext,paymentId:string,ke
  return withSalesCustomerReceiptIssue(actor,paymentId,key,async tx=>{
   const input={paymentId},previous=await replayCommand(tx,actor,key,'finance.customer-receipt.issue',paymentId,input);if(previous)return previous;
   const receipt=await ensureCustomerReceipt(tx,actor,paymentId);if(!receipt)throw new ApiError(409,'POSTED_RECEIPT_REQUIRED','A settled customer receipt with a posted journal is required.');
-  return executeCommand(tx,actor,key,'finance.customer-receipt.issue',input,paymentId,1,receipt,[]);
+  // ensureCustomerReceipt is idempotent and its native write carries the ledger.
+  return receipt;
  });
 }
 async function receiptDetail(tx:SqlDatabase,actor:WorkContext,id:string){
@@ -128,7 +133,8 @@ export async function createSalesInvoiceDraft(actor: WorkContext, raw: z.input<t
     const lines = input.lines.map(line => ({ ...line, accountId: defaults.revenue_account_id, taxAccountId: line.taxBps ? defaults.tax_account_id ?? undefined : undefined })), totals = calculateInvoiceLines(lines);
     const number = await tx.prepare(documentNumberSql('INV')).bind(actor.companyId, input.invoiceDate).first<string>("number");
     const result = await createInvoice(actor, { kind: "receivable", partyId: input.partyId, invoiceNumber: number!, invoiceDate: input.invoiceDate, dueDate: input.dueDate, currency: input.currency, debitAccountId: defaults.receivable_account_id, creditAccountId: defaults.revenue_account_id, taxAccountId: defaults.tax_account_id ?? undefined, subtotal: totals.subtotal, tax: totals.tax, lines }, `${key}-invoice`, undefined, tx);
-    return executeCommand(tx, actor, key, "finance.sales-invoice.prepare", input, result.id, 1, { ...result, number, total: minorToDecimal(totals.totalMinor), completionEvidence: { note: input.completionNote, confirmedBy: actor.userId, confirmedAt: Date.now(), invoiceRevision: 1 } }, []);
+    // createInvoice owns its native command receipt in the caller transaction.
+    return { ...result, number, total: minorToDecimal(totals.totalMinor), completionEvidence: { note: input.completionNote, confirmedBy: actor.userId, confirmedAt: Date.now(), invoiceRevision: 1 } };
   };
   return withFinancePurchasedCommand(actor, { key, operation: "finance.sales-invoice.prepare", purpose: "new-work", capability: "finance.accounting", alternativeCapabilities: ["finance.sales-posting"] }, tx => tx ? execute(tx) : financeTransaction(db, execute));
 }
