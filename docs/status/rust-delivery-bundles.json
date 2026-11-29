@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16757,
+    "revision": 16765,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal6",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T18:10:51.470Z",
-      "heartbeatAt": "2026-11-29T18:10:51.470Z",
-      "expiresAt": "2026-11-29T18:40:51.472Z",
+      "heartbeatAt": "2026-11-29T18:12:12.750Z",
+      "expiresAt": "2026-11-29T18:42:12.750Z",
       "generation": 237,
       "tokenHash": "76bab75c4bb83c233dfe70633ef643c0a8e13bdd9421594c81eb3a1f105a278f"
     },
@@ -230154,6 +230154,120 @@
           "nextAction": "Worker switches PMS home to the native helper and removes the TS writer after tests migrate."
         },
         "nextAction": "Operations remaining: staff-settings writes and guided intake. Records remaining: employee-request write app + importers."
+      },
+      {
+        "id": "migrate.operations.staff-settings-writes",
+        "owner": "operations",
+        "title": "Native staff settings level/head writes",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/operations/server/src",
+          "modules/work-projection/server/src",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/staff/[[...path]]/route.ts",
+          "modules/operations/ui/src",
+          "tests/integration/operations",
+          "tests/unit/operations"
+        ],
+        "resources": [
+          "lane:operations-staff-settings",
+          "owner:organization"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal6",
+          "agentId": "opencode-worker-staff-settings",
+          "claimedAt": "2026-11-29T18:12:04.880Z",
+          "heartbeatAt": "2026-11-29T18:12:12.750Z",
+          "expiresAt": "2026-11-29T18:42:12.750Z",
+          "generation": 237
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker implements native level create/update/assign and head writes; lead mounts and registers the PG target."
+      },
+      {
+        "id": "audit.records.employee-request-importers",
+        "owner": "records",
+        "title": "Removal map for the last Records TS application",
+        "goalId": "G4",
+        "kind": "inventory",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [],
+        "resources": [
+          "lane:records-importer-audit"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal6",
+          "agentId": "opencode-worker-records-audit",
+          "claimedAt": "2026-11-29T18:12:12.408Z",
+          "heartbeatAt": "2026-11-29T18:12:12.750Z",
+          "expiresAt": "2026-11-29T18:42:12.750Z",
+          "generation": 237
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Read-only map of 49 employee-request importers into removal slices."
+      },
+      {
+        "id": "migrate.records.department-step-revalidation",
+        "owner": "records",
+        "title": "Native department-step revalidation for request detail",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_read.rs"
+        ],
+        "resources": [
+          "lane:records-read-revalidation"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "290467ecd15bcaaa07c7178b1665301c275877cf",
+        "implementedCommit": "819e3b32ca2d48b25575fb2fbb9b503cac6ad367",
+        "lastPushedSha": "819e3b32ca2d48b25575fb2fbb9b503cac6ad367",
+        "checks": [
+          {
+            "sourceSha": "819e3b32ca2d48b25575fb2fbb9b503cac6ad367",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_read_postgres --features existing-business",
+            "result": "passed",
+            "detail": "2/2"
+          },
+          {
+            "sourceSha": "819e3b32ca2d48b25575fb2fbb9b503cac6ad367",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "9/9"
+          },
+          {
+            "sourceSha": "819e3b32ca2d48b25575fb2fbb9b503cac6ad367",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Records TS app/importers and Operations staff-settings/guided intake remain."
       }
     ],
     "migrationProgress": {
@@ -230176,7 +230290,7 @@
       }
     },
     "lastCoordinatorGeneration": 237,
-    "updatedAt": "2026-11-29T18:10:57.729Z",
+    "updatedAt": "2026-11-29T18:14:13.042Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
