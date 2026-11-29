@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16832,
+    "revision": 16835,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231064,6 +231064,88 @@
           "nextAction": "Lead mounts the full assistant quota guard in the guided-intake composition runtime."
         },
         "nextAction": "Lead mounts the full assistant quota guard in the guided-intake composition runtime."
+      },
+      {
+        "id": "migrate.operations.guided-intake-cutover",
+        "owner": "operations",
+        "title": "Mount and cut over native guided intake",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [
+          "retire.operations.guided-intake-ts-writer"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/guided_intake.rs",
+          "platform/composition/src/native_lane_mounts.rs",
+          "platform/composition/src/lib.rs",
+          "modules/operations/server/src/application/guided_intake.rs",
+          "modules/operations/server/src/adapters/guided_intake_http.rs",
+          "modules/operations/server/src/public/guided_intake.rs",
+          "modules/operations/server/src/application/mod.rs",
+          "modules/operations/server/src/adapters/mod.rs",
+          "modules/operations/server/src/public/mod.rs",
+          "modules/operations/server/Cargo.toml",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/assistant/intake/route.ts",
+          "modules/operations/ui/src/adapters/server",
+          "tests/integration/operations"
+        ],
+        "resources": [
+          "lane:guided-intake-cutover"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Bind the guided-intake runtime to the native owner ports, add the HTTP router and authority, mount it, switch the assistant route, delete the TS writer and add PG/authority tests."
+      },
+      {
+        "id": "migrate.organization.department-override-native",
+        "owner": "organization",
+        "title": "Native department override request decisions",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_command.rs",
+          "platform/composition/src/records.rs",
+          "modules/people-payroll/server/src/adapters/assistant_quota_sql.rs",
+          "modules/people-payroll/server/src/public/assistant_quota_sql.rs",
+          "modules/records/server/src/adapters/native-employee-request-http.ts",
+          "modules/records/server/src/public/native-employee-request-http.ts",
+          "modules/organization/server/src",
+          "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/authority/[[...path]]/route.ts",
+          "tests/integration/organization",
+          "tests/integration/shared.records"
+        ],
+        "resources": [
+          "lane:organization-override-native"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-migrate.organization.department-override-native",
+          "claimedAt": "2026-11-29T21:00:53.359Z",
+          "heartbeatAt": "2026-11-29T21:00:53.359Z",
+          "expiresAt": "2026-11-29T21:30:53.359Z",
+          "generation": 238
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Route request-kind department overrides to the native Records action with attachment evidence and the purchase-approval-authority guard, then remove actOnEmployeeRequest from Organization."
       }
     ],
     "migrationProgress": {
@@ -231072,11 +231154,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2497,
+      "totalPackets": 2499,
       "migratedPackets": 381,
       "statusCounts": {
-        "pending": 15,
-        "in_progress": 0,
+        "pending": 16,
+        "in_progress": 1,
         "ready_for_integration": 166,
         "integrating": 0,
         "migrated": 381,
@@ -231086,7 +231168,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T21:00:39.791Z",
+    "updatedAt": "2026-11-29T21:00:53.363Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
