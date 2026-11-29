@@ -98,4 +98,21 @@ describe('native submit-review command envelope', () => {
     expect(source).toContain("nativePpStatement('pp_payroll_readiness_stmt_1')");
     expect(source).toContain('requestHash');
   });
+
+  it('keeps every other-liability remittance guard on the caller unit', () => {
+    const source = readFileSync(
+      new URL('../../../modules/people-payroll/server/src/adapters/payroll-other-remittance.ts', import.meta.url),
+      'utf8',
+    );
+    expect(source).not.toContain('executeCommand(');
+    expect(source).toContain('nativePpCommand(');
+    expect(source).toContain("nativePpStatement('pp_payroll_other_remittance_stmt_1')");
+    expect(source).toContain('payroll.liability.remit');
+    expect(source).toContain('workContextGuards(database,actor,key)');
+    expect(source).toContain('iamMutationGuards(database,actor,key)');
+    expect(source).toContain('workflowAssignmentGuard(database,actor,key)');
+    expect(source).toContain('prepareOwnerCommandStatements(database,actor,key,operation,input,id,version,effects)');
+    expect(source).toContain('requestHash');
+    expect(source).toContain('retainPayrollOtherRemittance(database,actor,runId,input,key,plan)');
+  });
 });
