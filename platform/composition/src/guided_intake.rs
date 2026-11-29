@@ -6,8 +6,8 @@
 //! typed business error; the owner never falls back to a TypeScript writer.
 
 use erpx_operations_server::public::guided_intake::{
-    ai_config_missing, ai_transport_failed, GuidedIntakeAi, GuidedIntakeAiRequest,
-    GuidedIntakeAiResponse,
+    ai_config_missing, ai_transport_failed, GuidedIntakeAi, GuidedIntakeAiFuture,
+    GuidedIntakeAiRequest, GuidedIntakeAiResponse,
 };
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::{json, Value};
@@ -99,53 +99,52 @@ impl ReqwestGuidedIntakeAi {
 }
 
 impl GuidedIntakeAi for ReqwestGuidedIntakeAi {
-    async fn generate(
-        &self,
-        request: GuidedIntakeAiRequest,
-    ) -> Result<GuidedIntakeAiResponse, BusinessError> {
-        let url = format!("{}/chat/completions", self.config.base_url);
-        let body = json!({
-            "model": self.config.model,
-            "messages": self.messages(&request),
-            "max_tokens": request.max_tokens,
-            "temperature": 0,
-        });
-        let response = self
-            .client
-            .post(url)
-            .header(
-                reqwest::header::AUTHORIZATION,
-                format!("Bearer {}", self.config.api_key),
-            )
-            .json(&body)
-            .send()
-            .await
-            .map_err(|_| ai_transport_failed())?;
-        if !response.status().is_success() {
-            return Err(ai_transport_failed());
-        }
-        let value: Value = response.json().await.map_err(|_| ai_transport_failed())?;
-        let content = value
-            .get("choices")
-            .and_then(Value::as_array)
-            .and_then(|choices| choices.first())
-            .and_then(|choice| choice.get("message"))
-            .and_then(|message| message.get("content"))
-            .and_then(Value::as_str)
-            .ok_or_else(ai_transport_failed)?;
-        let usage = value.get("usage");
-        let input_tokens = usage
-            .and_then(|usage| usage.get("prompt_tokens"))
-            .and_then(Value::as_i64)
-            .unwrap_or(0);
-        let output_tokens = usage
-            .and_then(|usage| usage.get("completion_tokens"))
-            .and_then(Value::as_i64)
-            .unwrap_or(0);
-        Ok(GuidedIntakeAiResponse {
-            content: content.to_owned(),
-            input_tokens,
-            output_tokens,
+    fn generate(&self, request: GuidedIntakeAiRequest) -> GuidedIntakeAiFuture<'_> {
+        Box::pin(async move {
+            let url = format!("{}/chat/completions", self.config.base_url);
+            let body = json!({
+                "model": self.config.model,
+                "messages": self.messages(&request),
+                "max_tokens": request.max_tokens,
+                "temperature": 0,
+            });
+            let response = self
+                .client
+                .post(url)
+                .header(
+                    reqwest::header::AUTHORIZATION,
+                    format!("Bearer {}", self.config.api_key),
+                )
+                .json(&body)
+                .send()
+                .await
+                .map_err(|_| ai_transport_failed())?;
+            if !response.status().is_success() {
+                return Err(ai_transport_failed());
+            }
+            let value: Value = response.json().await.map_err(|_| ai_transport_failed())?;
+            let content = value
+                .get("choices")
+                .and_then(Value::as_array)
+                .and_then(|choices| choices.first())
+                .and_then(|choice| choice.get("message"))
+                .and_then(|message| message.get("content"))
+                .and_then(Value::as_str)
+                .ok_or_else(ai_transport_failed)?;
+            let usage = value.get("usage");
+            let input_tokens = usage
+                .and_then(|usage| usage.get("prompt_tokens"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let output_tokens = usage
+                .and_then(|usage| usage.get("completion_tokens"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            Ok(GuidedIntakeAiResponse {
+                content: content.to_owned(),
+                input_tokens,
+                output_tokens,
+            })
         })
     }
 }
