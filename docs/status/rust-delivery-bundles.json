@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16788,
+    "revision": 16792,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T19:15:59.438Z",
-      "expiresAt": "2026-11-29T19:45:59.438Z",
+      "heartbeatAt": "2026-11-29T19:45:13.563Z",
+      "expiresAt": "2026-11-29T20:15:13.563Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230548,6 +230548,46 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "All staff write branches are native. Delete the remaining TS staff-settings executeCommand writer and port its test oracles; then guided intake and Records employee-request importers."
+      },
+      {
+        "id": "retire.operations.staff-settings-ts-writer",
+        "owner": "operations",
+        "title": "Retire the TS staff-settings writer",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [
+          "migrate.operations.staff-settings-org-ports"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/operations/server/src/application/staff-settings.ts",
+          "modules/operations/server/src/adapters/staff-settings.ts",
+          "modules/operations/server/src/public/staff-settings.ts",
+          "tests/support/operations",
+          "tests/integration/operations/staff-work.test.ts",
+          "tests/integration/commercial/provider-legacy-grants.test.ts"
+        ],
+        "resources": [
+          "lane:operations-staff-ts-writer"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-staff-ts",
+          "claimedAt": "2026-11-29T19:43:24.130Z",
+          "heartbeatAt": "2026-11-29T19:45:13.563Z",
+          "expiresAt": "2026-11-29T20:15:13.563Z",
+          "generation": 238
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Delete the unused TS saveLevel/assignLevel/setDepartmentHead functions and the executeCommand wiring; keep listLevels/staffSettings/levelChangeStatements reads; replace test-only appointments with a fixture helper. KPI operations 2->1."
       }
     ],
     "migrationProgress": {
@@ -230556,11 +230596,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2490,
+      "totalPackets": 2491,
       "migratedPackets": 380,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 161,
         "integrating": 0,
         "migrated": 380,
@@ -230570,7 +230610,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:41:01.980Z",
+    "updatedAt": "2026-11-29T19:45:13.568Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
