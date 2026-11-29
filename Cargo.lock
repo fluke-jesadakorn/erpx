@@ -1161,13 +1161,18 @@ dependencies = [
 name = "erpx-operations-server"
 version = "0.1.0"
 dependencies = [
+ "erpx-agent-server",
  "erpx-platform-runtime-server",
  "erpx-platform-shared-server",
  "jiff",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
+ "tower",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -1292,6 +1297,7 @@ dependencies = [
  "hex",
  "ldap3_proto",
  "nix",
+ "reqwest",
  "rustls",
  "serde",
  "serde_json",
