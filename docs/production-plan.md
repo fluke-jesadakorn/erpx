@@ -37,20 +37,20 @@ Stable task IDs are `coordination.bootstrap`; `inventory.<owner>` and `migrate.<
 
 A native route switch alone is not a cutover. Every slice must name an owner for all three layers and include their paths in `allowedPaths`:
 
-1. **Owner package** — `packages/server-<owner>/src/**`.
-2. **Native client and route** — `packages/feature-<owner>/src/**` and the exact route path such as `packages/feature-<shell>/src/routes/api/v1/holdings/*/<capability>/**`.
-3. **Presenter/consumer** — only the `platform/workplace/src/routes/**` path that reads that payload.
+1. **Owner module** — `modules/<owner>/server/src/**`.
+2. **Native client and route** — the owner or shared client under `modules/<owner>/ui/src/**`, `platform/**`, or `products/**`, plus the exact route path under `apps/**/src/app/api/**`, `platform/workplace/src/routes/api/**`, or `products/*/ui/src/routes/api/**`.
+3. **Presenter/consumer** — only the exact `platform/workplace/src/routes/**` or owner presenter that reads that payload.
 
 A partial native client projection, or merging a few native fields over a retained TypeScript payload, is **not** cutover. The native service may already return the complete payload; the cost of cutover is finishing the Next transport and removing the TypeScript authority, not writing more Rust.
 
 ### Retirement KPI (mandatory at every milestone)
 
 ```bash
-git grep -I -o -E "INSERT INTO|DELETE FROM|UPDATE [a-z_]+ SET" HEAD \
-  -- ':(glob)packages/server-*/src/**/*.ts' | wc -l
+bun scripts/testing/ts-execution-kpi.ts
 ```
 
-- Baseline at `1399b44cf` (2026-11-12): `2,894` write statements across 561 TypeScript adapters.
+- The real layout is `modules/*/server/src/**/*.ts`; `packages/server-*` no longer exists, so the old grep-based KPI is retired.
+- Baseline at `8cd536312` (2026-11-29): **5,524** server TS files, **120** files importing `executeCommand`, **120** call files and **212** actual call sites. G5 requires the call-site count to reach **0** on the pushed candidate, not merely a lower SQL-literal count.
 - Every slice records a passed `retirement:ts-writes` check with `before`/`after` for its owner; `after` must be lower. A read-only slice that removes no writer records `retirement:ts-statements` (INSERT/UPDATE/DELETE/SELECT) with the same `before`/`after` shape and a strictly lower count.
 - A `migrate.*` packet that still records owner writers or reads must bind an existing `retire.<owner>*` task; the coordinator records `retireTaskId` and refuses the transition with `RETIRE_TASK_REQUIRED` otherwise. A packet whose own check already reaches `after: 0` needs no binding.
 - A `retire.*` task closes only with its latest retirement check at `after: 0`. A non-zero residual must be listed exactly in that check's `residual` array (`path`, `writes`, `removalTaskId`, `removalCondition`) and must sum to `after`; an unclassified residual fails `RETIREMENT_TARGET_REQUIRED`.
@@ -204,7 +204,7 @@ The user directed the native migration to close all 41 owners/206 catalogue work
 
 - Candidate history pushed to `origin/codex/rust-backend-migration`: `84d3a4ae9` (Finance production composition gated at source preparation with `FINANCE_PRODUCTION_RELEASE_REQUIRED`; Finance routes mount under the configured environment; every production command/read fails closed until an accepted Company production release exists — Finance-owner dependency, by contract) and `1afbd1f40` (bounded CRM account/activity owner checkpoint; CRM remains partial; TS runtime authoritative).
 - Finance handoffs/production composition are verified against the Finance contract; the dependency owner is not moved wholesale and no Finance owner scope ships in this batch. Field workflows keep the existing Count/Parts/Files/jobs/evidence; no requalification or acceptance is claimed.
-- Shared files (root `Cargo.toml`/`Cargo.lock`, `platform/composition`, registers, catalogues, contracts, docs/status, gateway, shared packages) are main-owned. Owners work only their `packages/server-<owner>`, `packages/feature-<owner>`, their tests and owner-local docs; they report shared-file needs. Main alone commits and pushes to `origin/codex/rust-backend-migration`; no force-push; remote SHA verified after each push.
+- Shared files (root `Cargo.toml`/`Cargo.lock`, `platform/composition`, registers, catalogues, contracts, docs/status, gateway, shared packages) are main-owned. Owners work only their `modules/<owner>/server/src`, `modules/<owner>/ui/src`, their tests and owner-local docs; they report shared-file needs. Main alone commits and pushes to `origin/codex/rust-backend-migration`; no force-push; remote SHA verified after each push.
 - Resource guards: at most one heavy build/link/Next build and one PostgreSQL/browser run at a time; local checks proceed while API waits; queue API separately from heavy work.
 - Owner assignments (independent of the Field/Finance critical path): CRM (continue the committed checkpoint), Operations, Quality, Procurement. Reviewer checks frozen diffs; verification organizes checks/DB/browser and reports; neither edits owner files.
 - Completion still requires all 41 owners/206 workflows, frontend/PDF/legacy retirement/final native integration/handoff, and a verified push; Docker/Dev Container/production preparation/performance/restore/rollback remain after this Goal. End-of-work availability keeps 3100/public dev hosts/SSO/PostgreSQL unchanged; staging and private production untouched.
