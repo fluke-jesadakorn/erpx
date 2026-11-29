@@ -2784,7 +2784,7 @@ fn records_command_terminal(state: &str) -> bool {
 /// Actions owned by this slice. Approval/routing, assignment, submit, repair and
 /// purchase fulfillment stay on the retained TypeScript path for now.
 pub const EMPLOYEE_REQUEST_SIMPLE_ACTIONS: &[&str] = &[
-    "comment", "start", "ask", "reply", "cancel",
+    "comment", "start", "ask", "reply", "cancel", "resolve",
 ];
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
@@ -2812,7 +2812,53 @@ struct ActPlan {
     routing_json: String,
     kind: String,
     items_json: String,
+    purchase_order_id: Option<String>,
     scope: RecordScope,
+}
+
+fn purchase_handoff_required() -> BusinessError {
+    BusinessError::invalid(
+        "PURCHASE_HANDOFF_REQUIRED",
+        "Link the approved purchase request to its purchase order before confirming fulfillment.",
+    )
+}
+
+/// Convert the retained `quantity` decimal string to thousandths without
+/// floating point. The request schema allows at most three fractional digits.
+fn quantity_milli(value: &str) -> Option<i64> {
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    if whole.is_empty() || whole.len() > 9 || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let whole: i64 = whole.parse().ok()?;
+    let fraction = match fraction {
+        Some(value) => {
+            if value.len() > 3 || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            format!("{value:0<3}").parse::<i64>().ok()?
+        }
+        None => 0,
+    };
+    whole.checked_mul(1000)?.checked_add(fraction)
+}
+
+/// Rewrite the owner read's D1-style placeholders for sqlx/PostgreSQL.
+fn placeholders(sql: &str) -> String {
+    let mut index = 0usize;
+    sql.chars()
+        .map(|character| {
+            if character == '?' {
+                index += 1;
+                format!("${index}")
+            } else {
+                character.to_string()
+            }
+        })
+        .collect()
 }
 
 struct ActEffects<'a, C> {
@@ -2863,6 +2909,7 @@ struct ActRequestRow {
     created_by: String,
     team_id: Option<String>,
     assignee_user_id: Option<String>,
+    purchase_order_id: Option<String>,
 }
 
 async fn act_row(
@@ -2870,11 +2917,11 @@ async fn act_row(
     id: &str,
     company: &str,
 ) -> Result<Option<ActRequestRow>, Error> {
-    let row: Option<(String, String, String, i64, String, Option<String>, Option<String>, String, String, String, String, String, Option<String>, Option<String>)> =
+    let row: Option<(String, String, String, i64, String, Option<String>, Option<String>, String, String, String, String, String, Option<String>, Option<String>, Option<String>)> =
         sqlx::query_as(
             "SELECT id,kind,state,version,title,branch_id,department_id,items_json,\
              routing_json,approval_json,requester_user_id,created_by,team_id,\
-             assignee_user_id \
+             assignee_user_id,purchase_order_id \
              FROM employee_requests WHERE id=$1 AND company_id=$2 FOR UPDATE",
         )
         .bind(id)
@@ -2897,6 +2944,7 @@ async fn act_row(
             created_by,
             team_id,
             assignee_user_id,
+            purchase_order_id,
         )| ActRequestRow {
             id,
             kind,
@@ -2912,6 +2960,7 @@ async fn act_row(
             created_by,
             team_id,
             assignee_user_id,
+            purchase_order_id,
         },
     ))
 }
@@ -3015,16 +3064,86 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             "start" => member && assignee && row.state == "queued",
             "ask" => member && assignee && row.state == "in_progress",
             "reply" => own && row.state == "waiting_requester",
-            "resolve" => {
-                member
-                    && assignee
-                    && row.state == "in_progress"
-                    && row.kind != "purchase"
-            }
+            "resolve" => member && assignee && row.state == "in_progress",
             _ => false,
         };
         if !allowed {
             return Err(action_forbidden().into());
+        }
+        if action == "resolve" && row.kind == "purchase" {
+            let order = row
+                .purchase_order_id
+                .as_deref()
+                .ok_or_else(purchase_handoff_required)?;
+            let items: Vec<serde_json::Value> = serde_json::from_str(&row.items_json)
+                .map_err(|_| BusinessError::invalid(
+                    "REQUEST_INVALID",
+                    "The request items are invalid.",
+                ))?;
+            let statement = erpx_procurement_server::public::native_procurement_read::read_statement(
+                erpx_procurement_server::public::native_procurement_read::RD_REQUEST_ALLOCATIONS,
+            )
+            .ok_or_else(unavailable)?;
+            let allocations: Vec<(i64, i64)> =
+                sqlx::query_as(sqlx::AssertSqlSafe(placeholders(&format!(
+                    "SELECT ordinal::bigint,allocated_milli::bigint FROM ({}) allocated",
+                    statement.sql
+                ))))
+                    .bind(&row.id)
+                    .fetch_all(&mut *connection)
+                    .await?;
+            let mut allocated = std::collections::BTreeMap::new();
+            for (ordinal, milli) in allocations {
+                allocated.insert(ordinal, milli);
+            }
+            for (index, item) in items.iter().enumerate() {
+                let quantity = item
+                    .get("quantity")
+                    .and_then(|value| value.as_str())
+                    .and_then(quantity_milli)
+                    .ok_or_else(|| {
+                        BusinessError::invalid(
+                            "REQUEST_INVALID",
+                            "The request item quantity is invalid.",
+                        )
+                    })?;
+                if quantity != allocated.get(&(index as i64)).copied().unwrap_or(0) {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "PURCHASE_ALLOCATION_INCOMPLETE",
+                        "Allocate every approved request quantity before confirming fulfillment.",
+                    )
+                    .into());
+                }
+            }
+            let orders: Vec<(String, String, i64)> = sqlx::query_as(
+                "SELECT o.id,o.state,o.version FROM commerce_orders o \
+                 WHERE o.company_id=$1 AND o.kind='purchase' \
+                   AND o.branch_id IS NOT DISTINCT FROM $2 \
+                   AND o.department_id IS NOT DISTINCT FROM $3 \
+                   AND (o.id=$4 OR EXISTS(SELECT 1 FROM procurement_request_orders l \
+                                          WHERE l.request_id=$5 AND l.order_id=o.id)) \
+                 ORDER BY o.id FOR SHARE OF o",
+            )
+            .bind(company)
+            .bind(row.branch_id.as_deref())
+            .bind(row.department_id.as_deref())
+            .bind(order)
+            .bind(&row.id)
+            .fetch_all(&mut *connection)
+            .await?;
+            if orders.is_empty()
+                || orders
+                    .iter()
+                    .any(|(_, state, _)| state != "fulfilled" && state != "invoiced")
+            {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "PURCHASE_NOT_RECEIVED",
+                    "Record completed receipt through every linked purchase order before confirming fulfillment.",
+                )
+                .into());
+            }
         }
         let to = match action {
             "cancel" => "cancelled".to_owned(),
@@ -3055,6 +3174,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             routing_json: row.routing_json,
             kind: row.kind,
             items_json: row.items_json,
+            purchase_order_id: row.purchase_order_id,
             scope: RecordScope {
                 company_id: company.to_owned(),
                 branch_id: row.branch_id,

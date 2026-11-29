@@ -285,6 +285,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
             ("request-ask", "in_progress", Some("team-1"), Some("fixture-a"), "other-user"),
             ("request-reply", "waiting_requester", Some("team-1"), Some("fixture-a"), "fixture-a"),
             ("request-comment", "in_progress", Some("team-1"), Some("fixture-a"), "other-user"),
+            ("request-resolve", "in_progress", Some("team-1"), Some("fixture-a"), "other-user"),
             ("request-foreign", "draft", None, None, "other-user"),
         ] {
             sqlx::query(sqlx::AssertSqlSafe(seed(id, state, team, assignee, requester)))
@@ -320,10 +321,35 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
         assert_eq!(replied.0.as_str(), json!({"id": "request-reply", "version": 2, "state": "in_progress"}).to_string());
         let commented = act("request-comment", "comment", "Waiting on IT", 1, "act:comment-1").await.unwrap();
         assert_eq!(commented.0.as_str(), json!({"id": "request-comment", "version": 2, "state": "in_progress"}).to_string());
-        let events: i64 = sqlx::query_scalar("SELECT count(*) FROM employee_request_events WHERE request_id LIKE 'request-%' AND action IN ('start','ask','reply','comment')").fetch_one(pool.raw()).await.unwrap();
-        assert_eq!(events, 4);
-        let notices: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-ask' AND user_id='other-user'").fetch_one(pool.raw()).await.unwrap();
-        assert_eq!(notices, 1);
+        let resolved = act("request-resolve", "resolve", "Access granted", 1, "act:resolve-1").await.unwrap();
+        assert_eq!(resolved.0.as_str(), json!({"id": "request-resolve", "version": 2, "state": "resolved"}).to_string());
+        let events: i64 = sqlx::query_scalar("SELECT count(*) FROM employee_request_events WHERE request_id LIKE 'request-%' AND action IN ('start','ask','reply','comment','resolve')").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(events, 5);
+        let notices: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id IN ('request-ask','request-resolve') AND user_id='other-user'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(notices, 2);
+        sqlx::query("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('company','company','company','Company',NULL,'company',NULL,'active'),('branch','branch','branch','Branch','company','company','branch','active') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES('party-p','company','supplier','SUP','Supplier','THB',0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES('warehouse-p','company','branch','WH','Warehouse')").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO commerce_products(id,company_id,sku,name,unit,price_minor,tax_bps,status,version) VALUES('product-p','company','SKU-P','Desk','each',1000,0,'active',1)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,subtotal_minor,tax_minor,state,version,created_by,created_at,updated_at) VALUES('order-p','company','branch',NULL,'purchase','PO-1','party-p','warehouse-p','THB','2026-01-01','2026-01-02',0,0,'fulfilled',1,'fixture-a',0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,branch_id,team_id,assignee_user_id,requester_user_id,created_by,purchase_order_id,version,evidence_version,created_at,updated_at) VALUES('request-purchase-fulfilled','company','purchase','purchasing','Buy desk','Need a desk','Office','normal','[{\"description\":\"Desk\",\"quantity\":\"2\",\"unit\":\"each\",\"estimatedCost\":\"100\"}]','THB','in_progress','branch','team-1','fixture-a','other-user','other-user','order-p',1,1,0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO procurement_rfqs(id,company_id,branch_id,department_id,warehouse_id,currency,title,demand_evidence,needed_date,status,created_by,version,created_at,updated_at,request_id,request_items_json,request_evidence_version) VALUES('rfq-p','company','branch',NULL,'warehouse-p','THB','Desk','evidence','2026-01-02','ordered','fixture-a',1,0,0,'request-purchase-fulfilled','[{\"description\":\"Desk\",\"quantity\":\"2\",\"unit\":\"each\",\"estimatedCost\":\"100\"}]',1)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO procurement_rfq_lines(id,rfq_id,product_id,description,unit,quantity_milli,ordinal,request_item_ordinal,request_quantity_milli,request_unit,request_units_per_product_unit_milli) VALUES('line-p','rfq-p','product-p','Desk','each',2000,0,0,2000,'each',1000)").execute(pool.raw()).await.unwrap();
+        let fulfilled = act("request-purchase-fulfilled", "resolve", "Desk received", 1, "act:purchase-fulfilled").await.unwrap();
+        assert_eq!(fulfilled.0.as_str(), json!({"id": "request-purchase-fulfilled", "version": 2, "state": "fulfilled"}).to_string());
+        for (id, order) in [("request-purchase-no-link", None), ("request-purchase-unreceived", Some("order-1"))] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,team_id,assignee_user_id,requester_user_id,created_by,purchase_order_id,version,evidence_version,created_at,updated_at) VALUES('{id}','company','purchase','purchasing','Buy desk','Need a desk','Office','normal','[]','THB','in_progress','team-1','fixture-a','fixture-a','fixture-a',{order},1,1,0,0)",
+                order = order.map(|value| format!("'{value}'")).unwrap_or_else(|| "NULL".into())
+            )))
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        }
+        let no_link = act("request-purchase-no-link", "resolve", "Bought it", 1, "act:purchase-link").await.unwrap_err();
+        assert_eq!(business(no_link).code, "PURCHASE_HANDOFF_REQUIRED");
+        let not_received = act("request-purchase-unreceived", "resolve", "Bought it", 1, "act:purchase-receive").await.unwrap_err();
+        assert_eq!(business(not_received).code, "PURCHASE_NOT_RECEIVED");
         let denied = act("request-foreign", "cancel", "", 1, "act:forbidden-1").await.unwrap_err();
         assert_eq!(business(denied).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
         let stale = act("request-start", "start", "", 1, "act:stale-1").await.unwrap_err();

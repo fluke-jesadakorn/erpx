@@ -150,6 +150,7 @@ export const NATIVE_EMPLOYEE_REQUEST_ACTIONS = [
   'ask',
   'reply',
   'cancel',
+  'resolve',
 ] as const;
 
 type ActInput = Readonly<{
