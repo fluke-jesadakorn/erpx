@@ -1,0 +1,240 @@
+//! Native Axum ingress for the Records employee-request draft save.
+//!
+//! Transport only: registered Host/Holding target, exact application origin,
+//! Idempotency-Key, bounded JSON body and business-error mapping. Account
+//! session, current Company/assignment context, owner validation, SQL and the
+//! command ledger stay in composition/Records behind the backend trait.
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, body::to_bytes, header, post, serde_json,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::{future::Future, pin::Pin, sync::Arc};
+
+const BODY_LIMIT: usize = 64 * 1024;
+const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
+const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
+
+pub type RecordsRequestsFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<(Value, Value), BusinessError>> + Send + 'a>>;
+
+pub trait RecordsRequestsBackend: Send + Sync {
+    fn save<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: Option<String>,
+        input: SaveEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a>;
+}
+
+pub struct RecordsRequestsTarget {
+    pub host: String,
+    pub holding_slug: String,
+    pub origin: String,
+    pub backend: Arc<dyn RecordsRequestsBackend>,
+}
+
+struct AppState {
+    targets: BTreeMap<(String, String), RecordsRequestsTarget>,
+}
+
+fn missing() -> BusinessError {
+    BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+}
+fn invalid() -> BusinessError {
+    BusinessError::invalid(
+        "REQUEST_INVALID",
+        "Use one bounded employee-request draft.",
+    )
+}
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin.",
+    )
+}
+fn status(kind: FailureKind) -> StatusCode {
+    match kind {
+        FailureKind::InvalidInput => StatusCode::UNPROCESSABLE_ENTITY,
+        FailureKind::Unauthenticated => StatusCode::UNAUTHORIZED,
+        FailureKind::Forbidden => StatusCode::FORBIDDEN,
+        FailureKind::NotFound => StatusCode::NOT_FOUND,
+        FailureKind::Conflict => StatusCode::CONFLICT,
+        FailureKind::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+fn error_response(error: BusinessError) -> Response {
+    (
+        status(error.kind),
+        Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+    )
+        .into_response()
+}
+fn bounded(body: Value) -> Response {
+    let mut response = (StatusCode::OK, Json(body)).into_response();
+    for (name, value) in [
+        (header::CACHE_CONTROL, "private, no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        response
+            .headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+fn unique<'a>(
+    headers: &'a HeaderMap,
+    name: HeaderName,
+) -> Result<Option<&'a str>, BusinessError> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        return Err(invalid());
+    }
+    first
+        .map(|value| value.to_str().map_err(|_| invalid()))
+        .transpose()
+}
+fn target<'a>(
+    state: &'a AppState,
+    headers: &HeaderMap,
+    slug: &str,
+) -> Result<&'a RecordsRequestsTarget, BusinessError> {
+    let host = unique(headers, header::HOST)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(missing)?;
+    state
+        .targets
+        .get(&(host.to_owned(), slug.to_owned()))
+        .ok_or_else(missing)
+}
+fn valid_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+}
+fn valid_origin(value: &str) -> bool {
+    value.strip_prefix("https://").is_some_and(|rest| {
+        !rest.is_empty()
+            && !rest
+                .bytes()
+                .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
+    })
+}
+
+async fn save(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    save_inner(state, holding_slug, Some(request_id), request).await
+}
+async fn create(
+    State(state): State<Arc<AppState>>,
+    Path(holding_slug): Path<String>,
+    request: Request,
+) -> Response {
+    save_inner(state, holding_slug, None, request).await
+}
+async fn save_inner(
+    state: Arc<AppState>,
+    holding_slug: String,
+    request_id: Option<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let key = unique(&headers, KEY_HEADER)?.ok_or_else(|| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Idempotency-Key is required.",
+            )
+        })?;
+        if key.is_empty() || key.len() > 180 || key.contains('\0') {
+            return Err(invalid());
+        }
+        if headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err(invalid());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let input: SaveEmployeeRequestInput =
+            serde_json::from_slice(&body).map_err(|_| invalid())?;
+        let (data, context) = target
+            .backend
+            .save(&host, &headers, request_id, input)
+            .await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
+pub fn records_requests_router(
+    targets: Vec<RecordsRequestsTarget>,
+) -> Result<Router, BusinessError> {
+    let mut configured = BTreeMap::new();
+    for target in targets {
+        if target.host.is_empty()
+            || !valid_slug(&target.holding_slug)
+            || !valid_origin(&target.origin)
+            || configured
+                .insert(
+                    (target.host.clone(), target.holding_slug.clone()),
+                    target,
+                )
+                .is_some()
+        {
+            return Err(BusinessError::invalid(
+                "RECORDS_REQUESTS_CONFIGURATION_INVALID",
+                "Use exact distinct registered Holding targets.",
+            ));
+        }
+    }
+    if configured.is_empty() {
+        return Err(BusinessError::invalid(
+            "RECORDS_REQUESTS_CONFIGURATION_INVALID",
+            "Use at least one registered Holding target.",
+        ));
+    }
+    Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests",
+            post(create),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests/{request_id}",
+            post(save),
+        )
+        .with_state(Arc::new(AppState {
+            targets: configured,
+        })))
+}

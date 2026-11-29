@@ -528,6 +528,46 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
         }
     }
 
+    /// Native employee-request draft save (create without an id, edit with one).
+    /// The Account session and current context headers are verified here; the
+    /// owner use case owns validation, policy, SQL and the command ledger.
+    pub async fn save_employee_request(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: Option<String>,
+        input: erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.write_request(headers)?;
+        let key = unique_request_header(headers, "idempotency-key")?
+            .ok_or_else(|| {
+                BusinessError::invalid(
+                    "COMMAND_KEY_REQUIRED",
+                    "Idempotency-Key is required.",
+                )
+            })?;
+        let key = CommandKey::new(key).map_err(|_| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Use a valid Idempotency-Key for this action.",
+            )
+        })?;
+        let (data, context, _) = self
+            .command
+            .save_employee_request_with_context(
+                host,
+                proof,
+                move || Ok(selection),
+                request_id,
+                input,
+                key,
+            )
+            .await
+            .map_err(business)?;
+        let data = serde_json::from_str(data.as_str()).unwrap_or(Value::Null);
+        Ok((data, context))
+    }
+
     fn write_request(
         &self,
         headers: &HeaderMap,
@@ -972,5 +1012,22 @@ mod guard_tests {
             block(registry.row_visible(&member, &row("finance"))).unwrap(),
             false
         );
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> crate::records_requests_http::RecordsRequestsBackend
+    for RecordsBackend<C>
+{
+    fn save<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: Option<String>,
+        input: erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.save_employee_request(headers, host, request_id, input)
+                .await
+        })
     }
 }

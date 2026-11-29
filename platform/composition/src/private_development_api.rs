@@ -3764,6 +3764,7 @@ async fn assemble_checked(
         let mut records_context_targets = Vec::new();
         let mut records_details_targets = Vec::new();
         let mut records_registry_targets = Vec::new();
+        let mut records_requests_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut legal_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -6591,6 +6592,14 @@ async fn assemble_checked(
                         backend: records_backend.clone(),
                     },
                 );
+                records_requests_targets.push(
+                    crate::records_requests_http::RecordsRequestsTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: records_backend.clone(),
+                    },
+                );
                 records_details_targets.push(
                     erpx_records_server::public::record_details_http::RecordsDetailsHttpTarget {
                         host: holding.host.clone(),
@@ -8946,6 +8955,14 @@ async fn assemble_checked(
                     records_registry_targets,
                 )
                 .map_err(|_| "PRIVATE_API_RECORDS_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !records_requests_targets.is_empty() {
+            router = router.merge(
+                crate::records_requests_http::records_requests_router(
+                    records_requests_targets,
+                )
+                .map_err(|_| "PRIVATE_API_RECORDS_REQUESTS_CONFIGURATION_INVALID")?,
             );
         }
         if !records_details_targets.is_empty() {

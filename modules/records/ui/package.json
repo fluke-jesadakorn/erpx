@@ -133,6 +133,7 @@
     "./lib/mention-read": "./src/lib/mention-read.ts",
     "./public/client": "./src/public/client.ts",
     "./adapters/server/native-records-command": "./src/adapters/server/native-records-command.ts",
+    "./adapters/server/native-employee-request-save": "./src/adapters/server/native-employee-request-save.ts",
     "./components/embedded-page-header": "./src/components/embedded-page-header.tsx"
   },
   "scripts": {

@@ -498,6 +498,11 @@ path = "../../tests/integration/shared.records/rust-record-write-postgres.test.r
 required-features = ["existing-business"]
 
 [[test]]
+name = "records_employee_request_save_postgres"
+path = "../../tests/integration/shared.records/rust-employee-request-save-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "support_sla_command_postgres"
 path = "../../tests/integration/support/rust-support-sla-command-postgres.test.rs"
 required-features = ["existing-business"]

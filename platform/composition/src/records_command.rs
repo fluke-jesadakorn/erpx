@@ -2123,3 +2123,584 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
             .await
     }
 }
+
+// ---------------------------------------------------------------------------
+// Native employee-request draft save (create/edit)
+// ---------------------------------------------------------------------------
+
+use erpx_records_server::public::employee_request_save::{
+    SaveEmployeeRequestInput, ValidatedSave, editable, record_id as request_record_id, validate,
+};
+use erpx_support_server::public::rfq_request_access::request_team_member;
+use erpx_support_server::public::service_teams::{
+    RecordScope, ServiceTeamActor, company_member, service_member, validate_service_scope,
+};
+
+fn request_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "REQUEST_LOCKED",
+        "Only the requester or preparer can edit an unsubmitted request.",
+    )
+}
+
+fn request_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "REQUEST_NOT_FOUND",
+        "Request not found.",
+    )
+}
+
+fn membership_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "MEMBERSHIP_REQUIRED",
+        "Current company membership is required.",
+    )
+}
+
+fn version_conflict_request() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "VERSION_CONFLICT",
+        "This request changed. Review the current version before saving.",
+    )
+}
+
+fn identity_locked() -> BusinessError {
+    BusinessError::invalid(
+        "REQUEST_IDENTITY_LOCKED",
+        "Request type and original service link cannot change.",
+    )
+}
+
+fn resource_link_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "RESOURCE_LINK_FORBIDDEN",
+        "Create a resource request from an active service job you handle or requested.",
+    )
+}
+
+fn requester_scope_required() -> BusinessError {
+    BusinessError::invalid(
+        "REQUESTER_SCOPE_REQUIRED",
+        "The requester needs access covering this location.",
+    )
+}
+
+fn engagement_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ENGAGEMENT_CHANGED",
+        "Start a new request for the current engagement.",
+    )
+}
+
+#[derive(Clone)]
+struct EmployeeRequestSources;
+
+impl erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation
+    for EmployeeRequestSources
+{
+    fn prepare<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+    ) -> erpx_platform_runtime_server::public::postgres::PgWorkFuture<'c, (), BusinessError>
+    {
+        Box::pin(async move {
+            sqlx::query(
+                "LOCK TABLE employee_requests,employee_request_events \
+                 IN SHARE ROW EXCLUSIVE MODE NOWAIT",
+            )
+            .execute(&mut *connection)
+            .await
+            .map_err(
+                erpx_platform_runtime_server::public::postgres::PersistenceError::pre_snapshot_lock_conflict,
+            )?;
+            Ok(())
+        })
+    }
+}
+
+struct CurrentRequest {
+    id: String,
+    kind: String,
+    state: String,
+    version: i64,
+    requester_user_id: String,
+    created_by: String,
+    parent_request_id: Option<String>,
+    engagement_id: Option<String>,
+    team_id: Option<String>,
+}
+
+async fn current_request(
+    connection: &mut PgConnection,
+    id: &str,
+    company: &str,
+) -> Result<Option<CurrentRequest>, Error> {
+    let row: Option<(String, String, String, i64, String, String, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as(
+            "SELECT id,kind,state,version,requester_user_id,created_by,\
+             parent_request_id,engagement_id,team_id \
+             FROM employee_requests WHERE id=$1 AND company_id=$2",
+        )
+        .bind(id)
+        .bind(company)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(row.map(
+        |(
+            id,
+            kind,
+            state,
+            version,
+            requester_user_id,
+            created_by,
+            parent_request_id,
+            engagement_id,
+            team_id,
+        )| CurrentRequest {
+            id,
+            kind,
+            state,
+            version,
+            requester_user_id,
+            created_by,
+            parent_request_id,
+            engagement_id,
+            team_id,
+        },
+    ))
+}
+
+#[derive(Clone)]
+struct SavePlan {
+    id: String,
+    version: i64,
+    requester: String,
+    engagement_id: Option<String>,
+    scope: RecordScope,
+}
+
+struct SaveEffects<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    clock: &'a C,
+    request_id: Option<&'a str>,
+    key: &'a str,
+    input: &'a SaveEmployeeRequestInput,
+    validated: ValidatedSave,
+    plan: Option<SavePlan>,
+}
+
+impl<C: Clock + Sync> PgOwnerCommandEffects for SaveEffects<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        if !connection.is_in_transaction() {
+            return Err(
+                erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                    "RECORDS_WRITE_TRANSACTION_REQUIRED",
+                )
+                .into(),
+            );
+        }
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        let company = actor.company_id.as_str();
+        if !company_member(connection, company, actor.user_id.as_str()).await? {
+            return Err(membership_required().into());
+        }
+        let workspace = self.current.selection().workspace();
+        let existing = if let Some(id) = self.request_id {
+            let row = current_request(connection, id, company)
+                .await?
+                .ok_or_else(request_not_found)?;
+            if row.requester_user_id != actor.user_id.as_str()
+                && row.created_by != actor.user_id.as_str()
+            {
+                return Err(request_forbidden().into());
+            }
+            if !editable(&row.state) {
+                return Err(request_forbidden().into());
+            }
+            if row.version != self.input.expected_version {
+                return Err(version_conflict_request().into());
+            }
+            if row.kind != self.input.kind
+                || row.parent_request_id.as_deref() != self.input.parent_request_id.as_deref()
+            {
+                return Err(identity_locked().into());
+            }
+            Some(row)
+        } else {
+            None
+        };
+        let mut requester = actor.user_id.as_str().to_owned();
+        if let Some(parent_id) = self.input.parent_request_id.as_deref() {
+            if existing.is_none() {
+                let parent: Option<(String, String, String, String, Option<String>)> =
+                    sqlx::query_as(
+                        "SELECT kind,state,requester_user_id,created_by,team_id \
+                         FROM employee_requests WHERE id=$1 AND company_id=$2",
+                    )
+                    .bind(parent_id)
+                    .bind(company)
+                    .fetch_optional(&mut *connection)
+                    .await?;
+                let (kind, state, requester_id, created_by, team_id) =
+                    parent.ok_or_else(resource_link_forbidden)?;
+                let member = match team_id.as_deref() {
+                    Some(team) => {
+                        request_team_member(connection, company, team, actor.user_id.as_str())
+                            .await?
+                    }
+                    None => false,
+                };
+                let own = requester_id == actor.user_id.as_str()
+                    || created_by == actor.user_id.as_str();
+                if kind != "service"
+                    || self.input.kind == "service"
+                    || (!member && !own)
+                    || records_command_terminal(&state)
+                {
+                    return Err(resource_link_forbidden().into());
+                }
+                requester = requester_id;
+            }
+        }
+        let branch_id = self
+            .input
+            .branch_id
+            .clone()
+            .or_else(|| workspace.branch_id.as_ref().map(|value| value.as_str().to_owned()));
+        let department_id = self.input.department_id.clone().or_else(|| {
+            workspace
+                .department_id
+                .as_ref()
+                .map(|value| value.as_str().to_owned())
+        });
+        let scope = RecordScope {
+            company_id: company.to_owned(),
+            branch_id: branch_id.clone(),
+            department_id: department_id.clone(),
+        };
+        let team_actor = ServiceTeamActor {
+            company_id: company.to_owned(),
+            branch_id: workspace.branch_id.as_ref().map(|value| value.as_str().to_owned()),
+            department_id: workspace
+                .department_id
+                .as_ref()
+                .map(|value| value.as_str().to_owned()),
+            user_id: actor.user_id.as_str().to_owned(),
+            assignment_id: actor.assignment_id.as_str().to_owned(),
+            role: actor.role.clone(),
+            holding_owner: actor.role == "holding_owner",
+        };
+        validate_service_scope(connection, &team_actor, &scope).await?;
+        if !service_member(connection, &scope, &requester).await? {
+            return Err(requester_scope_required().into());
+        }
+        let engagement_id = if self.input.kind == "purchase" {
+            let staff = erpx_people_payroll_server::public::staff_facts::active_staff(
+                connection, company, &requester,
+            )
+            .await
+            .map_err(PgTransactionError::Business)?;
+            let staff = staff.ok_or_else(|| {
+                BusinessError::invalid(
+                    "STAFF_LINK_REQUIRED",
+                    "Link the requester to an active People profile before creating this request.",
+                )
+            })?;
+            let _ = staff;
+            let value: Option<String> = sqlx::query_scalar(
+                "SELECT e.id FROM hr_people p \
+                 JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
+                 WHERE p.company_id=$1 AND p.user_id=$2 AND p.status='active' \
+                   AND p.merged_into_id IS NULL AND e.status='active' \
+                   AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') \
+                   AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) \
+                 ORDER BY e.start_date DESC,e.id LIMIT 1",
+            )
+            .bind(company)
+            .bind(&requester)
+            .fetch_optional(&mut *connection)
+            .await?;
+            value
+        } else {
+            None
+        };
+        if let Some(row) = existing.as_ref() {
+            if let (Some(current), Some(next)) = (row.engagement_id.as_deref(), engagement_id.as_deref())
+                && current != next
+            {
+                return Err(engagement_changed().into());
+            }
+        }
+        let version = existing
+            .as_ref()
+            .map(|row| row.version + 1)
+            .unwrap_or(1);
+        let id = existing
+            .as_ref()
+            .map(|row| row.id.clone())
+            .unwrap_or_else(|| {
+                self.request_id
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| request_record_id(self.key))
+            });
+        let result = CommandJson::from_serializable(&serde_json::json!({
+            "id": id,
+            "version": version,
+            "state": "draft",
+        }))?;
+        self.plan = Some(SavePlan {
+            id,
+            version,
+            requester,
+            engagement_id,
+            scope,
+        });
+        Ok(WorkflowOutput {
+            version,
+            result,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let plan = self.plan.as_ref().ok_or_else(unavailable)?;
+        let now = self.clock.now().get();
+        let changed = if self.request_id.is_some() {
+            sqlx::query(
+                "UPDATE employee_requests SET branch_id=$1,department_id=$2,category=$3,\
+                 title=$4,description=$5,location=$6,impact=$7,needed_date=$8,\
+                 items_json=$9,currency=$10,state='draft',blocked_reason=NULL,\
+                 approval_json='{}',version=$11,updated_at=$12 \
+                 WHERE id=$13 AND company_id=$14",
+            )
+            .bind(plan.scope.branch_id.as_deref())
+            .bind(plan.scope.department_id.as_deref())
+            .bind(&self.validated.category)
+            .bind(&self.validated.title)
+            .bind(&self.validated.description)
+            .bind(&self.validated.location)
+            .bind(&self.validated.impact)
+            .bind(self.validated.needed_date.as_deref())
+            .bind(&self.validated.items_json)
+            .bind(&self.validated.currency)
+            .bind(plan.version)
+            .bind(now)
+            .bind(&plan.id)
+            .bind(actor.company_id.as_str())
+            .execute(&mut *connection)
+            .await?
+            .rows_affected()
+        } else {
+            sqlx::query(
+                "INSERT INTO employee_requests(id,company_id,engagement_id,branch_id,\
+                 department_id,category,title,description,location,impact,needed_date,\
+                 items_json,currency,kind,requester_user_id,created_by,parent_request_id,\
+                 version,created_at,updated_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)",
+            )
+            .bind(&plan.id)
+            .bind(actor.company_id.as_str())
+            .bind(plan.engagement_id.as_deref())
+            .bind(plan.scope.branch_id.as_deref())
+            .bind(plan.scope.department_id.as_deref())
+            .bind(&self.validated.category)
+            .bind(&self.validated.title)
+            .bind(&self.validated.description)
+            .bind(&self.validated.location)
+            .bind(&self.validated.impact)
+            .bind(self.validated.needed_date.as_deref())
+            .bind(&self.validated.items_json)
+            .bind(&self.validated.currency)
+            .bind(&self.validated.kind)
+            .bind(&plan.requester)
+            .bind(actor.user_id.as_str())
+            .bind(self.validated.parent_request_id.as_deref())
+            .bind(plan.version)
+            .bind(now)
+            .bind(now)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected()
+        };
+        if changed != 1 {
+            return Err(version_conflict_request().into());
+        }
+        let evidence = serde_json::json!({
+            "fields": self.validated.wire(),
+            "requester": plan.requester,
+        });
+        sqlx::query(
+            "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\
+             action,actor_id,note,evidence_json,created_at) \
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(actor.company_id.as_str())
+        .bind(&plan.id)
+        .bind(plan.version)
+        .bind(if self.request_id.is_some() {
+            "edit"
+        } else {
+            "create"
+        })
+        .bind(actor.user_id.as_str())
+        .bind("")
+        .bind(evidence.to_string())
+        .bind(now)
+        .execute(&mut *connection)
+        .await?;
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let plan = self.plan.as_ref().ok_or_else(unavailable)?;
+        let row: Option<(String, i64, String)> = sqlx::query_as(
+            "SELECT company_id,version,state FROM employee_requests WHERE id=$1",
+        )
+        .bind(&plan.id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((company, version, state)) = row else {
+            return Err(version_conflict_request().into());
+        };
+        if company != actor.company_id.as_str()
+            || version != plan.version
+            || state != "draft"
+        {
+            return Err(version_conflict_request().into());
+        }
+        Ok(())
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
+    fn request_access() -> WorkAuthorizationRequest {
+        WorkAuthorizationRequest {
+            permission: "records.write".into(),
+            module: None,
+            destination: "requests".into(),
+            api: true,
+        }
+    }
+
+    /// Save one employee-request draft. `request_id` is `None` for create and
+    /// `Some` for edit; the caller owns the Account session, Idempotency-Key and
+    /// serializable unit. Receipt/audit/outbox come from the shared ledger.
+    pub async fn save_employee_request_with_context<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        request_id: Option<String>,
+        body: SaveEmployeeRequestInput,
+        key: CommandKey,
+    ) -> Result<(CommandJson, serde_json::Value, serde_json::Value), Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let validated = validate(body.clone())?;
+        if let Some(id) = request_id.as_deref()
+            && !valid_record_id(id)
+        {
+            return Err(BusinessError::invalid(
+                "REQUEST_INVALID",
+                "Provide a valid request id.",
+            )
+            .into());
+        }
+        let operation = if request_id.is_some() {
+            "employee.request.update"
+        } else {
+            "employee.request.create"
+        };
+        let record_id = request_id
+            .clone()
+            .unwrap_or_else(|| request_record_id(key.as_str()));
+        let wire = CommandJson::from_serializable(&validated.wire())?;
+        let request = WorkflowRequest {
+            key: key.as_str().to_owned(),
+            operation: operation.into(),
+            record_id,
+            input: wire,
+        };
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::request_access(),
+                EmployeeRequestSources,
+                move |connection, current| {
+                    let clock = clock.clone();
+                    let request = request.clone();
+                    let request_id = request_id.clone();
+                    let body = body.clone();
+                    let validated = validated.clone();
+                    Box::pin(async move {
+                        let mut authority = Authority {
+                            current,
+                            request: &request,
+                            clock: clock.as_ref(),
+                        };
+                        let mut ids = Ids;
+                        let mut effects = SaveEffects {
+                            current,
+                            clock: clock.as_ref(),
+                            request_id: request_id.as_deref(),
+                            key: request.key.as_str(),
+                            input: &body,
+                            validated,
+                            plan: None,
+                        };
+                        let mut ledger = PgCommandLedger::new(
+                            company_of(current),
+                            connection,
+                            &mut authority,
+                            clock.as_ref(),
+                            &mut ids,
+                        );
+                        let outcome = ledger.execute(&request, &mut effects).await?;
+                        Ok((outcome.result, crate::records::context_value(current), serde_json::json!({})))
+                    })
+                },
+            )
+            .await
+    }
+}
+
+fn company_of(current: &AuthorizedWorkContext) -> CompanyId {
+    current.selection().workspace().company_id.clone()
+}
+
+fn records_command_terminal(state: &str) -> bool {
+    erpx_records_server::public::employee_request_save::terminal(state)
+}

@@ -12,7 +12,8 @@ import { holdingResources } from "../../../../../../../../../runtime/server/src/
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
 import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
-import {listEmployeeRequests,saveEmployeeRequest,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {listEmployeeRequests,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(_request: Request, context: Context) {
   try {
@@ -52,21 +53,13 @@ export async function POST(request: Request, context: Context) {
       { write } = await holdingResources(actor.holdingId),
       { key, input } = await serviceCommandBody(request);
     let data;
-    if (path.length === 0)
-      data = await saveEmployeeRequest(
-        write,
+    if (path.length <= 1)
+      data = await nativeEmployeeRequestSave(
         actor,
-        null,
+        path.length === 0 ? null : path[0],
         employeeRequestSchema.parse(input),
         key,
-      );
-    else if (path.length === 1)
-      data = await saveEmployeeRequest(
-        write,
-        actor,
-        path[0],
-        employeeRequestSchema.parse(input),
-        key,
+        request.headers.get("cookie"),
       );
     else if (path.length === 2 && path[1] === "ai") {
       const env = await runtimeEnv();

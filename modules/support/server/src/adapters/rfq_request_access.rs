@@ -41,3 +41,25 @@ pub async fn rfq_request_team_name(
             .await?,
     )
 }
+
+/// Exact `teamHandlers` membership predicate for a Records request team.
+/// Support owns the active team and member row; the caller still supplies the
+/// Records-owned request/relationship decision in the same unit.
+pub async fn request_team_member(
+    c: &mut PgConnection,
+    company: &str,
+    team_id: &str,
+    user_id: &str,
+) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM service_team_members m \
+         JOIN service_teams t ON t.id=m.team_id AND t.company_id=m.company_id AND t.active=1 \
+         WHERE t.id=$1 AND t.company_id=$2 AND m.user_id=$3 LIMIT 1",
+    )
+    .bind(team_id)
+    .bind(company)
+    .bind(user_id)
+    .fetch_optional(c)
+    .await?
+    .is_some())
+}

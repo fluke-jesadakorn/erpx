@@ -248,6 +248,7 @@ pub mod quality_work_context_read;
 pub mod records;
 #[cfg(any(feature = "existing-business", feature = "records-command"))]
 pub mod records_command;
+pub mod records_requests_http;
 pub mod routine_commands;
 pub mod routine_editor_staff;
 #[cfg(feature = "existing-business")]
