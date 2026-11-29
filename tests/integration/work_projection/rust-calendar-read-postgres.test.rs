@@ -8,15 +8,17 @@
 mod fixture;
 
 use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgUnitOfWork, TransactionOptions, load_migrations, migrate_database,
+    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
+    load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use erpx_work_projection_server::public::calendar_read::{
     CalendarReadCommand, READ_60, READ_61, READ_62, READ_63, READ_64, READ_65, READ_66, READ_67,
     execute_calendar_read,
 };
 use erpx_work_projection_server::public::owner_write::{
-    OwnerWriteCommand, PgOwnerWrite, WP_CAL_APPOINTMENT_STATUS, execute_owner_write,
+    OwnerWriteCommand, PgOwnerWrite, WP_CAL_APPOINTMENT_STATUS, WP_DAILY_PLAN_WRITE,
+    execute_owner_write,
 };
 use erpx_work_projection_server::public::calendar_read_tail::CalendarReadTail;
 use serde_json::{Value, json};
@@ -551,6 +553,72 @@ async fn calendar_command_executes_in_the_holding_write_pool() {
                 .await
                 .unwrap();
         assert_eq!(receipts, 1);
+    })
+    .await;
+}
+
+/// The native daily-plan upsert is version-guarded in SQL. A stale expected
+/// version must fail with 409 in Rust and must not commit the receipt/ledger.
+#[tokio::test]
+async fn stale_daily_plan_version_conflicts_without_a_receipt() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        sqlx::query(
+            "INSERT INTO staff_daily_plans(company_id,user_id,plan_date,items_json,version,last_command_id,updated_at) \
+             VALUES('co-1','user-1','2026-01-01','[]',1,'old-command',1000)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let error = PgUnitOfWork::new(pool.clone())
+            .run::<(), BusinessError, _>(TransactionOptions::default(), |connection| {
+                Box::pin(async move {
+                    let mut write = PgOwnerWrite::new(&mut *connection);
+                    let command = OwnerWriteCommand {
+                        kind: WP_DAILY_PLAN_WRITE,
+                        values: &[
+                            json!("co-1"),
+                            json!("user-1"),
+                            json!("2026-01-01"),
+                            json!("[]"),
+                            json!(2),
+                            json!("wp-daily-plan:stale"),
+                            json!(2000),
+                            json!(0),
+                        ],
+                        company_id: "co-1",
+                        actor_id: "user-1",
+                        now: 2000,
+                    };
+                    execute_owner_write(&mut write, &command, "wp-daily-plan:stale").await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.kind, FailureKind::Conflict);
+                assert_eq!(error.code, "DAILY_PLAN_VERSION_CONFLICT");
+            }
+            other => panic!("expected a business conflict, got {:?}", other),
+        }
+
+        let version: i64 = sqlx::query_scalar(
+            "SELECT version FROM staff_daily_plans WHERE company_id='co-1' AND user_id='user-1' AND plan_date='2026-01-01'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(version, 1);
+        let receipts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM command_receipts WHERE command_id='work-owner-write:wp_daily_plan_write:wp-daily-plan:stale'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(receipts, 0);
     })
     .await;
 }

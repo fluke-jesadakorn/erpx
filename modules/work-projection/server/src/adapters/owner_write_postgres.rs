@@ -19,7 +19,7 @@ use crate::domain::owner_write_registry::{
     WP_WORK_ITEM_UPSERT, reading, returning,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Value, json};
 use sqlx::{Connection, Database, PgConnection, Postgres, Row, query::Query};
 
@@ -168,9 +168,30 @@ impl OwnerWritePort for PgOwnerWrite<'_> {
             })
             .unwrap_or(Value::Null)
         } else {
-            bind_all(sqlx::query(sql), command.values)
+            // Replay before upsert: a repeated Idempotency-Key already has its
+            // receipt, so it must no-op rather than re-run the version guard
+            // against the advanced version and report a false conflict.
+            if command.kind == WP_DAILY_PLAN_WRITE {
+                let receipt_id = format!("work-owner-write:{}:{}", command.kind, key);
+                let replay = sqlx::query("SELECT 1 FROM command_receipts WHERE command_id=$1")
+                    .bind(&receipt_id)
+                    .fetch_optional(&mut *self.connection)
+                    .await?;
+                if replay.is_some() {
+                    return Ok(Value::Null);
+                }
+            }
+            let outcome = bind_all(sqlx::query(sql), command.values)
                 .execute(&mut *self.connection)
                 .await?;
+            // The version-guarded upsert no-ops on a stale plan; fail before the ledger.
+            if command.kind == WP_DAILY_PLAN_WRITE && outcome.rows_affected() == 0 {
+                return Err(OwnerWriteError::from(BusinessError::new(
+                    FailureKind::Conflict,
+                    "DAILY_PLAN_VERSION_CONFLICT",
+                    "The daily plan changed. Reload it before saving.",
+                )));
+            }
             Value::Null
         };
 
