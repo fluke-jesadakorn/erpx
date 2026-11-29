@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16842,
+    "revision": 16844,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231186,6 +231186,50 @@
           "nextAction": "Delete the now-unused TS actOnEmployeeRequest/saveEmployeeRequest writer after test/fixture migration; records KPI then 0."
         },
         "nextAction": "Delete the now-unused TS actOnEmployeeRequest/saveEmployeeRequest writer after test/fixture migration; records KPI then 0."
+      },
+      {
+        "id": "retire.records.employee-request-writer",
+        "owner": "records",
+        "title": "Retire the TypeScript employee-request writer",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/records/server/src",
+          "tests/support/helpers/engineering-service-hospitality-attachment-owners.ts",
+          "tests/integration/people_payroll/employee-services.test.ts",
+          "tests/integration/procurement/purchase-to-payment.test.ts",
+          "tests/integration/shared.commands/spending-approvals.test.ts",
+          "tests/integration/shared.work/work-review.test.ts",
+          "tests/integration/shared.attachments/specialized-attachment-adapters.test.ts",
+          "tests/integration/shared.requests/request-experience.test.ts",
+          "tests/integration/organization/department-authority.test.ts",
+          "tests/unit/shared.records/record-services.test.ts",
+          "scripts/local/browser-simulation.ts",
+          "fixtures/pms/builders/hospitality-browser-demo.ts"
+        ],
+        "resources": [
+          "lane:records-employee-request-writer"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-records-writer",
+          "claimedAt": "2026-11-29T21:35:33.205Z",
+          "heartbeatAt": "2026-11-29T21:35:33.205Z",
+          "expiresAt": "2026-11-29T22:05:33.205Z",
+          "generation": 239
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Migrate the remaining test/fixture callers to direct SQL seeds or native clients, delete the 11-file TS employee-request writer, and drop Records executeCommand 1->0."
       }
     ],
     "migrationProgress": {
@@ -231194,11 +231238,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2499,
+      "totalPackets": 2500,
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 167,
         "integrating": 0,
         "migrated": 381,
@@ -231208,7 +231252,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T21:35:08.620Z",
+    "updatedAt": "2026-11-29T21:35:33.209Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
