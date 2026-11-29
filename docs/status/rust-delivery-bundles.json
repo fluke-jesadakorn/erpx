@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16719,
+    "revision": 16727,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal4",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T15:43:37.662Z",
-      "heartbeatAt": "2026-11-29T15:43:37.662Z",
-      "expiresAt": "2026-11-29T16:13:37.663Z",
+      "heartbeatAt": "2026-11-29T16:05:26.210Z",
+      "expiresAt": "2026-11-29T16:35:26.210Z",
       "generation": 235,
       "tokenHash": "8d64053d18cb4144ea7de2bb39a793576e9fd4c2e7dbac2b67de0780a314e675"
     },
@@ -229604,6 +229604,145 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Employee-request list/detail and request-AI remain TypeScript; the read subagent is working list/detail at 575d08165."
+      },
+      {
+        "id": "migrate.records.employee-request-list-detail",
+        "owner": "records",
+        "title": "Native employee-request list/detail reads",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_read.rs",
+          "platform/composition/src/records.rs",
+          "platform/composition/src/records_requests_http.rs",
+          "modules/records/ui/src/adapters/server/native-employee-request-read.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/requests/[[...path]]/route.ts",
+          "tests/integration/shared.records/rust-employee-request-read-postgres.test.rs"
+        ],
+        "resources": [
+          "owner:records",
+          "owner:support",
+          "owner:identity_access",
+          "owner:files"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal4",
+          "agentId": "opencode-worker-listdetail",
+          "claimedAt": "2026-11-29T16:08:57.884Z",
+          "heartbeatAt": "2026-11-29T16:08:57.884Z",
+          "expiresAt": "2026-11-29T16:38:57.884Z",
+          "generation": 235
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker builds the native GET detail/list port; lead reviews and mounts it."
+      },
+      {
+        "id": "migrate.records.employee-request-ai",
+        "owner": "records",
+        "title": "Native request-AI queue/status and drain provider",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_request_ai.rs",
+          "platform/composition/src/records_request_ai_provider.rs"
+        ],
+        "resources": [
+          "lane:records-ai",
+          "owner:agent",
+          "owner:workflow"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal4",
+          "agentId": "opencode-worker-ai",
+          "claimedAt": "2026-11-29T16:10:08.220Z",
+          "heartbeatAt": "2026-11-29T16:10:08.220Z",
+          "expiresAt": "2026-11-29T16:40:08.220Z",
+          "generation": 235
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker builds queue/status/provider in new files; lead mounts routes and wires the drain job."
+      },
+      {
+        "id": "migrate.records.employee-request-attachments",
+        "owner": "records",
+        "title": "Native request attachment binding",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src",
+          "modules/records/ui/src",
+          "tests/integration/shared.records"
+        ],
+        "resources": [
+          "owner:records",
+          "owner:files"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "Native ActEmployeeRequestInput has no attachmentSetIds and the Files binding port is not composed for request submit/resolve. Audit found no current UI call site; engineering attachment fixtures still rely on the TS binding.",
+        "handoff": null,
+        "nextAction": "Compose the Files attachment binding for employee_request submit/resolve and add attachmentSetIds to the native input, then prove with a PostgreSQL test."
+      },
+      {
+        "id": "remove.records.employee-request-ts",
+        "owner": "records",
+        "title": "Delete replaced employee-request TS writers",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [
+          "migrate.records.employee-request-attachments",
+          "migrate.records.employee-request-list-detail",
+          "migrate.records.employee-request-ai"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/records/server/src",
+          "fixtures",
+          "tests",
+          "scripts"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "TS save/act application is still imported by 49 files (fixtures, integration tests, legal/commerce/work-projection adapters). Removing it requires moving those consumers to the native harness or retiring them.",
+        "handoff": null,
+        "nextAction": "After attachments/list/detail/AI are native, move the 49 importers off the TS employee-request application, then delete application/adapters/public files and their source-text tests."
       }
     ],
     "migrationProgress": {
@@ -229626,7 +229765,7 @@
       }
     },
     "lastCoordinatorGeneration": 235,
-    "updatedAt": "2026-11-29T16:04:00.318Z",
+    "updatedAt": "2026-11-29T16:10:08.224Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
