@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16792,
+    "revision": 16793,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230571,7 +230571,7 @@
         "resources": [
           "lane:operations-staff-ts-writer"
         ],
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "claim": {
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-staff-ts",
@@ -230580,14 +230580,43 @@
           "expiresAt": "2026-11-29T20:15:13.563Z",
           "generation": 238
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "26ccfaa429aad13d9b9744e7462ab733b9e89996",
+        "implementedCommit": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+        "lastPushedSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+        "checks": [
+          {
+            "sourceSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "Types generated successfully"
+          },
+          {
+            "sourceSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "operations callSites 2->1, executeCommand 2->1; TOTAL 197->196"
+          },
+          {
+            "sourceSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+            "command": "cargo check -p erpx-operations-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+            "command": "bun scripts/testing/test.ts integration tests/integration/operations/staff-work.test.ts tests/integration/commercial/provider-legacy-grants.test.ts",
+            "result": "blocked",
+            "detail": "environment: INVALID_SSO_TRANSACTION, NATIVE_WORKFLOW_READ_UNAVAILABLE, NativeCommercialOwnerReadError, native People Payroll clock unavailable; 3197 returns 404 for /api/v1/companies/.../workflow/wave3-command. The new fixture case passed."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Delete the unused TS saveLevel/assignLevel/setDepartmentHead functions and the executeCommand wiring; keep listLevels/staffSettings/levelChangeStatements reads; replace test-only appointments with a fixture helper. KPI operations 2->1."
+        "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
       }
     ],
     "migrationProgress": {
@@ -230600,8 +230629,8 @@
       "migratedPackets": 380,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 1,
-        "ready_for_integration": 161,
+        "in_progress": 0,
+        "ready_for_integration": 162,
         "integrating": 0,
         "migrated": 380,
         "blocked": 1932,
@@ -230610,7 +230639,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:45:13.568Z",
+    "updatedAt": "2026-11-29T19:53:18.483Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
