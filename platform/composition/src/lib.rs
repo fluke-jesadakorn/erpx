@@ -251,6 +251,14 @@ pub mod records_command;
 pub mod records_requests_http;
 pub mod records_request_ai;
 pub mod records_request_ai_provider;
+#[cfg(feature = "private-field-api")]
+pub mod finance_root_r3;
+#[cfg(feature = "private-field-api")]
+pub mod platform_layouts_r3;
+#[cfg(feature = "private-field-api")]
+pub mod attestation_r3;
+#[cfg(feature = "private-field-api")]
+pub mod media_r3;
 pub mod staff_settings;
 pub mod routine_commands;
 pub mod routine_editor_staff;
