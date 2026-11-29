@@ -162,11 +162,19 @@ impl<'c> PgOwnerWrite<'c> {
                 .await?;
             }
             "listing_create" => {
-                sqlx::query(
+                // values: [id, channelId, productId, title, currency, priceMinor,
+                //          createdBy, createdAt, updatedAt, moneyJson]
+                let company = self.company.clone();
+                let changed = sqlx::query(
                     "INSERT INTO ecommerce_listings\
                      (id,channel_id,product_id,title,currency,price_minor,status,created_by,\
                      reviewed_by,version,created_at,updated_at) \
-                     VALUES($1,$2,$3,$4,$5,$6,'draft',$7,NULL,1,$8,$9) ON CONFLICT(id) DO NOTHING",
+                     SELECT $1,$2,$3,$4,$5,$6,'draft',$7,NULL,1,$8,$9 \
+                     WHERE EXISTS(SELECT 1 FROM ecommerce_channels \
+                                  WHERE id=$2 AND company_id=$10 AND status='active') \
+                       AND EXISTS(SELECT 1 FROM commerce_products \
+                                  WHERE id=$3 AND company_id=$10 AND status='active') \
+                     ON CONFLICT(id) DO NOTHING",
                 )
                 .bind(s(v, 0)?)
                 .bind(s(v, 1)?)
@@ -177,8 +185,27 @@ impl<'c> PgOwnerWrite<'c> {
                 .bind(s(v, 6)?)
                 .bind(n(v, 7)?)
                 .bind(n(v, 8)?)
+                .bind(&company)
                 .execute(&mut *self.connection)
-                .await?;
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_LISTING_SOURCE_CHANGED",
+                        "Listing requires an active channel and product.",
+                    )
+                    .into());
+                }
+                let money = self.money.clone().ok_or_else(unavailable)?;
+                let snapshot: Vec<Value> =
+                    serde_json::from_str(v[9].as_str().ok_or_else(invalid)?)
+                        .map_err(|_| invalid())?;
+                if snapshot.len() != 12
+                    || snapshot.first().and_then(Value::as_str) != Some(company.as_str())
+                {
+                    return Err(invalid().into());
+                }
+                money.insert(&mut *self.connection, &snapshot).await?;
             }
             "cart_create" => {
                 // An open cart requires the active channel and customer party

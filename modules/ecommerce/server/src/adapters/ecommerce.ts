@@ -6,12 +6,11 @@ import type {Row} from '@erpx/commerce-server/public/commerce';
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
-import {quoteMoney,snapshotMoney} from '@erpx/finance-server/public/company-money';
-import { isTransactionalSqlDatabase, type SqlDatabase, type SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
+import {quoteMoney} from '@erpx/finance-server/public/company-money';
+import { isTransactionalSqlDatabase, type SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {changeOrderReservation,orderSchema,requestCommerceReturn,returnRequestSchema,saveOrder,transitionOrder} from '@erpx/commerce-server/public/commerce';
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import { createEcommerceApplication, type EcommerceRepository } from "@erpx/ecommerce-server/application/commerce";
@@ -22,7 +21,7 @@ import {channelSchema} from '@erpx/ecommerce-server/domain/channel';
 import {listingSchema,cartSchema,lineSchema,checkoutSchema,actionSchema} from '@erpx/ecommerce-server/domain/commerce';
 import {requireEcommercePurchasedRead,ecommercePurchaseControls,withEcommercePurchasedCommand,type EcommercePurchaseCommand} from '@erpx/ecommerce-server/adapters/purchase-boundary';
 import {nativeEcommerceOwnerWrite,NativeEcommerceWave2Error,type EcommerceOwnerWriteKind} from '@erpx/ecommerce-server/adapters/native-wave2';
-import { ecommerceExistsGuard, ecommerceOrderedList, ecommerceListingChannelRow } from './read-tail-sql';
+import { ecommerceOrderedList, ecommerceListingChannelRow } from './read-tail-sql';
 import { nativeWorkspaceLists, nativeWorkspaceRows } from './native-lane-39/client';
 import { nativeDetailLinks } from './native-detail-links/client';
 /** Single fail-closed bridge to the owner axum command router. No SQL, no fallback. */
@@ -41,12 +40,6 @@ function access(a: WorkContext, write = false) {
 }
 const cartScope = "c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)";
 function scopeValues(a:WorkContext){return [a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];}
-const activeChannelAssertion = ecommerceExistsGuard("ecommerce_channels", "id=? AND company_id=? AND status='active'");
-/** r10: one parameterized projection-existence guard; the product and party
- *  callers rebuild byte-identically. Text only: binds and locks unchanged.
- *  r19: composed from the shared r14 exists frame, byte-identically. */
-const activeProjectionAssertion = (source: string, alias: string, predicate: string) =>
-  ecommerceExistsGuard(`(${source}) ${alias}`, `id=? AND company_id=? AND ${predicate}`);
 /** r11: one parameterized source-row read; the channel, cart-line and
  *  fulfillment-link callers rebuild byte-identically. Text only: binds and
  *  locks unchanged. r24: routes all three outputs through the shared
@@ -58,7 +51,7 @@ const checkoutRow = (projection: string, lock = '') =>
   ecommerceOrderedList(projection, `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id`, `x.id=? AND ${cartScope}${lock}`);
 
 function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction: boolean): EcommerceRepository {
- type MoneyFacts = { currencyScale: number; amountUnits: string; usdUnits: string; rateId: string | null; usedLatestFallback: boolean; capturedAt: number; statement?: SqlStatement };
+ type MoneyFacts = { currencyScale: number; amountUnits: string; usdUnits: string; rateId: string | null; usedLatestFallback: boolean; capturedAt: number };
  let money: MoneyFacts | undefined;
  return {
   ...(canStartTransaction && isTransactionalSqlDatabase(write) ? { transaction: <Result>(action: (repository: EcommerceRepository) => Promise<Result>) => commerceOwnerTransaction(write,a,tx => action(bindRepository(tx, a, false))) } : {}),
@@ -92,39 +85,15 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
    return { id: command.id, status: "draft", version: 1 };
   },
   functionalCurrency: () => ecommerceCurrencyConfiguration(write, a.companyId),
-  async prepareMoney(input) { money = await snapshotMoney(write, a, input); },
   async prepareQuote(input) { money = await quoteMoney(write, a, input); },
   async createListing(command, now) {
-   const { input: i, id, operation: op, key } = command;
-   if (!money?.statement) throw new Error("ECOMMERCE_MONEY_NOT_PREPARED");
-  return executeCommand(
-    write,
-    a,
-    key,
-    op,
-    i,
-    id,
-    1,
-    { id, status: "draft", version: 1 },
-    [
-      money.statement,
-      assertion(
-        write,
-        key,
-        "channel",
-        activeChannelAssertion,
-        [i.channelId, a.companyId],
-      ),
-      assertion(
-        write,
-        key,
-        "product",
-        activeProjectionAssertion(commerceProjectionSources.commerce_products, "commerce_products", "status='active'"),
-        [i.productId, a.companyId],
-      ),
-    ],
-  );
-  await nativeWrite('listing.create', [id, i.channelId, i.productId, i.title, i.currency, decimalToMinor(i.price), a.userId, now, now], id, a, key);
+   const { input: i, id, key } = command;
+   if (!money) throw new Error("ECOMMERCE_MONEY_NOT_PREPARED");
+   // The native write guards the active channel/product and commits the Finance
+   // unit-price snapshot with the listing in one serializable unit.
+   const snapshot = [a.companyId,"ecommerce_listing",id,"unit_price",new Date(now).toISOString().slice(0,10),i.currency,money.currencyScale,money.amountUnits,money.usdUnits,money.rateId,money.usedLatestFallback,money.capturedAt];
+   await nativeWrite('listing.create', [id, i.channelId, i.productId, i.title, i.currency, decimalToMinor(i.price), a.userId, now, now, JSON.stringify(snapshot)], id, a, key);
+   return { id, status: "draft", version: 1 };
   },
   warehouse: id => ecommerceWarehouse(write, a, id),
   async createCart(command, warehouse, now) {

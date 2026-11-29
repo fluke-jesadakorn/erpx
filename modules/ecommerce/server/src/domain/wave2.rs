@@ -28,7 +28,7 @@ pub struct OwnerWrite {
 pub fn kind_spec(kind: &str) -> Option<(&'static str, usize, &'static str)> {
     Some(match kind {
         "channel.create" => ("channel_create", 8, CHANNEL_RECORD_TYPE),
-        "listing.create" => ("listing_create", 9, LISTING_RECORD_TYPE),
+        "listing.create" => ("listing_create", 10, LISTING_RECORD_TYPE),
         "cart.create" => ("cart_create", 11, CART_RECORD_TYPE),
         "cart.add-line" => ("cart_add_line", 10, CART_RECORD_TYPE),
         "cart.version-bump" => ("cart_version_bump", 2, CART_RECORD_TYPE),

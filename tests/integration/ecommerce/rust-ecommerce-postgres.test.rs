@@ -1165,3 +1165,126 @@ fn wave2_cart_add_line_guards_and_commits_quote_evidence_atomically() {
         );
     }));
 }
+
+#[test]
+fn wave2_listing_create_guards_and_commits_unit_price_evidence_atomically() {
+    with_database(|pool| Box::pin(async move {
+        setup(&pool).await;
+        let money = json!([
+            "company",
+            "ecommerce_listing",
+            "listing-new",
+            "unit_price",
+            "2026-01-01",
+            "THB",
+            2,
+            "2500",
+            "70",
+            null,
+            false,
+            NOW.get()
+        ])
+        .to_string();
+        run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "listing.create",
+                "recordId": "listing-new",
+                "values": [
+                    "listing-new", "channel-active", "product-2", "New listing",
+                    "THB", 2500, "owner", NOW.get(), NOW.get(), money
+                ],
+            }),
+            "wave2-listing-ok",
+        )
+        .await
+        .unwrap();
+        let status: String = sqlx::query_scalar(
+            "SELECT status FROM ecommerce_listings WHERE id='listing-new'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(status, "draft");
+        assert_eq!(
+            count(&pool, "money_transaction_snapshots", "source_type='ecommerce_listing' AND source_id='listing-new' AND amount_kind='unit_price'").await,
+            1
+        );
+
+        let draft_money = money.replace("listing-new", "listing-draft-created");
+        let draft = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "listing.create",
+                "recordId": "listing-draft-created",
+                "values": [
+                    "listing-draft-created", "channel-draft", "product-1", "Draft listing",
+                    "THB", 2500, "owner", NOW.get(), NOW.get(), draft_money
+                ],
+            }),
+            "wave2-listing-draft",
+        )
+        .await;
+        assert_eq!(
+            business(draft.unwrap_err()).code,
+            "ECOMMERCE_LISTING_SOURCE_CHANGED"
+        );
+        assert_eq!(
+            count(&pool, "ecommerce_listings", "id='listing-draft-created'").await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "money_transaction_snapshots",
+                "source_id='listing-draft-created'"
+            )
+            .await,
+            0
+        );
+
+        sqlx::query("UPDATE commerce_products SET status='archived' WHERE id='product-2'")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let product_money = money.replace("listing-new", "listing-inactive-product");
+        let inactive = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "listing.create",
+                "recordId": "listing-inactive-product",
+                "values": [
+                    "listing-inactive-product", "channel-active", "product-2",
+                    "Inactive product", "THB", 1000, "owner", NOW.get(), NOW.get(), product_money
+                ],
+            }),
+            "wave2-listing-product",
+        )
+        .await;
+        assert_eq!(
+            business(inactive.unwrap_err()).code,
+            "ECOMMERCE_LISTING_SOURCE_CHANGED"
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "ecommerce_listings",
+                "id='listing-inactive-product'"
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "money_transaction_snapshots",
+                "source_id='listing-inactive-product'"
+            )
+            .await,
+            0
+        );
+    }));
+}

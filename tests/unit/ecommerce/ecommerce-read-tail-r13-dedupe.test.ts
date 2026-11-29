@@ -49,8 +49,7 @@ describe('Ecommerce read-tail r13 checkout-row read family', () => {
 
   test('r1-r12 helpers, scope-row call count and checkout locks are untouched', () => {
     for (const token of [
-      'activeChannelAssertion',
-      'activeProjectionAssertion', 'readSource', 'cartScope',
+      'readSource', 'cartScope',
       'FOR UPDATE OF x,c,o',
       'lock ? " FOR UPDATE" : ""',
     ]) {

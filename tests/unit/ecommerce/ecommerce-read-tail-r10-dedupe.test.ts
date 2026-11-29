@@ -25,13 +25,13 @@ describe('Ecommerce read-tail r10 projection-existence guard family', () => {
     expect(activeProjectionAssertion(financeProjectionSources.finance_parties, 'finance_parties', "kind='customer' AND status='active'")).toBe(head.party);
   });
 
-  test('family is defined once and the product call site remains; the party guard moved to Rust', () => {
-    expect(src.match(/const activeProjectionAssertion = /g) ?? []).toHaveLength(1);
-    expect(src.match(/activeProjectionAssertion\(/g) ?? []).toHaveLength(1);
-    expect(src.match(/activeProjectionAssertion\(commerceProjectionSources\.commerce_products, "commerce_products", "status='active'"\)/g) ?? []).toHaveLength(1);
-    expect(src).not.toContain('activeProjectionAssertion(financeProjectionSources.finance_parties');
-    expect(src.includes("EXISTS(SELECT 1 FROM (${commerceProjectionSources.commerce_products}) commerce_products")).toBe(false);
-    expect(src.includes("EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_parties}) finance_parties")).toBe(false);
+  test('the product and channel guards moved to the native listing write', () => {
+    expect(src).not.toContain('activeProjectionAssertion');
+    expect(src).not.toContain('activeChannelAssertion');
+    const rust = readFileSync(resolve(srcRoot, 'adapters/wave2_postgres.rs'), 'utf8');
+    expect(rust).toContain("WHERE id=$2 AND company_id=$10 AND status='active'");
+    expect(rust).toContain("WHERE id=$3 AND company_id=$10 AND status='active'");
+    expect(rust).toContain('snapshot.len() != 12');
   });
 
   test('composed guards stay read-only EXISTS(SELECT 1 ...) with unchanged binds', () => {
@@ -44,7 +44,7 @@ describe('Ecommerce read-tail r10 projection-existence guard family', () => {
 
   test('r1-r9 helpers and checkout locks are untouched', () => {
     for (const token of [
-      'activeChannelAssertion', 'cartScope',
+      'cartScope',
       'FOR UPDATE OF x,c,o',
       'lock ? " FOR UPDATE" : ""',
     ]) {

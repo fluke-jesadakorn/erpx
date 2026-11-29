@@ -14,7 +14,6 @@ export type EcommerceRepository = {
   workspace(): Promise<{ channels: Row[]; listings: Row[]; carts: Row[]; checkouts: Row[]; products: Row[]; parties: Row[]; warehouses: Row[] }>;
   createChannel(command: ChannelCommand, now: number): Promise<Record<string, unknown>>;
   functionalCurrency(): Promise<{ currency: string; base_currency: string } | null>;
-  prepareMoney(input: { sourceType: string; sourceId: string; amountKind: string; transactionDate: string; currency: string; currencyScale: number; amountUnits: string }): Promise<void>;
   prepareQuote(input: { sourceType: string; sourceId: string; amountKind: string; transactionDate: string; currency: string; currencyScale: number; amountUnits: string }): Promise<void>;
   createListing(command: EcommerceCommand<ListingInput>, now: number): Promise<Record<string, unknown>>;
   warehouse(id: string): Promise<Row | null>;
@@ -61,7 +60,7 @@ export function createEcommerceApplication(ports: {
     const prior = await repository.replay(command); if (prior) return prior;
     await requireFunctionalCurrency(repository, input.currency);
     const now = ports.clock.now();
-    await repository.prepareMoney({ sourceType: "ecommerce_listing", sourceId: command.id, amountKind: "unit_price", transactionDate: new Date(now).toISOString().slice(0, 10), currency: input.currency, currencyScale: 2, amountUnits: String(decimalToMinor(input.price)) });
+    await repository.prepareQuote({ sourceType: "ecommerce_listing", sourceId: command.id, amountKind: "unit_price", transactionDate: new Date(now).toISOString().slice(0, 10), currency: input.currency, currencyScale: 2, amountUnits: String(decimalToMinor(input.price)) });
     return repository.createListing(command, now);
   }
   async function createCart(raw: unknown, key: string) {

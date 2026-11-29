@@ -109,7 +109,7 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(ecommerce).toContain('FOR UPDATE OF x,c,o');
     expect(ecommerce).toContain('lock ? " FOR UPDATE" : ""');
     expect(ecommerce).toContain('nativeWrite(');
-    for (const token of ['activeChannelAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
+    for (const token of ['readSource', 'checkoutRow', 'cartScope']) {
       expect(ecommerce).toContain(token);
     }
     // The retired open-cart assertion and cart lock now live in the native owner adapter.

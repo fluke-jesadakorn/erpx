@@ -54,9 +54,9 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(po.match(/const checkoutSyncGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
     expect(po.match(/const checkoutReturnGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
     expect(src).not.toContain('ecommerceExistsGuard(table, "id=? AND version=? AND status=?');
-    expect(src).toContain('ecommerceExistsGuard(`(${source}) ${alias}`, `id=? AND company_id=? AND ${predicate}`)');
-    // Checkout, review and listing-current guards moved to the native wave2 SQL: 6 -> 2.
-    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(2);
+    expect(src).not.toContain('activeProjectionAssertion');
+    // Checkout, review, listing-current and listing-source guards moved to the native wave2 SQL.
+    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(0);
     // The retired TS guards now live in the native owner adapter.
     const rust = read('adapters/wave2_postgres.rs');
     expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
@@ -97,7 +97,7 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
     expect(src).toContain('nativeWrite(');
-    for (const token of ['activeChannelAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
+    for (const token of ['readSource', 'checkoutRow', 'cartScope']) {
       expect(src).toContain(token);
     }
     // The retired cart lock now lives in the native owner adapter.
