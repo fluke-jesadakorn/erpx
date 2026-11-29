@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16910,
+    "revision": 16913,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231758,8 +231758,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
-        "lastPushedSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+        "implementedCommit": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+        "lastPushedSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -231918,6 +231918,41 @@
             "result": "passed",
             "before": 89,
             "after": 85
+          },
+          {
+            "sourceSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+            "command": "cargo check -p erpx-finance-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+            "command": "cargo test -p erpx-collaboration-server --lib notification_statement",
+            "result": "passed",
+            "detail": "19/19"
+          },
+          {
+            "sourceSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+            "command": "bun run test:unit -- tests/unit/finance/finance-vat-services.test.ts",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "108053e39cb31be5c305b1a7c1e54eb59cf48ade",
+            "command": "retirement:ts-writes finance.tax-package",
+            "result": "passed",
+            "before": 85,
+            "after": 80
           }
         ],
         "retainedLegacy": [],
@@ -231925,12 +231960,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-29T23:52:56.430Z",
+          "at": "2026-11-29T23:57:20.615Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Intercompany pairs and tax-entry prepare/review cut; Finance 89->85. Next: tax-package prepare/approve/export/file compound kinds, then assets/refunds/instruments."
+          "nextAction": "VAT package family cut; Finance 85->80. Next: vat-correction compound family, then assets/refunds/instruments."
         },
-        "nextAction": "Intercompany pairs and tax-entry prepare/review cut; Finance 89->85. Next: tax-package prepare/approve/export/file compound kinds, then assets/refunds/instruments."
+        "nextAction": "VAT package family cut; Finance 85->80. Next: vat-correction compound family, then assets/refunds/instruments."
       }
     ],
     "migrationProgress": {
@@ -231953,7 +231988,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T23:52:56.434Z",
+    "updatedAt": "2026-11-29T23:57:20.619Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
