@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
@@ -18,7 +18,6 @@ const helper = read('organization-column-alias-families.ts');
 const legalScope = read('legal-people-scope.ts');
 const collaborationHome = read('collaboration-home-sources.ts');
 const staffDefaults = read('staff-defaults.ts');
-const denial = read('private-file-denial-sources.ts');
 const organization = read('organization.ts');
 
 describe('Organization read-tail r26 column/alias-parameterized families', () => {
@@ -86,8 +85,7 @@ describe('Organization read-tail r26 column/alias-parameterized families', () =>
     expect(staffDefaults).not.toContain('SELECT coalesce(max(version),0) version FROM');
     expect(staffDefaults.split('maxVersionSource(').length - 1).toBe(2);
     expect(staffDefaults.split('staffLevelNumberSource(').length - 1).toBe(1);
-    expect(denial).not.toContain('(SELECT jsonb_agg(to_jsonb(node) ORDER BY node.id)');
-    expect(denial.split('denialAggregateClause(').length - 1).toBe(2);
+    expect(existsSync(resolve(adapters, 'private-file-denial-sources.ts'))).toBe(false);
     expect(organization).not.toContain("SELECT version,person_id FROM department_heads WHERE");
     expect(organization).not.toContain("SELECT branch_id,slug FROM organization_nodes WHERE");
     expect(organization).not.toContain("SELECT level_number FROM staff_levels WHERE company_id=? AND id=? AND active=1");
