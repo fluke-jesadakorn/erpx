@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16749,
+    "revision": 16754,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal5",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T17:14:16.613Z",
-      "heartbeatAt": "2026-11-29T17:18:14.807Z",
-      "expiresAt": "2026-11-29T17:48:14.807Z",
+      "heartbeatAt": "2026-11-29T17:24:42.111Z",
+      "expiresAt": "2026-11-29T17:54:42.111Z",
       "generation": 236,
       "tokenHash": "a7c16947fc7bd35162008d78aadc3f8227c67551f106f57d2815a30146554c20"
     },
@@ -230023,13 +230023,97 @@
           "lane:operations-handover-ack",
           "owner:collaboration"
         ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "a3a73508dab81d95cead4be94bcfb17de85e07f8",
+        "implementedCommit": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+        "lastPushedSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+        "checks": [
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "cargo test -p erpx-platform-composition --test native_handover_ack_postgres --features existing-business",
+            "result": "passed",
+            "detail": "1/1 recipient-only, version mismatch, replay, cross-company and atomic rollback"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "detail": "85/85"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "cargo check -p erpx-platform-composition --features existing-business && cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "cargo test -p erpx-platform-composition --test native_handover_ack_postgres --features existing-business",
+            "result": "passed",
+            "detail": "1/1 recipient-only, version mismatch, replay, cross-company and atomic rollback"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "detail": "85/85"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "cargo check -p erpx-platform-composition --features existing-business && cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Route is native. PMS and tests remain in migrate.operations.handover-ack-pms."
+      },
+      {
+        "id": "migrate.operations.handover-ack-pms",
+        "owner": "operations",
+        "title": "Move PMS handover acknowledgement to native",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [
+          "migrate.operations.handover-ack"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/pms/home-api.ts",
+          "modules/pms/server/src/application/home-api.ts",
+          "modules/operations/ui/src/adapters/server/native-handover-ack.ts",
+          "modules/operations/server/src/adapters/handover.ts",
+          "modules/operations/server/src/application/handover.ts",
+          "modules/operations/server/src/public/handover.ts",
+          "modules/operations/server/src/domain/handover.ts",
+          "tests/integration/operations/handover.test.ts",
+          "tests/integration/operations/staff-work.test.ts",
+          "tests/integration/pms/pms.test.ts",
+          "tests/integration/collaboration/social-beta.test.ts",
+          "tests/unit/pms/pms-application.test.ts"
+        ],
+        "resources": [
+          "lane:operations-handover-ack-pms"
+        ],
         "status": "in_progress",
         "claim": {
           "runId": "run-20261129-leadfinal5",
-          "agentId": "opencode-worker-handover",
-          "claimedAt": "2026-11-29T17:24:24.749Z",
-          "heartbeatAt": "2026-11-29T17:24:24.749Z",
-          "expiresAt": "2026-11-29T17:54:24.749Z",
+          "agentId": "opencode-worker-handover-pms",
+          "claimedAt": "2026-11-29T17:51:54.589Z",
+          "heartbeatAt": "2026-11-29T17:51:54.589Z",
+          "expiresAt": "2026-11-29T18:21:54.589Z",
           "generation": 236
         },
         "baseSha": null,
@@ -230039,7 +230123,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Worker mounts the native ACK writer with an atomic ledger insert; lead registers the test target and reviews."
+        "nextAction": "Worker switches PMS home to the native helper and removes the TS writer after tests migrate."
       }
     ],
     "migrationProgress": {
@@ -230062,7 +230146,7 @@
       }
     },
     "lastCoordinatorGeneration": 236,
-    "updatedAt": "2026-11-29T17:24:32.658Z",
+    "updatedAt": "2026-11-29T17:51:54.593Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
