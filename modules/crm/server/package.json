@@ -56,7 +56,6 @@
     "./application/analytics": "./src/application/analytics.ts",
     "./application/leads": "./src/application/leads.ts",
     "./application/identities": "./src/application/identities.ts",
-    "./application/activities": "./src/application/activities.ts",
     "./domain/analytics": "./src/domain/analytics.ts",
     "./domain/leads": "./src/domain/leads.ts",
     "./domain/crm-forecast": "./src/domain/crm-forecast.ts",

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 import {
@@ -344,10 +344,8 @@ describe('native PMS document point-read retirement', () => {
     expect(PMS_RD_DOCUMENT_SNAPSHOT).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     const source = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
     expect(source).not.toContain('pms_rd_document_by_id');
-    const entrypoint = await readFile(new URL('../../../modules/pms/server/src/adapters/entrypoint-queries.ts', import.meta.url), 'utf8');
-    expect(entrypoint).not.toContain('pmsDocumentQueries');
-    expect(entrypoint).not.toContain('db.prepare');
-    expect(entrypoint).not.toContain('SELECT * FROM pms_documents WHERE id=?');
+    const entrypoint = new URL('../../../modules/pms/server/src/adapters/entrypoint-queries.ts', import.meta.url);
+    await expect(access(entrypoint)).rejects.toThrow();
 
     const details = await readFile(new URL('../../../modules/pms/server/src/adapters/pms/record-details.ts', import.meta.url), 'utf8');
     expect(details).toContain('PMS_RD_DOCUMENT_SNAPSHOT');
@@ -570,16 +568,12 @@ describe('native PMS attachment read-source image retirement', () => {
   });
 });
 
-const relatedPostingsSql = "SELECT DISTINCT pp.journal_id FROM pms_postings pp JOIN pms_records r ON r.id=pp.record_id AND r.property_id=pp.property_id\n    WHERE pp.property_id=? AND r.kind='entry' AND r.data_json::jsonb->>'guestAccountId'=(SELECT guest_account_id FROM pms_documents WHERE id=?)";
-
 describe('native PMS document related-postings read retirement', () => {
   it('removes the TypeScript plan/execute authority for related postings', async () => {
     const source = await readFile(new URL('../../../modules/pms/server/src/adapters/native-pms-read.ts', import.meta.url), 'utf8');
     expect(source).not.toContain('pms_rd_document_related_postings');
-    const entrypoint = await readFile(new URL('../../../modules/pms/server/src/adapters/entrypoint-queries.ts', import.meta.url), 'utf8');
-    expect(entrypoint).not.toContain('nativePmsReadAll');
-    expect(entrypoint).not.toContain('db.prepare');
-    expect(entrypoint).not.toContain(relatedPostingsSql);
+    const entrypoint = new URL('../../../modules/pms/server/src/adapters/entrypoint-queries.ts', import.meta.url);
+    await expect(access(entrypoint)).rejects.toThrow();
     const presentation = await readFile(new URL('../../../modules/pms/server/src/adapters/presentation-queries.ts', import.meta.url), 'utf8');
     expect(presentation).not.toContain('pmsDocumentQueries');
   });
