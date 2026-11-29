@@ -543,6 +543,10 @@ impl DevelopmentApiConfiguration {
         self.policy.account_host.as_str()
     }
 
+    pub(crate) fn environment(&self) -> &str {
+        &self.environment
+    }
+
     pub(crate) fn product_hosts(&self) -> Vec<String> {
         self.policy
             .products
@@ -737,6 +741,8 @@ fn direct_development_database(url: &str) -> Result<RuntimeDatabase, &'static st
             | "erpx_dev_h002_read"
             | "erpx_dev_h003_write"
             | "erpx_dev_h003_read"
+            | "erpx_dev_h004_write"
+            | "erpx_dev_h004_read"
     );
     if !matches!(endpoint.scheme(), "postgres" | "postgresql")
         || endpoint.host_str() != Some("127.0.0.1")
@@ -876,6 +882,8 @@ impl DevelopmentApiConfiguration {
             || doc.transport != "direct-loopback"
             || if profile == Profile::Test {
                 !(1..=3).contains(&doc.holdings.len())
+            } else if profile == Profile::Development {
+                !(2..=4).contains(&doc.holdings.len())
             } else {
                 !(2..=3).contains(&doc.holdings.len())
             }
@@ -1111,10 +1119,18 @@ impl DevelopmentApiConfiguration {
         }
         let two_ids = BTreeSet::from(["h001".to_owned(), "h002".to_owned()]);
         let three_ids = BTreeSet::from(["h001".to_owned(), "h002".to_owned(), "h003".to_owned()]);
+        let four_ids = BTreeSet::from([
+            "h001".to_owned(),
+            "h002".to_owned(),
+            "h003".to_owned(),
+            "h004".to_owned(),
+        ]);
         let valid_ids = if contributor || browser_loopback {
             ids == three_ids
         } else if profile == Profile::Test {
             ids == BTreeSet::from(["h001".to_owned()]) || ids == two_ids || ids == three_ids
+        } else if profile == Profile::Development {
+            ids == two_ids || ids == three_ids || ids == four_ids
         } else {
             ids == two_ids || ids == three_ids
         };
@@ -1131,6 +1147,10 @@ impl DevelopmentApiConfiguration {
             || (ids.contains("h003")
                 && !holdings.iter().any(|h| {
                     h.registration.holding_id.as_str() == "h003" && h.registration.slug == "erpx"
+                }))
+            || (ids.contains("h004")
+                && !holdings.iter().any(|h| {
+                    h.registration.holding_id.as_str() == "h004" && h.registration.slug == "ezze"
                 }))
         {
             return Err("EXACT_H001_H002_RESOURCES_REQUIRED");
@@ -3509,6 +3529,8 @@ async fn assemble_checked(
         let catalogue = Arc::new(
             current_package_catalogue().map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
         );
+        let finance_package_mode = crate::finance_root_r3::finance_purchase_mode(config.environment())
+            .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
         let mut targets = Vec::new();
         let mut revenue_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -3880,6 +3902,7 @@ async fn assemble_checked(
         let mut bank_targets = Vec::new();
         let mut generic_payment_targets = Vec::new();
         let mut bank_workspace_targets = Vec::new();
+        let mut finance_root_targets = Vec::new();
         #[cfg(feature = "finance-field-write")]
         let mut invoice_post_targets = Vec::new();
         #[cfg(feature = "finance-field-write")]
@@ -6108,6 +6131,21 @@ async fn assemble_checked(
                         ),
                     ),
                 });
+                finance_root_targets.push(crate::finance_root_r3::FinanceRootTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                    service: Arc::new(crate::finance_root_r3::FinanceRootService::new(
+                        authorizer.clone(),
+                        crate::finance_root_r3::FinanceRootConfiguration::new(
+                            holding.registration.holding_id.clone(),
+                            company.clone(),
+                            catalogue.clone(),
+                            finance_package_mode,
+                        )
+                        .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
+                        Arc::new(SharedClock(clock.clone())),
+                    )),
+                });
                 #[cfg(feature = "existing-business")]
                 brand_targets.push(crate::brand_identity_http::BrandIdentityTarget {
                     host: holding.host.clone(),
@@ -7132,6 +7170,17 @@ async fn assemble_checked(
                     bank_workspace_targets,
                 )
                 .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !finance_root_targets.is_empty() {
+            router = router.merge(
+                crate::finance_root_r3::finance_root_router(
+                    config.policy.clone(),
+                    config.holdings_registry.clone(),
+                    Arc::new(FinanceJournalReadScopeHeaders),
+                    finance_root_targets,
+                )
+                .map_err(|_| "PRIVATE_API_FINANCE_ROOT_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -8451,12 +8500,45 @@ async fn assemble_checked(
                 .collect::<Result<Vec<_>, &'static str>>()?;
             router = router.merge(
                 crate::native_session_context::session_context_router_for_holdings(
-                    entries,
+                    entries.clone(),
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
                     clock.clone(),
                 )
                 .map_err(|_| "PRIVATE_API_SESSION_CONTEXT_INVALID")?,
+            );
+            let identity_targets = entries
+                .iter()
+                .map(|(host, slug, holding_id, inspector)| {
+                    let lease = crate::native_session_context::session_context_lease_for_holdings(
+                        vec![(host.clone(), slug.clone(), holding_id.clone(), inspector.clone())],
+                        config.policy.clone(),
+                        Arc::new(FinanceJournalReadScopeHeaders),
+                    )
+                    .map_err(|_| "PRIVATE_API_IDENTITY_LANE44_INVALID")?;
+                    Ok::<_, &'static str>((
+                        erpx_identity_access_server::public::native_lane_44::LaneTarget {
+                            host: host.clone(),
+                            holding_slug: slug.clone(),
+                            origin: format!("https://{host}"),
+                        },
+                        Arc::new(
+                            erpx_identity_access_server::public::native_lane_44::PgAssignmentsActiveBackend::new(
+                                lease,
+                                clock.clone(),
+                            ),
+                        )
+                            as Arc<
+                                dyn erpx_identity_access_server::public::native_lane_44::NativeRouteBackend,
+                            >,
+                    ))
+                })
+                .collect::<Result<Vec<_>, &'static str>>()?;
+            router = router.merge(
+                erpx_identity_access_server::public::native_lane_44::router_for_holdings(
+                    identity_targets,
+                )
+                .map_err(|_| "PRIVATE_API_IDENTITY_LANE44_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]

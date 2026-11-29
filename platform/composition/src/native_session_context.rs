@@ -131,7 +131,7 @@ impl WorkScopeLease for SessionContextLease {
 
 /// Build the loopback context router from exact Holding entries. Each entry is
 /// `(host, holding_slug, holding_id, inspector)`; the host must be unique.
-pub fn session_context_router_for_holdings(
+pub fn session_context_lease_for_holdings(
     entries: Vec<(
         String,
         String,
@@ -140,14 +140,12 @@ pub fn session_context_router_for_holdings(
     )>,
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
-    clock: Arc<dyn Clock + Send + Sync>,
-) -> Result<Router, BusinessError> {
-    let mut targets = Vec::with_capacity(entries.len());
+) -> Result<Arc<dyn WorkScopeLease>, BusinessError> {
     let mut lease = BTreeMap::new();
-    for (host, holding_slug, holding_id, inspector) in entries {
+    for (host, _, holding_id, inspector) in entries {
         if lease
             .insert(
-                host.clone(),
+                host,
                 Entry {
                     holding_id,
                     inspector,
@@ -160,18 +158,32 @@ pub fn session_context_router_for_holdings(
                 "Use exact distinct loopback Holding targets.",
             ));
         }
-        targets.push(SessionContextTarget {
-            host,
-            holding_slug,
-        });
     }
-    session_context_router(
-        targets,
-        Arc::new(SessionContextLease {
-            policy,
-            scopes,
-            entries: lease,
-        }),
-        clock,
-    )
+    Ok(Arc::new(SessionContextLease {
+        policy,
+        scopes,
+        entries: lease,
+    }))
+}
+
+pub fn session_context_router_for_holdings(
+    entries: Vec<(
+        String,
+        String,
+        String,
+        Arc<HoldingWorkContextInspector>,
+    )>,
+    policy: Arc<AccountPolicy>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    clock: Arc<dyn Clock + Send + Sync>,
+) -> Result<Router, BusinessError> {
+    let targets = entries
+        .iter()
+        .map(|(host, holding_slug, _, _)| SessionContextTarget {
+            host: host.clone(),
+            holding_slug: holding_slug.clone(),
+        })
+        .collect();
+    let lease = session_context_lease_for_holdings(entries, policy, scopes)?;
+    session_context_router(targets, lease, clock)
 }
