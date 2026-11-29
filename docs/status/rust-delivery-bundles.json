@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16727,
+    "revision": 16730,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "All employee-request writes (save/submit/actions/decisions/repair) are native at 575d08165. Remaining: list/detail reads (subagent in progress) and request-AI."
+        "nextAction": "Native list/detail reads are live at 797f8bc2f and the request-AI queue/status core at ad6528440. Remaining: mount AI routes + native drain job, switch the AI Next branches, then remove the TS employee-request/request-AI applications and their 49 importers."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229628,23 +229628,40 @@
           "owner:identity_access",
           "owner:files"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal4",
-          "agentId": "opencode-worker-listdetail",
-          "claimedAt": "2026-11-29T16:08:57.884Z",
-          "heartbeatAt": "2026-11-29T16:08:57.884Z",
-          "expiresAt": "2026-11-29T16:38:57.884Z",
-          "generation": 235
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "done",
+        "claim": null,
+        "baseSha": "35b915caaf4a7ec51afb8ddf08bfc84a963b498a",
+        "implementedCommit": "797f8bc2f0a31ceccc909db504b935445f8245b2",
+        "lastPushedSha": "797f8bc2f0a31ceccc909db504b935445f8245b2",
+        "checks": [
+          {
+            "sourceSha": "797f8bc2f0a31ceccc909db504b935445f8245b2",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_read_postgres --features existing-business",
+            "result": "passed",
+            "detail": "2/2 own draft/queued detail + visible list, outsider 404, out-of-scope Forbidden"
+          },
+          {
+            "sourceSha": "797f8bc2f0a31ceccc909db504b935445f8245b2",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "9/9"
+          },
+          {
+            "sourceSha": "797f8bc2f0a31ceccc909db504b935445f8245b2",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "797f8bc2f0a31ceccc909db504b935445f8245b2",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Worker builds the native GET detail/list port; lead reviews and mounts it."
+        "nextAction": "Awaiting-approval approvers are derived from the saved pool plus department policy or the step workflow role; fresh departmentStepEligible/spendingStepCandidates revalidation remains a follow-up."
       },
       {
         "id": "migrate.records.employee-request-ai",
@@ -229676,11 +229693,29 @@
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
-        "checks": [],
+        "checks": [
+          {
+            "sourceSha": "ad6528440c6d5f3638f4b6a2698a6228b0f55c3c",
+            "command": "cargo test -p erpx-platform-composition --test records_request_ai_queue_status_postgres --features existing-business",
+            "result": "passed",
+            "detail": "2/2 queue/status parity and version/text errors"
+          },
+          {
+            "sourceSha": "ad6528440c6d5f3638f4b6a2698a6228b0f55c3c",
+            "command": "cargo test -p erpx-platform-composition --lib",
+            "result": "passed",
+            "detail": "37/37 incl. provider simulation/real-mode/validation"
+          },
+          {
+            "sourceSha": "ad6528440c6d5f3638f4b6a2698a6228b0f55c3c",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Worker builds queue/status/provider in new files; lead mounts routes and wires the drain job."
+        "nextAction": "Queue/status core is at ad6528440. Mount routes and wire the native drain job, then switch the Next AI branches and delete the TS AI application. Real mode needs an HTTP client and quota/feature ports."
       },
       {
         "id": "migrate.records.employee-request-attachments",
@@ -229765,7 +229800,7 @@
       }
     },
     "lastCoordinatorGeneration": 235,
-    "updatedAt": "2026-11-29T16:10:08.224Z",
+    "updatedAt": "2026-11-29T16:32:19.458Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
