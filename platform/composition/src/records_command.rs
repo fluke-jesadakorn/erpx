@@ -2785,6 +2785,7 @@ fn records_command_terminal(state: &str) -> bool {
 /// purchase fulfillment stay on the retained TypeScript path for now.
 pub const EMPLOYEE_REQUEST_SIMPLE_ACTIONS: &[&str] = &[
     "comment", "start", "ask", "reply", "cancel", "resolve", "assign", "confirm", "reopen",
+    "link-order",
 ];
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
@@ -2800,6 +2801,8 @@ pub struct ActEmployeeRequestInput {
     pub assignee_user_id: Option<String>,
     #[serde(default)]
     pub team_id: Option<String>,
+    #[serde(default)]
+    pub purchase_order_id: Option<String>,
 }
 
 #[derive(Clone)]
@@ -2820,6 +2823,8 @@ struct ActPlan {
     kind: String,
     items_json: String,
     purchase_order_id: Option<String>,
+    link: Option<(String, Option<String>)>,
+    evidence_version: i64,
     scope: RecordScope,
 }
 
@@ -3084,6 +3089,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
                 actor.user_id.as_str() == row.requester_user_id
                     && ["resolved", "fulfilled"].contains(&row.state.as_str())
             }
+            "link-order" => member && assignee && row.kind == "purchase" && row.state == "in_progress",
             _ => false,
         };
         if !allowed {
@@ -3124,6 +3130,89 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
                 .into());
             }
             assign_target = Some(target.to_owned());
+        }
+        let mut link = None;
+        let mut link_order = None;
+        if action == "link-order" {
+            if self.current.beta() {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "BETA_CAPABILITY_UNAVAILABLE",
+                    "Purchasing execution is unavailable in this beta workspace.",
+                )
+                .into());
+            }
+            self.current.require_permission("commerce.purchase")?;
+            let order_id = self
+                .input
+                .purchase_order_id
+                .as_deref()
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| {
+                    BusinessError::invalid("ORDER_REQUIRED", "Choose a purchase order.")
+                })?;
+            let quotations: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM procurement_rfqs WHERE request_id=$1 AND status<>'cancelled'",
+            )
+            .bind(&row.id)
+            .fetch_one(&mut *connection)
+            .await?;
+            let quotation: Option<(String, Option<String>)> = sqlx::query_as(
+                "SELECT id,order_id FROM procurement_rfqs WHERE request_id=$1 AND order_id=$2 AND status='ordered'",
+            )
+            .bind(&row.id)
+            .bind(order_id)
+            .fetch_optional(&mut *connection)
+            .await?;
+            if quotations > 0 && quotation.is_none() {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "REQUEST_RFQ_REQUIRED",
+                    "The linked purchase order must come from the active approved supplier award.",
+                )
+                .into());
+            }
+            let order: Option<(String, Option<String>, Option<String>, String, i64)> =
+                sqlx::query_as(
+                    "SELECT kind,branch_id,department_id,state,version FROM commerce_orders WHERE id=$1 AND company_id=$2",
+                )
+                .bind(order_id)
+                .bind(company)
+                .fetch_optional(&mut *connection)
+                .await?;
+            let Some((kind, branch, department, state, _)) = order else {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "ORDER_NOT_FOUND",
+                    "Purchase order not found.",
+                )
+                .into());
+            };
+            if kind != "purchase"
+                || branch.as_deref() != row.branch_id.as_deref()
+                || department.as_deref() != row.department_id.as_deref()
+                || state == "cancelled"
+            {
+                return Err(BusinessError::invalid(
+                    "ORDER_SCOPE_INVALID",
+                    "Choose a purchase order for the same company, branch, and department.",
+                )
+                .into());
+            }
+            let linked: Option<String> = sqlx::query_scalar(
+                "SELECT request_id FROM procurement_request_orders WHERE request_id=$1 AND order_id=$2",
+            )
+            .bind(&row.id)
+            .bind(order_id)
+            .fetch_optional(&mut *connection)
+            .await?;
+            if linked.is_none() {
+                link = Some((
+                    order_id.to_owned(),
+                    quotation.as_ref().map(|quotation| quotation.0.clone()),
+                ));
+            }
+            link_order = Some(order_id.to_owned());
         }
         if action == "resolve" && row.kind == "purchase" {
             let order = row
@@ -3238,7 +3327,9 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             routing_json: row.routing_json,
             kind: row.kind,
             items_json: row.items_json,
-            purchase_order_id: row.purchase_order_id,
+            purchase_order_id: link_order.or(row.purchase_order_id),
+            link,
+            evidence_version: row.evidence_version,
             scope: RecordScope {
                 company_id: company.to_owned(),
                 branch_id: row.branch_id,
@@ -3282,13 +3373,15 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         let changed = sqlx::query(
             "UPDATE employee_requests SET state=$1,resolution=$2,handover_json=$3,\
              assignee_user_id=COALESCE($4,assignee_user_id),\
+             purchase_order_id=COALESCE($5,purchase_order_id),\
              blocked_reason=CASE WHEN $1='cancelled' THEN NULL ELSE blocked_reason END,\
-             version=$5,updated_at=$6 WHERE id=$7 AND company_id=$8",
+             version=$6,updated_at=$7 WHERE id=$8 AND company_id=$9",
         )
         .bind(&plan.to)
         .bind(&resolution)
         .bind(&handover_json)
         .bind(plan.assignee.as_deref())
+        .bind(plan.purchase_order_id.as_deref())
         .bind(plan.version)
         .bind(now)
         .bind(&plan.id)
@@ -3298,6 +3391,22 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         .rows_affected();
         if changed != 1 {
             return Err(request_changed().into());
+        }
+        if let Some((order, quotation)) = plan.link.as_ref() {
+            sqlx::query(
+                "INSERT INTO procurement_request_orders(request_id,order_id,rfq_id,\
+                 request_version,request_evidence_version,linked_by,created_at) \
+                 VALUES($1,$2,$3,$4,$5,$6,$7)",
+            )
+            .bind(&plan.id)
+            .bind(order)
+            .bind(quotation.as_deref())
+            .bind(plan.version)
+            .bind(plan.evidence_version)
+            .bind(actor.user_id.as_str())
+            .bind(now)
+            .execute(&mut *connection)
+            .await?;
         }
         let mut evidence = serde_json::json!({
             "routing": serde_json::from_str::<serde_json::Value>(&plan.routing_json).unwrap_or(serde_json::Value::Null),
@@ -3314,6 +3423,9 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         }
         if self.input.action == "confirm" {
             evidence["confirmedBy"] = serde_json::json!(actor.user_id.as_str());
+        }
+        if self.input.action == "link-order" {
+            evidence["purchaseOrderId"] = serde_json::json!(plan.purchase_order_id);
         }
         sqlx::query(
             "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\

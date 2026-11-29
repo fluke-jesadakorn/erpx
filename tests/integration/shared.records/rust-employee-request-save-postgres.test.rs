@@ -311,6 +311,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     asset_reference: String::new(),
                     assignee_user_id: None,
                     team_id: None,
+                    purchase_order_id: None,
                 },
                 key(command),
             )
@@ -331,6 +332,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     asset_reference: String::new(),
                     assignee_user_id: None,
                     team_id: None,
+                    purchase_order_id: None,
                 },
                 key(command),
             )
@@ -430,6 +432,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                 asset_reference: String::new(),
                 assignee_user_id: Some("other-user".into()),
                 team_id: None,
+                purchase_order_id: None,
             },
             key("act:assign-1"),
         ).await.unwrap();
@@ -500,6 +503,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     asset_reference: String::new(),
                     assignee_user_id: None,
                     team_id: None,
+                    purchase_order_id: None,
                 },
                 key("act:submit-equipment-head"),
             )
@@ -527,6 +531,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     asset_reference: String::new(),
                     assignee_user_id: None,
                     team_id: None,
+                    purchase_order_id: None,
                 },
                 key("act:repair-equipment-head"),
             )
@@ -617,6 +622,7 @@ async fn decides_saved_department_approvals_natively() {
                     asset_reference: String::new(),
                     assignee_user_id: None,
                     team_id: None,
+                    purchase_order_id: None,
                 },
                 key(command),
             )
@@ -676,6 +682,7 @@ async fn repairs_service_requests_as_company_owner() {
                     asset_reference: String::new(),
                     assignee_user_id: None,
                     team_id: team.map(str::to_owned),
+                    purchase_order_id: None,
                 },
                 key(command),
             )
@@ -698,10 +705,100 @@ async fn repairs_service_requests_as_company_owner() {
                 asset_reference: String::new(),
                 assignee_user_id: None,
                 team_id: None,
+                purchase_order_id: None,
             },
             key("repair:denied"),
         ).await.unwrap_err();
         assert_eq!(business(denied).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn links_approved_purchase_orders_natively() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::query("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','custom_records_buyer','Synthetic Records buyer',false,1,'active') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_records_buyer',1,'[\"records.read\",\"commerce.purchase\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("UPDATE assignments SET role='custom_records_buyer' WHERE user_id='fixture-a' AND company_id='company'").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) VALUES('team-1','company','Buying',1,1,'{}','fixture-a',0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES('company','team-1','fixture-a','lead')").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('branch-1','branch','branch-1','Branch One',NULL,'company','branch-1','active') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES('wh-1','company','branch-1','WH1','Main') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES('party-1','company','supplier','SUP1','Supplier','THB',0,0) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        for id in ["order-1", "order-2"] {
+            sqlx::query("INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at) VALUES($1,'company','branch-1',NULL,'purchase',$2,'party-1','wh-1','THB','2026-11-01','2026-12-01','confirmed',0,0,1,'fixture-a',0,0)")
+                .bind(id)
+                .bind(id)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        sqlx::query("INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at) VALUES('order-scope','company','branch-1','other-department','purchase','scope','party-1','wh-1','THB','2026-11-01','2026-12-01','confirmed',0,0,1,'fixture-a',0,0)")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        for id in ["request-link", "request-order-missing", "request-order-scope", "request-rfq"] {
+            sqlx::query("INSERT INTO employee_requests(id,company_id,branch_id,kind,category,title,description,location,impact,items_json,currency,state,team_id,assignee_user_id,approval_json,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES($1,'company','branch-1','purchase','supplies','Buy supplies','Order the listed supplies','Office','normal','[]','THB','in_progress','team-1','fixture-a','{\"decision\":\"approved\"}','fixture-a','fixture-a',1,1,0,0)")
+                .bind(id)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        let link = |id: &str, order: &str, command: &str| {
+            service.act_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                id.to_owned(),
+                ActEmployeeRequestInput {
+                    action: "link-order".into(),
+                    expected_version: 1,
+                    note: String::new(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: Some(order.into()),
+                },
+                key(command),
+            )
+        };
+        let linked = link("request-link", "order-1", "link:order-1").await.unwrap();
+        assert_eq!(linked.0.as_str(), json!({"id": "request-link", "version": 2, "state": "in_progress"}).to_string());
+        let saved: (String, String) = sqlx::query_as("SELECT purchase_order_id,state FROM employee_requests WHERE id='request-link'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(saved, ("order-1".into(), "in_progress".into()));
+        let link_row: (String, i64, Option<String>, String) = sqlx::query_as("SELECT order_id,request_version,rfq_id,linked_by FROM procurement_request_orders WHERE request_id='request-link'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(link_row, ("order-1".into(), 2, None, "fixture-a".into()));
+        let evidence: String = sqlx::query_scalar("SELECT evidence_json FROM employee_request_events WHERE request_id='request-link' AND action='link-order'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&evidence).unwrap()["purchaseOrderId"], "order-1");
+        let missing = link("request-order-missing", "order-unknown", "link:missing").await.unwrap_err();
+        assert_eq!(business(missing).code, "ORDER_NOT_FOUND");
+        let scope = link("request-order-scope", "order-scope", "link:scope").await.unwrap_err();
+        assert_eq!(business(scope).code, "ORDER_SCOPE_INVALID");
+        sqlx::query("INSERT INTO procurement_rfqs(id,company_id,request_id,branch_id,department_id,warehouse_id,currency,title,demand_evidence,needed_date,status,created_by,version,created_at,updated_at) VALUES('rfq-1','company','request-rfq','branch-1',NULL,'wh-1','THB','Supplies','Quotes','2026-12-01','review','fixture-a',1,0,0)")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let rfq = link("request-rfq", "order-2", "link:rfq").await.unwrap_err();
+        assert_eq!(business(rfq).code, "REQUEST_RFQ_REQUIRED");
+        let forbidden = service.act_employee_request_with_context(
+            "acme.example.test",
+            p.reviewer.clone(),
+            { let selection = p.reviewer_selection.clone(); move || Ok(selection) },
+            "request-link".to_owned(),
+            ActEmployeeRequestInput {
+                action: "link-order".into(),
+                expected_version: 2,
+                note: String::new(),
+                asset_reference: String::new(),
+                assignee_user_id: None,
+                team_id: None,
+                purchase_order_id: Some("order-2".into()),
+            },
+            key("link:forbidden"),
+        ).await.unwrap_err();
+        assert_eq!(business(forbidden).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
     })
     .await;
 }
