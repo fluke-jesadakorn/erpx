@@ -92,6 +92,17 @@ pub async fn run_cli(arguments: impl IntoIterator<Item = String>) -> Result<(), 
             .await
             .map_err(str::to_owned)
         }
+        #[cfg(feature = "private-development-api")]
+        [command, option, path]
+            if command == "pos-stripe-worker" && option == "--development-config" =>
+        {
+            erpx_platform_composition::private_development_api::run_pos_stripe_worker_file(
+                std::path::Path::new(path),
+                shutdown(),
+            )
+            .await
+            .map_err(str::to_owned)
+        }
         #[cfg(feature = "private-field-api")]
         [command, once, option, path]
             if command == "support-sla-drain"
