@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16706,
+    "revision": 16711,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal3",
+      "runId": "run-20261129-leadfinal4",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-29T15:09:46.077Z",
-      "heartbeatAt": "2026-11-29T15:09:46.077Z",
-      "expiresAt": "2026-11-29T15:39:46.079Z",
-      "generation": 234,
-      "tokenHash": "f66d77e4b543039065a68ee3b28df633dce48fa58e450fba8fb783d6854d0481"
+      "startedAt": "2026-11-29T15:43:37.662Z",
+      "heartbeatAt": "2026-11-29T15:43:37.662Z",
+      "expiresAt": "2026-11-29T16:13:37.663Z",
+      "generation": 235,
+      "tokenHash": "8d64053d18cb4144ea7de2bb39a793576e9fd4c2e7dbac2b67de0780a314e675"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Native save, simple actions, resolve, service/equipment submit, non-override decisions, assign/confirm/reopen, service/equipment repair and link-order are live at 65b07705f. Remaining TypeScript: purchase submit (expense route), override decisions, purchase repair, list/detail and request-AI."
+        "nextAction": "Native save, simple actions, resolve, service/equipment submit, all approve/return/reject (incl. override), assign/confirm/reopen, service/equipment repair and link-order are live at 385de4991. Remaining TypeScript: purchase submit (expense route), purchase repair, list/detail and request-AI."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229434,6 +229434,63 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Purchase submit (expense route), override decisions, purchase repair, list/detail and request-AI remain TypeScript."
+      },
+      {
+        "id": "migrate.records.employee-request-override-decisions",
+        "owner": "records",
+        "title": "Native override decisions",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src",
+          "modules/records/ui/src",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/requests/[[...path]]/route.ts",
+          "tests/integration/shared.records",
+          "tests/unit/records"
+        ],
+        "resources": [
+          "owner:records",
+          "owner:organization",
+          "owner:people_payroll",
+          "owner:identity_access"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "be9582dadbfb50ea55ae5c2fe90f48be739c0f98",
+        "implementedCommit": "385de499191a2ee2b6441b1729bd77e4bf29873a",
+        "lastPushedSha": "385de499191a2ee2b6441b1729bd77e4bf29873a",
+        "checks": [
+          {
+            "sourceSha": "385de499191a2ee2b6441b1729bd77e4bf29873a",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "8/8 incl. override acceptance, changed step and non-superior denial"
+          },
+          {
+            "sourceSha": "385de499191a2ee2b6441b1729bd77e4bf29873a",
+            "command": "bun scripts/testing/test.ts tests/unit/records/native-employee-request-transport.test.ts",
+            "result": "passed",
+            "detail": "5/5"
+          },
+          {
+            "sourceSha": "385de499191a2ee2b6441b1729bd77e4bf29873a",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "385de499191a2ee2b6441b1729bd77e4bf29873a",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Purchase submit (expense route), purchase repair, list/detail and request-AI remain TypeScript."
       }
     ],
     "migrationProgress": {
@@ -229455,8 +229512,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 234,
-    "updatedAt": "2026-11-29T15:30:27.014Z",
+    "lastCoordinatorGeneration": 235,
+    "updatedAt": "2026-11-29T15:43:54.175Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -229464,10 +229521,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal2",
-      "runId": "run-20261129-leadfinal3",
-      "at": "2026-11-29T15:09:46.079Z",
-      "reason": "Recovered after verifying pushed a598a528f (native department approvals); expired generation 233 lease, WIP preserved",
+      "previousRunId": "run-20261129-leadfinal3",
+      "runId": "run-20261129-leadfinal4",
+      "at": "2026-11-29T15:43:37.664Z",
+      "reason": "Recovered after verifying pushed 385de4991 (native override decisions); expired generation 234 lease, WIP preserved",
       "wipReviewed": true,
       "previousRunStopped": true
     },
