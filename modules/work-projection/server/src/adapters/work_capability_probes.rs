@@ -4,6 +4,7 @@
 //! roster membership, service-team coverage, inventory preparation and the
 //! declared Expense purchase gate. The caller supplies the already-authorized
 //! scope and inventory booleans; this module performs no HTTP or session work.
+use crate::domain::guided_intake_ports::GuidedIntakeCapabilities;
 use crate::domain::work_capabilities::{CapabilityProbe, WorkCapabilityFacts, work_capabilities};
 use crate::domain::work_card_availability::WorkCapabilitiesFact;
 use sqlx::{PgConnection, Row};
@@ -113,4 +114,22 @@ pub async fn read_work_capabilities(
         result.creation.retain(|kind| kind != "expense");
     }
     Ok(result)
+}
+
+/// The guided-intake half of `getWorkCapabilities`: reads the same owner
+/// probes on the caller's connection and projects the exact `creation` facts
+/// consumed by `guidedIntake.actions()`. The inventory and Expense gates and
+/// the current scope are applied by `read_work_capabilities`, never here.
+pub async fn read_guided_intake_capabilities(
+    connection: &mut PgConnection,
+    scope: &WorkCapabilityScope<'_>,
+    now: i64,
+    inventory: InventoryPreparation,
+    expense_available: bool,
+) -> Result<GuidedIntakeCapabilities, sqlx::Error> {
+    let capabilities =
+        read_work_capabilities(connection, scope, now, inventory, expense_available).await?;
+    Ok(GuidedIntakeCapabilities::from_creation(
+        &capabilities.creation,
+    ))
 }
