@@ -22,11 +22,15 @@ use erpx_records_server::public::record_social::{
     parse_proposed_value, parse_sources, plan_mention, plan_suggestion_request,
     suggestion_conflict, suggestion_unavailable, validate_mention_input,
 };
+use erpx_files_server::public::rfq_request_attachments::read_rfq_request_attachments;
 use erpx_records_server::public::record_write::{
     ArchiveRecordInput, CreateRecordInput, MAX_REFERENCES, MAX_SAFE, RecordFieldInput,
     ReferenceRecordInput, TRANSITION_ACTIONS, TransitionRecordInput, UpdateRecordInput,
     ValidatedRecord, ValidatedRecordUpdate, reference_limit, validate_archive, validate_create,
     validate_reference, validate_transition, validate_update, version_conflict,
+};
+use erpx_people_payroll_server::public::assistant_quota_sql::{
+    ExpenseAuthoritySnapshot, expense_authority_snapshot,
 };
 use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
 use erpx_platform_shared_server::public::{
@@ -36,6 +40,9 @@ use erpx_platform_shared_server::public::{
 use erpx_workflow_server::public::commands::{
     CommandActor, CommandDisposition, CommandField, CommandJson, PgCommandAuthority,
     PgCommandLedger, PgOwnerCommandEffects, WorkAuthority, WorkflowOutput, WorkflowRequest,
+};
+use erpx_workflow_server::public::workflow_wave3::{
+    WF_NATIVE_COMMAND_ASSERTIONS_3, WorkflowWave3Statement, plan as workflow_statement,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection};
@@ -4816,6 +4823,56 @@ struct DecisionPlan {
     blocked_reason: Option<String>,
     scope: RecordScope,
     recipients: Vec<String>,
+    authority: ExpenseAuthoritySnapshot,
+}
+
+/// Execute one Workflow-owned statement on the caller's connection. `?` binds
+/// are renumbered to PostgreSQL placeholders and values are bound in order;
+/// no separate transaction or transport is used.
+async fn execute_workflow_statement(
+    connection: &mut PgConnection,
+    statement: WorkflowWave3Statement,
+) -> Result<(), Error> {
+    let mut index = 0usize;
+    let sql = statement
+        .sql
+        .chars()
+        .map(|character| {
+            if character == '?' {
+                index += 1;
+                format!("${index}")
+            } else {
+                character.to_string()
+            }
+        })
+        .collect::<String>();
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+    for value in statement.values {
+        query = match value {
+            serde_json::Value::String(value) => query.bind(value),
+            serde_json::Value::Number(value) => query.bind(value.as_i64().unwrap_or_default()),
+            serde_json::Value::Bool(value) => query.bind(value),
+            serde_json::Value::Null => query.bind(Option::<String>::None),
+            other => query.bind(other.to_string()),
+        };
+    }
+    query.execute(connection).await?;
+    Ok(())
+}
+
+/// Stage the retained `purchase-approval-authority` guard. The snapshot was
+/// read in `prepare`; re-evaluating the same owner expression inside the
+/// committing batch fails the `command_assertions_ok_check` constraint when
+/// authority changed, rolling the whole decision back.
+fn authority_guard(key: &str, authority: &ExpenseAuthoritySnapshot) -> Result<WorkflowWave3Statement, BusinessError> {
+    let mut values = vec![
+        serde_json::Value::String(key.to_owned()),
+        serde_json::Value::String("purchase-approval-authority".into()),
+    ];
+    values.extend(authority.args.iter().cloned().map(serde_json::Value::String));
+    values.push(serde_json::Value::String(authority.snapshot.clone()));
+    values.push(serde_json::Value::String(authority.condition.clone()));
+    workflow_statement(WF_NATIVE_COMMAND_ASSERTIONS_3, values)
 }
 
 async fn can_override_department_step(
@@ -4985,6 +5042,8 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
         if self.input.note.trim().chars().count() < 2 {
             return Err(reason_required().into());
         }
+        // Captured before the command, exactly as the retained TS writer does.
+        let authority = expense_authority_snapshot(connection, company).await?;
         let now = self.clock.now().get();
         let mut saved = approval_value(&row.approval_json)?;
         let current_step = saved
@@ -5157,6 +5216,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
                 department_id: row.department_id,
             },
             recipients,
+            authority,
         });
         Ok(WorkflowOutput {
             version,
@@ -5193,12 +5253,33 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
         if changed != 1 {
             return Err(request_changed().into());
         }
-        let evidence = serde_json::json!({
+        // Same owner guard the retained TS writer stages under this label:
+        // captured in prepare, checked here inside the committing unit.
+        execute_workflow_statement(connection, authority_guard(self.key, &plan.authority)?).await?;
+        let mut evidence = serde_json::json!({
             "approval": serde_json::from_str::<serde_json::Value>(&plan.approval_json).unwrap_or(serde_json::Value::Null),
             "routing": serde_json::from_str::<serde_json::Value>(&plan.routing_json).unwrap_or(serde_json::Value::Null),
             "from": plan.from,
             "to": plan.to,
         });
+        if self.input.action == "approve" {
+            let attachments = read_rfq_request_attachments(connection, &plan.id).await?;
+            let rows = attachments
+                .into_iter()
+                .map(|item| {
+                    serde_json::json!({
+                        "id": item.id,
+                        "original_name": item.original_name,
+                        "media_type": item.media_type,
+                        "bytes": item.bytes,
+                        "checksum_sha256": item.checksum_sha256,
+                        "purpose": item.purpose,
+                        "revision": item.revision,
+                    })
+                })
+                .collect::<Vec<_>>();
+            evidence["attachments"] = serde_json::Value::Array(rows);
+        }
         sqlx::query(
             "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\
              action,actor_id,note,evidence_json,created_at) \

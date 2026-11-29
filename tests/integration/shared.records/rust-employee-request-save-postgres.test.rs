@@ -584,7 +584,7 @@ async fn decides_saved_department_approvals_natively() {
             "evidenceVersion": 1
         })
         .to_string();
-        for id in ["request-approve", "request-return", "request-reject", "request-forbidden"] {
+        for id in ["request-approve", "request-return", "request-reject", "request-forbidden", "request-authority"] {
             sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,approval_json,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES($1,'company','equipment','operations','Decision','Decide this','Office','normal','[]','','awaiting_approval',$2,'other-user','other-user',1,1,0,0)")
                 .bind(id)
                 .bind(&approval)
@@ -616,6 +616,28 @@ async fn decides_saved_department_approvals_natively() {
             .execute(pool.raw())
             .await
             .unwrap();
+        sqlx::query("INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,actual_bytes,checksum_sha256,staging_key,final_key,revision,status,created_by,expires_at,created_at,updated_at) VALUES('upload-decision','employee_request','request-approve','request_evidence','Need.pdf','application/pdf',10,10,'checksum-decision','staging-decision','object-decision',1,'ready','fixture-a',4102444800000,0,0)")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at) VALUES('attachment-decision','upload-decision','employee_request','request-approve','request_evidence','object-decision',1,'Need.pdf','application/pdf',10,'checksum-decision','fixture-a',0)")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO spending_approval_templates(company_id,version,exceptions_json,reason,updated_by,updated_at) VALUES('company',1,'[]','Decision authority','fixture-a',0)")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE FUNCTION change_spending_authority() RETURNS trigger LANGUAGE plpgsql AS $$ \
+             BEGIN UPDATE spending_approval_templates SET version=version+1,updated_at=1 WHERE company_id='company'; \
+             RETURN NEW; END $$; \
+             CREATE TRIGGER change_spending_authority BEFORE UPDATE ON employee_requests \
+             FOR EACH ROW WHEN (NEW.id='request-authority') EXECUTE FUNCTION change_spending_authority();",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
         let decide = |id: &str, action: &str, command: &str| {
             service.decide_employee_request_with_context(
                 "acme.example.test",
@@ -650,6 +672,17 @@ async fn decides_saved_department_approvals_natively() {
         assert_eq!(team, "team-1");
         let notice: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-approve' AND user_id='other-user'").fetch_one(pool.raw()).await.unwrap();
         assert_eq!(notice, 1);
+        let evidence: String = sqlx::query_scalar("SELECT evidence_json FROM employee_request_events WHERE request_id='request-approve' AND action='approve'").fetch_one(pool.raw()).await.unwrap();
+        let evidence: serde_json::Value = serde_json::from_str(&evidence).unwrap();
+        assert_eq!(evidence["attachments"][0], json!({
+            "id": "attachment-decision",
+            "original_name": "Need.pdf",
+            "media_type": "application/pdf",
+            "bytes": 10,
+            "checksum_sha256": "checksum-decision",
+            "purpose": "request_evidence",
+            "revision": 1,
+        }));
         let returned = decide("request-return", "return", "decide:return-1").await.unwrap();
         assert_eq!(returned.0.as_str(), json!({"id": "request-return", "version": 2, "state": "returned"}).to_string());
         let rejected = decide("request-reject", "reject", "decide:reject-1").await.unwrap();
@@ -658,6 +691,24 @@ async fn decides_saved_department_approvals_natively() {
         assert_eq!(business(denied).code, "APPROVER_UNAVAILABLE");
         let stale = decide("request-approve", "approve", "decide:stale-1").await.unwrap_err();
         assert_eq!(business(stale).code, "VERSION_CONFLICT");
+        // The spending authority changed between the captured snapshot and the
+        // committing assertion: the whole decision must roll back.
+        let denied = decide("request-authority", "approve", "decide:authority-1").await;
+        assert!(denied.is_err(), "authority change must fail the staged guard");
+        let unchanged: (String, i64) = sqlx::query_as("SELECT state,version FROM employee_requests WHERE id='request-authority'")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(unchanged, ("awaiting_approval".into(), 1));
+        let effects: (i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM employee_request_events WHERE request_id='request-authority'),(SELECT count(*) FROM command_receipts WHERE command_id='decide:authority-1')")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(effects, (0, 0));
+        sqlx::raw_sql("DROP TRIGGER change_spending_authority ON employee_requests; DROP FUNCTION change_spending_authority();")
+            .execute(pool.raw())
+            .await
+            .unwrap();
     })
     .await;
 }

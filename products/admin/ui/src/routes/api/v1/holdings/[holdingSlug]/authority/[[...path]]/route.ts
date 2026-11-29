@@ -24,7 +24,7 @@ export async function POST(request:Request,context:Context){
     const {holdingSlug,path=[]}=await context.params,actor=await requireWorkContext(holdingSlug),{write}=await holdingResources(actor.holdingId),input=await request.json();
     const data=path[0]==="appointments" && path.length===1?await changeAppointment(write,actor,input,key)
       :path[0]==="flows" && path.length===1?await publishDepartmentFlow(write,actor,input,key)
-      :path[0]==="decisions" && path.length===1?await decideDepartmentOverride(actor,input,key)
+      :path[0]==="decisions" && path.length===1?await decideDepartmentOverride(actor,input,key,request.headers.get("cookie"))
       :null;
     if(!data)throw new ApiError(404,"NOT_FOUND","Authority operation not found.");
     return Response.json(canonicalDestinationLinks({data}));
