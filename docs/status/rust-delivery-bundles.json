@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16681,
+    "revision": 16685,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Native save, simple actions, resolve (all kinds), service submit and equipment submit are live at 82de78cfb. Remaining TypeScript: purchase submit (expense route), approve/return/reject, assign, confirm/reopen, repair, link-order, list/detail and request-AI."
+        "nextAction": "Native save, simple actions, resolve, service submit and equipment submit (including a seated-head success case) are live at 91dc86366. Remaining TypeScript: purchase submit (expense route), approve/return/reject, assign, confirm/reopen, repair, link-order, list/detail and request-AI."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229114,6 +229114,50 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Purchase submit (expense route/approve-return-reject), assign/confirm/reopen/repair/link-order, list/detail and request-AI remain TypeScript."
+      },
+      {
+        "id": "verify.records.equipment-submit-seated",
+        "owner": "records",
+        "title": "Equipment submit seated-head PostgreSQL proof",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "tests/integration/shared.records"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "14b31dcd8b17af430f9945f9de4964a3964229a0",
+        "implementedCommit": "91dc86366b6e666fd3f470ffd57be2c312600944",
+        "lastPushedSha": "91dc86366b6e666fd3f470ffd57be2c312600944",
+        "checks": [
+          {
+            "sourceSha": "91dc86366b6e666fd3f470ffd57be2c312600944",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "4/4 incl. awaiting_approval with a seated head, pool, snapshot and head notification"
+          },
+          {
+            "sourceSha": "91dc86366b6e666fd3f470ffd57be2c312600944",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "91dc86366b6e666fd3f470ffd57be2c312600944",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Port purchase submit and approve/return/reject, or delete the replaced TS act/save branches."
       }
     ],
     "migrationProgress": {
@@ -229136,7 +229180,7 @@
       }
     },
     "lastCoordinatorGeneration": 233,
-    "updatedAt": "2026-11-29T15:02:37.015Z",
+    "updatedAt": "2026-11-29T15:05:34.930Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
