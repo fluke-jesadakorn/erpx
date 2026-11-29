@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16855,
+    "revision": 16861,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231338,6 +231338,117 @@
           "nextAction": "Writers are gone; remaining Records files are read/handoff only. Commerce order handoff still uses prepareRequestOrderHandoff and needs its own native slice before the core files can be deleted."
         },
         "nextAction": "Writers are gone; remaining Records files are read/handoff only. Commerce order handoff still uses prepareRequestOrderHandoff and needs its own native slice before the core files can be deleted."
+      },
+      {
+        "id": "migrate.people-payroll.execute-command-cut",
+        "owner": "people-payroll",
+        "title": "Cut People Payroll TS executeCommand sites",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src",
+          "modules/people-payroll/ui/src",
+          "apps/people/src",
+          "tests/unit/people_payroll",
+          "tests/integration/people_payroll"
+        ],
+        "resources": [
+          "lane:people-payroll-execute-command"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-migrate.people-payroll.execute-command-cut",
+          "claimedAt": "2026-11-29T21:54:59.192Z",
+          "heartbeatAt": "2026-11-29T21:54:59.192Z",
+          "expiresAt": "2026-11-29T22:24:59.192Z",
+          "generation": 239
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Inventory the 20 executeCommand call sites, switch reachable routes to native owner commands, delete the TS writers family by family and report the exact KPI drop."
+      },
+      {
+        "id": "migrate.legal.execute-command-cut",
+        "owner": "legal",
+        "title": "Cut Legal TS executeCommand sites",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/legal/server/src",
+          "modules/legal/ui/src",
+          "apps/legal/src",
+          "tests/unit/legal",
+          "tests/integration/legal"
+        ],
+        "resources": [
+          "lane:legal-execute-command"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-migrate.legal.execute-command-cut",
+          "claimedAt": "2026-11-29T21:54:59.795Z",
+          "heartbeatAt": "2026-11-29T21:54:59.795Z",
+          "expiresAt": "2026-11-29T22:24:59.795Z",
+          "generation": 239
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Inventory the 14 executeCommand call sites, switch reachable routes to native legal commands, delete the TS writers and report the exact KPI drop."
+      },
+      {
+        "id": "migrate.organization.execute-command-cut",
+        "owner": "organization",
+        "title": "Cut Organization TS executeCommand sites",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/organization/server/src",
+          "modules/organization/ui/src",
+          "products/admin/ui/src",
+          "tests/unit/organization",
+          "tests/integration/organization"
+        ],
+        "resources": [
+          "lane:organization-execute-command"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-migrate.organization.execute-command-cut",
+          "claimedAt": "2026-11-29T21:55:00.451Z",
+          "heartbeatAt": "2026-11-29T21:55:00.451Z",
+          "expiresAt": "2026-11-29T22:25:00.451Z",
+          "generation": 239
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Inventory the 11 executeCommand call sites, switch reachable routes to native organization commands, delete the TS writers and report the exact KPI drop."
       }
     ],
     "migrationProgress": {
@@ -231346,11 +231457,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2500,
+      "totalPackets": 2503,
       "migratedPackets": 383,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 0,
+        "in_progress": 3,
         "ready_for_integration": 167,
         "integrating": 0,
         "migrated": 383,
@@ -231360,7 +231471,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T21:51:07.362Z",
+    "updatedAt": "2026-11-29T21:55:00.455Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
