@@ -583,12 +583,7 @@ it("native Legal retention adapter keeps the exact native projection, auth, erro
 });
 
 it("keeps the approval reviewer-membership and current-route guards in the native contract", async () => {
-  const [shared, rust] = await Promise.all([
-    readFile(new URL("../../../modules/legal/server/src/adapters/legal/approval.ts", import.meta.url), "utf8"),
-    readFile(new URL("../../../modules/legal/server/src/adapters/legal_approval_sources.rs", import.meta.url), "utf8"),
-  ]);
-  expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(shared).toContain("legal-approval-sources.json");
+  const rust = await readFile(new URL("../../../modules/legal/server/src/adapters/legal_approval_sources.rs", import.meta.url), "utf8");
   expect(approvalContract.reviewerMembership).toContain("{assignments}");
   expect(approvalContract.currentRoute).toContain("{approvalInstances}");
   expect(approvalContract.reviewerMembership).toContain("iam_role_allows(a.role,a.company_id,'legal.approve')");

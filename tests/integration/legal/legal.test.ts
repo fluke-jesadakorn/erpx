@@ -557,66 +557,6 @@ it("prevents the latest editor approving their own content on someone else's rec
   ).rejects.toMatchObject({ code: "LEGAL_INDEPENDENT_REVIEW" });
 });
 
-it("routes approval through independent sequential reviewers and blocks route bypass", async () => {
-  const { legalApprovalCommand, legalApprovalView } =
-    await import("@erpx/legal-server/public/legal/approval");
-  const second = await f.member("legal-second-reviewer", "legal_counsel");
-  const r = await create();
-  await cmd(r.id, "document", {
-    name: "Version to approve",
-    body: "Complete locked source",
-  });
-  await cmd(r.id, "member", { userId: f.tie.userId, access: "read" });
-  await cmd(r.id, "member", { userId: second.userId, access: "read" });
-  const d = (await detail(db, f.manager, r.id)).documents[0];
-  const body = {
-    action: "approval.open",
-    id: r.id,
-    expectedVersion: (await access(db, f.manager, r.id)).version,
-    reason: "Review source and authorized signers",
-    documentId: d.id,
-    signerIds: [f.manager.userId],
-    approverIds: [f.tie.userId, second.userId],
-  };
-  await legalApprovalCommand(db, f.manager, body, key());
-  expect((await legalApprovalView(db, f.tie, r.id)).instance?.state).toBe(
-    "pending",
-  );
-  await expect(
-    cmd(
-      r.id,
-      "approve",
-      {
-        documentId: d.id,
-        signerIds: [f.manager.userId],
-        reason: "Attempt route bypass",
-      },
-      f.tie,
-    ),
-  ).rejects.toMatchObject({ code: "LEGAL_APPROVAL_ROUTE" });
-  await legalApprovalCommand(
-    db,
-    f.tie,
-    {
-      action: "approval.decide",
-      id: r.id,
-      expectedVersion: (await access(db, f.tie, r.id)).version,
-      decision: "approve",
-      reason: "Independent content review completed",
-    },
-    key(),
-  );
-  expect((await legalApprovalView(db, f.tie, r.id)).instance?.state).toBe("pending");
-  await legalApprovalCommand(db, second, {
-    action: "approval.decide", id: r.id,
-    expectedVersion: (await access(db, second, r.id)).version,
-    decision: "approve", reason: "Second independent review completed",
-  }, key());
-  expect((await access(db, f.manager, r.id)).state).toBe("approved");
-  expect((await legalApprovalView(db, f.tie, r.id)).instance?.state).toBe(
-    "approved",
-  );
-});
 it("tracks case actions with optimistic versions, evidence, access and work/calendar integration", async () => {
   const { featureCommand, featureDetail } =
       await import("@erpx/legal-server/public/legal/features"),
@@ -1160,17 +1100,6 @@ it("accepts external counsel billing once without exposing another submitter's e
   await cmd(r.id,"share",{documentId,email:"other-billing@example.test",expiresAt:Date.now()+86400000});
   const other={...actor,userId:"billing-other",email:"other-billing@example.test"};
   expect((await portalDetail(db,other,String((await portalList(db,other))[0].id))).billing).toHaveLength(0);
-});
-
-it("rejects changed approval content", async () => {
-  const { legalApprovalCommand } = await import("@erpx/legal-server/public/legal/approval");
-  const r=await create();
-  await cmd(r.id,"document",{name:"Pinned",body:"Original terms"});
-  await cmd(r.id,"member",{userId:f.tie.userId,access:"read"});
-  const documentId=(await detail(db,f.manager,r.id)).documents[0].id;
-  await legalApprovalCommand(db,f.manager,{action:"approval.open",id:r.id,expectedVersion:(await access(db,f.manager,r.id)).version,reason:"Independent review",documentId,signerIds:[f.manager.userId],approverIds:[f.tie.userId]},key());
-  await db.prepare("UPDATE legal_items SET title='Changed material terms',version=version+1 WHERE id=?").bind(r.id).run();
-  await expect(legalApprovalCommand(db,f.tie,{action:"approval.decide",id:r.id,expectedVersion:(await access(db,f.tie,r.id)).version,decision:"approve",reason:"Review outdated terms"},key())).rejects.toMatchObject({code:"LEGAL_APPROVAL_STALE"});
 });
 
 it("rechecks AI policy after generation and refuses unsupported citations without executing document instructions", async () => {

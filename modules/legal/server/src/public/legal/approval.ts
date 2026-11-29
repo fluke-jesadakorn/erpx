@@ -1,1 +1,1 @@
-export {approvalDigest,legalApprovalView,legalApprovalCommand} from "@erpx/legal-server/adapters/legal/approval";
+export {approvalDigest,legalApprovalView} from "@erpx/legal-server/adapters/legal/approval";

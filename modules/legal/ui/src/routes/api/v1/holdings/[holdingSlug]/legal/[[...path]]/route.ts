@@ -12,10 +12,7 @@ import { legalProductionScope } from "@erpx/platform-catalogue/production-scope"
 import { preserveAttachment } from "@erpx/legal-server/public/legal/sources";
 import { governanceView, governanceCommand } from "@erpx/legal-server/public/legal/governance";
 import { legalReports } from "@erpx/legal-server/public/legal/reports";
-import {
-  legalApprovalView,
-  legalApprovalCommand,
-} from "@erpx/legal-server/public/legal/approval";
+import { legalApprovalView } from "@erpx/legal-server/public/legal/approval";
 import { boundedBody } from "@erpx/legal-server/public/legal/body";
 import { featureDetail, featureCommand } from "@erpx/legal-server/public/legal/features";
 import { retentionView, retentionCommand } from "@erpx/legal-server/public/legal/retention";
@@ -420,6 +417,12 @@ export async function POST(request: Request, ctx: Context) {
     }
     if (raw?.action === "finance.prepare" && !nativeLegalAvailable())
       throw new ApiError(503, "LEGAL_FINANCE_NATIVE_REQUIRED", "The native Legal spending handoff is unavailable.");
+    if (typeof raw?.action === "string" && raw.action.startsWith("approval.")) {
+      if (!nativeLegalAvailable())
+        throw new ApiError(503, "LEGAL_APPROVAL_NATIVE_REQUIRED", "The native Legal approval command is unavailable.");
+      if (!["approval.open", "approval.decide", "approval.reroute"].includes(raw.action))
+        throw new ApiError(422, "LEGAL_ACTION_UNSUPPORTED", "This Legal approval action is not available.");
+    }
     if (path.length === 0 && nativeLegalAvailable() && nativeLegalCommandSelected(raw)) {
       const data = await nativeLegalCommand(a, holdingSlug, raw, key, request.headers).catch(nativeFailure);
       if (data) return Response.json(canonicalDestinationLinks({ data }), { headers: { "Cache-Control": "private, no-store" } });
@@ -458,9 +461,7 @@ export async function POST(request: Request, ctx: Context) {
               )
             : /^(form|intake|authority)\./.test(raw?.action ?? "")
               ? await governanceCommand(write, a, raw, key)
-              : raw?.action?.startsWith("approval.")
-                ? await legalApprovalCommand(write, a, raw, key)
-                : raw?.action?.startsWith("trust.")
+              : raw?.action?.startsWith("trust.")
                   ? await trustCommand(write, a, raw, key)
                   : raw?.action?.startsWith("retention.")
                     ? await retentionCommand(write, a, raw, key)
