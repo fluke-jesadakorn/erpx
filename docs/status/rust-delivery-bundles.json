@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16880,
+    "revision": 16882,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231590,6 +231590,43 @@
           "nextAction": "Inventory the 11 executeCommand call sites, switch reachable routes to native organization commands, delete the TS writers and report the exact KPI drop."
         },
         "nextAction": "Cancel cut. Save needs an in-process native node-change port for draft submit; review needs its test importers migrated; five native POST command families are absent."
+      },
+      {
+        "id": "migrate.commerce.execute-command-cut",
+        "owner": "commerce",
+        "title": "Cut Commerce TS executeCommand sites",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/commerce/server/src",
+          "modules/commerce/ui/src",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/commerce/[...path]/route.ts",
+          "tests/unit/commerce",
+          "tests/integration/commerce"
+        ],
+        "resources": [
+          "lane:commerce-execute-command"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-commerce-cut",
+          "claimedAt": "2026-11-29T22:40:21.973Z",
+          "heartbeatAt": "2026-11-29T22:40:21.973Z",
+          "expiresAt": "2026-11-29T23:10:21.973Z",
+          "generation": 239
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Inventory the 7 executeCommand sites, switch native-ready purchase/sales families to the mounted Commerce commands, delete TS writers and report the exact KPI drop."
       }
     ],
     "migrationProgress": {
@@ -231598,11 +231635,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2503,
+      "totalPackets": 2504,
       "migratedPackets": 383,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 170,
         "integrating": 0,
         "migrated": 383,
@@ -231612,7 +231649,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T22:40:11.903Z",
+    "updatedAt": "2026-11-29T22:40:21.977Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
