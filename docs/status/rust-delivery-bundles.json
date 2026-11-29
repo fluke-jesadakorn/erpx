@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16765,
+    "revision": 16772,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal6",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T18:10:51.470Z",
-      "heartbeatAt": "2026-11-29T18:12:12.750Z",
-      "expiresAt": "2026-11-29T18:42:12.750Z",
+      "heartbeatAt": "2026-11-29T18:15:18.943Z",
+      "expiresAt": "2026-11-29T18:45:18.943Z",
       "generation": 237,
       "tokenHash": "76bab75c4bb83c233dfe70633ef643c0a8e13bdd9421594c81eb3a1f105a278f"
     },
@@ -230181,8 +230181,8 @@
           "runId": "run-20261129-leadfinal6",
           "agentId": "opencode-worker-staff-settings",
           "claimedAt": "2026-11-29T18:12:04.880Z",
-          "heartbeatAt": "2026-11-29T18:12:12.750Z",
-          "expiresAt": "2026-11-29T18:42:12.750Z",
+          "heartbeatAt": "2026-11-29T18:15:18.943Z",
+          "expiresAt": "2026-11-29T18:45:18.943Z",
           "generation": 237
         },
         "baseSha": null,
@@ -230212,8 +230212,8 @@
           "runId": "run-20261129-leadfinal6",
           "agentId": "opencode-worker-records-audit",
           "claimedAt": "2026-11-29T18:12:12.408Z",
-          "heartbeatAt": "2026-11-29T18:12:12.750Z",
-          "expiresAt": "2026-11-29T18:42:12.750Z",
+          "heartbeatAt": "2026-11-29T18:15:18.943Z",
+          "expiresAt": "2026-11-29T18:45:18.943Z",
           "generation": 237
         },
         "baseSha": null,
@@ -230268,6 +230268,89 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Records TS app/importers and Operations staff-settings/guided intake remain."
+      },
+      {
+        "id": "migrate.records.employee-request-preview",
+        "owner": "records",
+        "title": "Native employee-request preview",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_preview.rs",
+          "platform/composition/src/records.rs",
+          "platform/composition/src/records_requests_http.rs",
+          "modules/records/ui/src/adapters/server/native-employee-request-preview.ts",
+          "modules/records/ui/package.json",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/requests/preview/route.ts",
+          "tests/integration/shared.records",
+          "tests/integration/shared.requests/request-experience.test.ts"
+        ],
+        "resources": [
+          "lane:records-preview",
+          "owner:support"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal6",
+          "agentId": "opencode-worker-preview",
+          "claimedAt": "2026-11-29T18:15:18.113Z",
+          "heartbeatAt": "2026-11-29T18:15:18.943Z",
+          "expiresAt": "2026-11-29T18:45:18.943Z",
+          "generation": 237
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker implements native preview; lead mounts and registers the PG target."
+      },
+      {
+        "id": "migrate.records.employee-request-type-importers",
+        "owner": "records",
+        "title": "Remove type-only employee-request imports",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/agent/server/src/application/assistant.ts",
+          "modules/collaboration/server/src/application/staff-notifications.ts",
+          "modules/commerce/server/src/application/commerce.ts",
+          "modules/identity-access/server/src/adapters/records-employee-requests-facts.ts",
+          "modules/organization/server/src/application/department-decisions.ts",
+          "modules/procurement/server/src/domain/rfqs.ts",
+          "modules/records/server/src/application/request-administration.ts",
+          "modules/records/server/src/adapters/department-override-facts.ts",
+          "modules/workflow/server/src/application/flow-routing.ts",
+          "platform/workplace/src/components/request-controls-content.tsx"
+        ],
+        "resources": [
+          "lane:records-type-importers"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal6",
+          "agentId": "opencode-worker-types",
+          "claimedAt": "2026-11-29T18:16:01.496Z",
+          "heartbeatAt": "2026-11-29T18:16:01.496Z",
+          "expiresAt": "2026-11-29T18:46:01.496Z",
+          "generation": 237
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker replaces 11 type-only imports with native structural types."
       }
     ],
     "migrationProgress": {
@@ -230290,7 +230373,7 @@
       }
     },
     "lastCoordinatorGeneration": 237,
-    "updatedAt": "2026-11-29T18:14:13.042Z",
+    "updatedAt": "2026-11-29T18:16:01.500Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
