@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16740,
+    "revision": 16742,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -229919,16 +229919,40 @@
         "resources": [
           "lane:records-ai-removal"
         ],
-        "status": "pending",
+        "status": "done",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "4467d29e655f6ad9c6d2d84c632eb7e6f97d4200",
+        "implementedCommit": "50f842bd4eb30e72c487518ca241d9312562ad0e",
+        "lastPushedSha": "50f842bd4eb30e72c487518ca241d9312562ad0e",
+        "checks": [
+          {
+            "sourceSha": "50f842bd4eb30e72c487518ca241d9312562ad0e",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "records 1 site, TOTAL 199 (was 2/200)"
+          },
+          {
+            "sourceSha": "50f842bd4eb30e72c487518ca241d9312562ad0e",
+            "command": "bun scripts/testing/test.ts tests/unit/shared.records/record-services.test.ts",
+            "result": "passed",
+            "detail": "18/18"
+          },
+          {
+            "sourceSha": "50f842bd4eb30e72c487518ca241d9312562ad0e",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "50f842bd4eb30e72c487518ca241d9312562ad0e",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Production route/jobs no longer import the TS AI application, but request-ai.tsx still imports its status type and four source-text/unit tests read the adapter file. Migrate the component type to NativeRequestAiStatus and retire/repoint those tests, then delete application/adapters/public/domain request-ai.ts.",
+        "blocker": null,
         "handoff": null,
-        "nextAction": "Move request-ai.tsx to the native status type, delete tests/integration/shared.requests/request-ai.test.ts plus its suite entry, remove the AI cases from record-services and read-tail tests, then delete the four TS AI files and confirm the KPI drops by one."
+        "nextAction": "Records TS remaining: employee-request write application and its 49 external importers (remove.records.employee-request-ts)."
       }
     ],
     "migrationProgress": {
@@ -229951,7 +229975,7 @@
       }
     },
     "lastCoordinatorGeneration": 236,
-    "updatedAt": "2026-11-29T17:14:41.440Z",
+    "updatedAt": "2026-11-29T17:17:59.998Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
