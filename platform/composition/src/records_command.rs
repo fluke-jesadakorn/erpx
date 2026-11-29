@@ -3622,6 +3622,185 @@ struct SubmitPlan {
     recipients: Vec<String>,
 }
 
+fn mark_repaired(approval: String, by: Option<&str>) -> String {
+    let Some(by) = by else { return approval };
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&approval) else {
+        return approval;
+    };
+    value["repairedBy"] = serde_json::json!(by);
+    value.to_string()
+}
+
+async fn equipment_department_plan(
+    connection: &mut PgConnection,
+    company: &str,
+    row: &ActRequestRow,
+    version: i64,
+    repaired_by: Option<&str>,
+) -> Result<(String, String, Option<String>, Vec<String>), Error> {
+    let items: Vec<serde_json::Value> = serde_json::from_str(&row.items_json)
+        .map_err(|_| BusinessError::invalid(
+            "REQUEST_INVALID",
+            "The request items are invalid.",
+        ))?;
+    let invalid_item = items.is_empty()
+        || items.iter().any(|item| {
+            let description = item
+                .get("description")
+                .and_then(|value| value.as_str())
+                .unwrap_or("")
+                .trim();
+            let quantity = item
+                .get("quantity")
+                .and_then(|value| value.as_str())
+                .and_then(|value| value.parse::<f64>().ok())
+                .filter(|value| value.is_finite() && *value > 0.0);
+            description.is_empty() || quantity.is_none()
+        });
+    if invalid_item {
+        return Err(BusinessError::invalid(
+            "RESOURCE_DETAILS_REQUIRED",
+            "Add the requested items, positive quantities, and needed date.",
+        )
+        .into());
+    }
+    if row.needed_date.as_deref().is_none_or(str::is_empty) {
+        return Err(BusinessError::invalid(
+            "RESOURCE_DETAILS_REQUIRED",
+            "Add the requested items, positive quantities, and needed date.",
+        )
+        .into());
+    }
+    if items.iter().any(|item| {
+        item.get("estimatedCost")
+            .and_then(|value| value.as_str())
+            .is_some_and(|value| !value.trim().is_empty())
+    }) && row.currency.trim().is_empty()
+    {
+        return Err(BusinessError::invalid(
+            "CURRENCY_REQUIRED",
+            "Choose a currency for estimated costs.",
+        )
+        .into());
+    }
+    let staff = erpx_people_payroll_server::public::staff_facts::active_staff(
+        connection,
+        company,
+        &row.requester_user_id,
+    )
+    .await
+    .map_err(PgTransactionError::Business)?
+    .ok_or_else(|| {
+        BusinessError::invalid(
+            "STAFF_LINK_REQUIRED",
+            "Link the requester to an active People profile before submitting.",
+        )
+    })?;
+    if staff.branch_id.as_deref() != row.branch_id.as_deref()
+        || staff.department_id.as_deref() != row.department_id.as_deref()
+    {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "REQUESTER_LOCATION_REQUIRED",
+            "Use the requester’s active branch and department. Review their People profile.",
+        )
+        .into());
+    }
+    let people = erpx_people_payroll_server::public::staff_facts::staff_people(
+        connection, company,
+    )
+    .await
+    .map_err(PgTransactionError::Business)?;
+    let facts: Vec<erpx_organization_server::public::staff_department_route::DepartmentPersonFact> =
+        people
+            .into_iter()
+            .map(|person| {
+                erpx_organization_server::public::staff_department_route::DepartmentPersonFact {
+                    user_id: person.user_id,
+                    person_id: person.person_id,
+                    department_id: person.department_id,
+                    position_id: person.position_id,
+                    level_number: person.level_number,
+                    manager_person_id: person.manager_person_id,
+                    engagement_id: person.engagement_id,
+                    engagement_version: person.engagement_version,
+                }
+            })
+            .collect();
+    let route = erpx_organization_server::public::staff_department_route::staff_department_route(
+        connection,
+        company,
+        &row.requester_user_id,
+        &facts,
+    )
+    .await
+    .map_err(PgTransactionError::Business)?;
+    let scope = serde_json::json!({
+        "company_id": company,
+        "branch_id": row.branch_id,
+        "department_id": row.department_id,
+    });
+    if let Some(reason) = route.blocked_reason.clone() {
+        let approval = serde_json::json!({
+            "pool": [],
+            "route": {"scope": scope, "steps": [], "blockedReason": reason},
+            "currentStep": 0,
+            "decisions": [],
+            "version": version,
+            "evidenceVersion": row.evidence_version,
+        })
+        .to_string();
+        Ok((
+            "blocked".to_owned(),
+            mark_repaired(approval, repaired_by),
+            Some(reason),
+            vec![],
+        ))
+    } else {
+        let steps: Vec<serde_json::Value> = route
+            .steps
+            .iter()
+            .map(|step| {
+                serde_json::json!({
+                    "userId": step.user_id,
+                    "authority": step.authority,
+                    "candidateUserIds": step.candidate_user_ids,
+                    "stage": step.stage,
+                    "snapshot": step.snapshot_json
+                        .as_deref()
+                        .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok()),
+                })
+            })
+            .collect();
+        let pool = route
+            .steps
+            .first()
+            .map(|step| {
+                if step.candidate_user_ids.is_empty() {
+                    vec![step.user_id.clone()]
+                } else {
+                    step.candidate_user_ids.clone()
+                }
+            })
+            .unwrap_or_default();
+        let approval = serde_json::json!({
+            "pool": pool,
+            "route": {"scope": scope, "steps": steps, "blockedReason": null},
+            "currentStep": 0,
+            "decisions": [],
+            "version": version,
+            "evidenceVersion": row.evidence_version,
+        })
+        .to_string();
+        Ok((
+            "awaiting_approval".to_owned(),
+            mark_repaired(approval, repaired_by),
+            None,
+            pool,
+        ))
+    }
+}
+
 struct SubmitEffects<'a, C> {
     current: &'a AuthorizedWorkContext,
     clock: &'a C,
@@ -3691,164 +3870,9 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
             .await?;
         (state, team_id, routing_json, blocked_reason, "{}".to_owned(), leads)
             } else {
-                let items: Vec<serde_json::Value> = serde_json::from_str(&row.items_json)
-                    .map_err(|_| BusinessError::invalid(
-                        "REQUEST_INVALID",
-                        "The request items are invalid.",
-                    ))?;
-                let invalid_item = items.is_empty()
-                    || items.iter().any(|item| {
-                        let description = item
-                            .get("description")
-                            .and_then(|value| value.as_str())
-                            .unwrap_or("")
-                            .trim();
-                        let quantity = item
-                            .get("quantity")
-                            .and_then(|value| value.as_str())
-                            .and_then(|value| value.parse::<f64>().ok())
-                            .filter(|value| value.is_finite() && *value > 0.0);
-                        description.is_empty() || quantity.is_none()
-                    });
-                if invalid_item {
-                    return Err(BusinessError::invalid(
-                        "RESOURCE_DETAILS_REQUIRED",
-                        "Add the requested items, positive quantities, and needed date.",
-                    )
-                    .into());
-                }
-                if row.needed_date.as_deref().is_none_or(str::is_empty) {
-                    return Err(BusinessError::invalid(
-                        "RESOURCE_DETAILS_REQUIRED",
-                        "Add the requested items, positive quantities, and needed date.",
-                    )
-                    .into());
-                }
-                if items.iter().any(|item| {
-                    item.get("estimatedCost")
-                        .and_then(|value| value.as_str())
-                        .is_some_and(|value| !value.trim().is_empty())
-                }) && row.currency.trim().is_empty()
-                {
-                    return Err(BusinessError::invalid(
-                        "CURRENCY_REQUIRED",
-                        "Choose a currency for estimated costs.",
-                    )
-                    .into());
-                }
-                let staff = erpx_people_payroll_server::public::staff_facts::active_staff(
-                    connection,
-                    company,
-                    &row.requester_user_id,
-                )
-                .await
-                .map_err(PgTransactionError::Business)?
-                .ok_or_else(|| {
-                    BusinessError::invalid(
-                        "STAFF_LINK_REQUIRED",
-                        "Link the requester to an active People profile before submitting.",
-                    )
-                })?;
-                if staff.branch_id.as_deref() != row.branch_id.as_deref()
-                    || staff.department_id.as_deref() != row.department_id.as_deref()
-                {
-                    return Err(BusinessError::new(
-                        FailureKind::Conflict,
-                        "REQUESTER_LOCATION_REQUIRED",
-                        "Use the requester’s active branch and department. Review their People profile.",
-                    )
-                    .into());
-                }
-                let people = erpx_people_payroll_server::public::staff_facts::staff_people(
-                    connection, company,
-                )
-                .await
-                .map_err(PgTransactionError::Business)?;
-                let facts: Vec<erpx_organization_server::public::staff_department_route::DepartmentPersonFact> =
-                    people
-                        .into_iter()
-                        .map(|person| {
-                            erpx_organization_server::public::staff_department_route::DepartmentPersonFact {
-                                user_id: person.user_id,
-                                person_id: person.person_id,
-                                department_id: person.department_id,
-                                position_id: person.position_id,
-                                level_number: person.level_number,
-                                manager_person_id: person.manager_person_id,
-                                engagement_id: person.engagement_id,
-                                engagement_version: person.engagement_version,
-                            }
-                        })
-                        .collect();
-                let route = erpx_organization_server::public::staff_department_route::staff_department_route(
-                    connection,
-                    company,
-                    &row.requester_user_id,
-                    &facts,
-                )
-                .await
-                .map_err(PgTransactionError::Business)?;
-                let scope = serde_json::json!({
-                    "company_id": company,
-                    "branch_id": row.branch_id,
-                    "department_id": row.department_id,
-                });
-                if let Some(reason) = route.blocked_reason.clone() {
-                    let approval = serde_json::json!({
-                        "pool": [],
-                        "route": {"scope": scope, "steps": [], "blockedReason": reason},
-                        "currentStep": 0,
-                        "decisions": [],
-                        "version": version,
-                        "evidenceVersion": row.evidence_version,
-                    })
-                    .to_string();
-                    ("blocked".to_owned(), None, "{}".to_owned(), Some(reason), approval, vec![])
-                } else {
-                    let steps: Vec<serde_json::Value> = route
-                        .steps
-                        .iter()
-                        .map(|step| {
-                            serde_json::json!({
-                                "userId": step.user_id,
-                                "authority": step.authority,
-                                "candidateUserIds": step.candidate_user_ids,
-                                "stage": step.stage,
-                                "snapshot": step.snapshot_json
-                                    .as_deref()
-                                    .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok()),
-                            })
-                        })
-                        .collect();
-                    let pool = route
-                        .steps
-                        .first()
-                        .map(|step| {
-                            if step.candidate_user_ids.is_empty() {
-                                vec![step.user_id.clone()]
-                            } else {
-                                step.candidate_user_ids.clone()
-                            }
-                        })
-                        .unwrap_or_default();
-                    let approval = serde_json::json!({
-                        "pool": pool,
-                        "route": {"scope": scope, "steps": steps, "blockedReason": null},
-                        "currentStep": 0,
-                        "decisions": [],
-                        "version": version,
-                        "evidenceVersion": row.evidence_version,
-                    })
-                    .to_string();
-                    (
-                        "awaiting_approval".to_owned(),
-                        None,
-                        "{}".to_owned(),
-                        None,
-                        approval,
-                        pool,
-                    )
-                }
+                let (state, approval, blocked, recipients) =
+                    equipment_department_plan(connection, company, &row, version, None).await?;
+                (state, None, "{}".to_owned(), blocked, approval, recipients)
             };
         let result = CommandJson::from_serializable(&serde_json::json!({
             "id": row.id,
@@ -4551,6 +4575,7 @@ struct RepairPlan {
     created_by: String,
     team_id: Option<String>,
     routing_json: String,
+    approval_json: Option<String>,
     blocked_reason: Option<String>,
     scope: RecordScope,
     leads: Vec<String>,
@@ -4604,7 +4629,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
         if row.version != self.input.expected_version {
             return Err(request_changed().into());
         }
-        if row.kind != "service"
+        if row.kind == "purchase"
             || records_command_terminal(&row.state)
             || editable(&row.state)
             || !self.current.has_permission("company.owner")
@@ -4612,22 +4637,63 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
             return Err(action_forbidden().into());
         }
         let now = self.clock.now().get();
-        let (state, team_id, routing_json, blocked_reason, leads) =
-            resolve_service_team_route(
-                connection,
-                company,
-                &row.category,
-                row.branch_id.as_deref(),
-                row.department_id.as_deref(),
-                now,
-            )
-            .await?;
-        if let Some(explicit) = self.input.team_id.as_deref()
-            && team_id.as_deref() != Some(explicit)
-        {
-            return Err(team_coverage_required().into());
-        }
         let version = row.version + 1;
+        let mut approval_json = None;
+        let (state, team_id, routing_json, blocked_reason, leads) =
+            if row.kind == "equipment" {
+                let saved = approval_value(&row.approval_json)?;
+                let approved = saved
+                    .get("decision")
+                    .and_then(|value| value.as_str())
+                    == Some("approved");
+                if approved {
+                    let (state, team_id, routing, blocked, leads) =
+                        resolve_service_team_route(
+                            connection,
+                            company,
+                            &row.category,
+                            row.branch_id.as_deref(),
+                            row.department_id.as_deref(),
+                            now,
+                        )
+                        .await?;
+                    if let Some(explicit) = self.input.team_id.as_deref()
+                        && team_id.as_deref() != Some(explicit)
+                    {
+                        return Err(team_coverage_required().into());
+                    }
+                    (state, team_id, routing, blocked, leads)
+                } else {
+                    let (state, approval, blocked, recipients) =
+                        equipment_department_plan(
+                            connection,
+                            company,
+                            &row,
+                            version,
+                            Some(actor.user_id.as_str()),
+                        )
+                        .await?;
+                    approval_json = Some(approval);
+                    (state, None, "{}".to_owned(), blocked, recipients)
+                }
+            } else {
+                let (state, team_id, routing, blocked, leads) =
+                    resolve_service_team_route(
+                        connection,
+                        company,
+                        &row.category,
+                        row.branch_id.as_deref(),
+                        row.department_id.as_deref(),
+                        now,
+                    )
+                    .await?;
+                if let Some(explicit) = self.input.team_id.as_deref()
+                    && team_id.as_deref() != Some(explicit)
+                {
+                    return Err(team_coverage_required().into());
+                }
+                (state, team_id, routing, blocked, leads)
+            };
         let result = CommandJson::from_serializable(&serde_json::json!({
             "id": row.id,
             "version": version,
@@ -4643,6 +4709,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
             created_by: row.created_by,
             team_id,
             routing_json,
+            approval_json,
             blocked_reason,
             scope: RecordScope {
                 company_id: company.to_owned(),
@@ -4670,12 +4737,13 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
         let now = self.clock.now().get();
         let changed = sqlx::query(
             "UPDATE employee_requests SET state=$1,team_id=$2,assignee_user_id=NULL,\
-             routing_json=$3,blocked_reason=$4,version=$5,updated_at=$6 \
-             WHERE id=$7 AND company_id=$8",
+             routing_json=$3,approval_json=COALESCE($4,approval_json),             blocked_reason=$5,version=$6,updated_at=$7 \
+             WHERE id=$8 AND company_id=$9",
         )
         .bind(&plan.to)
         .bind(plan.team_id.as_deref())
         .bind(&plan.routing_json)
+        .bind(plan.approval_json.as_deref())
         .bind(plan.blocked_reason.as_deref())
         .bind(plan.version)
         .bind(now)

@@ -86,7 +86,7 @@ export async function POST(request: Request, context: Context) {
         (action.action === "submit" &&
           (await getEmployeeRequest(write, actor, path[0])).kind !== "purchase") ||
         (action.action === "repair" &&
-          (await getEmployeeRequest(write, actor, path[0])).kind === "service");
+          (await getEmployeeRequest(write, actor, path[0])).kind !== "purchase");
       data = native
         ? await nativeEmployeeRequestAct(
             actor,

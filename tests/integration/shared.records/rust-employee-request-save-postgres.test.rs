@@ -481,6 +481,9 @@ async fn submits_equipment_to_a_seated_department_head() {
         .await
         .unwrap();
         sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,branch_id,department_id,needed_date,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('request-equipment-head','company','equipment','operations','Monitor arm','Need a monitor arm','Office','normal','[{\"description\":\"Arm\",\"quantity\":\"1\",\"unit\":\"each\",\"estimatedCost\":\"\"}]','','draft','branch','dept','2026-12-01','fixture-a','fixture-a',1,1,0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','custom_records_owner','Synthetic Records owner',false,1,'active') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_records_owner',1,'[\"records.read\",\"company.owner\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("UPDATE assignments SET role='custom_records_owner' WHERE user_id='fixture-a' AND company_id='company'").execute(pool.raw()).await.unwrap();
         let submitted = service
             .submit_employee_request_with_context(
                 "acme.example.test",
@@ -511,6 +514,29 @@ async fn submits_equipment_to_a_seated_department_head() {
         assert_eq!(approval["route"]["steps"][0]["snapshot"]["departmentId"], "dept");
         let notice: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-equipment-head' AND user_id='head-user'").fetch_one(pool.raw()).await.unwrap();
         assert_eq!(notice, 1);
+        let repaired = service
+            .repair_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                "request-equipment-head".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "repair".into(),
+                    expected_version: 2,
+                    note: "Re-route the equipment request".into(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                },
+                key("act:repair-equipment-head"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(repaired.0.as_str(), json!({"id": "request-equipment-head", "version": 3, "state": "awaiting_approval"}).to_string());
+        let repaired_approval: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-equipment-head'").fetch_one(pool.raw()).await.unwrap();
+        let repaired_approval: serde_json::Value = serde_json::from_str(&repaired_approval).unwrap();
+        assert_eq!(repaired_approval["repairedBy"], "fixture-a");
+        assert!(repaired_approval["pool"].as_array().unwrap().iter().any(|value| value == "head-user"));
     })
     .await;
 }
