@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16797,
+    "revision": 16798,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230671,8 +230671,15 @@
         "resources": [
           "lane:operations-guided-intake"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-guided-intake",
+          "claimedAt": "2026-11-29T19:55:04.356Z",
+          "heartbeatAt": "2026-11-29T19:55:04.356Z",
+          "expiresAt": "2026-11-29T20:25:04.356Z",
+          "generation": 238
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -230692,8 +230699,8 @@
       "totalPackets": 2492,
       "migratedPackets": 381,
       "statusCounts": {
-        "pending": 16,
-        "in_progress": 0,
+        "pending": 15,
+        "in_progress": 1,
         "ready_for_integration": 161,
         "integrating": 0,
         "migrated": 381,
@@ -230703,7 +230710,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:54:38.828Z",
+    "updatedAt": "2026-11-29T19:55:04.360Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
