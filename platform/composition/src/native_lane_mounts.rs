@@ -1926,6 +1926,34 @@ pub fn mount(
             .map_err(|_| "PRIVATE_API_OPERATIONS_GUIDED_INTAKE_INVALID")?,
     );
 
+    // People & Payroll: ledger-preserving native command router. The owner
+    // executes the allow-listed statement in the Holding unit; this composition
+    // backend writes the correlated receipt/audit/outbox in the Control unit.
+    // One router carries every Holding target so the path pattern is registered
+    // once.
+    router = router.merge(
+        crate::people_payroll_axum_wave4::people_payroll_native_router_for_targets(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        format!("https://{}", holding.host),
+                        Arc::new(crate::people_payroll_axum_wave4::PeoplePayrollNativeBackend::new(
+                            pools[i + 1].clone(),
+                            pools[0].clone(),
+                            Arc::new(SystemAccountClock),
+                        )) as Arc<dyn erpx_people_payroll_server::public::native_command_http::NativeCommandHttpBackend>,
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID")?,
+    );
+
     // PMS: hospitality setup properties read.
     router = router.merge(
         erpx_pms_server::public::native_r3_hospitality_setup_properties::router_for_holdings(

@@ -275,6 +275,24 @@ pub fn people_payroll_native_router(
     }])
 }
 
+/// Build one Holding-target router for every registered Holding. A single
+/// router is required: merging one per Holding duplicates the axum path pattern.
+pub fn people_payroll_native_router_for_targets(
+    targets: Vec<(String, String, String, Arc<dyn NativeCommandHttpBackend>)>,
+) -> Result<Router, BusinessError> {
+    native_command_router(
+        targets
+            .into_iter()
+            .map(|(host, holding_slug, origin, backend)| NativeCommandHttpTarget {
+                host,
+                holding_slug,
+                origin,
+                backend,
+            })
+            .collect(),
+    )
+}
+
 /// Build the private Company-keyed system router bound to a backend.
 pub fn people_payroll_native_company_router(
     companies: Vec<String>,
