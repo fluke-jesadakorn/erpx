@@ -3628,14 +3628,6 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
 // Native employee-request service submit
 // ---------------------------------------------------------------------------
 
-fn submit_retained() -> BusinessError {
-    BusinessError::new(
-        FailureKind::Unavailable,
-        "NATIVE_REQUEST_SUBMIT_RETAINED",
-        "This request type is still submitted through the retained route.",
-    )
-}
-
 fn submitted_details_required() -> BusinessError {
     BusinessError::invalid(
         "REQUEST_DETAILS_REQUIRED",
