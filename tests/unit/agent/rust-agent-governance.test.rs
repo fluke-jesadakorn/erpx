@@ -465,5 +465,5 @@ fn private_session_input_allows_hold_release_and_expire_only() {
     );
 }
 
-#[path = "rust-guided-intake-ports.test.rs"]
+#[path = "rust-guided-intake-ports.rs"]
 mod guided_intake_ports;
