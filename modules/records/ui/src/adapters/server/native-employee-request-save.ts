@@ -120,7 +120,12 @@ export async function nativeEmployeeRequestSave(
     response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        action: input.action,
+        expectedVersion: input.expectedVersion,
+        note: input.note ?? '',
+        assetReference: input.assetReference ?? '',
+      }),
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -199,7 +204,12 @@ export async function nativeEmployeeRequestAct(
     response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        action: input.action,
+        expectedVersion: input.expectedVersion,
+        note: input.note ?? '',
+        assetReference: input.assetReference ?? '',
+      }),
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(config.timeoutMs),
