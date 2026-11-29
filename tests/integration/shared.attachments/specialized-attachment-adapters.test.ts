@@ -240,8 +240,9 @@ describe("specialized canonical attachment adapters", () => {
     fixture=await expenseFixture();
     let sourceId:string,version:number,creator=fixture.claimant,table:string;
     if(kind==='employee_request'){
-      const {saveEmployeeRequest,employeeRequestSchema}=await import('@erpx/records-server/public/employee-requests');
-      const result=await saveEmployeeRequest(db,creator,null,employeeRequestSchema.parse({kind:'service',title:'Actual employee evidence for Legal',description:'Preserve the original employee request',branchId:fixture.branch,departmentId:fixture.department}),key());sourceId=result.id;version=1;table='employee_requests';
+      const {seedEmployeeRequestRow}=await import('../../support/helpers/engineering-service-hospitality-attachment-owners');
+      const command=key();sourceId=`request-${command}`;
+      await seedEmployeeRequestRow(db,sourceId,{companyId:fixture.company,kind:'service',title:'Actual employee evidence for Legal',description:'Preserve the original employee request',branchId:fixture.branch,departmentId:fixture.department,requesterUserId:creator.userId,createdBy:creator.userId});version=1;table='employee_requests';
     }else if(kind==='leave_request'){
       const {createLeave}=await import('@erpx/people-payroll-server/public/leave');
       const result=await createLeave(creator,{startDate:'2026-10-15',days:1,handoverNote:'Original handover evidence'},key());if(typeof result.id!=='string')throw new Error('ACTUAL_LEAVE_ID_REQUIRED');sourceId=result.id;version=1;table='leave_requests';

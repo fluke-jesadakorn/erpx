@@ -101,12 +101,9 @@ export async function seedHospitalityBrowserDemo(input:{db:SqlDatabase;control:S
   await saveSupplierInvoicePolicy(admin,{matchingMode:"required",expectedVersion:0,reason:"Fictional Riverside scenario requires independent matching of supplier invoices to receipts."},crypto.randomUUID());
   const supplierOne=await saveMaster(admin,"parties",null,{kind:"supplier",code:"RIVERSIDE-FOOD-01",name:"Fictional Riverside Food Supply",paymentTermsDays:30},crypto.randomUUID());
   const supplierTwo=await saveMaster(admin,"parties",null,{kind:"supplier",code:"RIVERSIDE-FOOD-02",name:"Fictional Lantern Produce Co",paymentTermsDays:30},crypto.randomUUID());
-  const {saveEmployeeRequest,employeeRequestSchema}=await import("@erpx/records-server/public/employee-requests");
-  const purchaseRequest=await saveEmployeeRequest(db,actors.employee,null,employeeRequestSchema.parse({
-    kind:"purchase",title:"Riverside kitchen rice restock",description:"Fictional dry stock for the restaurant kitchen.",
-    location:"Riverside Lantern kitchen",impact:"normal",branchId:f.branch,departmentId:f.department,
-    neededDate:"2026-10-15",currency:"THB",items:[{description:"Rice for restaurant service",quantity:"10",unit:"kg",estimatedCost:"12.50"}],
-  }),crypto.randomUUID());
+  const requestKey=crypto.randomUUID(),purchaseRequest={id:`request-${requestKey}`},seedNow=Date.now();
+  await db.prepare("INSERT INTO employee_requests(id,company_id,branch_id,department_id,category,title,description,location,impact,needed_date,items_json,currency,kind,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES(?,?,?,?,'purchasing',?,?,?,?,'2026-10-15',?,'THB','purchase',?,?,1,1,?,?)")
+    .bind(purchaseRequest.id,f.company,f.branch,f.department,"Riverside kitchen rice restock","Fictional dry stock for the restaurant kitchen.","Riverside Lantern kitchen","normal",JSON.stringify([{description:"Rice for restaurant service",quantity:"10",unit:"kg",estimatedCost:"12.50"}]),actors.employee.userId,actors.employee.userId,seedNow,seedNow).run();
   const payrollGroupId=`${f.company}-riverside-mock-monthly`;
   await db.prepare("INSERT INTO hr_pay_groups(id,company_id,name,country_code,currency,frequency,timezone,overtime_multiplier_bps,proration_method,created_by,created_at,updated_at) VALUES(?,?,?,'TH','THB','monthly','Asia/Bangkok',15000,'calendar_days',?,?,?)")
     .bind(payrollGroupId,f.company,"Riverside mock monthly · THB",admin.userId,now,now).run();

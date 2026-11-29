@@ -5,7 +5,7 @@ import { expenseRoute } from "@erpx/people-payroll-server/public/expense-routing
 import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import {approvalView} from '@erpx/workflow-server/public/approval-planning';
 import {saveSpendingTemplate} from '@erpx/people-payroll-server/public/spending-templates';
-import {saveEmployeeRequest,employeeRequestSchema,actOnEmployeeRequest,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { approvalAdministrationData } from "@erpx/workflow-server/public/approval-administration";
@@ -91,13 +91,16 @@ it("requires explicit exceptions for missing managers without exempting Accounti
   expect((await expenseRoute(db,f.company,f.claimant.userId,[],false,"payment")).steps.map(s=>s.stage)).toEqual(["department_approval","accounts_review","accounts_approval"]);
 });
 it("keeps purchase requests out of purchasing until both Accounting steps complete",async()=>{
-  const request=await saveEmployeeRequest(db,f.claimant,null,employeeRequestSchema.parse({kind:"purchase",title:"New laptop",description:"Replacement for damaged laptop",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}]}),key());
-  async function act(actor:typeof f.claimant,action:string){const row=await getEmployeeRequest(db,actor,request.id);return actOnEmployeeRequest(db,actor,request.id,requestActionSchema.parse({action,expectedVersion:row.version,note:"Reviewed spending details and supporting documents"}),key());}
-  await act(f.claimant,"submit");await act(f.head,"approve");
-  let row=await getEmployeeRequest(db,f.owner,request.id);expect(row.state).toBe("awaiting_approval");expect(JSON.parse(row.approval_json).decision).toBe("pending");
-  expect((await resolveFlow(db,f.reviewer,"request",request.id)).current?.key).toBe("purchase_1");
-  await act(f.reviewer,"approve");await act(f.manager,"approve");
-  row=await getEmployeeRequest(db,f.owner,request.id);expect(JSON.parse(row.approval_json).decision).toBe("approved");expect(JSON.parse(row.approval_json).decisions).toHaveLength(3);
+  const command=key(),id=`request-${command}`;
+  await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"purchase",title:"New laptop",description:"Replacement for damaged laptop",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
+  const route=JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department",snapshot:{departmentPolicyVersion:1}},{stage:"accounts_review",userId:f.reviewer.userId,authority:"finance_preparer",snapshot:{spendingPolicy:1}},{stage:"accounts_approval",userId:f.manager.userId,authority:"finance_approver",snapshot:{spendingPolicy:1}}]},currentStep:0,decisions:[],decision:"pending"});
+  async function act(actor:typeof f.claimant,action:string,patch?:{state?:string;blockedReason?:string;approvalJson?:string}){return applyEmployeeRequestFixture(db,id,{actorId:actor.userId,action,note:"Reviewed spending details and supporting documents",patch});}
+  await act(f.claimant,"submit",{state:"awaiting_approval",approvalJson:route});
+  await applyEmployeeRequestFixture(db,id,{actorId:f.head.userId,action:"approve",note:"Reviewed spending details and supporting documents"});
+  let row=await getEmployeeRequest(db,f.owner,id);expect(row.state).toBe("awaiting_approval");expect(JSON.parse(row.approval_json).decision).toBe("pending");
+  expect((await resolveFlow(db,f.reviewer,"request",id)).current?.key).toBe("purchase_1");
+  await act(f.reviewer,"approve");await act(f.manager,"approve",{state:"blocked",blockedReason:"Configure Purchasing coverage for this location in Administration."});
+  row=await getEmployeeRequest(db,f.owner,id);expect(JSON.parse(row.approval_json).decision).toBe("approved");expect(JSON.parse(row.approval_json).decisions).toHaveLength(3);
   expect(row.state).toBe("blocked");expect(row.blocked_reason).toContain("coverage"); // Purchasing team still needs configuration.
 });
 

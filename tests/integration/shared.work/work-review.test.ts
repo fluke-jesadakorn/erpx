@@ -4,7 +4,7 @@ import { expenseFixture, expenseDb as db, key } from "../../support/helpers/expe
 import { getWorkReview } from "@erpx/work-projection-server/public/work-review";
 import { workReviewCommand } from "@erpx/work-projection-ui/lib/work-review";
 import {expenseDecisionSchema,transitionExpense} from '@erpx/people-payroll-server/public/expenses';
-import {employeeRequestSchema,requestActionSchema,saveEmployeeRequest,actOnEmployeeRequest} from '@erpx/records-server/public/employee-requests';
+import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import {createLeave,submitLeave,leaveDraftSchema} from '@erpx/people-payroll-server/public/leave';
 import * as flowRouting from "@erpx/workflow-server/public/flow-routing";
@@ -47,15 +47,15 @@ it("does not disclose expense evidence across companies or to an unrelated emplo
 });
 
 it("shows purchase return authority and keeps accounting preparation in the full source",async()=>{
-  const saved=await saveEmployeeRequest(db,f.claimant,null,employeeRequestSchema.parse({kind:"purchase",title:"Replace workstation",description:"A replacement for daily work",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"100"}]}),key());
-  const id=saved.id;
-  await actOnEmployeeRequest(db,f.claimant,id,requestActionSchema.parse({action:"submit",expectedVersion:1,note:"Ready for review"}),key());
+  const command=key(),id=`request-${command}`;
+  await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"purchase",title:"Replace workstation",description:"A replacement for daily work",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"100"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
+  await applyEmployeeRequestFixture(db,id,{actorId:f.claimant.userId,action:"submit",note:"Ready for review",patch:{approvalJson:JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department"}]},currentStep:0,decisions:[],decision:"pending"})}});
   const review=await getWorkReview(f.head,"purchase_request",id);
   expect(review.permittedActions).toContain("approve");expect(review.permittedActions).toContain("return");
   expect(review.steps.some(step=>step.person===f.head.userId)).toBe(false);
   await expect(getWorkReview(f.head,"equipment_request",id)).rejects.toMatchObject({status:404});
   const command=workReviewCommand("purchase_request",id,review.version,"approve","Need confirmed");
-  await actOnEmployeeRequest(db,f.head,id,requestActionSchema.parse(command.body),key());
+  await applyEmployeeRequestFixture(db,id,{actorId:f.head.userId,action:"approve",note:"Need confirmed"});
   const row=await getEmployeeRequest(db,f.reviewer,id);
   expect(row.version).toBeGreaterThan(review.version);
   const preparation=await getWorkReview(f.reviewer,"purchase_request",id);

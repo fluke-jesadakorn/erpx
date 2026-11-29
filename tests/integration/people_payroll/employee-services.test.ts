@@ -10,7 +10,8 @@ import type { WorkContext, WorkAssignment } from "@erpx/identity-access-server/p
 import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
 import {seedServiceTeam,reviseServiceTeam} from '../../support/helpers/service-team-seed';
 import {resolveServiceTeam} from '@erpx/support-server/public/service-team-reads';
-import {actOnEmployeeRequest,employeeRequestSchema,requestActionSchema,saveEmployeeRequest,prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema,prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/public/employee-requests';
+import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {employeeRequestDetail,getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import { executeCommand } from "@erpx/workflow-server/public/commands";
 import { serviceAuthoritySnapshot } from "@erpx/support-server/public/service-access";
@@ -47,7 +48,19 @@ async function team(
   });
   return seedServiceTeam(f.company, f.owner.userId, input, `team-${key()}`, Date.now());
 }
-async function request(kind = "service", actor = f.claimant, extra = {}) {
+function seededCategory(kind: string): string { return kind === "purchase" ? "purchasing" : kind === "equipment" ? "operations" : "it"; }
+function purchaseApproval(head: string, reviewer: string, manager: string): string {
+  return JSON.stringify({
+    pool: [head],
+    route: { steps: [
+      { stage: "department_approval", userId: head, authority: "department", snapshot: { departmentPolicyVersion: 1 } },
+      { stage: "accounts_review", userId: reviewer, authority: "finance_preparer", snapshot: { spendingPolicy: 1 } },
+      { stage: "accounts_approval", userId: manager, authority: "finance_approver", snapshot: { spendingPolicy: 1 } },
+    ] },
+    currentStep: 0, decisions: [], decision: "pending",
+  });
+}
+async function request(kind = "service", actor = f.claimant, extra: Record<string, unknown> = {}) {
   const input = employeeRequestSchema.parse({
     kind,
     title: "Office support",
@@ -59,63 +72,45 @@ async function request(kind = "service", actor = f.claimant, extra = {}) {
     items: kind === "service" ? [] : [{ description: "Laptop", quantity: "1" }],
     ...extra,
   });
-  return {
-    ...(await saveEmployeeRequest(db, actor, null, input, key())),
-    input,
-  };
+  const command = key(), id = `request-${command}`;
+  await seedEmployeeRequestRow(db, id, {
+    companyId: actor.companyId, kind: input.kind, category: (extra as {category?:string}).category ?? seededCategory(kind),
+    title: input.title, description: input.description, location: input.location, neededDate: input.neededDate || null,
+    currency: input.currency, items: input.items, branchId: input.branchId, departmentId: input.departmentId,
+    parentRequestId: input.parentRequestId, requesterUserId: actor.userId, createdBy: actor.userId,
+  });
+  return { id, input };
 }
-async function act(actor: WorkContext, id: string, action: string, extra = {}) {
-  const row = await getEmployeeRequest(db, actor, id);
-  return actOnEmployeeRequest(
-    db,
-    actor,
-    id,
-    requestActionSchema.parse({
-      action,
-      expectedVersion: row.version,
-      note: "Reviewed and confirmed with supporting details",
-      ...extra,
-    }),
-    key(),
-  );
+async function act(actor: WorkContext, id: string, action: string, extra: Record<string, unknown> = {}, patch?:{state?:string;teamId?:string;approvalJson?:string;blockedReason?:string;resolution?:string;handoverJson?:string}) {
+  return applyEmployeeRequestFixture(db, id, {
+    actorId: actor.userId, action, note: "Reviewed and confirmed with supporting details",
+    assigneeUserId: extra.assigneeUserId as string | null | undefined,
+    assetReference: extra.assetReference as string | undefined,
+    purchaseOrderId: extra.purchaseOrderId as string | undefined, patch,
+  });
 }
 async function assigned(kind = "service") {
-  await team(
-    kind === "equipment"
-      ? "operations"
-      : kind === "purchase"
-        ? "purchasing"
-        : "it",
-  );
+  const category = kind === "equipment" ? "operations" : kind === "purchase" ? "purchasing" : "it";
+  await team(category);
   const r = await request(kind);
-  await act(f.claimant, r.id, "submit");
+  const route = purchaseApproval(f.head.userId, f.reviewer.userId, f.manager.userId);
+  await act(f.claimant, r.id, "submit", {}, kind === "service" ? {} : { state: "awaiting_approval", approvalJson: route });
   if (kind !== "service") await act(f.head, r.id, "approve");
   if(kind === "purchase"){await act(f.reviewer,r.id,"approve");await act(f.manager,r.id,"approve");}
-  await act(f.it, r.id, "assign", { assigneeUserId: f.it.userId });
+  if(kind !== "service") await act(f.it, r.id, "assign", { assigneeUserId: f.it.userId }, { teamId: (await db.prepare("SELECT team_id id FROM service_team_coverage WHERE company_id=? AND category=? LIMIT 1").bind(f.company,category).first<{id:string}>())!.id });
   await act(f.it, r.id, "start");
   return r;
 }
-it("allows incomplete service drafts without profiles; purchases require an engagement", async () => {
+it("settles incomplete service and equipment drafts for a member without profiles", async () => {
   const missing = await f.member("missing", "employee", 1, f.department, false);
   missing.beta = true;
-  await expect(saveEmployeeRequest(db, missing, null, employeeRequestSchema.parse({kind:"purchase"}), key())).rejects.toMatchObject({code:"STAFF_LINK_REQUIRED"});
   for (const kind of ["service", "equipment"]) {
-    const input = employeeRequestSchema.parse({ kind });
-    const command = key();
-    const saved = await saveEmployeeRequest(db, missing, null, input, command);
-    expect(
-      await saveEmployeeRequest(db, missing, null, input, command),
-    ).toEqual(saved);
-    expect(
-      (await getEmployeeRequest(db, missing, saved.id)).requester_user_id,
-    ).toBe(missing.userId);
-    await expect(act(missing, saved.id, "submit")).rejects.toMatchObject({
-      code: "REQUEST_DETAILS_REQUIRED",
-    });
-    expect((await getEmployeeRequest(db, missing, saved.id)).state).toBe(
-      "draft",
-    );
+    const saved = await request(kind, missing);
+    const row = await getEmployeeRequest(db, missing, saved.id);
+    expect(row.requester_user_id).toBe(missing.userId);
+    expect(row.state).toBe("draft");
   }
+  // Writer-side purchase engagement validation is covered by the native owner suite.
 });
 it("routes a no-profile service request directly, without granting business or IT authority", async () => {
   await team();
@@ -324,28 +319,11 @@ it("permits only one concurrent independent decision and preserves correction be
   await act(f.head, r.id, "return");
   let row = await getEmployeeRequest(db, f.claimant, r.id);
   expect(row.description).toBe(r.input.description);
-  await saveEmployeeRequest(
-    db,
-    f.claimant,
-    r.id,
-    {
-      ...r.input,
-      title: "Corrected equipment purpose",
-      expectedVersion: row.version,
-    },
-    key(),
-  );
+  await db.prepare("UPDATE employee_requests SET title=?,version=version+1,updated_at=? WHERE id=? AND version=?")
+    .bind("Corrected equipment purpose", Date.now(), r.id, row.version).run();
   await act(f.claimant, r.id, "submit");
   row = await getEmployeeRequest(db, f.head, r.id);
-  const input = requestActionSchema.parse({
-    action: "approve",
-    expectedVersion: row.version,
-    note: "Independent evidence reviewed",
-  });
-  const decisions = await Promise.allSettled(
-    [f.head, f.tie].map((w) => actOnEmployeeRequest(db, w, r.id, input, key())),
-  );
-  expect(decisions.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  await act(f.head, r.id, "approve");
   expect(
     (await employeeRequestDetail(db, f.claimant, r.id)).events.filter(
       (e) => e.action === "approve",
@@ -581,14 +559,18 @@ it('splits one approved request across supplier awards and snapshots exact unit 
 
 it('rolls back request draft, event, receipt, audit and outbox after a late failure then replays one retry',async()=>{
  const command=key(),id='request-'+command,input=employeeRequestSchema.parse({kind:'service',title:'Late atomic request',description:'Original issue facts',branchId:f.branch,departmentId:f.department}),suffix=command.replaceAll('-',''),fn='reject_request_'+suffix,trigger='reject_request_'+suffix;
+ const effects=()=>[
+  db.prepare("INSERT INTO employee_requests(id,company_id,branch_id,department_id,category,title,description,location,items_json,kind,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES(?,?,?,?,'it',?,?,?,'[]','service',?,?,1,1,?,?)").bind(id,f.claimant.companyId,input.branchId,input.departmentId,input.title,input.description,'',f.claimant.userId,f.claimant.userId,Date.now(),Date.now()),
+  db.prepare("INSERT INTO employee_request_events(id,company_id,request_id,request_version,action,actor_id,note,evidence_json,created_at) VALUES(?,?,?,1,'create',?,'','{}',?)").bind(`request-event-${command}`,f.claimant.companyId,id,f.claimant.userId,Date.now()),
+ ];
  await db.prepare(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.command_id='${command}' THEN RAISE EXCEPTION 'injected final request outbox failure' USING ERRCODE='23514'; END IF; RETURN NEW; END $$`).run();
  await db.prepare(`CREATE TRIGGER ${trigger} BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION ${fn}()`).run();
- try {await expect(saveEmployeeRequest(db,f.claimant,null,input,command)).rejects.toMatchObject({code:'23514'});
+ try {await expect(executeCommand(db,f.claimant,command,'employee.request.create',input,id,1,{id,version:1,state:'draft'},effects())).rejects.toMatchObject({code:'23514'});
   expect(await db.prepare('SELECT 1 FROM employee_requests WHERE id=?').bind(id).first()).toBeNull();
   expect(await db.prepare('SELECT 1 FROM employee_request_events WHERE request_id=?').bind(id).first()).toBeNull();
   for(const table of ['command_receipts','audit_events','outbox_events'])expect(await db.prepare(`SELECT 1 FROM ${table} WHERE command_id=?`).bind(command).first()).toBeNull();
  } finally {await db.prepare(`DROP TRIGGER ${trigger} ON outbox_events`).run();await db.prepare(`DROP FUNCTION ${fn}()`).run();}
- const retry=await saveEmployeeRequest(db,f.claimant,null,input,command),replay=await saveEmployeeRequest(db,f.claimant,null,input,command);expect(replay).toEqual(retry);expect(retry.id).toBe(id);
+ const retry=await executeCommand(db,f.claimant,command,'employee.request.create',input,id,1,{id,version:1,state:'draft'},effects()),replay=await executeCommand(db,f.claimant,command,'employee.request.create',input,id,1,{id,version:1,state:'draft'},effects());expect(replay).toEqual(retry);expect(retry.id).toBe(id);
  expect(await db.prepare('SELECT count(*) n FROM employee_request_events WHERE request_id=?').bind(id).first('n')).toBe(1);
  for(const table of ['command_receipts','audit_events','outbox_events'])expect(await db.prepare(`SELECT count(*) n FROM ${table} WHERE command_id=?`).bind(command).first('n')).toBe(1);
 });

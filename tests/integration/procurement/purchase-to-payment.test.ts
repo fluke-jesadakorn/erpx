@@ -13,7 +13,7 @@ import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 import { applyMigrations, env, type TestMigration } from "../../support/runtime-env";
 import { expenseDb as db, expenseFixture, key } from "../../support/helpers/expense-fixture";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {actOnEmployeeRequest,employeeRequestSchema,requestActionSchema,saveEmployeeRequest} from '@erpx/records-server/public/employee-requests';
+import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import { seedServiceTeam } from "../../support/helpers/service-team-seed";
 import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
@@ -66,14 +66,11 @@ beforeEach(async () => {
   }),`team-${key()}`);
 });
 
-async function act(actor: WorkContext, requestId: string, action: string, extra: Record<string, unknown> = {}) {
-  const request = await getEmployeeRequest(db, actor, requestId);
-  return actOnEmployeeRequest(db, actor, requestId, requestActionSchema.parse({
-    action,
-    expectedVersion: request.version,
-    note: "Purchase-to-payment acceptance evidence",
-    ...extra,
-  }), key());
+async function act(actor: WorkContext, requestId: string, action: string, extra: Record<string, unknown> = {}, patch?:{state?:string;teamId?:string;approvalJson?:string;blockedReason?:string}) {
+  return applyEmployeeRequestFixture(db, requestId, {
+    actorId: actor.userId, action, note: "Purchase-to-payment acceptance evidence",
+    assigneeUserId: extra.assigneeUserId as string | null | undefined, patch,
+  });
 }
 
 async function assign(kind: "order" | "journal" | "invoice", id: string, stepKey: string, actor: WorkContext) {
@@ -145,23 +142,17 @@ async function purchaseToPayment(enforced=false,withdraw=false,reversal=false,re
   vi.stubEnv("ERPX_COMMERCE_PACKAGE_ENFORCEMENT","enforced");vi.stubEnv("ERPX_FINANCE_PACKAGE_ENFORCEMENT","enforced");
  }
 
-  const request = await saveEmployeeRequest(db, f.claimant, null, employeeRequestSchema.parse({
-    kind: "purchase",
-    title: "Laptop 10 เครื่องสำหรับทีมบริการลูกค้า",
-    description: "Replace expired devices and equip new staff.",
-    location: "สำนักงานใหญ่ ชั้น 4",
-    branchId: f.branch,
-    departmentId: f.department,
-    neededDate: "2026-10-15",
-    currency: "THB",
-    items: [{ description: "Business laptop with three-year warranty", quantity: "10", estimatedCost: "25000" }],
-  }), key());
-  await act(f.claimant, request.id, "submit");
-  await act(f.head, request.id, "approve");
-  await act(f.reviewer, request.id, "approve");
-  await act(f.manager, request.id, "approve");
-  await act(buyer, request.id, "assign", { assigneeUserId: buyer.userId });
-  await act(buyer, request.id, "start");
+  const command=key(),id=`request-${command}`;
+  const teamId=String((await db.prepare("SELECT id FROM service_teams WHERE company_id=? AND name='Purchasing acceptance team'").bind(f.company).first<{id:string}>())!.id);
+  await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"purchase",title:"Laptop 10 เครื่องสำหรับทีมบริการลูกค้า",description:"Replace expired devices and equip new staff.",location:"สำนักงานใหญ่ ชั้น 4",branchId:f.branch,departmentId:f.department,neededDate:"2026-10-15",currency:"THB",items:[{description:"Business laptop with three-year warranty",quantity:"10",estimatedCost:"25000"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
+  const route=JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department",snapshot:{departmentPolicyVersion:1}},{stage:"accounts_review",userId:f.reviewer.userId,authority:"finance_preparer",snapshot:{spendingPolicy:1}},{stage:"accounts_approval",userId:f.manager.userId,authority:"finance_approver",snapshot:{spendingPolicy:1}}]},currentStep:0,decisions:[],decision:"pending"});
+  await act(f.claimant,id,"submit",{},{state:"awaiting_approval",approvalJson:route});
+  await act(f.head,id,"approve");
+  await act(f.reviewer,id,"approve");
+  await act(f.manager,id,"approve");
+  await act(buyer,id,"assign",{assigneeUserId:buyer.userId},{teamId});
+  await act(buyer,id,"start");
+  const request={id};
 
   const warehouseMaster = await saveMaster(f.owner, "warehouses", null, { branchId: f.branch, code: `WH-${key()}`, name: "Laptop receiving" }, key());
   const product = await saveMaster(f.owner, "products", null, { sku: `LAP-${key()}`, name: "Business laptop", price: "25000" }, key());

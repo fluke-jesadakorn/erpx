@@ -8,7 +8,7 @@ import {approvalView,openApproval} from '@erpx/workflow-server/public/approval-p
 import {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
 import { decideDepartmentOverride,departmentOverrideDetail,departmentOverrideWork } from "@erpx/organization-server/public/department-decisions";
-import {saveEmployeeRequest,employeeRequestSchema,actOnEmployeeRequest,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import { flowSettingsHub } from "@erpx/work-projection-server/public/flow-settings-hub";
 import { departmentFlowSettingsHistory } from "@erpx/organization-server/public/flow-settings-facts";
@@ -23,14 +23,14 @@ beforeEach(async()=>{f=await expenseFixture();});
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 /** The native client needs session authority headers; the fixture actor only carries the work scope. */
 function nativeOwner():WorkContext{return {...f.owner,authority:{sessionId:'session-1',revision:1,assignmentVersion:1},iam:{permissions:[]}} as unknown as WorkContext;}
-/** Serve the native action route in-process so request overrides stay on the retained writer in this harness. */
+/** Serve the native action route in-process with seeded settling effects. */
 function stubNativeAction(id:string){
   vi.stubEnv('ERPX_NATIVE_RECORDS_CONFIG',JSON.stringify({privateBaseUrl:'http://127.0.0.1:45993',timeoutMs:1000,holdings:[{origin:'https://test.jesadakorn.com',holdingSlug:'test',holdingId:'h001',companyId:f.company}]}));
   const calls:{url:URL;init:RequestInit}[]=[];
   vi.stubGlobal('fetch',vi.fn(async(url:URL,init:RequestInit)=>{
     calls.push({url,init});
     const body=JSON.parse(String(init.body)) as {action:string;expectedVersion:number;note:string;override:boolean};
-    const receipt=await actOnEmployeeRequest(db,f.owner,id,requestActionSchema.parse({action:body.action,expectedVersion:body.expectedVersion,note:body.note,override:body.override}),String((init.headers as Record<string,string>)['idempotency-key']));
+    const receipt=await applyEmployeeRequestFixture(db,id,{actorId:f.owner.userId,action:body.action,note:body.note,override:body.override,patch:body.action==="approve"?{state:"awaiting_approval"}:undefined});
     return new Response(JSON.stringify({data:receipt,context:{}}),{status:200,headers:{'content-type':'application/json'}});
   }));
   return calls;
@@ -143,8 +143,10 @@ it("keeps non-request department overrides on the retained TypeScript decisions"
 });
 
 it("overrides only the pending purchase department step and continues to Accounting",async()=>{
-  const request=await saveEmployeeRequest(db,f.claimant,null,employeeRequestSchema.parse({kind:"purchase",title:"Replacement laptop",description:"Replace broken laptop",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}]}),key());
-  await actOnEmployeeRequest(db,f.claimant,request.id,requestActionSchema.parse({action:"submit",expectedVersion:request.version}),key());
+  const command=key(),id=`request-${command}`;
+  await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"purchase",title:"Replacement laptop",description:"Replace broken laptop",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
+  await applyEmployeeRequestFixture(db,id,{actorId:f.claimant.userId,action:"submit",note:"Department need",patch:{state:"awaiting_approval",approvalJson:JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department",snapshot:{departmentPolicyVersion:1}},{stage:"accounts_review",userId:f.reviewer.userId,authority:"finance_preparer",snapshot:{spendingPolicy:1}},{stage:"accounts_approval",userId:f.manager.userId,authority:"finance_approver",snapshot:{spendingPolicy:1}}]},currentStep:0,decisions:[],decision:"pending"})}});
+  const request={id};
   const before=await getEmployeeRequest(db,f.owner,request.id),command=key();
   const input={kind:"request",id:request.id,expectedVersion:before.version,outcome:"approve",reason:"Head unavailable; reviewed department need"};
   expect((await departmentOverrideWork(f.owner)).some(item=>item.id===request.id)).toBe(true);
@@ -162,8 +164,10 @@ it("overrides only the pending purchase department step and continues to Account
 });
 
 it("records a rejected equipment override with both identities and prevents a second decision",async()=>{
-  const request=await saveEmployeeRequest(db,f.claimant,null,employeeRequestSchema.parse({kind:"equipment",title:"Replacement device",description:"Existing device is broken",location:"Office",branchId:f.branch,departmentId:f.department,neededDate:"2026-10-01",currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}]}),key());
-  await actOnEmployeeRequest(db,f.claimant,request.id,requestActionSchema.parse({action:"submit",expectedVersion:request.version}),key());
+  const command=key(),id=`request-${command}`;
+  await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"equipment",title:"Replacement device",description:"Existing device is broken",location:"Office",branchId:f.branch,departmentId:f.department,neededDate:"2026-10-01",currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
+  await applyEmployeeRequestFixture(db,id,{actorId:f.claimant.userId,action:"submit",note:"Replacement need",patch:{state:"awaiting_approval",approvalJson:JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department",snapshot:{departmentPolicyVersion:1}}]},currentStep:0,decisions:[],decision:"pending"})}});
+  const request={id};
   const before=await getEmployeeRequest(db,f.owner,request.id);
   const calls=stubNativeAction(request.id);
   await decideDepartmentOverride(nativeOwner(),{kind:"request",id:request.id,expectedVersion:before.version,outcome:"reject",reason:"Replacement requires a revised specification"},key());

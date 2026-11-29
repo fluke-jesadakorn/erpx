@@ -3,7 +3,8 @@ import {seedServiceTeam} from '../../support/helpers/service-team-seed';
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { applyMigrations,env } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {employeeRequestSchema,saveEmployeeRequest} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests';
+import {seedEmployeeRequestRow} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { workReports,workReportCsv } from "@erpx/work-projection-server/public/work-reports";
 import { operationFromFlow } from "@erpx/platform-shared-ui/lib/operation-presentation";
@@ -19,7 +20,8 @@ it("keeps a legacy approved expense business status while awaiting GL posting, w
  expect((await db.prepare("SELECT COUNT(*) count FROM approval_decisions d JOIN approval_instances i ON i.id=d.instance_id WHERE i.record_id=?").bind(id).first<{count:number}>())?.count).toBe(0);
 });
 it("aggregates and paginates over 150 accessible records, with the same scoped CSV and hidden records excluded",async()=>{
- const saved=await saveEmployeeRequest(db,f.claimant,null,purchase(),key());
+ const input=purchase(),command=key();
+ const saved=await seedEmployeeRequestRow(db,`request-${command}`,{companyId:f.company,kind:input.kind,category:'purchasing',title:input.title,description:input.description,location:input.location,branchId:input.branchId,departmentId:input.departmentId,currency:input.currency,items:input.items,requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
  await db.prepare(`INSERT INTO employee_requests SELECT (jsonb_populate_record(NULL::employee_requests,to_jsonb(r)||jsonb_build_object('id',r.id||'-copy-'||n))).* FROM employee_requests r CROSS JOIN generate_series(1,150) n WHERE r.id=?`).bind(saved.id).run();
  const first=await workReports(f.claimant,{mode:"drafts",type:"purchase"});
  expect(first.total).toBe(151);expect(first.rows).toHaveLength(50);expect(first.allRows).toEqual([]);

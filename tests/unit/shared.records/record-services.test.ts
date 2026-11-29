@@ -6,18 +6,16 @@ import {createRequestPreviewApplication,type RequestPreviewPorts} from "@erpx/re
 import {createRequestPageApplication,type RequestPagePorts} from "@erpx/records-server/application/request-page";
 import {createSelfServiceApplication,type SelfServicePorts} from "@erpx/records-server/application/self-service";
 import {createRecordDomainDetailsApplication,type RecordDomainDetailsPorts} from "@erpx/records-server/application/record-domain-details";
-import {createEmployeeRequestsApplication,type EmployeeRequestsPorts} from "@erpx/records-server/application/employee-requests";
-import {employeeRequestSchema} from "@erpx/records-server/domain/employee-requests";
+import {createEmployeeRequestsApplication,type EmployeeRequestsPorts,type EmployeeRequestsRepository} from "@erpx/records-server/application/employee-requests";
+import type {EmployeeRequest} from "@erpx/records-server/domain/employee-requests";
 import type {RecordRow} from "@erpx/records-server/domain/records";
 import type {SourceRow} from "@erpx/records-server/domain/source-record-policy";
-import type {RecordsCommands} from "@erpx/records-server/domain/commands";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {ApprovalRoute,StaffPerson} from "@erpx/operations-server/public/staff-policy-contract";
 import type {AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 const actor:WorkContext={userId:'owner',name:'Owner',email:'owner@example.test',assignmentId:'assignment',role:'holding_owner',companyId:'company',branchId:null,departmentId:null,holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,modules:['operations','assets','support','maintenance','field_service'],assignments:[],workspaces:[],authority:{sessionId:'session',revision:1,assignmentVersion:1}};
 function strict<Ports extends object>(facts:Partial<Ports>):Ports{return new Proxy(facts,{get(target,name){if(name in target)return target[name as keyof Ports];return ()=>{throw Error('Unexpected port: '+String(name));};}}) as Ports;}
-const commands:RecordsCommands<string>={replay:async()=>null,commit:(async(_a,_key,_operation,_input,_id,_version,result)=>result) as RecordsCommands<string>['commit']};
 const record=(patch:Partial<RecordRow>={}):RecordRow=>({module_id:'operations',id:'record',section_id:'exceptions',title:'Record',description:'Details',status:'draft',fields_json:'[{"key":"summary","label":"Summary","type":"text","value":"Original"}]',version:3,created_by:'owner',updated_at:1,...patch});
 function records(row:RecordRow=record(),repository:Partial<RecordsRepository>={},ports:Partial<RecordsPorts<string>>={}){return createRecordsApplication(strict<RecordsPorts<string>>({clock:{now:()=>42},prepare:async()=>{},requirePermission:a=>a,repository:strict<RecordsRepository>({readGetRecordRow:async()=>row,...repository}),...ports}));}
 describe('Generic record read decisions remain independent of persistence',()=>{
@@ -47,7 +45,14 @@ test('route labels use supplied person facts and preserve unavailable reviewers 
 const person:StaffPerson={person_id:'person',user_id:'owner',legal_name:'Owner',engagement_id:'engagement',engagement_version:1,company_id:'company',branch_id:'employee-branch',department_id:'employee-department',worker_type:'employee',start_date:'2020-01-01',end_date:null,manager_person_id:null,level_id:null,level_name:null,level_rank:null};
 test('request options adopt employee location only when it belongs to the selected workspace',async()=>{const facts={repository:{readRequestPageOptionsNodesResultcompanySettings:async()=>({results:[]}),readRequestPageOptionsNodesResultcompanySettings2:async()=>({currency:'THB'})},activeStaff:async()=>person};for(const allowed of [true,false]){const app=createRequestPageApplication(strict<RequestPagePorts<string>>({...facts,inServiceWorkspace:()=>allowed}));expect(await app.requestPageOptions(actor)).toMatchObject({branchId:allowed?'employee-branch':null,departmentId:allowed?'employee-department':null,currency:'THB'});}});
 test('self-service retains unavailable sections and never reports a false zero for unavailable Work',async()=>{const app=createSelfServiceApplication(strict<SelfServicePorts<string>>({clock:{now:()=>42},prepare:async()=>{},activeStaff:async()=>{throw new BusinessRuleError(409,'STAFF_LINK_REQUIRED','Missing');},leaveSummary:async()=>{throw Error('leave offline');},overtimeSetup:async()=>{throw new BusinessRuleError(409,'STAFF_LINK_REQUIRED','Missing');},workSnapshot:async()=>({items:[],unavailableSources:['Tasks']})}));const seed=await app.selfServiceSeed(actor);expect(seed.workCount).toBeNull();expect(seed.data).toMatchObject({asOf:42,staffSetupRequired:true,unavailableSources:['Leave','Tasks'],nextShift:null,leave:null});});
-test('employee request replay preserves current membership checks before avoiding mutable employee setup',async()=>{const replay:RecordsCommands<string>['replay']=async<Result>()=>({id:'request',version:1} as Result);const app=createEmployeeRequestsApplication(strict<EmployeeRequestsPorts<string>>({commands:{...commands,replay},requirePermission:a=>a,serviceAuthoritySnapshot:async()=>()=>[],companyMember:async()=>true}));expect(await app.saveEmployeeRequest(actor,null,employeeRequestSchema.parse({kind:'service',description:'Printer broken'}),'key')).toMatchObject({id:'request'});});
+test('employee request version guard binds retained owner row facts without a writer command',async()=>{
+ const guard=vi.fn(()=>['owner-version']);
+ const repository=strict<EmployeeRequestsRepository<string>>({guard1:guard});
+ const app=createEmployeeRequestsApplication(strict<EmployeeRequestsPorts<string>>({clock:{now:()=>42},identifiers:{next:()=> 'event'},repository}));
+ const row={id:'request',company_id:'company',version:3,state:'draft',evidence_version:2} as EmployeeRequest;
+ expect(app.requestVersionGuard('key',row)).toEqual(['owner-version']);
+ expect(guard).toHaveBeenCalledWith('key','request-version','request','company',3,'draft',2);
+});
 test('domain drawers refuse an absent record rather than showing another owner record',async()=>{const app=createRecordDomainDetailsApplication(strict<RecordDomainDetailsPorts<string>>({learningWorkspace:async()=>({courses:[],assignments:[],people:[],canWrite:false,canReview:false,actorId:actor.userId})}));await expect(app.recordDomainData(actor,'learning_course','missing')).rejects.toMatchObject({code:'RECORD_NOT_FOUND'});});
 
 test('Field source cutover never falls back or replaces same-unit guards with HTTP',async()=>{

@@ -1,7 +1,7 @@
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
+import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {expenseDb as db,expenseFixture,key} from "./expense-fixture";
 import type {AttachmentOwnerTuple,AttachmentOwnerFixture} from "./engineering-finance-people-attachment-owners";
-import {saveEmployeeRequest,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
 import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
 import {seedServiceTeam} from "./service-team-seed";
@@ -73,15 +73,30 @@ export async function serviceHospitalityAttachmentOwner(tuple:AttachmentOwnerTup
  }
  if(tuple.targetType==="employee_request"){
   await seedServiceTeam(f.company,f.owner.userId,serviceTeamSchema.parse({name:"Synthetic IT evidence team",members:[{userId:f.it.userId,responsibility:"lead"}],coverage:[{category:"it",scopeKind:"holding",scopeNodeId:f.company}]}),`team-${key()}`);
-  const request=await saveEmployeeRequest(db,f.claimant,null,employeeRequestSchema.parse({kind:"service",category:"it",title:"Synthetic service request",description:reason,location:"Synthetic office",branchId:f.branch,departmentId:f.department}),key());
-  const requestId=String(request.id),action=async(actor:WorkContext,name:string,extra:Record<string,unknown>={})=>{const row=await getEmployeeRequest(db,actor,requestId);return actOnEmployeeRequest(db,actor,requestId,requestActionSchema.parse({action:name,expectedVersion:row.version,note:reason,...extra}),key());};
+  const command=key(),requestId=`request-${command}`;
+  await seedEmployeeRequestRow(db,requestId,{companyId:f.company,kind:"service",category:"it",title:"Synthetic service request",description:reason,location:"Synthetic office",branchId:f.branch,departmentId:f.department,requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
+  const action=async(actor:WorkContext,name:string,extra:Record<string,unknown>={})=>applyEmployeeRequestFixture(db,requestId,{actorId:actor.userId,action:name,note:reason,assigneeUserId:extra.assigneeUserId as string|null|undefined});
   if(tuple.purposeKey==="fulfillment"){
    await action(f.claimant,"submit");await action(f.it,"assign",{assigneeUserId:f.it.userId});await action(f.it,"start");
    const row=await getEmployeeRequest(db,f.it,requestId),base=standard(requestId,"employee_requests",f.it,row.version);
-   return tuple.componentKind==="record"?base:{...base,componentRef:"request:resolve",bindingType:"request_fulfillment",bindAction:(set,command)=>actOnEmployeeRequest(db,f.it,requestId,requestActionSchema.parse({action:"resolve",expectedVersion:row.version,note:reason,attachmentSetIds:[set]}),command)};
+   return tuple.componentKind==="record"?base:{...base,componentRef:"request:resolve",bindingType:"request_fulfillment",bindAction:async(set,command)=>{
+    const prepared=await prepareAttachmentBinding(db,f.it,{attachmentSetIds:[set],bindingContract:{targetType:"employee_request",bindingType:"request_fulfillment",contexts:[{purposeKey:"fulfillment",componentKind:"action",componentRef:"request:resolve"}]},targetId:requestId,expectedTargetVersion:row.version,commandId:command,bindingId:`${requestId}:resolve:${row.version+1}`});
+    return executeCommand(db,f.it,command,"employee.request.resolve",{action:"resolve",expectedVersion:row.version,attachmentSetIds:[set]},requestId,row.version+1,{id:requestId,version:row.version+1,state:"resolved"},[
+     ...prepared.guards,
+     db.prepare("UPDATE employee_requests SET state='resolved',resolution=?,version=version+1,updated_at=? WHERE id=? AND version=?").bind(reason,Date.now(),requestId,row.version),
+     ...prepared.steps,
+    ]);
+   }};
   }
   const base=standard(requestId,"employee_requests",f.claimant);
-  return tuple.componentKind==="record"?base:{...base,componentRef:"request:submit",bindingType:"request_submission",bindAction:(set,command)=>actOnEmployeeRequest(db,f.claimant,requestId,requestActionSchema.parse({action:"submit",expectedVersion:1,note:reason,attachmentSetIds:[set]}),command)};
+  return tuple.componentKind==="record"?base:{...base,componentRef:"request:submit",bindingType:"request_submission",bindAction:async(set,command)=>{
+   const prepared=await prepareAttachmentBinding(db,f.claimant,{attachmentSetIds:[set],bindingContract:{targetType:"employee_request",bindingType:"request_submission",contexts:[{purposeKey:"request_evidence",componentKind:"action",componentRef:"request:submit"},{purposeKey:"it_request_evidence",componentKind:"action",componentRef:"request:submit"}]},targetId:requestId,expectedTargetVersion:1,commandId:command,bindingId:`${requestId}:submit:2`});
+   return executeCommand(db,f.claimant,command,"employee.request.submit",{action:"submit",expectedVersion:1,attachmentSetIds:[set]},requestId,2,{id:requestId,version:2,state:"queued"},[
+    ...prepared.guards,
+    db.prepare("UPDATE employee_requests SET state='queued',approval_json=?,version=version+1,updated_at=? WHERE id=? AND version=1").bind(JSON.stringify({pool:[],route:{steps:[]},currentStep:0,decisions:[],decision:"pending"}),Date.now(),requestId),
+    ...prepared.steps,
+   ]);
+  }};
  }
  if(tuple.targetType.startsWith("pos_"))return posOwner(f,tuple);
  if(tuple.targetType.startsWith("pms_"))return pmsOwner(f,tuple);
@@ -160,6 +175,115 @@ async function pmsOwner(f:Fixture,tuple:AttachmentOwnerTuple):Promise<Attachment
  return {...base(propertyId,current.property.version),table:"pms_properties",componentRef:"ota.settle",bindingType:"pms_ota_settlement",bindAction:await nativeBind("ota.settle",{guestAccountId:stay.data.guestAccountId,gross:10700,commission:1200,fees:100,reference:"SYNTHETIC-STATEMENT-001",shiftId:shift.id})};
 }
 
+/** Fixture-only Records rows. The TypeScript employee-request writer is
+ * retired; settled rows are seeded directly in the disposable Holding DB and
+ * read back through the retained native read adapters. Writer command rules
+ * are covered by the owner PostgreSQL suite. */
+export type EmployeeRequestFixtureSeed={
+ companyId:string;
+ kind:"service"|"equipment"|"purchase";
+ category?:string;
+ title?:string;
+ description?:string;
+ location?:string;
+ impact?:string;
+ neededDate?:string|null;
+ currency?:string;
+ items?:unknown[];
+ branchId?:string|null;
+ departmentId?:string|null;
+ parentRequestId?:string|null;
+ requesterUserId:string;
+ createdBy:string;
+ state?:string;
+ version?:number;
+ evidenceVersion?:number;
+ teamId?:string|null;
+ assigneeUserId?:string|null;
+ routingJson?:string;
+ approvalJson?:string;
+ blockedReason?:string|null;
+ resolution?:string;
+ purchaseOrderId?:string|null;
+ handoverJson?:string;
+ engagementId?:string|null;
+ events?:readonly {action:string;actorId?:string;note?:string;evidenceJson?:string;version?:number}[];
+};
+function defaultCategory(kind:EmployeeRequestFixtureSeed["kind"]):string{return kind==="purchase"?"purchasing":kind==="equipment"?"operations":"it";}
+async function requestEvent(db:SqlDatabase,companyId:string,requestId:string,version:number,action:string,actorId:string,note:string,evidenceJson="{}"){
+ await db.prepare("INSERT INTO employee_request_events(id,company_id,request_id,request_version,action,actor_id,note,evidence_json,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+  .bind(`request-event-${key()}`,companyId,requestId,version,action,actorId,note,evidenceJson,Date.now()).run();
+}
+export async function seedEmployeeRequestRow(db:SqlDatabase,id:string,seed:EmployeeRequestFixtureSeed){
+ const now=Date.now(),version=seed.version??1,state=seed.state??"draft";
+ await db.prepare("INSERT INTO employee_requests(id,company_id,engagement_id,branch_id,department_id,category,title,description,location,impact,needed_date,items_json,currency,kind,requester_user_id,created_by,parent_request_id,state,team_id,assignee_user_id,routing_json,approval_json,blocked_reason,resolution,purchase_order_id,handover_json,version,evidence_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+  .bind(id,seed.companyId,seed.engagementId??null,seed.branchId??null,seed.departmentId??null,seed.category??defaultCategory(seed.kind),seed.title??"Fixture request",seed.description??"Fixture evidence",seed.location??"Office",seed.impact??"normal",seed.neededDate??null,JSON.stringify(seed.items??[]),seed.currency??"",seed.kind,seed.requesterUserId,seed.createdBy,seed.parentRequestId??null,state,seed.teamId??null,seed.assigneeUserId??null,seed.routingJson??"{}",seed.approvalJson??"{}",seed.blockedReason??null,seed.resolution??"",seed.purchaseOrderId??null,seed.handoverJson??"{}",version,seed.evidenceVersion??1,now,now).run();
+ for(const event of seed.events??[])await requestEvent(db,seed.companyId,id,event.version??version,event.action,event.actorId??seed.requesterUserId,event.note??"",event.evidenceJson);
+ return {id,version,state};
+}
+export type EmployeeRequestFixtureAction={
+ action:string;
+ actorId:string;
+ note?:string;
+ assigneeUserId?:string|null;
+ teamId?:string|null;
+ purchaseOrderId?:string|null;
+ assetReference?:string;
+ override?:boolean;
+ state?:string;
+ approvalJson?:string;
+ blockedReason?:string|null;
+ handoverJson?:string;
+ patch?:Partial<Pick<EmployeeRequestFixtureSeed,"state"|"teamId"|"assigneeUserId"|"blockedReason"|"resolution"|"purchaseOrderId"|"handoverJson"|"approvalJson"|"routingJson">>;
+};
+/** Mirror only the settled row effects of a request action. Owner authority and
+ * version guards are exercised by the native PostgreSQL command suite. */
+export async function applyEmployeeRequestFixture(db:SqlDatabase,id:string,input:EmployeeRequestFixtureAction){
+ const row=await db.prepare("SELECT * FROM employee_requests WHERE id=?").bind(id).first<Record<string,unknown> & {company_id:string;kind:string;version:number;state:string;approval_json:string;handover_json:string;requester_user_id:string;items_json:string}>();
+ if(!row)throw new Error(`EMPLOYEE_REQUEST_FIXTURE_MISSING:${id}`);
+ const note=input.note??"Fixture review";
+ let state=row.state,teamId=row.team_id as string|null,assignee=row.assignee_user_id as string|null,blocked=row.blocked_reason as string|null;
+ let resolution=row.resolution as string,orderId=row.purchase_order_id as string|null,handover=row.handover_json as string,approval=row.approval_json as string,routing=row.routing_json as string;
+ if(input.action==="submit"){state=row.kind==="service"?"queued":"awaiting_approval";approval=JSON.stringify({pool:[],route:{steps:[]},currentStep:0,decisions:[],decision:"pending"});}
+ else if(input.action==="approve"){
+  const saved=JSON.parse(approval) as {decisions?:unknown[];currentStep?:number};
+  const decision={stage:"department_approval",userId:input.actorId,note,at:Date.now(),version:row.version,...(input.override?{override:true,originalApproverUserId:saved.route?.steps[saved.currentStep??0]?.userId,actualApproverUserId:input.actorId}:{})};
+  const decisions=[...(saved.decisions??[]),decision];
+  const step=(saved.currentStep??0)+1;
+  const done=decisions.length>=(row.kind==="purchase"?3:1);
+  approval=JSON.stringify({...saved,decisions,currentStep:step,decision:done?"approved":"pending",decidedBy:input.actorId,reviewedVersion:row.version});
+  if(done){state="queued";decisions.length=0;}
+ }
+ else if(input.action==="assign"){assignee=input.assigneeUserId??null;blocked=null;}
+ else if(input.action==="start"||input.action==="reply"||input.action==="reopen")state="in_progress";
+ else if(input.action==="ask")state="waiting_requester";
+ else if(input.action==="resolve"){state=row.kind==="service"?"resolved":"fulfilled";resolution=note;if(row.kind==="equipment")handover=JSON.stringify({handedBy:input.actorId,receivedBy:row.requester_user_id,assetReference:input.assetReference??"",items:JSON.parse(row.items_json),note,at:Date.now()});}
+ else if(input.action==="confirm")state="closed";
+ else if(input.action==="return"||input.action==="reject"){
+  const saved=JSON.parse(approval) as {route?:{steps?:{userId?:string}[]};currentStep?:number;decisions?:unknown[]};
+  const decision={stage:saved.route?.steps[saved.currentStep??0]?.stage??"department_approval",userId:input.actorId,note,at:Date.now(),version:row.version,...(input.override?{override:true,originalApproverUserId:saved.route?.steps[saved.currentStep??0]?.userId,actualApproverUserId:input.actorId}:{})};
+  approval=JSON.stringify({...saved,decision:input.action,decidedBy:input.actorId,reviewedVersion:row.version,decisions:[...(saved.decisions??[]),decision]});
+  state=input.action==="return"?"returned":"rejected";teamId=null;assignee=null;blocked=null;
+ }
+ else if(input.action==="cancel"){state="cancelled";blocked=null;}
+ else if(input.action==="repair"){state=row.kind==="service"?"queued":"awaiting_approval";blocked=null;}
+ else if(input.action==="link-order")orderId=input.purchaseOrderId??null;
+ const patch=input.patch??{};
+ state=input.state??patch.state??state;
+ teamId=patch.teamId??teamId;
+ assignee=patch.assigneeUserId??assignee;
+ blocked=patch.blockedReason??blocked;
+ resolution=patch.resolution??resolution;
+ orderId=patch.purchaseOrderId??orderId;
+ handover=patch.handoverJson??handover;
+ approval=patch.approvalJson??approval;
+ routing=patch.routingJson??routing;
+ const version=row.version+1;
+ await db.prepare("UPDATE employee_requests SET state=?,team_id=?,assignee_user_id=?,routing_json=?,approval_json=?,blocked_reason=?,resolution=?,purchase_order_id=?,handover_json=?,version=?,updated_at=? WHERE id=? AND version=?")
+  .bind(state,teamId,assignee,routing,approval,blocked,resolution,orderId,handover,version,Date.now(),id,row.version).run();
+ await requestEvent(db,row.company_id,id,version,input.action,input.actorId,note);
+ return {id,version,state};
+}
 async function nativeReceipt(f:Fixture,expense:string){
  const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWOQaEj4D8IMMAYAQaQH3RNNL/AAAAAASUVORK5CYII=","base64");
  const set=await createAttachmentSet(db,f.claimant,{targetType:"expense_claim",targetId:expense,purposeKey:"receipt",componentKind:"record",expectedTargetVersion:1},key());
