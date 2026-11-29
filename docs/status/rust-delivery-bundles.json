@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16773,
+    "revision": 16775,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal6",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T18:10:51.470Z",
-      "heartbeatAt": "2026-11-29T18:15:18.943Z",
-      "expiresAt": "2026-11-29T18:45:18.943Z",
+      "heartbeatAt": "2026-11-29T18:26:27.340Z",
+      "expiresAt": "2026-11-29T18:56:27.340Z",
       "generation": 237,
       "tokenHash": "76bab75c4bb83c233dfe70633ef643c0a8e13bdd9421594c81eb3a1f105a278f"
     },
@@ -230181,8 +230181,8 @@
           "runId": "run-20261129-leadfinal6",
           "agentId": "opencode-worker-staff-settings",
           "claimedAt": "2026-11-29T18:12:04.880Z",
-          "heartbeatAt": "2026-11-29T18:15:18.943Z",
-          "expiresAt": "2026-11-29T18:45:18.943Z",
+          "heartbeatAt": "2026-11-29T18:26:27.340Z",
+          "expiresAt": "2026-11-29T18:56:27.340Z",
           "generation": 237
         },
         "baseSha": null,
@@ -230212,8 +230212,8 @@
           "runId": "run-20261129-leadfinal6",
           "agentId": "opencode-worker-records-audit",
           "claimedAt": "2026-11-29T18:12:12.408Z",
-          "heartbeatAt": "2026-11-29T18:15:18.943Z",
-          "expiresAt": "2026-11-29T18:45:18.943Z",
+          "heartbeatAt": "2026-11-29T18:26:27.340Z",
+          "expiresAt": "2026-11-29T18:56:27.340Z",
           "generation": 237
         },
         "baseSha": null,
@@ -230292,23 +230292,33 @@
           "lane:records-preview",
           "owner:support"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal6",
-          "agentId": "opencode-worker-preview",
-          "claimedAt": "2026-11-29T18:15:18.113Z",
-          "heartbeatAt": "2026-11-29T18:15:18.943Z",
-          "expiresAt": "2026-11-29T18:45:18.943Z",
-          "generation": 237
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "done",
+        "claim": null,
+        "baseSha": "339df3465b962b27ca6cf3b04c9722d0455f902f",
+        "implementedCommit": "c6fecf27c792f2d430d7e06a2c47c12170f6ca32",
+        "lastPushedSha": "c6fecf27c792f2d430d7e06a2c47c12170f6ca32",
+        "checks": [
+          {
+            "sourceSha": "c6fecf27c792f2d430d7e06a2c47c12170f6ca32",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_preview_postgres --features existing-business",
+            "result": "passed",
+            "detail": "2/2 service/equipment/purchase preview, no writes, outsider/locked/member denials"
+          },
+          {
+            "sourceSha": "c6fecf27c792f2d430d7e06a2c47c12170f6ca32",
+            "command": "cargo check -p erpx-platform-composition --features existing-business && cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "c6fecf27c792f2d430d7e06a2c47c12170f6ca32",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Worker implements native preview; lead mounts and registers the PG target."
+        "nextAction": "Preview has zero production callers. Remaining Records TS blockers: cross-owner adapters/fixtures/attachment upload + quotation/handoff bindings, then delete the 11-file core."
       },
       {
         "id": "migrate.records.employee-request-type-importers",
@@ -230384,7 +230394,7 @@
       }
     },
     "lastCoordinatorGeneration": 237,
-    "updatedAt": "2026-11-29T18:26:13.521Z",
+    "updatedAt": "2026-11-29T18:38:17.582Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
