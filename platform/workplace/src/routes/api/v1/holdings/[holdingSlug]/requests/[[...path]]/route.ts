@@ -11,9 +11,9 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
-import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
-import {listEmployeeRequests,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
 import {nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
+import {nativeEmployeeRequestDetail,nativeEmployeeRequestList} from '@erpx/records-ui/adapters/server/native-employee-request-read';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(_request: Request, context: Context) {
   try {
@@ -37,8 +37,8 @@ export async function GET(_request: Request, context: Context) {
     return Response.json(
       canonicalDestinationLinks({
         data: path.length
-          ? await employeeRequestDetail(write, actor, path[0])
-          : await listEmployeeRequests(write, actor),
+          ? await nativeEmployeeRequestDetail(actor, path[0], _request.headers.get("cookie"))
+          : await nativeEmployeeRequestList(actor, _request.headers.get("cookie")),
       }),
       { headers: { "Cache-Control": "private, no-store" } },
     );

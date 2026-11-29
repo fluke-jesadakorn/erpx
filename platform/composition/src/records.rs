@@ -1,5 +1,9 @@
 use crate::business_http::BusinessScopeSlugs;
 use crate::records_command::SuggestionOperation;
+
+#[path = "records_read.rs"]
+pub mod records_read;
+
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
     account_inbound_http::{
@@ -509,6 +513,7 @@ pub struct RecordsBackend<C> {
     control: DatabasePool,
     service: Arc<RecordsService<C>>,
     command: Arc<crate::records_command::RecordsCommandService<C>>,
+    read: Arc<records_read::RecordsReadService<C>>,
 }
 
 impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
@@ -519,12 +524,18 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
         service: Arc<RecordsService<C>>,
         command: Arc<crate::records_command::RecordsCommandService<C>>,
     ) -> Self {
+        let read = Arc::new(records_read::RecordsReadService::new(
+            service.authorizer.clone(),
+            service.configuration.clone(),
+            service.clock.clone(),
+        ));
         Self {
             policy,
             scopes,
             control,
             service,
             command,
+            read,
         }
     }
 
@@ -643,6 +654,36 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
         };
         let data = serde_json::from_str(data.as_str()).unwrap_or(Value::Null);
         Ok((data, context))
+    }
+
+    /// Native employee-request detail read. The Account session and current
+    /// workspace are verified here; the read slice owns visibility and SQL.
+    pub async fn read_employee_request(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: String,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.context_request(headers)?;
+        self.read
+            .detail(host, proof, move || Ok(selection), request_id)
+            .await
+            .map_err(business)
+            .map(|response| (response.data, response.context))
+    }
+
+    /// Native employee-request list read for the current authorized workspace.
+    pub async fn list_employee_requests(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.context_request(headers)?;
+        self.read
+            .list(host, proof, move || Ok(selection))
+            .await
+            .map_err(business)
+            .map(|response| (response.data, response.context))
     }
 
     fn write_request(
@@ -1119,5 +1160,22 @@ impl<C: Clock + Send + Sync + 'static> crate::records_requests_http::RecordsRequ
             self.act_employee_request(headers, host, request_id, input)
                 .await
         })
+    }
+
+    fn detail<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move { self.read_employee_request(headers, host, request_id).await })
+    }
+
+    fn list<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move { self.list_employee_requests(headers, host).await })
     }
 }

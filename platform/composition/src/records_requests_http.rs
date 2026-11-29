@@ -6,7 +6,7 @@
 //! command ledger stay in composition/Records behind the backend trait.
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, body::to_bytes, header, post, serde_json,
+    StatusCode, body::to_bytes, get, header, post, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput;
@@ -28,6 +28,21 @@ pub trait RecordsRequestsBackend: Send + Sync {
         headers: &'a HeaderMap,
         request_id: Option<String>,
         input: SaveEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a>;
+
+    /// One employee-request detail in the caller's authorized workspace.
+    fn detail<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+    ) -> RecordsRequestsFuture<'a>;
+
+    /// Employee requests visible in the caller's authorized workspace.
+    fn list<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
     ) -> RecordsRequestsFuture<'a>;
 
     fn act<'a>(
@@ -136,6 +151,12 @@ fn valid_origin(value: &str) -> bool {
                 .bytes()
                 .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
     })
+}
+fn valid_request_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 180
+        && !value.contains('\0')
+        && !value.bytes().any(|byte| byte.is_ascii_control())
 }
 
 async fn save(
@@ -259,6 +280,61 @@ async fn save_inner(
     }
 }
 
+async fn detail(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        if !valid_request_id(&request_id) {
+            return Err(invalid());
+        }
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let (data, context) = target.backend.detail(&host, &headers, request_id).await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
+async fn list(
+    State(state): State<Arc<AppState>>,
+    Path(holding_slug): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let (data, context) = target.backend.list(&host, &headers).await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 pub fn records_requests_router(
     targets: Vec<RecordsRequestsTarget>,
 ) -> Result<Router, BusinessError> {
@@ -289,11 +365,11 @@ pub fn records_requests_router(
     Ok(Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/requests",
-            post(create),
+            get(list).post(create),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}",
-            post(save),
+            get(detail).post(save),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}/actions",
