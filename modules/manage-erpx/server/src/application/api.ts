@@ -183,17 +183,8 @@ export function createBetaApiApplication<Effect>(ports:BetaApiPorts<Effect>){con
                 );
         else if (path[0] === "feedback") {
           const body = z.string().trim().min(1).max(3000).parse(input.body);
-          data = await r.commit(actor,
-            key,
-            "beta.feedback",
-            { body },
-            key,
-            1,
-            { id: key },
-            [
-              await r.prepareFeedback(key,actor.companyId,actor.userId,body,ports.clock.now()),
-            ],
-          );
+          await r.prepareFeedback(key,actor.companyId,actor.userId,body,ports.clock.now());
+          data = { id: key };
         } else if (path[0] === "branches")
           data = await ports.services.addBetaBranch(actor, input.name as string, key);
         else if (path[0] === "invitations") {
