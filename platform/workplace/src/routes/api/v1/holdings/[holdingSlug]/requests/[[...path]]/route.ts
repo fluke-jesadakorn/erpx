@@ -12,8 +12,8 @@ import { holdingResources } from "../../../../../../../../../runtime/server/src/
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
 import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
-import {listEmployeeRequests,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
-import {NATIVE_EMPLOYEE_REQUEST_ACTIONS,nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
+import {listEmployeeRequests,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(_request: Request, context: Context) {
   try {
@@ -77,21 +77,13 @@ export async function POST(request: Request, context: Context) {
         await runRequestAi(write, env, data.proposalId);
     } else if (path.length === 2 && path[1] === "actions") {
       const action = requestActionSchema.parse(input);
-      const decision = ["approve", "return", "reject"].includes(action.action);
-      const native =
-        (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action) ||
-        decision ||
-        action.action === "submit" ||
-        action.action === "repair";
-      data = native
-        ? await nativeEmployeeRequestAct(
-            actor,
-            path[0],
-            action,
-            key,
-            request.headers.get("cookie"),
-          )
-        : await actOnEmployeeRequest(write, actor, path[0], action, key);
+      data = await nativeEmployeeRequestAct(
+        actor,
+        path[0],
+        action,
+        key,
+        request.headers.get("cookie"),
+      );
     }
     else throw new ApiError(404, "NOT_FOUND", "Request action not found.");
     return Response.json(canonicalDestinationLinks({ data }));

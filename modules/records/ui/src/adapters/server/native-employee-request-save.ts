@@ -144,18 +144,6 @@ export async function nativeEmployeeRequestSave(
 }
 
 /** Actions the Rust Records slice owns; approval/routing actions stay retained. */
-export const NATIVE_EMPLOYEE_REQUEST_ACTIONS = [
-  'comment',
-  'start',
-  'ask',
-  'reply',
-  'cancel',
-  'resolve',
-  'assign',
-  'confirm',
-  'reopen',
-  'link-order',
-] as const;
 
 type ActInput = Readonly<{
   action: string;
