@@ -122845,7 +122845,8 @@
       ],
       "id": "records.native-records-read.unit",
       "files": [
-        "tests/unit/records/native-records-read.test.ts"
+        "tests/unit/records/native-records-read.test.ts",
+        "tests/unit/records/native-employee-request-transport.test.ts"
       ],
       "framework": "vitest"
     },
