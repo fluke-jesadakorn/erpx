@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16850,
+    "revision": 16855,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T21:35:52.097Z",
-      "expiresAt": "2026-11-29T22:05:52.097Z",
+      "heartbeatAt": "2026-11-29T21:47:36.276Z",
+      "expiresAt": "2026-11-29T22:17:36.276Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231272,23 +231272,72 @@
         "resources": [
           "lane:records-employee-request-writer"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal8",
-          "agentId": "opencode-worker-records-writer",
-          "claimedAt": "2026-11-29T21:35:33.205Z",
-          "heartbeatAt": "2026-11-29T21:35:52.097Z",
-          "expiresAt": "2026-11-29T22:05:52.097Z",
-          "generation": 239
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "migrated",
+        "claim": null,
+        "baseSha": "a3c6fd998caa87c6d6e5ba7d22b4c767f1f31f12",
+        "implementedCommit": "977316dbede8576279d79bc67268d8e2e466de67",
+        "lastPushedSha": "977316dbede8576279d79bc67268d8e2e466de67",
+        "checks": [
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "detail": "86/86"
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "bun scripts/testing/test.ts tests/unit/shared.records/record-services.test.ts",
+            "result": "passed",
+            "detail": "18/18"
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "retirement:ts-writes records.employee-request",
+            "result": "passed",
+            "before": 1,
+            "after": 0
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "detail": "86/86"
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "bun scripts/testing/test.ts tests/unit/shared.records/record-services.test.ts",
+            "result": "passed",
+            "detail": "18/18"
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "977316dbede8576279d79bc67268d8e2e466de67",
+            "command": "retirement:ts-writes records.employee-request",
+            "result": "passed",
+            "before": 1,
+            "after": 0
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "nextAction": "Migrate the remaining test/fixture callers to direct SQL seeds or native clients, delete the 11-file TS employee-request writer, and drop Records executeCommand 1->0."
+        "handoff": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-records-writer",
+          "at": "2026-11-29T21:51:06.754Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Writers are gone; remaining Records files are read/handoff only. Commerce order handoff still uses prepareRequestOrderHandoff and needs its own native slice before the core files can be deleted."
+        },
+        "nextAction": "Writers are gone; remaining Records files are read/handoff only. Commerce order handoff still uses prepareRequestOrderHandoff and needs its own native slice before the core files can be deleted."
       }
     ],
     "migrationProgress": {
@@ -231298,20 +231347,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2500,
-      "migratedPackets": 382,
+      "migratedPackets": 383,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 167,
         "integrating": 0,
-        "migrated": 382,
+        "migrated": 383,
         "blocked": 1933,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T21:47:24.819Z",
+    "updatedAt": "2026-11-29T21:51:07.362Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
