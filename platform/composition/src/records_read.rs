@@ -201,21 +201,21 @@ fn authorize(
 }
 
 #[derive(Clone)]
-struct Access {
-    own: bool,
-    owner: bool,
-    member: bool,
-    approver: bool,
-    assigned: bool,
-    handlers: Vec<Value>,
-    pool: Vec<String>,
-    saved: Value,
+pub(crate) struct Access {
+    pub(crate) own: bool,
+    pub(crate) owner: bool,
+    pub(crate) member: bool,
+    pub(crate) approver: bool,
+    pub(crate) assigned: bool,
+    pub(crate) handlers: Vec<Value>,
+    pub(crate) pool: Vec<String>,
+    pub(crate) saved: Value,
 }
 
 /// Records `requestAccess`, composed from existing owner facts. Ownership,
 /// active team membership, saved approval pool and prior decisions are the
 /// only visibility sources; lacking all of them is a 404.
-async fn request_access(
+pub(crate) async fn request_access(
     connection: &mut PgConnection,
     current: &AuthorizedWorkContext,
     row: &Value,

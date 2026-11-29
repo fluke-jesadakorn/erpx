@@ -3,7 +3,7 @@ import {seedServiceTeam} from '../../support/helpers/service-team-seed';
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { applyMigrations,env } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {employeeRequestSchema,previewEmployeeRequest,saveEmployeeRequest} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema,saveEmployeeRequest} from '@erpx/records-server/public/employee-requests';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { workReports,workReportCsv } from "@erpx/work-projection-server/public/work-reports";
 import { operationFromFlow } from "@erpx/platform-shared-ui/lib/operation-presentation";
@@ -12,16 +12,6 @@ let f:Awaited<ReturnType<typeof expenseFixture>>;
 beforeAll(async()=>{await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
 beforeEach(async()=>{f=await expenseFixture();});
 function purchase(){return employeeRequestSchema.parse({kind:"purchase",title:"Laptop",description:"Replace the damaged workstation",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"100"}]});}
-it("previews the owner route without saving a request or approval cycle",async()=>{
- const before=await db.prepare("SELECT COUNT(*) count FROM employee_requests WHERE company_id=?").bind(f.company).first<{count:number}>();
- const preview=await previewEmployeeRequest(db,f.claimant,purchase());
- expect(preview.steps.length).toBeGreaterThan(0);expect(preview.blockers).toEqual([]);
- const after=await db.prepare("SELECT COUNT(*) count FROM employee_requests WHERE company_id=?").bind(f.company).first<{count:number}>();expect(after).toEqual(before);
- const uncovered=await previewEmployeeRequest(db,f.claimant,employeeRequestSchema.parse({...purchase(),kind:"service",category:"housekeeping",title:"",description:"",location:""}));
- expect(uncovered.blockers.length).toBeGreaterThan(0);
- expect(uncovered.blockers[0]).toContain("coverage");
- await expect(previewEmployeeRequest(db,{...f.claimant,companyId:key()},purchase())).rejects.toMatchObject({status:403});
-});
 it("keeps a legacy approved expense business status while awaiting GL posting, without new decisions",async()=>{
  const id=await f.claim();await db.prepare("UPDATE finance_expenses SET workflow_version=1,status='approved',workflow_stage='draft' WHERE id=?").bind(id).run();
  const flow=await resolveFlow(db,f.owner,"expense",id);

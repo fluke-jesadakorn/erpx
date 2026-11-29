@@ -5,6 +5,9 @@ use crate::records_request_ai::{QueueRequestAiInput, RequestAiService};
 #[path = "records_read.rs"]
 pub mod records_read;
 
+#[path = "records_preview.rs"]
+pub mod records_preview;
+
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
     account_inbound_http::{
@@ -515,6 +518,7 @@ pub struct RecordsBackend<C> {
     service: Arc<RecordsService<C>>,
     command: Arc<crate::records_command::RecordsCommandService<C>>,
     read: Arc<records_read::RecordsReadService<C>>,
+    preview: Arc<records_preview::RecordsPreviewService<C>>,
     ai: Arc<RequestAiService<C>>,
 }
 
@@ -532,6 +536,11 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
             service.configuration.clone(),
             service.clock.clone(),
         ));
+        let preview = Arc::new(records_preview::RecordsPreviewService::new(
+            service.authorizer.clone(),
+            service.configuration.clone(),
+            service.clock.clone(),
+        ));
         Self {
             policy,
             scopes,
@@ -539,6 +548,7 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
             service,
             command,
             read,
+            preview,
             ai,
         }
     }
@@ -685,6 +695,30 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
         let (proof, selection) = self.context_request(headers)?;
         self.read
             .list(host, proof, move || Ok(selection))
+            .await
+            .map_err(business)
+            .map(|response| (response.data, response.context))
+    }
+
+    /// `POST /requests/preview`. Read-only authority and the caller's current
+    /// workspace are verified here; the preview slice composes the same owner
+    /// facts as submit without writing a request or an approval route.
+    pub async fn preview_employee_request(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: Option<String>,
+        input: erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.context_request(headers)?;
+        self.preview
+            .preview(
+                host,
+                proof,
+                move || Ok(selection),
+                request_id,
+                input,
+            )
             .await
             .map_err(business)
             .map(|response| (response.data, response.context))
@@ -1234,6 +1268,19 @@ impl<C: Clock + Send + Sync + 'static> crate::records_requests_http::RecordsRequ
         headers: &'a HeaderMap,
     ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
         Box::pin(async move { self.list_employee_requests(headers, host).await })
+    }
+
+    fn preview<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: Option<String>,
+        input: erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.preview_employee_request(headers, host, request_id, input)
+                .await
+        })
     }
 
     fn ai_status<'a>(

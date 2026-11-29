@@ -54,6 +54,15 @@ pub trait RecordsRequestsBackend: Send + Sync {
         input: crate::records_command::ActEmployeeRequestInput,
     ) -> RecordsRequestsFuture<'a>;
 
+    /// Read-only route preview for a draft or a new employee request.
+    fn preview<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: Option<String>,
+        input: SaveEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a>;
+
     /// Read the retained request-AI status projection.
     fn ai_status<'a>(
         &'a self,
@@ -330,6 +339,61 @@ async fn ai_queue(
     }
 }
 
+async fn preview(
+    State(state): State<Arc<AppState>>,
+    Path(holding_slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        if headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err(invalid());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let value: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
+        let Some(mut object) = value.as_object().cloned() else {
+            return Err(invalid());
+        };
+        let id = match object.remove("id") {
+            Some(Value::String(id)) => {
+                if !valid_request_id(&id) {
+                    return Err(invalid());
+                }
+                Some(id)
+            }
+            Some(_) => return Err(invalid()),
+            None => None,
+        };
+        let input: SaveEmployeeRequestInput =
+            serde_json::from_value(Value::Object(object)).map_err(|_| invalid())?;
+        let (data, context) = target.backend.preview(&host, &headers, id, input).await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 async fn save_inner(
     state: Arc<AppState>,
     holding_slug: String,
@@ -470,6 +534,10 @@ pub fn records_requests_router(
         .route(
             "/api/v1/holdings/{holding_slug}/requests",
             get(list).post(create),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests/preview",
+            post(preview),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}",

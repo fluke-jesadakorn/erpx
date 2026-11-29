@@ -518,6 +518,11 @@ path = "../../tests/integration/operations/rust-native-handover-ack-postgres.tes
 required-features = ["existing-business"]
 
 [[test]]
+name = "records_employee_request_preview_postgres"
+path = "../../tests/integration/shared.records/rust-employee-request-preview-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "support_sla_command_postgres"
 path = "../../tests/integration/support/rust-support-sla-command-postgres.test.rs"
 required-features = ["existing-business"]
