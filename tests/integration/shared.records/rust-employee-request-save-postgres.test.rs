@@ -310,6 +310,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     note: note.into(),
                     asset_reference: String::new(),
                     assignee_user_id: None,
+                    team_id: None,
                 },
                 key(command),
             )
@@ -329,6 +330,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     note: String::new(),
                     asset_reference: String::new(),
                     assignee_user_id: None,
+                    team_id: None,
                 },
                 key(command),
             )
@@ -427,6 +429,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                 note: String::new(),
                 asset_reference: String::new(),
                 assignee_user_id: Some("other-user".into()),
+                team_id: None,
             },
             key("act:assign-1"),
         ).await.unwrap();
@@ -493,6 +496,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     note: String::new(),
                     asset_reference: String::new(),
                     assignee_user_id: None,
+                    team_id: None,
                 },
                 key("act:submit-equipment-head"),
             )
@@ -586,6 +590,7 @@ async fn decides_saved_department_approvals_natively() {
                     note: "Reviewed the request".into(),
                     asset_reference: String::new(),
                     assignee_user_id: None,
+                    team_id: None,
                 },
                 key(command),
             )
@@ -609,6 +614,68 @@ async fn decides_saved_department_approvals_natively() {
         assert_eq!(business(denied).code, "APPROVER_UNAVAILABLE");
         let stale = decide("request-approve", "approve", "decide:stale-1").await.unwrap_err();
         assert_eq!(business(stale).code, "VERSION_CONFLICT");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn repairs_service_requests_as_company_owner() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::query("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','custom_records_owner','Synthetic Records owner',false,1,'active') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_records_owner',1,'[\"records.read\",\"company.owner\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("UPDATE assignments SET role='custom_records_owner' WHERE user_id='fixture-a' AND company_id='company'").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) VALUES('team-1','company','IT',1,1,'{}','fixture-a',0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES('company','team-1','other-user','lead')").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_team_coverage(company_id,team_id,category,scope_kind,scope_node_id) VALUES('company','team-1','it','holding','company')").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES('assignment-other','other-user','custom_records_writer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL)").execute(pool.raw()).await.unwrap();
+        for id in ["request-repair", "request-repair-explicit"] {
+            sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES($1,'company','service','it','Repair me','Re-route this','Office','normal','[]','','blocked','other-user','other-user',1,1,0,0)")
+                .bind(id)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        let repair = |id: &str, team: Option<&str>, command: &str| {
+            service.repair_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                id.to_owned(),
+                ActEmployeeRequestInput {
+                    action: "repair".into(),
+                    expected_version: 1,
+                    note: "Re-route this request".into(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: team.map(str::to_owned),
+                },
+                key(command),
+            )
+        };
+        let repaired = repair("request-repair", None, "repair:team-1").await.unwrap();
+        assert_eq!(repaired.0.as_str(), json!({"id": "request-repair", "version": 2, "state": "queued"}).to_string());
+        let routed: (String, String) = sqlx::query_as("SELECT team_id,state FROM employee_requests WHERE id='request-repair'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(routed, ("team-1".into(), "queued".into()));
+        let mismatched = repair("request-repair-explicit", Some("other-team"), "repair:mismatch").await.unwrap_err();
+        assert_eq!(business(mismatched).code, "TEAM_COVERAGE_REQUIRED");
+        let denied = service.repair_employee_request_with_context(
+            "acme.example.test",
+            p.reviewer.clone(),
+            { let selection = p.reviewer_selection.clone(); move || Ok(selection) },
+            "request-repair".to_owned(),
+            ActEmployeeRequestInput {
+                action: "repair".into(),
+                expected_version: 2,
+                note: "Not allowed".into(),
+                asset_reference: String::new(),
+                assignee_user_id: None,
+                team_id: None,
+            },
+            key("repair:denied"),
+        ).await.unwrap_err();
+        assert_eq!(business(denied).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
     })
     .await;
 }

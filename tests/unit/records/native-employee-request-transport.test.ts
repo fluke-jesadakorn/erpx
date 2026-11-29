@@ -112,5 +112,6 @@ it('sends only the owner action fields and the request path', async () => {
     note: 'Received',
     assetReference: '',
     assigneeUserId: null,
+    teamId: null,
   });
 });

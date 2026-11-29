@@ -590,7 +590,19 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
                 "Use a valid Idempotency-Key for this action.",
             )
         })?;
-        let (data, context, _) = if crate::records_command::EMPLOYEE_REQUEST_DECISION_ACTIONS
+        let (data, context, _) = if input.action == "repair" {
+            self.command
+                .repair_employee_request_with_context(
+                    host,
+                    proof,
+                    move || Ok(selection),
+                    request_id,
+                    input,
+                    key,
+                )
+                .await
+                .map_err(business)?
+        } else if crate::records_command::EMPLOYEE_REQUEST_DECISION_ACTIONS
             .contains(&input.action.as_str())
         {
             self.command

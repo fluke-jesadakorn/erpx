@@ -162,6 +162,7 @@ type ActInput = Readonly<{
   note?: string;
   assetReference?: string;
   assigneeUserId?: string | null;
+  teamId?: string | null;
 }>;
 
 /** Apply one simple employee-request action in its owner Axum route. */
@@ -209,6 +210,7 @@ export async function nativeEmployeeRequestAct(
         note: input.note ?? '',
         assetReference: input.assetReference ?? '',
         assigneeUserId: input.assigneeUserId ?? null,
+        teamId: input.teamId ?? null,
       }),
       redirect: 'error',
       cache: 'no-store',
