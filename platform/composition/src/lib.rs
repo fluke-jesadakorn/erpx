@@ -171,6 +171,7 @@ pub mod marketing_read;
 #[cfg(feature = "existing-business")]
 pub mod member_profile_http;
 pub mod operations;
+pub mod guided_intake;
 #[cfg(feature = "existing-business")]
 pub mod organization_access;
 pub mod organization_nodes;

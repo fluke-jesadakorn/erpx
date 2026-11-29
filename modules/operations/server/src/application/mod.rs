@@ -1,5 +1,7 @@
 pub(crate) mod field_exceptions;
 
+pub(crate) mod guided_intake;
+
 pub(crate) mod queue_read;
 
 pub(crate) mod operations_commands;
