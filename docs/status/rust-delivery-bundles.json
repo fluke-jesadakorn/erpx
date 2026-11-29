@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16813,
+    "revision": 16816,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230679,15 +230679,8 @@
         "resources": [
           "lane:operations-guided-intake"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-worker-guided-intake-2",
-          "claimedAt": "2026-11-29T20:08:10.685Z",
-          "heartbeatAt": "2026-11-29T20:14:14.752Z",
-          "expiresAt": "2026-11-29T20:44:14.752Z",
-          "generation": 238
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -230716,14 +230709,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "released with work preserved",
         "handoff": {
           "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-worker-guided-intake",
-          "at": "2026-11-29T20:08:10.108Z",
+          "agentId": "opencode-worker-guided-intake-2",
+          "at": "2026-11-29T20:18:10.385Z",
           "previousStatus": "in_progress",
           "reason": "released with work preserved",
-          "nextAction": "Foundation committed at 5afda2bcb: owner contract + real reqwest transport. Next: expose minimal Agent governance/provider/quota ports, implement native options/prepare and PG test, switch route, delete TS files."
+          "nextAction": "Expose the minimal Agent governance/provider/quota ports, implement native options/prepare with the reqwest transport, add PG/authority tests, switch the route, delete the TS files and the last operations executeCommand site."
         },
         "nextAction": "Expose the minimal Agent governance/provider/quota ports, implement native options/prepare with the reqwest transport, add PG/authority tests, switch the route, delete the TS files and the last operations executeCommand site."
       },
@@ -230784,8 +230777,15 @@
           "lane:guided-intake-agent-ports",
           "owner:agent"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-ports.guided-intake.agent",
+          "claimedAt": "2026-11-29T20:18:10.696Z",
+          "heartbeatAt": "2026-11-29T20:18:10.696Z",
+          "expiresAt": "2026-11-29T20:48:10.696Z",
+          "generation": 238
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -230851,8 +230851,15 @@
           "lane:guided-intake-work-projection-ports",
           "owner:work_projection"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-ports.guided-intake.work-projection",
+          "claimedAt": "2026-11-29T20:18:11.025Z",
+          "heartbeatAt": "2026-11-29T20:18:11.025Z",
+          "expiresAt": "2026-11-29T20:48:11.025Z",
+          "generation": 238
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -230872,18 +230879,18 @@
       "totalPackets": 2496,
       "migratedPackets": 381,
       "statusCounts": {
-        "pending": 17,
-        "in_progress": 3,
+        "pending": 15,
+        "in_progress": 4,
         "ready_for_integration": 161,
         "integrating": 0,
         "migrated": 381,
-        "blocked": 1932,
+        "blocked": 1933,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:17:55.816Z",
+    "updatedAt": "2026-11-29T20:18:11.029Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
