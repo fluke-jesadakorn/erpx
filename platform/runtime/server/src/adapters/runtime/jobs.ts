@@ -10,7 +10,6 @@ import { randomUUID } from 'node:crypto';
 import { resourceSlots, registeredResources } from "@erpx/platform-runtime-ui/lib/holding-registry";
 import { project, type EventMessage, type JobEnv } from "@erpx/workflow-server/public/job-projector";
 import { drainExpenseAi } from "@erpx/people-payroll-server/public/expense-ai";
-import { drainRequestAi } from "@erpx/records-server/public/request-ai";
 import { cleanupBetaResources } from "@erpx/manage-erpx-server/public/beta-maintenance";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/adapters/runtime/types";
 import {runtimeJobEffects,type RuntimePendingEvent} from "@erpx/workflow-server/public/runtime-job-effects";
@@ -103,7 +102,7 @@ export async function scheduledWork(env: JobEnv) {
     // Optional AI/agent drains must not abort the rest of a Holding sweep when
     // their native transport is not yet configured; each failure is named.
     for (const [event, task] of [
-      ["request_ai_failed", () => withHolding(slot.id, () => drainRequestAi(write, env))],
+      ["request_ai_failed", () => runNativeRequestAiWorker(slot.id)],
       ...(!slot.beta ? [[
         "evaluation_ai_failed",
         async () => withHolding(slot.id, async () => (await import("@erpx/people-payroll-server/public/people-evaluation-ai")).drainEvaluationAi(write, env)),
@@ -319,4 +318,26 @@ async function runNativeSalesNotificationWorker(holdingId:string):Promise<void>{
  catch{throw Object.assign(new Error("The native Sales customer-notice worker response is invalid."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_RESPONSE_INVALID"});}
  const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
  if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native Sales customer-notice worker target is invalid."),{code:"NATIVE_SALES_NOTIFICATION_WORKER_TARGET_MISMATCH"});
+}
+
+/**
+ * Runs one bounded native Records `request.ai.prepare` drain cycle for one
+ * exact Holding. The worker owns the adapter lock, provider config gate,
+ * claim/lease, serializable unit and terminal commit; this transport only
+ * supplies the reviewed manifest path and optional request filter. A missing
+ * native worker is a hard failure, never a TypeScript AI drain.
+ */
+export async function runNativeRequestAiWorker(holdingId: string, requestId?: string): Promise<void> {
+  const binary=process.env.ERPX_NATIVE_SERVER_BIN,manifest=process.env.ERPX_DATABASE_MANIFEST;
+  if(!binary||!manifest)throw Object.assign(new Error("The native request-AI drain worker is not configured."),{code:"NATIVE_REQUEST_AI_WORKER_REQUIRED"});
+  const args=["request-ai-drain-worker","--once","--database-manifest",manifest,"--holding",holdingId];
+  if(requestId)args.push("--request",requestId);
+  let stdout:string;
+  try{({stdout}=await exec(binary,args,{timeout:120_000,maxBuffer:2*1024*1024,env:process.env,windowsHide:true}));}
+  catch{throw Object.assign(new Error("The native request-AI drain worker did not complete."),{code:"NATIVE_REQUEST_AI_WORKER_FAILED"});}
+  let outcome:unknown;
+  try{outcome=JSON.parse(stdout);}
+  catch{throw Object.assign(new Error("The native request-AI drain worker response is invalid."),{code:"NATIVE_REQUEST_AI_WORKER_RESPONSE_INVALID"});}
+  const holdings=outcome&&typeof outcome==="object"&&!Array.isArray(outcome)?(outcome as {holdings?:unknown}).holdings:undefined;
+  if(!Array.isArray(holdings)||holdings.length!==1||!holdings[0]||typeof holdings[0]!=="object"||(holdings[0] as {holdingId?:unknown}).holdingId!==holdingId)throw Object.assign(new Error("The native request-AI drain worker target is invalid."),{code:"NATIVE_REQUEST_AI_WORKER_TARGET_MISMATCH"});
 }

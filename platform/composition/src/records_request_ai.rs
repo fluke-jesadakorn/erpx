@@ -43,6 +43,13 @@ use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 use std::sync::Arc;
 
+// The durable worker is compiled through this path so it shares the exact
+// drain core that queue-time simulation and the PostgreSQL tests exercise.
+// The lead mounts `records_request_ai::worker::run_once_file` in the native
+// binary; no separate lib.rs module is required (see the task report).
+#[path = "records_request_ai_worker.rs"]
+pub mod worker;
+
 type Error = PgTransactionError<BusinessError>;
 
 const QUEUE_OPERATION: &str = "request.ai.prepare";
@@ -509,6 +516,51 @@ impl IdentifierSource for Ids {
     }
 }
 
+/// The native drain core. A resolved provider config, a caller-owned Holding
+/// writer connection and the caller clock are the only inputs. The provider is
+/// called at most once per claimed row while its lease is held, and the Records
+/// owner owns the serializable unit and commit. Non-simulation modes fail
+/// closed: no fake result is ever written.
+pub async fn drain_due_request_ai_on<C: Clock + Send + Sync>(
+    config: RequestAiProviderConfig,
+    connection: &mut PgConnection,
+    clock: &C,
+    request_id: Option<&str>,
+) -> Result<DrainOutcome, BusinessError> {
+    if !matches!(config.mode, RequestAiProviderMode::Simulation) {
+        return Err(transport_unavailable());
+    }
+    let provider = CompositionRequestAiProvider::new(config);
+    run_drain_job(connection, clock.now().get(), request_id, &provider).await
+}
+
+/// Acquire one Holding writer connection and run [`drain_due_request_ai_on`].
+/// This is the entry used by the queue-time simulation and the focused tests.
+pub async fn drain_due_request_ai_with_config<C: Clock + Send + Sync>(
+    config: RequestAiProviderConfig,
+    pool: &DatabasePool,
+    clock: &C,
+    request_id: Option<&str>,
+) -> Result<DrainOutcome, BusinessError> {
+    let mut connection = pool.raw().acquire().await.map_err(|_| unavailable())?;
+    drain_due_request_ai_on(config, &mut connection, clock, request_id).await
+}
+
+/// Resolve the process provider config for one registered Holding slug and run
+/// one bounded drain unit. `request_id` narrows the drain to a single request;
+/// `None` drains every due proposal (the durable retry sweep). A missing or
+/// partial configuration, or a real provider with no mounted transport, fails
+/// closed before any connection is opened.
+pub async fn drain_due_request_ai<C: Clock + Send + Sync>(
+    holding_slug: &str,
+    pool: &DatabasePool,
+    clock: &C,
+    request_id: Option<&str>,
+) -> Result<DrainOutcome, BusinessError> {
+    let config = RequestAiProviderConfig::from_env(holding_slug)?;
+    drain_due_request_ai_with_config(config, pool, clock, request_id).await
+}
+
 pub struct RequestAiService<C> {
     authorizer: Arc<HoldingWorkAuthorizer>,
     configuration: RequestAiConfiguration,
@@ -570,18 +622,12 @@ impl<C: Clock + Send + Sync + 'static> RequestAiService<C> {
     /// is recorded on the proposal by the Records owner; it never turns an
     /// accepted queue command into a failed HTTP response.
     pub async fn drain_request_ai_for(&self, request_id: &str) -> Result<DrainOutcome, BusinessError> {
-        let config = self.provider_config()?;
-        if !matches!(config.mode, RequestAiProviderMode::Simulation) {
-            return Err(transport_unavailable());
-        }
         let pool = self.holding.as_ref().ok_or_else(unavailable)?;
-        let provider = CompositionRequestAiProvider::new(config);
-        let mut connection = pool.raw().acquire().await.map_err(|_| unavailable())?;
-        run_drain_job(
-            &mut connection,
-            self.clock.now().get(),
+        drain_due_request_ai_with_config(
+            self.provider_config()?,
+            pool,
+            self.clock.as_ref(),
             Some(request_id),
-            &provider,
         )
         .await
     }
