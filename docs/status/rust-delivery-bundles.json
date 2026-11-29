@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16844,
+    "revision": 16847,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T21:35:02.607Z",
-      "expiresAt": "2026-11-29T22:05:02.608Z",
+      "heartbeatAt": "2026-11-29T21:35:52.097Z",
+      "expiresAt": "2026-11-29T22:05:52.097Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231092,14 +231092,51 @@
         "resources": [
           "lane:guided-intake-cutover"
         ],
-        "status": "blocked",
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "ready_for_integration",
+        "claim": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-29T21:47:13.111Z",
+          "heartbeatAt": "2026-11-29T21:47:13.111Z",
+          "expiresAt": "2026-11-29T22:17:13.111Z",
+          "generation": 239
+        },
+        "baseSha": "cee6425b1ea6dfeec7fca2ea32cc1b7b6096d750",
+        "implementedCommit": "142729672864eec60c62299c4213e0ca4e61aaa5",
+        "lastPushedSha": "142729672864eec60c62299c4213e0ca4e61aaa5",
+        "checks": [
+          {
+            "sourceSha": "142729672864eec60c62299c4213e0ca4e61aaa5",
+            "command": "cargo check -p erpx-operations-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "142729672864eec60c62299c4213e0ca4e61aaa5",
+            "command": "cargo test -p erpx-operations-server --test guided_intake_postgres",
+            "result": "passed",
+            "detail": "2/2 authority/idempotency/receipt and router ingress"
+          },
+          {
+            "sourceSha": "142729672864eec60c62299c4213e0ca4e61aaa5",
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "detail": "106/106"
+          },
+          {
+            "sourceSha": "142729672864eec60c62299c4213e0ca4e61aaa5",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "142729672864eec60c62299c4213e0ca4e61aaa5",
+            "command": "retirement:ts-writes operations.guided-intake",
+            "result": "passed",
+            "before": 1,
+            "after": 0
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Recovered after verifying pushed 03b472fc1 (organization override native) and the guided-cutover worker WIP; generation 238 lease expired after 21:31Z",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-guided-intake-cutover",
@@ -231108,7 +231145,7 @@
           "reason": "Recovery: Recovered after verifying pushed 03b472fc1 (organization override native) and the guided-cutover worker WIP; generation 238 lease expired after 21:31Z",
           "nextAction": "Bind the guided-intake runtime to the native owner ports, add the HTTP router and authority, mount it, switch the assistant route, delete the TS writer and add PG/authority tests."
         },
-        "nextAction": "Bind the guided-intake runtime to the native owner ports, add the HTTP router and authority, mount it, switch the assistant route, delete the TS writer and add PG/authority tests."
+        "nextAction": "Native guided intake mounted; retained contracts intake-contracts.ts/public/rules remain read-only consumers."
       },
       {
         "id": "migrate.organization.department-override-native",
@@ -231218,8 +231255,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-records-writer",
           "claimedAt": "2026-11-29T21:35:33.205Z",
-          "heartbeatAt": "2026-11-29T21:35:33.205Z",
-          "expiresAt": "2026-11-29T22:05:33.205Z",
+          "heartbeatAt": "2026-11-29T21:35:52.097Z",
+          "expiresAt": "2026-11-29T22:05:52.097Z",
           "generation": 239
         },
         "baseSha": null,
@@ -231243,16 +231280,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 1,
-        "ready_for_integration": 167,
+        "ready_for_integration": 168,
         "integrating": 0,
         "migrated": 381,
-        "blocked": 1934,
+        "blocked": 1933,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T21:35:33.209Z",
+    "updatedAt": "2026-11-29T21:47:13.467Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
