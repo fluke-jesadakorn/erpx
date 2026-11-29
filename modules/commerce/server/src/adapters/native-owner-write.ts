@@ -1,6 +1,18 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
-import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
+import { createWorkflowCommandGuards, workflowActiveContext, workflowActiveGrant } from '@erpx/identity-access-server/public/workflow-command-authority';
+import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { BusinessRuleError } from '@erpx/platform-shared-server/index';
+import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import { clearWorkflowCommandAssertions } from '@erpx/workflow-server/public/command-assertion-effects';
+import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
+import { replayCommand } from '@erpx/workflow-server/public/commands';
+import { workContextGuards, financialConstraintError } from '@erpx/workflow-server/public/command-guards';
+import { resolveNativeEffects } from '@erpx/workflow-server/public/native-workflow-evidence';
 
 /** No-op statement text for native-owner write call sites that must return a
  * SqlStatement inside a caller transaction. The write itself is executed by
@@ -77,12 +89,35 @@ function post(
   });
 }
 
-export async function nativeCommerceOwnerWrite(
-  kind: CommerceOwnerWriteKind, values: readonly unknown[], recordId: string,
-  actorId: string, idempotencyKey: string, companyId?: string,
-): Promise<{ id: string; kind: string }> {
+/** Workflow-compatible receipt envelope. The kind still selects the owner SQL;
+ * these fields move the caller's operation, fingerprint, result and authority
+ * into the same native ledger unit so replay returns the exact result. */
+export type CommerceReceiptEnvelope = Readonly<{
+  operation: string;
+  requestHash: string;
+  result: Record<string, unknown>;
+  authority: Record<string, unknown>;
+}>;
+
+/** Strict bounds mirroring the Rust owner-write envelope parser. */
+function envelope(value: CommerceReceiptEnvelope): Record<string, unknown> {
+  if (
+    !/^[A-Za-z0-9_.-]{1,180}$/.test(value.operation) ||
+    !/^[0-9a-f]{64}$/.test(value.requestHash) ||
+    !isRecord(value.result) || Buffer.byteLength(JSON.stringify(value.result), 'utf8') > 64 * 1024 ||
+    !isRecord(value.authority) || Buffer.byteLength(JSON.stringify(value.authority), 'utf8') > 16 * 1024
+  )
+    throw new NativeCommerceOwnerWriteError('COMMERCE_OWNER_WRITE_INVALID', 503, 'The Commerce receipt envelope is invalid.');
+  return {
+    operation: value.operation, requestHash: value.requestHash,
+    result: value.result, authority: value.authority,
+  };
+}
+
+async function ownerWrite(
+  body: string, actorId: string, idempotencyKey: string, receipt: boolean,
+): Promise<{ id: string; kind: string } | Record<string, unknown>> {
   const cfg = config();
-  const body = JSON.stringify({ kind, values, recordId, companyId: companyId ?? recordId });
   let response: { status: number; value: unknown };
   try {
     response = await post(
@@ -100,9 +135,32 @@ export async function nativeCommerceOwnerWrite(
     const error = isRecord(value) && isRecord(value.error) ? value.error : {};
     throw new NativeCommerceOwnerWriteError(typeof error.code === 'string' ? error.code : 'COMMERCE_OWNER_WRITE_FAILED', response.status, typeof error.message === 'string' ? error.message : 'The Commerce write could not be completed.');
   }
-  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.id !== 'string' || typeof value.data.kind !== 'string')
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.id !== 'string' ||
+      Buffer.byteLength(JSON.stringify(value.data), 'utf8') > 64 * 1024 ||
+      (!receipt && typeof value.data.kind !== 'string'))
     throw new NativeCommerceOwnerWriteError('COMMERCE_OWNER_WRITE_RESPONSE_INVALID', 503, 'The native Commerce acknowledgement was invalid.');
-  return { id: value.data.id, kind: value.data.kind };
+  return receipt ? value.data : { id: value.data.id, kind: value.data.kind as string };
+}
+
+export async function nativeCommerceOwnerWrite(
+  kind: CommerceOwnerWriteKind, values: readonly unknown[], recordId: string,
+  actorId: string, idempotencyKey: string, companyId?: string,
+): Promise<{ id: string; kind: string }> {
+  const body = JSON.stringify({ kind, values, recordId, companyId: companyId ?? recordId });
+  return (await ownerWrite(body, actorId, idempotencyKey, false)) as { id: string; kind: string };
+}
+
+/** Ledger-preserving variant: one owner write carries the workflow receipt.
+ * No TypeScript receipt writer or fallback remains at the call site. */
+export async function nativeCommerceCommand(
+  kind: CommerceOwnerWriteKind, values: readonly unknown[], recordId: string,
+  actorId: string, idempotencyKey: string, companyId: string,
+  receipt: CommerceReceiptEnvelope,
+): Promise<Record<string, unknown>> {
+  const body = JSON.stringify({
+    kind, values, recordId, companyId, ...envelope(receipt),
+  });
+  return (await ownerWrite(body, actorId, idempotencyKey, true)) as Record<string, unknown>;
 }
 
 
@@ -132,4 +190,78 @@ export function nativeOwnerStatement(
     async raw<T>(): Promise<T[]> { throw new NativeCommerceOwnerWriteError('COMMERCE_OWNER_WRITE_READ_UNSUPPORTED', 503, 'This native statement is write-only.'); },
   };
   return statement;
+}
+
+const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
+
+/** Byte-identical to the workflow command application's replay fingerprint. */
+async function commandFingerprint(actor: WorkContext, operation: string, recordId: string, input: unknown) {
+  return sha256(JSON.stringify({
+    actor: actor.userId, assignment: actor.assignmentId, role: actor.role, authority: actor.authority,
+    company: actor.companyId, branch: actor.branchId, department: actor.departmentId,
+    operation, recordId, input,
+  }));
+}
+
+/**
+ * Native commit for the one-write Commerce setup families. The owner write and
+ * the workflow receipt share one native ledger unit; every caller-unit guard
+ * asserted by the retired executeCommand stays on the caller unit. No TS writer
+ * and no fallback remain at the call site.
+ */
+export async function nativePostingCommit<Result extends Record<string, unknown>>(
+  database: SqlDatabase, actor: WorkContext, key: string, operation: string,
+  input: unknown, recordId: string, version: number, result: Result,
+  kind: CommerceOwnerWriteKind, values: readonly unknown[], effects: SqlStatement[] = [],
+): Promise<Result> {
+  if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
+    throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
+  const prior = await replayCommand<Result>(database, actor, key, operation, recordId, input);
+  if (prior) return prior;
+  const prepared = await prepareOwnerCommandStatements(database, actor, key, operation, input, recordId, version, effects);
+  const requestHash = await commandFingerprint(actor, operation, recordId, input);
+  const envelope: CommerceReceiptEnvelope = {
+    operation, requestHash, result,
+    authority: {
+      role: actor.role, assignmentId: actor.assignmentId, iam: actor.iam, ...actor.authority,
+      companyId: actor.companyId, branchId: actor.branchId, departmentId: actor.departmentId,
+    },
+  };
+  try {
+    const guards = [
+      ...workContextGuards(database, actor, key),
+      ...iamMutationGuards(database, actor, key),
+      workflowAssignmentGuard(database, actor, key),
+      ...prepared,
+    ];
+    // Resolve native assertion descriptors onto the caller's open unit, exactly
+    // as the workflow command application's batch boundary does.
+    const resolved = await resolveNativeEffects(guards, {
+      now: Date.now(), db: database, companyId: actor.companyId, key,
+    });
+    await database.batch(resolved.statements);
+  } catch (error) { throw financialConstraintError(error) ?? error; }
+  try {
+    const stored = await nativeCommerceCommand(kind, values, recordId, actor.userId, key, actor.companyId, envelope);
+    if (!isRecord(stored) || stored.id !== result.id || stored.status !== result.status || stored.version !== result.version)
+      throw new ApiError(503, 'COMMERCE_OWNER_WRITE_RECEIPT_INVALID', 'The native Commerce receipt did not match the requested command.');
+  } catch (error) {
+    if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;
+    try {
+      if (actor.authority) {
+        const active = await workflowActiveContext(database, actor);
+        if (!active || active.revision !== actor.authority.revision || active.assignment_id !== actor.assignmentId || active.assignment_version !== actor.authority.assignmentVersion)
+          throw new BusinessRuleError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
+        if (!await workflowActiveGrant(database, actor, Date.now()))
+          throw new BusinessRuleError(409, 'WORK_ROLE_UNAVAILABLE', 'Your selected assignment is no longer valid. Choose a work role again.');
+      }
+      const committed = await replayCommand<Result>(database, actor, key, operation, recordId, input);
+      if (committed) return committed;
+    } catch (inspection) {
+      if ((inspection as { code?: unknown }).code !== '25P02') throw inspection;
+    }
+    throw financialConstraintError(error) ?? error;
+  }
+  await clearWorkflowCommandAssertions(database, key).run();
+  return result;
 }

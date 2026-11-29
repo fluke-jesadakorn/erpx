@@ -2,11 +2,7 @@ import 'server-only';
 import { COMMERCE_POSTING_ABSENT_SQL, COMMERCE_RECEIPT_GUARD_SQL } from './guarded-source-dedupe-sql';
 import { nativeCommerceReadFirst, RD_POSTING_MAPPING_STATE } from './native-commerce-read';
 
-import { nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
-async function nativeSettingsWrite(actor: any, input: any, key: string, fields: readonly string[]) {
-  try { return await nativeCommerceOwnerWrite('settings.initialize', [actor.companyId, ...fields.map((f: string) => input[f])], actor.companyId, actor.userId, key); }
-  catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw new ApiError(error.status, error.code, error.message); throw error; }
-}
+import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -24,7 +20,7 @@ import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-ser
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {requireCommercePostingFinanceAuthority,commercePostingFinanceSourceReadLocks,commercePostingFinanceReferences,validateCommercePostingFinanceReferences} from '@erpx/finance-server/public/commerce-posting-setup';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {commerceCompleteOwnerSourceReadLocks} from '@erpx/commerce-server/adapters/owner-source-locks';
@@ -80,8 +76,8 @@ export async function initializeCommercePostingSetup(actor:WorkContext,raw:unkno
   const run=createCommercePostingSetup({
    replay:(input,command)=>replayCommand<CommercePostingSetupResult>(database,actor,command,operation,actor.companyId,input),current:()=>current(database,actor.companyId),contextKey:async()=>contextKey(authority,references.image),
    validate:async input=>{await validateCommercePostingFinanceReferences(database,actor,input);},assertNoHistory:()=>assertNoHistory(database,actor.companyId),
-   commit:async(input,command)=>{applied=input;await nativeSettingsWrite(actor, input, key, fields);
-   return executeCommand(database,actor,command,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},[
+   commit:async(input,command)=>{applied=input;
+   return nativePostingCommit(database,actor,command,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>input[field])],[
     assertion(database,command,'commerce-posting-absent',COMMERCE_POSTING_ABSENT_SQL,[actor.companyId]),
    ]);},
   });

@@ -1,10 +1,6 @@
 import 'server-only';
 
-import { nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
-async function nativeSettingsWrite(actor: any, input: any, key: string, fields: readonly string[]) {
-  try { return await nativeCommerceOwnerWrite('settings.initialize', [actor.companyId, ...fields.map((f: string) => input[f])], actor.companyId, actor.userId, key); }
-  catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw new ApiError(error.status, error.code, error.message); throw error; }
-}
+import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
 import {createHash,randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -16,7 +12,7 @@ import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {validateCommercePostingFinanceReferences} from '@erpx/finance-server/public/commerce-posting-setup';
@@ -81,8 +77,7 @@ export async function initializeExpensePostingSetup(actor:WorkContext,raw:unknow
    if(before.mapping)throw new ApiError(409,'COMMERCE_POSTING_ALREADY_CONFIGURED','Retain the actual Company mapping; initial Expense setup never overwrites it.');
    if(before.history||finance.expenseEconomics||finance.historyInvalid)throw new ApiError(409,'EXPENSE_POSTING_HISTORY_REQUIRES_REVIEW','Reconcile original goods, Stock, production or Expense economic history before initial setup.');
    await validateExpensePostingFinanceState(database,actor,input,before.documents.history);
-   await nativeSettingsWrite(actor, input, key, fields);
-   result=await executeCommand(database,actor,key,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},[]);
+   result=await nativePostingCommit(database,actor,key,operation,input,actor.companyId,1,{id:actor.companyId,status:'configured' as const,version:1 as const},'settings.initialize',[actor.companyId,...fields.map(field=>input[field])]);
   }
   const created=await state(database,actor.companyId),createdFinance=await expensePostingFinanceState(database,actor);
   if(before.image!==created.image||finance.image!==createdFinance.image||(receipt?!isDeepStrictEqual(before.mapping,created.mapping):!matches(created.mapping,input,actor.companyId))||(!!receipt||!!finance.defaults)&&!isDeepStrictEqual(finance.service,createdFinance.service))throw changed();
