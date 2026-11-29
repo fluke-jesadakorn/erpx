@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16783,
+    "revision": 16787,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T19:15:28.942Z",
-      "expiresAt": "2026-11-29T19:45:28.942Z",
+      "heartbeatAt": "2026-11-29T19:15:59.438Z",
+      "expiresAt": "2026-11-29T19:45:59.438Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230176,19 +230176,34 @@
           "lane:operations-staff-settings",
           "owner:organization"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-29T19:15:36.140Z",
-          "heartbeatAt": "2026-11-29T19:15:36.140Z",
-          "expiresAt": "2026-11-29T19:45:36.140Z",
-          "generation": 238
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "status": "done",
+        "claim": null,
+        "baseSha": "290467ecd15bcaaa07c7178b1665301c275877cf",
+        "implementedCommit": "1c646d3aecb27b8e57505d9eff4f5f61b9b8c536",
+        "lastPushedSha": "1c646d3aecb27b8e57505d9eff4f5f61b9b8c536",
         "checks": [
+          {
+            "sourceSha": "fedc6ec5c812d02737709abafebfa3a8c21765c0",
+            "command": "cargo test -p erpx-operations-server --test native_staff_settings_postgres",
+            "result": "passed",
+            "detail": "3/3 create/update immutability, assign/history, head upsert, replay/version/authority"
+          },
+          {
+            "sourceSha": "fedc6ec5c812d02737709abafebfa3a8c21765c0",
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "detail": "93/93"
+          },
+          {
+            "sourceSha": "fedc6ec5c812d02737709abafebfa3a8c21765c0",
+            "command": "cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "fedc6ec5c812d02737709abafebfa3a8c21765c0",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
           {
             "sourceSha": "fedc6ec5c812d02737709abafebfa3a8c21765c0",
             "command": "cargo test -p erpx-operations-server --test native_staff_settings_postgres",
@@ -230222,7 +230237,7 @@
           "reason": "Recovery: Recovered after verifying pushed fcee54bb9 (r3 private API builds/runs, staff level route live); expired generation 237 lease, WIP preserved",
           "nextAction": "Native level create/update/assign/head and authority are implemented and tested, but the route is retained until integrate.runtime.private-api-r3-modules makes the private API rebuildable; then switch the route and wire Organization ports for assign/head."
         },
-        "nextAction": "Level create/update are live at 1c646d3ae with the 3197 listener on fcee54bb9. Remaining: expose Organization staff-organization/recommendation ports for assign/head, switch those branches, then delete the TS writer."
+        "nextAction": "Level create/update live; assign/head continue in migrate.operations.staff-settings-org-ports."
       },
       {
         "id": "audit.records.employee-request-importers",
@@ -230462,6 +230477,48 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Private API builds from the committed tree; staff level create/update route is live. Assign/head still need Organization ports."
+      },
+      {
+        "id": "migrate.operations.staff-settings-org-ports",
+        "owner": "operations",
+        "title": "Organization ports for staff assign/head",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [
+          "migrate.operations.staff-settings-writes"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/organization/server/src",
+          "modules/operations/server/src",
+          "modules/operations/ui/src/adapters/server/native-staff-settings.ts",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/staff/[[...path]]/route.ts",
+          "modules/work-projection/server/src",
+          "tests/integration/operations",
+          "tests/unit/operations"
+        ],
+        "resources": [
+          "lane:operations-staff-org-ports",
+          "owner:organization"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-staff-org",
+          "claimedAt": "2026-11-29T19:16:06.233Z",
+          "heartbeatAt": "2026-11-29T19:16:06.233Z",
+          "expiresAt": "2026-11-29T19:46:06.233Z",
+          "generation": 238
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker exposes Organization validation/recommendation/power guards, wires assign/head native commands and route, deletes TS writer wiring."
       }
     ],
     "migrationProgress": {
@@ -230484,7 +230541,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:15:36.451Z",
+    "updatedAt": "2026-11-29T19:16:06.237Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
