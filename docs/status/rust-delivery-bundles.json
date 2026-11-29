@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16793,
+    "revision": 16795,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230571,13 +230571,13 @@
         "resources": [
           "lane:operations-staff-ts-writer"
         ],
-        "status": "ready_for_integration",
+        "status": "integrating",
         "claim": {
           "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-worker-staff-ts",
-          "claimedAt": "2026-11-29T19:43:24.130Z",
-          "heartbeatAt": "2026-11-29T19:45:13.563Z",
-          "expiresAt": "2026-11-29T20:15:13.563Z",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-29T19:53:38.014Z",
+          "heartbeatAt": "2026-11-29T19:53:38.014Z",
+          "expiresAt": "2026-11-29T20:23:38.014Z",
           "generation": 238
         },
         "baseSha": "26ccfaa429aad13d9b9744e7462ab733b9e89996",
@@ -230615,7 +230615,14 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
+        "handoff": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-staff-ts",
+          "at": "2026-11-29T19:53:37.711Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
+        },
         "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
       }
     ],
@@ -230630,8 +230637,8 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 162,
-        "integrating": 0,
+        "ready_for_integration": 161,
+        "integrating": 1,
         "migrated": 380,
         "blocked": 1932,
         "deferred": 2,
@@ -230639,7 +230646,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:53:18.483Z",
+    "updatedAt": "2026-11-29T19:53:38.018Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
