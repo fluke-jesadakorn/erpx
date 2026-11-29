@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16642,
+    "revision": 16657,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261128-r3integ2",
-      "agentId": "lead-opencode",
-      "startedAt": "2026-11-28T05:23:28.625Z",
-      "heartbeatAt": "2026-11-28T05:31:54.458Z",
-      "expiresAt": "2026-11-28T06:01:54.458Z",
-      "generation": 231,
-      "tokenHash": "d93b19e1244e9e0728e690cf6173ead5ed028f02aa800fd24454d31cc63cf130"
+      "runId": "run-20261129-leadfinal1",
+      "agentId": "opencode-lead",
+      "startedAt": "2026-11-29T13:57:38.944Z",
+      "heartbeatAt": "2026-11-29T13:57:38.944Z",
+      "expiresAt": "2026-11-29T14:27:38.945Z",
+      "generation": 232,
+      "tokenHash": "96f8ea0494d98d2395544a7fa41f5032b9fa3933c82a9b230493d5789e7f2dd5"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -228150,28 +228150,21 @@
           "resource:gateway",
           "owner:agent"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261128-r3integ2",
-          "agentId": "lead-opencode",
-          "claimedAt": "2026-11-28T05:23:34.589Z",
-          "heartbeatAt": "2026-11-28T05:31:54.458Z",
-          "expiresAt": "2026-11-28T06:01:54.458Z",
-          "generation": 231
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
         "nextAction": "Mount the ported R3 owner reads, rebuild/restart the private native API, verify the dev gateway routes, retire only verified TypeScript handlers, and commit/push the integrated milestone.",
         "handoff": {
-          "runId": "run-20261128-r3integ",
+          "runId": "run-20261128-r3integ2",
           "agentId": "lead-opencode",
-          "at": "2026-11-28T05:23:28.624Z",
+          "at": "2026-11-29T13:57:38.944Z",
           "previousStatus": "in_progress",
-          "reason": "Recovery: Expired zero-remaining integration lease; reviewed five composition-slice WIP files and no competing run",
+          "reason": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
           "nextAction": "Mount the ported R3 owner reads, rebuild/restart the private native API, verify the dev gateway routes, retire only verified TypeScript handlers, and commit/push the integrated milestone."
         }
       },
@@ -228508,15 +228501,8 @@
         "resources": [
           "owner:finance"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261128-r3integ2",
-          "agentId": "codex",
-          "claimedAt": "2026-11-28T05:31:55.427Z",
-          "heartbeatAt": "2026-11-28T05:31:55.427Z",
-          "expiresAt": "2026-11-28T06:01:55.427Z",
-          "generation": 231
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -228535,8 +228521,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
+        "handoff": {
+          "runId": "run-20261128-r3integ2",
+          "agentId": "codex",
+          "at": "2026-11-29T13:57:38.944Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
+          "nextAction": "Transaction-bound seam required. Legacy no-chart returns CHART_REQUIRED (not empty), journal default is independent of the report chart, and authority + reads must share one transaction to avoid TOCTOU. Gateway finance entry is removed for fail-closed TS authority. Hand off the exact composition interface; do not mount/cut."
+        },
         "nextAction": "Transaction-bound seam required. Legacy no-chart returns CHART_REQUIRED (not empty), journal default is independent of the report chart, and authority + reads must share one transaction to avoid TOCTOU. Gateway finance entry is removed for fail-closed TS authority. Hand off the exact composition interface; do not mount/cut."
       },
       {
@@ -228559,15 +228552,8 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261128-r3integ2",
-          "agentId": "codex",
-          "claimedAt": "2026-11-28T05:34:01.471Z",
-          "heartbeatAt": "2026-11-28T05:34:01.471Z",
-          "expiresAt": "2026-11-28T06:04:01.471Z",
-          "generation": 231
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -228586,16 +228572,229 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
         "handoff": {
           "runId": "run-20261128-r3integ2",
           "agentId": "codex",
-          "at": "2026-11-28T05:34:00.806Z",
-          "previousStatus": "blocked",
-          "reason": "released with work preserved",
-          "nextAction": "Paths must be refined to the actual SSR caller/presenter; native lacks people.workforce and current authority checks. Gateway leave/calendar entry is removed for fail-closed TS authority. Re-scope then claim."
+          "at": "2026-11-29T13:57:38.944Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
+          "nextAction": "Owner-local only. Add people.workforce purchased-package admission and current authority/context revalidation to native_leave_calendar, then cut the actual SSR caller modules/people-payroll/server/src/adapters/leave-page-snapshot.ts and presenter platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/leave/screen.tsx over to the native transport. Gateway leave/calendar remains removed until lead parity. Do not edit platform/composition, gateway JSON, the register, or shared DB; hand off the exact composition authority interface and tests."
         },
         "nextAction": "Owner-local only. Add people.workforce purchased-package admission and current authority/context revalidation to native_leave_calendar, then cut the actual SSR caller modules/people-payroll/server/src/adapters/leave-page-snapshot.ts and presenter platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/leave/screen.tsx over to the native transport. Gateway leave/calendar remains removed until lead parity. Do not edit platform/composition, gateway JSON, the register, or shared DB; hand off the exact composition authority interface and tests."
+      },
+      {
+        "id": "retire.ecommerce.listing-create-native",
+        "owner": "ecommerce",
+        "title": "Move the last Ecommerce listing create to the native owner write",
+        "goalId": "G3",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/ecommerce/server/src",
+          "tests/integration/ecommerce",
+          "tests/unit/ecommerce"
+        ],
+        "resources": [
+          "owner:ecommerce"
+        ],
+        "status": "migrated",
+        "claim": null,
+        "baseSha": "cd6239516363e6278b25ff1c787bc73fa74e50f4",
+        "implementedCommit": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+        "lastPushedSha": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+        "checks": [
+          {
+            "sourceSha": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+            "command": "cargo test -p erpx-ecommerce-server",
+            "result": "passed",
+            "detail": "85 tests including the new wave2 listing_create guard/rollback/money PostgreSQL case"
+          },
+          {
+            "sourceSha": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "ecommerce 1->0; TOTAL 201->200"
+          },
+          {
+            "sourceSha": "921e4f5a3c0a7ff1449853e9cf71725f71bc2a16",
+            "command": "retirement:ts-writes",
+            "result": "passed",
+            "before": 1,
+            "after": 0,
+            "detail": "ecommerce.ts executeCommand sites"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Ecommerce has zero TypeScript execution sites; unify the wave2 listing_create guards with the older create_listing use case when a context-header transport exists."
+      },
+      {
+        "id": "fix.ecommerce.cart-add-line-money",
+        "owner": "ecommerce",
+        "title": "Add the Finance quote and source guards to the native cart line",
+        "goalId": "G3",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/ecommerce/server/src",
+          "platform/composition/src/ecommerce_wave2.rs",
+          "modules/finance/server/src",
+          "tests/integration/ecommerce",
+          "tests/integration/finance",
+          "tests/unit/ecommerce"
+        ],
+        "resources": [
+          "owner:ecommerce",
+          "owner:finance"
+        ],
+        "status": "migrated",
+        "claim": null,
+        "baseSha": "7a8da585142883347a05e27f2a84a4c1dd54109b",
+        "implementedCommit": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+        "lastPushedSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+        "checks": [
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "cargo test -p erpx-ecommerce-server",
+            "result": "passed",
+            "detail": "84 tests across lib/commands/http/listing/postgres binaries"
+          },
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "cargo test --test ecommerce_postgres",
+            "result": "passed",
+            "detail": "10/10 including cart.add-line guard + money atomicity"
+          },
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "cargo test -p erpx-finance-server --test money_snapshot_postgres",
+            "result": "passed",
+            "detail": "5/5 including insert_money_snapshot"
+          },
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "cargo check -p erpx-platform-composition",
+            "result": "passed",
+            "detail": "default features"
+          },
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "app-typecheck --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "ts-execution-kpi",
+            "result": "passed",
+            "detail": "ecommerce 2->1; TOTAL 204->203"
+          },
+          {
+            "sourceSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+            "command": "retirement:ts-writes",
+            "result": "passed",
+            "before": 204,
+            "after": 203,
+            "detail": "ecommerce.ts executeCommand sites"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Cart line is native and atomic with its Finance quote; next ready work is Records employee requests and request AI.",
+        "retireTaskId": "retire.ecommerce.read-tail-r1"
+      },
+      {
+        "id": "retire.learning-talent.dead-command-ports",
+        "owner": "learning",
+        "title": "Delete dead Learning and Talent TypeScript command ports",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/learning/server/src",
+          "modules/talent/server/src"
+        ],
+        "resources": [
+          "owner:learning",
+          "owner:talent"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "06d763a5a5c39061d6c5963e27afec14821c8d90",
+        "implementedCommit": "cd6239516363e6278b25ff1c787bc73fa74e50f4",
+        "lastPushedSha": "cd6239516363e6278b25ff1c787bc73fa74e50f4",
+        "checks": [
+          {
+            "sourceSha": "cd6239516363e6278b25ff1c787bc73fa74e50f4",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "cd6239516363e6278b25ff1c787bc73fa74e50f4",
+            "command": "bun scripts/testing/test.ts tests/unit/learning/*.test.ts tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "detail": "452/452"
+          },
+          {
+            "sourceSha": "cd6239516363e6278b25ff1c787bc73fa74e50f4",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "learning 1->0 and talent 1->0; TOTAL 203->201"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Records employee requests and request AI remain the next native command slice."
+      },
+      {
+        "id": "migrate.records.employee-requests-and-ai",
+        "owner": "records",
+        "title": "Move employee requests and request AI commands to Rust",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/records/server/src",
+          "platform/composition/src",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/requests/[[...path]]/route.ts"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Design native Axum READ+COMMAND routes for employee request list/detail/save/act and request-ai status/queue/run. The requests catch-all currently reaches TS saveEmployeeRequest, actOnEmployeeRequest, requestAiStatus, queueRequestAi and runRequestAi; request_ai_drain has no HTTP router/worker wiring and the AI provider resolution/quota ports are still TS. Preserve provider, purchase and version semantics, then delete the TS writers in the same slice."
       }
     ],
     "migrationProgress": {
@@ -228604,21 +228803,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2487,
-      "migratedPackets": 378,
+      "totalPackets": 2490,
+      "migratedPackets": 380,
       "statusCounts": {
-        "pending": 14,
+        "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 161,
         "integrating": 0,
-        "migrated": 378,
+        "migrated": 380,
         "blocked": 1932,
         "deferred": 2,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 231,
-    "updatedAt": "2026-11-28T05:34:01.475Z",
+    "lastCoordinatorGeneration": 232,
+    "updatedAt": "2026-11-29T13:58:56.130Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -228626,10 +228825,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261128-r3integ",
-      "runId": "run-20261128-r3integ2",
-      "at": "2026-11-28T05:23:28.626Z",
-      "reason": "Expired zero-remaining integration lease; reviewed five composition-slice WIP files and no competing run",
+      "previousRunId": "run-20261128-r3integ2",
+      "runId": "run-20261129-leadfinal1",
+      "at": "2026-11-29T13:57:38.945Z",
+      "reason": "Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
       "wipReviewed": true,
       "previousRunStopped": true
     },
