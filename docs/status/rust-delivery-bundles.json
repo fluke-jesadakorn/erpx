@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16669,
+    "revision": 16673,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Native save create/edit and comment/start/ask/reply/cancel are live at 571e6e407. Remaining TypeScript: submit, approve/return/reject, assign, confirm/reopen, repair, link-order, purchase resolve, list/detail and request-AI. Request-AI still needs a native provider/credential transport; do not fake the snapshot. Then delete the TS save/act writers after fixtures use the native harness."
+        "nextAction": "Native save, comment/start/ask/reply/cancel and resolve (service/equipment/purchase receipt guards) are live at 40c55f4d3. Remaining TypeScript: submit routing, approve/return/reject, assign, confirm/reopen, repair, link-order, list/detail and request-AI. Request-AI still needs a real native provider transport."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -228955,6 +228955,55 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Submit/approve/return/reject/assign/confirm/reopen/repair/link-order and purchase resolve remain TypeScript; request-AI still needs a native provider transport."
+      },
+      {
+        "id": "migrate.records.employee-request-resolve",
+        "owner": "records",
+        "title": "Native employee-request resolve including purchase receipt guards",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src",
+          "modules/records/ui/src",
+          "tests/integration/shared.records"
+        ],
+        "resources": [
+          "owner:records",
+          "owner:procurement",
+          "owner:commerce",
+          "owner:collaboration"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "06df7abc834ff706e608d33fef633ad193341b62",
+        "implementedCommit": "40c55f4d3f38e573969b24bafa01b335d1b89a24",
+        "lastPushedSha": "40c55f4d3f38e573969b24bafa01b335d1b89a24",
+        "checks": [
+          {
+            "sourceSha": "40c55f4d3f38e573969b24bafa01b335d1b89a24",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "3/3 incl. successful purchase resolve with allocations+fulfilled order, missing handoff and unreceived order rejections"
+          },
+          {
+            "sourceSha": "40c55f4d3f38e573969b24bafa01b335d1b89a24",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "40c55f4d3f38e573969b24bafa01b335d1b89a24",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Submit/approve/return/reject/assign/confirm/reopen/repair/link-order and list/detail/request-AI remain TypeScript."
       }
     ],
     "migrationProgress": {
@@ -228977,7 +229026,7 @@
       }
     },
     "lastCoordinatorGeneration": 233,
-    "updatedAt": "2026-11-29T14:38:42.091Z",
+    "updatedAt": "2026-11-29T14:47:09.968Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
