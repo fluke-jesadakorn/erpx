@@ -313,6 +313,24 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                 key(command),
             )
         };
+        let submit = |id: &str, version: i64, command: &str| {
+            service.submit_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                {
+                    let selection = p.maker_selection.clone();
+                    move || Ok(selection)
+                },
+                id.to_owned(),
+                ActEmployeeRequestInput {
+                    action: "submit".into(),
+                    expected_version: version,
+                    note: String::new(),
+                    asset_reference: String::new(),
+                },
+                key(command),
+            )
+        };
         let started = act("request-start", "start", "", 1, "act:start-1").await.unwrap();
         assert_eq!(started.0.as_str(), json!({"id": "request-start", "version": 2, "state": "in_progress"}).to_string());
         let asked = act("request-ask", "ask", "Which drive?", 1, "act:ask-1").await.unwrap();
@@ -337,6 +355,22 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
         sqlx::query("INSERT INTO procurement_rfq_lines(id,rfq_id,product_id,description,unit,quantity_milli,ordinal,request_item_ordinal,request_quantity_milli,request_unit,request_units_per_product_unit_milli) VALUES('line-p','rfq-p','product-p','Desk','each',2000,0,0,2000,'each',1000)").execute(pool.raw()).await.unwrap();
         let fulfilled = act("request-purchase-fulfilled", "resolve", "Desk received", 1, "act:purchase-fulfilled").await.unwrap();
         assert_eq!(fulfilled.0.as_str(), json!({"id": "request-purchase-fulfilled", "version": 2, "state": "fulfilled"}).to_string());
+        sqlx::query("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES('company','team-1','other-user','lead') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_team_coverage(company_id,team_id,category,scope_kind,scope_node_id) VALUES('company','team-1','it','holding','company') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('request-submit','company','service','it','Submit me','Need IT help','Office','normal','[]','','draft','fixture-a','fixture-a',1,1,0,0)").execute(pool.raw()).await.unwrap();
+        let submitted = submit("request-submit", 1, "act:submit-1").await.unwrap();
+        assert_eq!(submitted.0.as_str(), json!({"id": "request-submit", "version": 2, "state": "queued"}).to_string());
+        let routed: (String, String, String) = sqlx::query_as("SELECT state,team_id,routing_json FROM employee_requests WHERE id='request-submit'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(routed.0, "queued");
+        assert_eq!(routed.1, "team-1");
+        assert!(routed.2.contains("\"teamId\":\"team-1\""));
+        let submitted_notice: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-submit' AND user_id='other-user'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(submitted_notice, 1);
+        sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('request-submit-blocked','company','service','facilities','Blocked submit','Need facilities help','Office','normal','[]','','draft','fixture-a','fixture-a',1,1,0,0)").execute(pool.raw()).await.unwrap();
+        let blocked = submit("request-submit-blocked", 1, "act:submit-blocked").await.unwrap();
+        assert_eq!(blocked.0.as_str(), json!({"id": "request-submit-blocked", "version": 2, "state": "blocked"}).to_string());
+        let blocked_reason: String = sqlx::query_scalar("SELECT blocked_reason FROM employee_requests WHERE id='request-submit-blocked'").fetch_one(pool.raw()).await.unwrap();
+        assert!(blocked_reason.contains("Facilities coverage"));
         for (id, order) in [("request-purchase-no-link", None), ("request-purchase-unreceived", Some("order-1"))] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,team_id,assignee_user_id,requester_user_id,created_by,purchase_order_id,version,evidence_version,created_at,updated_at) VALUES('{id}','company','purchase','purchasing','Buy desk','Need a desk','Office','normal','[]','THB','in_progress','team-1','fixture-a','fixture-a','fixture-a',{order},1,1,0,0)",

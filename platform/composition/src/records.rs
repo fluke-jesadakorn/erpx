@@ -568,6 +568,57 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
         Ok((data, context))
     }
 
+    /// Apply one simple employee-request action on the native route.
+    pub async fn act_employee_request(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: String,
+        input: crate::records_command::ActEmployeeRequestInput,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.write_request(headers)?;
+        let key = unique_request_header(headers, "idempotency-key")?
+            .ok_or_else(|| {
+                BusinessError::invalid(
+                    "COMMAND_KEY_REQUIRED",
+                    "Idempotency-Key is required.",
+                )
+            })?;
+        let key = CommandKey::new(key).map_err(|_| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Use a valid Idempotency-Key for this action.",
+            )
+        })?;
+        let (data, context, _) = if input.action == "submit" {
+            self.command
+                .submit_employee_request_with_context(
+                    host,
+                    proof,
+                    move || Ok(selection),
+                    request_id,
+                    input,
+                    key,
+                )
+                .await
+                .map_err(business)?
+        } else {
+            self.command
+                .act_employee_request_with_context(
+                    host,
+                    proof,
+                    move || Ok(selection),
+                    request_id,
+                    input,
+                    key,
+                )
+                .await
+                .map_err(business)?
+        };
+        let data = serde_json::from_str(data.as_str()).unwrap_or(Value::Null);
+        Ok((data, context))
+    }
+
     fn write_request(
         &self,
         headers: &HeaderMap,
@@ -1027,6 +1078,19 @@ impl<C: Clock + Send + Sync + 'static> crate::records_requests_http::RecordsRequ
     ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
         Box::pin(async move {
             self.save_employee_request(headers, host, request_id, input)
+                .await
+        })
+    }
+
+    fn act<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+        input: crate::records_command::ActEmployeeRequestInput,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.act_employee_request(headers, host, request_id, input)
                 .await
         })
     }

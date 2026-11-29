@@ -11,7 +11,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
-import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
+import {employeeRequestDetail,getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import {listEmployeeRequests,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
 import {NATIVE_EMPLOYEE_REQUEST_ACTIONS,nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
@@ -77,7 +77,11 @@ export async function POST(request: Request, context: Context) {
         await runRequestAi(write, env, data.proposalId);
     } else if (path.length === 2 && path[1] === "actions") {
       const action = requestActionSchema.parse(input);
-      data = (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action)
+      const native =
+        (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action) ||
+        (action.action === "submit" &&
+          (await getEmployeeRequest(write, actor, path[0])).kind === "service");
+      data = native
         ? await nativeEmployeeRequestAct(
             actor,
             path[0],

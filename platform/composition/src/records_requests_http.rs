@@ -29,6 +29,14 @@ pub trait RecordsRequestsBackend: Send + Sync {
         request_id: Option<String>,
         input: SaveEmployeeRequestInput,
     ) -> RecordsRequestsFuture<'a>;
+
+    fn act<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+        input: crate::records_command::ActEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a>;
 }
 
 pub struct RecordsRequestsTarget {
@@ -144,6 +152,59 @@ async fn create(
 ) -> Response {
     save_inner(state, holding_slug, None, request).await
 }
+async fn action(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let key = unique(&headers, KEY_HEADER)?.ok_or_else(|| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Idempotency-Key is required.",
+            )
+        })?;
+        if key.is_empty() || key.len() > 180 || key.contains('\0') {
+            return Err(invalid());
+        }
+        if headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err(invalid());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let input: crate::records_command::ActEmployeeRequestInput =
+            serde_json::from_slice(&body).map_err(|_| invalid())?;
+        let (data, context) = target
+            .backend
+            .act(&host, &headers, request_id, input)
+            .await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 async fn save_inner(
     state: Arc<AppState>,
     holding_slug: String,
@@ -233,6 +294,10 @@ pub fn records_requests_router(
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}",
             post(save),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests/{request_id}/actions",
+            post(action),
         )
         .with_state(Arc::new(AppState {
             targets: configured,
