@@ -590,7 +590,21 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
                 "Use a valid Idempotency-Key for this action.",
             )
         })?;
-        let (data, context, _) = if input.action == "submit" {
+        let (data, context, _) = if crate::records_command::EMPLOYEE_REQUEST_DECISION_ACTIONS
+            .contains(&input.action.as_str())
+        {
+            self.command
+                .decide_employee_request_with_context(
+                    host,
+                    proof,
+                    move || Ok(selection),
+                    request_id,
+                    input,
+                    key,
+                )
+                .await
+                .map_err(business)?
+        } else if input.action == "submit" {
             self.command
                 .submit_employee_request_with_context(
                     host,

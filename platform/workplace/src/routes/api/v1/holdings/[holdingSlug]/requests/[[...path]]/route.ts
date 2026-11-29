@@ -77,8 +77,12 @@ export async function POST(request: Request, context: Context) {
         await runRequestAi(write, env, data.proposalId);
     } else if (path.length === 2 && path[1] === "actions") {
       const action = requestActionSchema.parse(input);
+      const decision =
+        !action.override &&
+        ["approve", "return", "reject"].includes(action.action);
       const native =
         (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action) ||
+        decision ||
         (action.action === "submit" &&
           (await getEmployeeRequest(write, actor, path[0])).kind !== "purchase");
       data = native

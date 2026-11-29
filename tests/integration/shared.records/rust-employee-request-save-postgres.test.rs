@@ -463,3 +463,104 @@ async fn submits_equipment_to_a_seated_department_head() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn decides_saved_department_approvals_natively() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::query("INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) VALUES('team-1','company','Operations',1,1,'{}','fixture-a',0,0)").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES('company','team-1','other-user','lead')").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO service_team_coverage(company_id,team_id,category,scope_kind,scope_node_id) VALUES('company','team-1','operations','holding','company')").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES('assignment-other','other-user','custom_records_writer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL)").execute(pool.raw()).await.unwrap();
+        let approval = json!({
+            "pool": ["fixture-a"],
+            "route": {
+                "scope": {"company_id": "company", "branch_id": null, "department_id": null},
+                "steps": [{
+                    "userId": "fixture-a",
+                    "authority": "department",
+                    "candidateUserIds": ["fixture-a"],
+                    "stage": "department_approval",
+                    "snapshot": {"departmentId": "dept", "departmentPolicyVersion": 0}
+                }],
+                "blockedReason": null
+            },
+            "currentStep": 0,
+            "decisions": [],
+            "version": 1,
+            "evidenceVersion": 1
+        })
+        .to_string();
+        for id in ["request-approve", "request-return", "request-reject", "request-forbidden"] {
+            sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,approval_json,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES($1,'company','equipment','operations','Decision','Decide this','Office','normal','[]','','awaiting_approval',$2,'other-user','other-user',1,1,0,0)")
+                .bind(id)
+                .bind(&approval)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        let forbidden_approval = json!({
+            "pool": ["other-user"],
+            "route": {
+                "scope": {"company_id": "company", "branch_id": null, "department_id": null},
+                "steps": [{
+                    "userId": "other-user",
+                    "authority": "department",
+                    "candidateUserIds": ["other-user"],
+                    "stage": "department_approval",
+                    "snapshot": {"departmentId": "dept", "departmentPolicyVersion": 0}
+                }],
+                "blockedReason": null
+            },
+            "currentStep": 0,
+            "decisions": [],
+            "version": 1,
+            "evidenceVersion": 1
+        })
+        .to_string();
+        sqlx::query("UPDATE employee_requests SET approval_json=$1 WHERE id='request-forbidden'")
+            .bind(forbidden_approval)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let decide = |id: &str, action: &str, command: &str| {
+            service.decide_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                {
+                    let selection = p.maker_selection.clone();
+                    move || Ok(selection)
+                },
+                id.to_owned(),
+                ActEmployeeRequestInput {
+                    action: action.into(),
+                    expected_version: 1,
+                    note: "Reviewed the request".into(),
+                    asset_reference: String::new(),
+                },
+                key(command),
+            )
+        };
+        let approved = decide("request-approve", "approve", "decide:approve-1").await.unwrap();
+        assert_eq!(approved.0.as_str(), json!({"id": "request-approve", "version": 2, "state": "queued"}).to_string());
+        let saved: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-approve'").fetch_one(pool.raw()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(saved["decision"], "approved");
+        assert_eq!(saved["decidedBy"], "fixture-a");
+        assert_eq!(saved["decisions"].as_array().unwrap().len(), 1);
+        let team: String = sqlx::query_scalar("SELECT team_id FROM employee_requests WHERE id='request-approve'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(team, "team-1");
+        let notice: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-approve' AND user_id='other-user'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(notice, 1);
+        let returned = decide("request-return", "return", "decide:return-1").await.unwrap();
+        assert_eq!(returned.0.as_str(), json!({"id": "request-return", "version": 2, "state": "returned"}).to_string());
+        let rejected = decide("request-reject", "reject", "decide:reject-1").await.unwrap();
+        assert_eq!(rejected.0.as_str(), json!({"id": "request-reject", "version": 2, "state": "rejected"}).to_string());
+        let denied = decide("request-forbidden", "approve", "decide:forbidden-1").await.unwrap_err();
+        assert_eq!(business(denied).code, "APPROVER_UNAVAILABLE");
+        let stale = decide("request-approve", "approve", "decide:stale-1").await.unwrap_err();
+        assert_eq!(business(stale).code, "VERSION_CONFLICT");
+    })
+    .await;
+}

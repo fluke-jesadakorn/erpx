@@ -3466,6 +3466,69 @@ fn category_label(category: &str) -> &str {
     }
 }
 
+/// Resolve the retained Support team coverage for a request category and
+/// location. Returns the state, team, routing JSON, blocker and lead handlers.
+async fn resolve_service_team_route(
+    connection: &mut PgConnection,
+    company: &str,
+    category: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    now: i64,
+) -> Result<(String, Option<String>, String, Option<String>, Vec<String>), Error> {
+    let statement = erpx_support_server::public::native_support_read_sql::read_statement(
+        erpx_support_server::public::native_support_read_sql::RD_SERVICE_TEAM_COVERAGE,
+    )
+    .ok_or_else(unavailable)?;
+    let teams: Vec<(String, i64, String, String)> = sqlx::query_as(
+        sqlx::AssertSqlSafe(placeholders(&format!(
+            "SELECT id,version,scope_kind,scope_node_id FROM ({}) coverage",
+            statement.sql
+        ))),
+    )
+    .bind(company)
+    .bind(category)
+    .bind(company)
+    .bind(branch_id)
+    .bind(department_id)
+    .fetch_all(&mut *connection)
+    .await?;
+    for team in teams {
+        let leads: Vec<String> = sqlx::query_scalar(
+            "SELECT user_id FROM service_team_members \
+             WHERE team_id=$1 AND company_id=$2 AND responsibility='lead' \
+             ORDER BY user_id",
+        )
+        .bind(&team.0)
+        .bind(company)
+        .fetch_all(&mut *connection)
+        .await?;
+        if leads.is_empty() {
+            continue;
+        }
+        let routing = serde_json::json!({
+            "teamId": team.0,
+            "teamVersion": team.1,
+            "scopeKind": team.2,
+            "scopeNodeId": team.3,
+            "category": category,
+            "at": now,
+        })
+        .to_string();
+        return Ok(("queued".to_owned(), Some(team.0), routing, None, leads));
+    }
+    Ok((
+        "blocked".to_owned(),
+        None,
+        "{}".to_owned(),
+        Some(format!(
+            "Configure {} coverage for this location in Administration.",
+            category_label(category)
+        )),
+        vec![],
+    ))
+}
+
 #[derive(Clone)]
 struct SubmitPlan {
     id: String,
@@ -3541,64 +3604,16 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
         let version = row.version + 1;
         let (state, team_id, routing_json, blocked_reason, approval_json, recipients) =
             if row.kind == "service" {
-        let statement = erpx_support_server::public::native_support_read_sql::read_statement(
-            erpx_support_server::public::native_support_read_sql::RD_SERVICE_TEAM_COVERAGE,
-        )
-        .ok_or_else(unavailable)?;
-        let teams: Vec<(String, i64, String, String)> = sqlx::query_as(
-            sqlx::AssertSqlSafe(placeholders(&format!(
-                "SELECT id,version,scope_kind,scope_node_id FROM ({}) coverage",
-                statement.sql
-            ))),
-        )
-        .bind(company)
-        .bind(&row.category)
-        .bind(company)
-        .bind(row.branch_id.as_deref())
-        .bind(row.department_id.as_deref())
-        .fetch_all(&mut *connection)
-        .await?;
-        let mut selected: Option<(String, i64, String, String)> = None;
-        let mut leads = Vec::new();
-        for team in teams {
-            let team_leads: Vec<String> = sqlx::query_scalar(
-                "SELECT user_id FROM service_team_members \
-                 WHERE team_id=$1 AND company_id=$2 AND responsibility='lead' \
-                 ORDER BY user_id",
+        let (state, team_id, routing_json, blocked_reason, leads) =
+            resolve_service_team_route(
+                connection,
+                company,
+                &row.category,
+                row.branch_id.as_deref(),
+                row.department_id.as_deref(),
+                now,
             )
-            .bind(&team.0)
-            .bind(company)
-            .fetch_all(&mut *connection)
             .await?;
-            if !team_leads.is_empty() {
-                leads = team_leads;
-                selected = Some(team);
-                break;
-            }
-        }
-        let (state, team_id, routing_json, blocked_reason) = match selected {
-            Some((team_id, team_version, scope_kind, scope_node_id)) => {
-                let routing = serde_json::json!({
-                    "teamId": team_id,
-                    "teamVersion": team_version,
-                    "scopeKind": scope_kind,
-                    "scopeNodeId": scope_node_id,
-                    "category": row.category,
-                    "at": now,
-                })
-                .to_string();
-                ("queued".to_owned(), Some(team_id), routing, None)
-            }
-            None => (
-                "blocked".to_owned(),
-                None,
-                "{}".to_owned(),
-                Some(format!(
-                    "Configure {} coverage for this location in Administration.",
-                    category_label(&row.category)
-                )),
-            ),
-        };
         (state, team_id, routing_json, blocked_reason, "{}".to_owned(), leads)
             } else {
                 let items: Vec<serde_json::Value> = serde_json::from_str(&row.items_json)
@@ -3977,6 +3992,448 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
                         };
                         let mut ids = Ids;
                         let mut effects = SubmitEffects {
+                            current,
+                            clock: clock.as_ref(),
+                            id: &request_id,
+                            key: request.key.as_str(),
+                            input: &body,
+                            plan: None,
+                        };
+                        let mut ledger = PgCommandLedger::new(
+                            company_of(current),
+                            connection,
+                            &mut authority,
+                            clock.as_ref(),
+                            &mut ids,
+                        );
+                        let outcome = ledger.execute(&request, &mut effects).await?;
+                        Ok((outcome.result, crate::records::context_value(current), serde_json::json!({})))
+                    })
+                },
+            )
+            .await
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Native employee-request approval decisions (approve/return/reject)
+// ---------------------------------------------------------------------------
+
+pub const EMPLOYEE_REQUEST_DECISION_ACTIONS: &[&str] = &["approve", "return", "reject"];
+
+#[derive(Clone)]
+struct DecisionPlan {
+    id: String,
+    version: i64,
+    from: String,
+    to: String,
+    title: String,
+    requester: String,
+    created_by: String,
+    team_id: Option<String>,
+    routing_json: String,
+    approval_json: String,
+    blocked_reason: Option<String>,
+    scope: RecordScope,
+    recipients: Vec<String>,
+}
+
+struct DecisionEffects<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    clock: &'a C,
+    id: &'a str,
+    key: &'a str,
+    input: &'a ActEmployeeRequestInput,
+    plan: Option<DecisionPlan>,
+}
+
+fn approver_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "APPROVER_UNAVAILABLE",
+        "Current independent department authority is required.",
+    )
+}
+
+fn approval_value(approval_json: &str) -> Result<serde_json::Value, BusinessError> {
+    serde_json::from_str(approval_json).map_err(|_| {
+        BusinessError::new(
+            FailureKind::Unavailable,
+            "REQUEST_APPROVAL_INVALID",
+            "The saved approval plan is unavailable.",
+        )
+    })
+}
+
+impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        if !connection.is_in_transaction() {
+            return Err(
+                erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                    "RECORDS_WRITE_TRANSACTION_REQUIRED",
+                )
+                .into(),
+            );
+        }
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        let action = self.input.action.as_str();
+        if !EMPLOYEE_REQUEST_DECISION_ACTIONS.contains(&action) {
+            return Err(action_forbidden().into());
+        }
+        let company = actor.company_id.as_str();
+        let row = act_row(connection, self.id, company)
+            .await?
+            .ok_or_else(request_not_found)?;
+        if row.version != self.input.expected_version {
+            return Err(request_changed().into());
+        }
+        if row.state != "awaiting_approval" {
+            return Err(action_forbidden().into());
+        }
+        if self.input.note.trim().chars().count() < 2 {
+            return Err(reason_required().into());
+        }
+        let now = self.clock.now().get();
+        let mut saved = approval_value(&row.approval_json)?;
+        let current_step = saved
+            .get("currentStep")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0) as usize;
+        let steps = saved
+            .get("route")
+            .and_then(|route| route.get("steps"))
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let same = |value: Option<&serde_json::Value>| {
+            value.and_then(|value| value.as_str()) == Some(actor.user_id.as_str())
+        };
+        let pool_has_actor = saved
+            .get("pool")
+            .and_then(|value| value.as_array())
+            .is_some_and(|pool| pool.iter().any(|id| id.as_str() == Some(actor.user_id.as_str())));
+        let step_user = steps.get(current_step).and_then(|step| step.get("userId"));
+        if !pool_has_actor && !same(step_user) {
+            return Err(approver_unavailable().into());
+        }
+        let strict = steps.iter().any(|step| {
+            step.get("snapshot").is_some_and(|snapshot| {
+                snapshot.get("spendingPolicy").is_some()
+                    || snapshot.get("departmentPolicyVersion").is_some()
+            })
+        });
+        let mut decisions = saved
+            .get("decisions")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .unwrap_or_default();
+        decisions.push(serde_json::json!({
+            "stage": steps
+                .get(current_step)
+                .and_then(|step| step.get("stage"))
+                .and_then(|value| value.as_str())
+                .unwrap_or("department_approval"),
+            "userId": actor.user_id.as_str(),
+            "note": self.input.note.trim(),
+            "at": now,
+            "version": row.version,
+        }));
+        saved["decisions"] = serde_json::Value::Array(decisions);
+        let version = row.version + 1;
+        let (state, team_id, routing_json, blocked_reason, recipients) = match action {
+            "approve" => {
+                let next = if strict {
+                    steps.get(current_step + 1).cloned()
+                } else {
+                    None
+                };
+                saved["currentStep"] = serde_json::json!(current_step + 1);
+                saved["decidedBy"] = serde_json::json!(actor.user_id.as_str());
+                saved["reviewedVersion"] = serde_json::json!(row.version);
+                saved["evidenceVersion"] = serde_json::json!(row.evidence_version);
+                saved["decisionAt"] = serde_json::json!(now);
+                if let Some(next) = next {
+                    let next_pool = next
+                        .get("candidateUserIds")
+                        .and_then(|value| value.as_array())
+                        .cloned()
+                        .filter(|pool| !pool.is_empty())
+                        .or_else(|| {
+                            next.get("userId")
+                                .cloned()
+                                .map(|value| vec![value])
+                        })
+                        .unwrap_or_default();
+                    saved["pool"] = serde_json::Value::Array(next_pool.clone());
+                    saved["decision"] = serde_json::json!("pending");
+                    let recipients = next_pool
+                        .iter()
+                        .filter_map(|value| value.as_str().map(str::to_owned))
+                        .collect();
+                    (
+                        "awaiting_approval".to_owned(),
+                        None,
+                        "{}".to_owned(),
+                        None,
+                        recipients,
+                    )
+                } else {
+                    saved["pool"] = serde_json::json!([]);
+                    saved["decision"] = serde_json::json!("approved");
+                    let (state, team_id, routing, blocked, leads) =
+                        resolve_service_team_route(
+                            connection,
+                            company,
+                            &row.category,
+                            row.branch_id.as_deref(),
+                            row.department_id.as_deref(),
+                            now,
+                        )
+                        .await?;
+                    (state, team_id, routing, blocked, leads)
+                }
+            }
+            "return" | "reject" => {
+                saved["decision"] = serde_json::json!(action);
+                saved["decidedBy"] = serde_json::json!(actor.user_id.as_str());
+                saved["reviewedVersion"] = serde_json::json!(row.version);
+                (
+                    if action == "return" { "returned" } else { "rejected" }.to_owned(),
+                    None,
+                    row.routing_json.clone(),
+                    None,
+                    vec![],
+                )
+            }
+            _ => return Err(action_forbidden().into()),
+        };
+        let result = CommandJson::from_serializable(&serde_json::json!({
+            "id": row.id,
+            "version": version,
+            "state": state,
+        }))?;
+        self.plan = Some(DecisionPlan {
+            id: row.id,
+            version,
+            from: row.state,
+            to: state,
+            title: row.title,
+            requester: row.requester_user_id,
+            created_by: row.created_by,
+            team_id,
+            routing_json,
+            approval_json: saved.to_string(),
+            blocked_reason,
+            scope: RecordScope {
+                company_id: company.to_owned(),
+                branch_id: row.branch_id,
+                department_id: row.department_id,
+            },
+            recipients,
+        });
+        Ok(WorkflowOutput {
+            version,
+            result,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let plan = self.plan.as_ref().ok_or_else(unavailable)?;
+        let now = self.clock.now().get();
+        let changed = sqlx::query(
+            "UPDATE employee_requests SET state=$1,team_id=$2,assignee_user_id=NULL,\
+             routing_json=$3,approval_json=$4,blocked_reason=$5,version=$6,updated_at=$7 \
+             WHERE id=$8 AND company_id=$9",
+        )
+        .bind(&plan.to)
+        .bind(plan.team_id.as_deref())
+        .bind(&plan.routing_json)
+        .bind(&plan.approval_json)
+        .bind(plan.blocked_reason.as_deref())
+        .bind(plan.version)
+        .bind(now)
+        .bind(&plan.id)
+        .bind(actor.company_id.as_str())
+        .execute(&mut *connection)
+        .await?
+        .rows_affected();
+        if changed != 1 {
+            return Err(request_changed().into());
+        }
+        let evidence = serde_json::json!({
+            "approval": serde_json::from_str::<serde_json::Value>(&plan.approval_json).unwrap_or(serde_json::Value::Null),
+            "routing": serde_json::from_str::<serde_json::Value>(&plan.routing_json).unwrap_or(serde_json::Value::Null),
+            "from": plan.from,
+            "to": plan.to,
+        });
+        sqlx::query(
+            "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\
+             action,actor_id,note,evidence_json,created_at) \
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(actor.company_id.as_str())
+        .bind(&plan.id)
+        .bind(plan.version)
+        .bind(&self.input.action)
+        .bind(actor.user_id.as_str())
+        .bind(self.input.note.trim())
+        .bind(evidence.to_string())
+        .bind(now)
+        .execute(&mut *connection)
+        .await?;
+        let mut recipients = vec![plan.requester.clone(), plan.created_by.clone()];
+        recipients.extend(plan.recipients.iter().cloned());
+        recipients.sort();
+        recipients.dedup();
+        let message = format!("{} · {}", plan.title, plan.to.replace('_', " "));
+        for user in recipients {
+            if user == actor.user_id.as_str()
+                || !service_member(connection, &plan.scope, &user).await?
+            {
+                continue;
+            }
+            let notice = erpx_collaboration_server::public::notification_statement::explicit_notification_statement(
+                connection,
+                &actor.company_id,
+                &erpx_collaboration_server::public::notification_statement::NotificationStatementInput {
+                    company_id: actor.company_id.as_str().to_owned(),
+                    user_id: user.clone(),
+                    record_type: "request".into(),
+                    record_id: plan.id.clone(),
+                    record_version: plan.version,
+                    message: message.clone(),
+                    now,
+                    idempotency_key: format!("{}:decision:{user}", self.key),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            let mut index = 0usize;
+            let sql = notice
+                .sql
+                .chars()
+                .map(|character| {
+                    if character == '?' {
+                        index += 1;
+                        format!("${index}")
+                    } else {
+                        character.to_string()
+                    }
+                })
+                .collect::<String>();
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+            for value in notice.values {
+                query = match value {
+                    serde_json::Value::String(value) => query.bind(value),
+                    serde_json::Value::Number(value) => {
+                        query.bind(value.as_i64().unwrap_or_default())
+                    }
+                    serde_json::Value::Null => query.bind(Option::<String>::None),
+                    other => query.bind(other.to_string()),
+                };
+            }
+            query.execute(&mut *connection).await?;
+        }
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let plan = self.plan.as_ref().ok_or_else(unavailable)?;
+        let row: Option<(String, i64, String)> = sqlx::query_as(
+            "SELECT company_id,version,state FROM employee_requests WHERE id=$1",
+        )
+        .bind(&plan.id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((company, version, state)) = row else {
+            return Err(request_changed().into());
+        };
+        if company != actor.company_id.as_str()
+            || version != plan.version
+            || state != plan.to
+        {
+            return Err(request_changed().into());
+        }
+        Ok(())
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
+    /// Apply one saved department approval decision on the shared ledger.
+    pub async fn decide_employee_request_with_context<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        request_id: String,
+        body: ActEmployeeRequestInput,
+        key: CommandKey,
+    ) -> Result<(CommandJson, serde_json::Value, serde_json::Value), Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        if !valid_record_id(&request_id)
+            || !EMPLOYEE_REQUEST_DECISION_ACTIONS.contains(&body.action.as_str())
+            || body.expected_version < 1
+        {
+            return Err(BusinessError::invalid(
+                "REQUEST_ACTION_INVALID",
+                "Choose an available request action.",
+            )
+            .into());
+        }
+        let wire = CommandJson::from_serializable(&body)?;
+        let request = WorkflowRequest {
+            key: key.as_str().to_owned(),
+            operation: format!("employee.request.{}", body.action),
+            record_id: request_id.clone(),
+            input: wire,
+        };
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::request_access(),
+                EmployeeRequestSources,
+                move |connection, current| {
+                    let clock = clock.clone();
+                    let request = request.clone();
+                    let request_id = request_id.clone();
+                    let body = body.clone();
+                    Box::pin(async move {
+                        let mut authority = RequestAuthority {
+                            current,
+                            request: &request,
+                            clock: clock.as_ref(),
+                        };
+                        let mut ids = Ids;
+                        let mut effects = DecisionEffects {
                             current,
                             clock: clock.as_ref(),
                             id: &request_id,
