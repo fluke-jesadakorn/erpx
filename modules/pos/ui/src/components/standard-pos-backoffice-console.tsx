@@ -175,6 +175,11 @@ function useBackofficePosConsoleState({
     sale = data.sale,
     register = data.registers.find((r) => r.id === registerId),
     shift = data.shifts.find((sh) => sh.register_id === registerId && sh.state === "open");
+  // Settings/report reads deliberately omit operational shift rows. Only an
+  // actual state for this selected register can establish readiness.
+  const shiftReadinessKnown = currentTabLoaded && (data.shifts ?? []).some(
+    row => row.register_id === registerId && ["open", "closed", "reviewed"].includes(s(row, "state")),
+  );
   const dailyPosRoot = frontHref ?? canonicalUiHref(`${base}/pos`);
   const due = sale
     ? Math.max(
@@ -214,7 +219,7 @@ function useBackofficePosConsoleState({
     {error && <p role="alert">{error}<Button onClick={()=>void refresh().catch(()=>{})}>Retry</Button></p>}
     {data.sale && s(data.sale,"id") === searchParams.get("detailId") ? <PosRecordDetail key={s(data.sale,"id")} canEdit={can("pos.sell")} canVerifyTransfer={!frontMode && can("finance.approve")} online={online} data={data} api={api} erpBase={erpBase} busy={busy} send={send} registerId={registerId} setRegisterId={setRegisterId} pickSale={pickSale} openShifts={()=>setTab("shifts")}/> : <p role="status">Loading receipt…</p>}
   </RecordDrawer> : null;
-  return {initial, base, erpBase, initialTab, frontMode, commandScopeKey, frontHref, recordOnly, financeMode, initialRead, online, language, tr, searchParams, tab, setTab, widgetPageKey, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send, currentTabLoaded, can, sale, register, shift, dailyPosRoot, due, saleCommand, pickSale, filtered, recovery, receiptDrawer};
+  return {initial, base, erpBase, initialTab, frontMode, commandScopeKey, frontHref, recordOnly, financeMode, initialRead, online, language, tr, searchParams, tab, setTab, widgetPageKey, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send, currentTabLoaded, can, sale, register, shift, shiftReadinessKnown, dailyPosRoot, due, saleCommand, pickSale, filtered, recovery, receiptDrawer};
 }
 export type BackofficePosConsoleContext = ReturnType<typeof useBackofficePosConsoleState>;
 export function StandardBackofficePosConsole(props: {

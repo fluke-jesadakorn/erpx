@@ -158,11 +158,17 @@ function useBackofficePosConsoleState({
   initialRead?: PosInitialRead;
 }) {
   const {online, language, tr, searchParams, tab, setTab, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send} = usePosController({initial, base, initialTab, frontMode, commandScopeKey, financeMode, initialRead, recordOnly});
+  const widgetPageKey = tab === "settings" ? "pos-settings" : tab === "reports" ? "pos-reports" : tab === "history" && searchParams.get("queue") === "approval" ? "pos-approvals" : "pos-front";
   const currentTabLoaded = loadedTab === tab;
   const can = (p: string) => Boolean(data.permissions[p]),
     sale = data.sale,
     register = data.registers.find((r) => r.id === registerId),
     shift = data.shifts.find((sh) => sh.register_id === registerId && sh.state === "open");
+  // Settings/report reads deliberately omit operational shift rows. Only an
+  // actual state for this selected register can establish readiness.
+  const shiftReadinessKnown = currentTabLoaded && (data.shifts ?? []).some(
+    row => row.register_id === registerId && ["open", "closed", "reviewed"].includes(s(row, "state")),
+  );
   const dailyPosRoot = frontHref ?? canonicalUiHref(`${base}/pos`);
   const due = sale
     ? Math.max(
@@ -201,7 +207,7 @@ function useBackofficePosConsoleState({
     {error && <p role="alert">{error}<Button onClick={()=>void refresh().catch(()=>{})}>Retry</Button></p>}
     {data.sale && s(data.sale,"id") === searchParams.get("detailId") ? <PosRecordDetail key={s(data.sale,"id")} canEdit={can("pos.sell")} canVerifyTransfer={!frontMode && can("finance.approve")} online={online} data={data} api={api} erpBase={erpBase} busy={busy} send={send} registerId={registerId} setRegisterId={setRegisterId} pickSale={pickSale} openShifts={()=>setTab("shifts")}/> : <p role="status">Loading receipt…</p>}
   </RecordDrawer> : null;
-  return {initial, base, erpBase, initialTab, frontMode, commandScopeKey, frontHref, recordOnly, financeMode, initialRead, online, language, tr, searchParams, tab, setTab, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send, currentTabLoaded, can, sale, register, shift, dailyPosRoot, due, saleCommand, pickSale, filtered, recovery, receiptDrawer};
+  return {initial, base, erpBase, initialTab, frontMode, commandScopeKey, frontHref, recordOnly, financeMode, initialRead, online, language, tr, searchParams, tab, setTab, widgetPageKey, data, loadedTab, registerId, setRegisterId, error, setError, notice, busy, search, setSearch, category, setCategory, product, setProduct, printing, setPrinting, kitchenStation, setKitchenStation, paymentMethod, setPaymentMethod, setSelected, pendingCommand, cursor, historyQuery, api, currency, money, saleMoney, refresh, send, currentTabLoaded, can, sale, register, shift, shiftReadinessKnown, dailyPosRoot, due, saleCommand, pickSale, filtered, recovery, receiptDrawer};
 }
 export type BackofficePosConsoleContext = ReturnType<typeof useBackofficePosConsoleState>;
 export function BackofficePosConsole(props: {
@@ -217,7 +223,7 @@ export function BackofficePosConsole(props: {
   initialRead?: PosInitialRead;
 }) {
   const context = useBackofficePosConsoleState(props);
-  const {erpBase, frontMode, recordOnly, financeMode, online, language, tr, tab, setTab, data, registerId, setRegisterId, error, setError, notice, busy, printing, api, refresh, send, currentTabLoaded, can, sale, pickSale, recovery, receiptDrawer} = context;
+  const {erpBase, frontMode, recordOnly, financeMode, online, language, tr, tab, setTab, widgetPageKey, data, registerId, setRegisterId, error, setError, notice, busy, printing, api, refresh, send, currentTabLoaded, can, sale, pickSale, recovery, receiptDrawer} = context;
 
   if (recordOnly) return <div className="ui-stack">{error && <p role="alert">{error}<Button onClick={()=>void refresh().catch(()=>{})}>Retry</Button></p>}{data.sale ? <PosRecordDetail key={s(data.sale,"id")} canEdit={can("pos.sell")} canVerifyTransfer={!frontMode && can("finance.approve")} online={online} data={data} api={api} erpBase={erpBase} busy={busy} send={send} registerId={registerId} setRegisterId={setRegisterId} pickSale={pickSale} openShifts={()=>setTab("shifts")}/> : <p role="alert">Receipt unavailable in this work scope.</p>}</div>;
   return (
@@ -259,7 +265,7 @@ export function BackofficePosConsole(props: {
           onSelect={setTab}
         />
         {!financeMode && can("pos.approve") && tab === "history" && <BackofficePosConsoleHistoryReversalsScreen context={context}/>}
-        <WidgetGrid>
+        <WidgetGrid pageKey={widgetPageKey}>
           <PosPackageNotice data={data} />
           {error && (
             <div className={`${styles.alert} ${styles.error}`} role="alert">

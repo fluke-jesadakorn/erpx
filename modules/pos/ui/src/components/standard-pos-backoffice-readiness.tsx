@@ -8,7 +8,7 @@ import { FrontLocalizedTree, useFrontLanguage } from "@erpx/platform-front/compo
 import type {BackofficePosConsoleContext} from "@erpx/pos-ui/components/standard-pos-backoffice-console";
 
 export function StandardPosBackofficeReadinessScreen({context}: {context: BackofficePosConsoleContext}) {
-  const {tr, data, erpBase, register, shift, dailyPosRoot, currentTabLoaded} = context;
+  const {tr, data, erpBase, register, shift, shiftReadinessKnown, dailyPosRoot, currentTabLoaded} = context;
   return <FrontLocalizedTree>{(
                 <StandardPosBackofficeReadiness
                   title={tr("Ready to sell")}
@@ -30,6 +30,7 @@ export function StandardPosBackofficeReadinessScreen({context}: {context: Backof
                       owner: tr("POS administrator"),
                       href: canonicalUiHref(`${erpBase}/pos?tab=settings`),
                     },
+                    ...(shiftReadinessKnown ? [
                     {
                       id: "shift",
                       label: tr("Open cash session"),
@@ -39,7 +40,8 @@ export function StandardPosBackofficeReadinessScreen({context}: {context: Backof
                       detail: shift
                         ? tr("Ready to sell")
                         : tr("Open a session before the first sale"),
-                    },
+                    }
+                    ] : []),
                     ...(currentTabLoaded
                       ? [
                           {

@@ -173588,6 +173588,38 @@
         ],
         "migratedSlots": []
       }
+    },
+    {
+      "id": "pos.settings-readiness.unit",
+      "lane": "unit",
+      "owner": "pos",
+      "modules": [
+        "pos"
+      ],
+      "files": [
+        "tests/unit/pos/pos-settings-readiness.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Standalone POS readiness must treat an absent/empty operational shift projection as unknown, not closed, and must hide hotel setup without a real link."
+      },
+      "framework": "vitest",
+      "apps": [
+        "pos"
+      ],
+      "packages": [
+        "@erpx/pos-ui",
+        "@erpx/pos-server",
+        "@erpx/platform-ui",
+        "@erpx/platform-runtime-ui",
+        "@erpx/platform-shared-ui",
+        "@erpx/work-projection-ui"
+      ]
     }
   ]
 }

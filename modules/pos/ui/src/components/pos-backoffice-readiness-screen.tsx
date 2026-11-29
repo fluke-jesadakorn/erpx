@@ -5,7 +5,7 @@ import { FrontLocalizedTree } from "@erpx/platform-front/components/front-langua
 import type {BackofficePosConsoleContext} from "@erpx/pos-ui/components/pos-backoffice-console";
 
 export function BackofficePosConsoleReadinessScreen({context}: {context: BackofficePosConsoleContext}) {
-  const {tr, language, data, erpBase, register, shift, dailyPosRoot, currentTabLoaded} = context;
+  const {tr, language, data, erpBase, register, shift, shiftReadinessKnown, dailyPosRoot, currentTabLoaded} = context;
   return <FrontLocalizedTree>{(
                 <SetupChecklist
                   title={tr("Ready to sell")}
@@ -28,6 +28,7 @@ export function BackofficePosConsoleReadinessScreen({context}: {context: Backoff
                       owner: tr("POS administrator"),
                       href: canonicalUiHref(`${erpBase}/pos?tab=settings`),
                     },
+                    ...(shiftReadinessKnown ? [
                     {
                       id: "shift",
                       label: tr("Open cash session"),
@@ -37,7 +38,8 @@ export function BackofficePosConsoleReadinessScreen({context}: {context: Backoff
                       detail: shift
                         ? tr("Ready to sell")
                         : tr("Open a session before the first sale"),
-                    },
+                    }
+                    ] : []),
                     ...(currentTabLoaded
                       ? [
                           {
