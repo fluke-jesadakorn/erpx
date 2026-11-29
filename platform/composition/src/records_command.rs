@@ -94,7 +94,24 @@ fn actor(
     current: &AuthorizedWorkContext,
     now: TimestampMillis,
 ) -> Result<CommandActor, BusinessError> {
-    current.require_permission("records.write")?;
+    command_actor(current, now, true)
+}
+
+fn request_actor(
+    current: &AuthorizedWorkContext,
+    now: TimestampMillis,
+) -> Result<CommandActor, BusinessError> {
+    command_actor(current, now, false)
+}
+
+fn command_actor(
+    current: &AuthorizedWorkContext,
+    now: TimestampMillis,
+    require_write: bool,
+) -> Result<CommandActor, BusinessError> {
+    if require_write {
+        current.require_permission("records.write")?;
+    }
     if now.get() >= current.expires_at() {
         return Err(changed());
     }
@@ -191,6 +208,61 @@ impl<C: Clock + Sync> PgCommandAuthority for Authority<'_, C> {
         _: CommandDisposition,
     ) -> Result<(), Error> {
         if &actor(self.current, self.clock.now())? != current {
+            return Err(changed().into());
+        }
+        Ok(())
+    }
+}
+
+/// Authority for the employee-request draft save: the retained TypeScript path
+/// required company membership, not `records.write`, so this variant keeps the
+/// Account/context/expiry checks without adding the Record-writer permission.
+struct RequestAuthority<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    request: &'a WorkflowRequest,
+    clock: &'a C,
+}
+
+impl<C: Clock + Sync> PgCommandAuthority for RequestAuthority<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        if !connection.is_in_transaction() {
+            return Err(
+                erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                    "RECORDS_WRITE_TRANSACTION_REQUIRED",
+                )
+                .into(),
+            );
+        }
+        Ok(())
+    }
+
+    async fn authorize(
+        &mut self,
+        _: &mut PgConnection,
+        request: &WorkflowRequest,
+    ) -> Result<CommandActor, Error> {
+        if request.key != self.request.key
+            || request.operation != self.request.operation
+            || request.record_id != self.request.record_id
+            || request.input.as_str() != self.request.input.as_str()
+        {
+            return Err(changed().into());
+        }
+        Ok(request_actor(self.current, self.clock.now())?)
+    }
+
+    async fn verify_command(
+        &mut self,
+        _: &mut PgConnection,
+        current: &CommandActor,
+        _: &WorkflowRequest,
+        _: CommandDisposition,
+    ) -> Result<(), Error> {
+        if &request_actor(self.current, self.clock.now())? != current {
             return Err(changed().into());
         }
         Ok(())
@@ -1851,7 +1923,7 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
                         require_module(current, &module_id)?;
                         let actor = crate::records::records_actor(current)?;
                         let now = clock.now().get();
-                        let mut authority = Authority {
+                        let mut authority = RequestAuthority {
                             current,
                             request: &request,
                             clock: clock.as_ref(),
@@ -2604,7 +2676,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SaveEffects<'_, C> {
 impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
     fn request_access() -> WorkAuthorizationRequest {
         WorkAuthorizationRequest {
-            permission: "records.write".into(),
+            permission: "records.read".into(),
             module: None,
             destination: "requests".into(),
             api: true,
@@ -2666,7 +2738,7 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
                     let body = body.clone();
                     let validated = validated.clone();
                     Box::pin(async move {
-                        let mut authority = Authority {
+                        let mut authority = RequestAuthority {
                             current,
                             request: &request,
                             clock: clock.as_ref(),
