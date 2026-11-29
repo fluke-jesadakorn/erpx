@@ -173650,6 +173650,34 @@
         "@erpx/platform-runtime-ui",
         "@erpx/platform-shared-ui"
       ]
+    },
+    {
+      "id": "pos.stripe-settings-action.unit",
+      "lane": "unit",
+      "owner": "pos",
+      "modules": [
+        "pos"
+      ],
+      "files": [
+        "tests/unit/pos/pos-stripe-settings-action.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "The admin-served Company Stripe page may forward only connection.create and connection.refresh to the POS owner; no other POS command becomes reachable."
+      },
+      "framework": "vitest",
+      "apps": [
+        "pos"
+      ],
+      "packages": [
+        "@erpx/product-admin-ui",
+        "@erpx/pos-ui"
+      ]
     }
   ]
 }
