@@ -5,7 +5,7 @@ import type {listStaffNotifications} from "@erpx/collaboration-server/public/sta
 import type {} from "@erpx/identity-access-server/public/authorization";
 import type {staffPeople,activeStaff,companyAuthority} from "@erpx/operations-server/public/staff-policy";
 import type {assignLevel,headSchema,levelAssignmentSchema,levelSchema,saveLevel,staffSettings} from "@erpx/operations-server/public/staff-settings";
-import type {listTasks,taskDetail} from '@erpx/operations-server/public/staff-tasks';
+import type {listTasks} from '@erpx/operations-server/public/staff-tasks';
 import type {listProjectMilestones,projectMilestoneSchema,projectMilestoneTransitionSchema} from "@erpx/projects-server/public/project-milestones";
 import type {listProjectWorkLogs,projectWorkLogDecisionSchema,projectWorkLogSchema} from "@erpx/projects-server/public/project-actuals";
 import type {rerouteApproval} from '@erpx/workflow-server/public/approvals';
@@ -25,7 +25,6 @@ staffSettings:WithoutDatabase<typeof staffSettings>;
 getProject:WithoutDatabase<typeof getProject>;
 listProjects:WithoutDatabase<typeof listProjects>;
 listTasks:WithoutDatabase<typeof listTasks>;
-taskDetail:WithoutDatabase<typeof taskDetail>;
 listProjectMilestones:WithoutDatabase<typeof listProjectMilestones>;
 listProjectWorkLogs:WithoutDatabase<typeof listProjectWorkLogs>;
 projectCommand(command:ProjectCommandPort):Promise<unknown>;
@@ -57,13 +56,6 @@ const {holdingSlug,path:p=[]}=await context.params;const actor=await ports.requi
           });
         } else if (resource === "staff" && p[0] === "settings")
           data = await ports.staffSettings( actor);
-        else if (resource === "staff-tasks")
-          data = p[0]
-            ? await ports.taskDetail( actor, p[0])
-            : await ports.listTasks(
-                actor,
-                new URL(request.url).searchParams.get("projectId") ?? undefined,
-              );
         else if (resource === "projects")
           data = p[0] && p[1] === "milestones"
             ? await ports.listProjectMilestones( actor, p[0])
