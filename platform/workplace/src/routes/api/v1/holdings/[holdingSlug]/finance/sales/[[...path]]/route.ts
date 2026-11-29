@@ -5,7 +5,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
-import {salesWorkspace,salesDefaultsWorkspace} from '@erpx/finance-server/public/sales';
+import {salesWorkspace,salesDefaultsWorkspace,customerReceiptDetail,customerReceiptExport} from '@erpx/finance-server/public/sales';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 const headers = { "Cache-Control": "private, no-store" };
 export async function GET(request: Request, context: Context) {
@@ -21,10 +21,14 @@ export async function GET(request: Request, context: Context) {
         const generic=await nativeSalesReceiptExportReadback(request,actor,holdingSlug,path[1]);
         if(generic)return generic;
       }
-      throw new ApiError(503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance sales read service is unavailable.");
     }
     if (!path.length) return Response.json(canonicalDestinationLinks({ data: await salesWorkspace(actor, Object.fromEntries(new URL(request.url).searchParams)) }), { headers });
     if (path[0] === "defaults" && path.length === 1) return Response.json(canonicalDestinationLinks({ data: await salesDefaultsWorkspace(actor) }), { headers });
+    if (path[0] === "receipts" && path[1] && path.length === 2) return Response.json(canonicalDestinationLinks({ data: await customerReceiptDetail(actor, path[1]) }), { headers });
+    if (path[0] === "receipts" && path[1] && path[2] === "export" && path.length === 3) {
+      const result = await customerReceiptExport(actor, path[1]);
+      return new Response(result.content, { headers: { ...headers, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff", "X-Document-SHA256": result.sha256 } });
+    }
     throw new ApiError(404, "NOT_FOUND", "Sales interface not found.");
   } catch (error) { return failure(error); }
 }
