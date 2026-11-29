@@ -2803,6 +2803,8 @@ pub struct ActEmployeeRequestInput {
     pub team_id: Option<String>,
     #[serde(default)]
     pub purchase_order_id: Option<String>,
+    #[serde(default, rename = "override")]
+    pub override_decision: bool,
 }
 
 #[derive(Clone)]
@@ -4253,6 +4255,106 @@ struct DecisionPlan {
     recipients: Vec<String>,
 }
 
+async fn can_override_department_step(
+    connection: &mut PgConnection,
+    company: &str,
+    current: &AuthorizedWorkContext,
+    row: &ActRequestRow,
+    step: &serde_json::Value,
+) -> Result<bool, Error> {
+    let assigned = step
+        .get("userId")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default();
+    let actor = current.user_id().as_str();
+    if assigned.is_empty() || assigned == actor {
+        return Ok(false);
+    }
+    let people = erpx_people_payroll_server::public::staff_facts::staff_people(connection, company)
+        .await
+        .map_err(PgTransactionError::Business)?;
+    let Some(assigned_fact) = people.iter().find(|person| person.user_id == assigned) else {
+        return Ok(false);
+    };
+    let Some(reviewer) = people.iter().find(|person| person.user_id == actor) else {
+        return Ok(false);
+    };
+    let (Some(assigned_level), Some(reviewer_level)) =
+        (assigned_fact.level_number, reviewer.level_number)
+    else {
+        return Ok(false);
+    };
+    if reviewer_level >= assigned_level {
+        return Ok(false);
+    }
+    if [Some(row.requester_user_id.as_str()), Some(row.created_by.as_str())]
+        .into_iter()
+        .flatten()
+        .any(|user| {
+            people
+                .iter()
+                .any(|person| person.user_id == user && person.person_id == reviewer.person_id)
+        })
+    {
+        return Ok(false);
+    }
+    let mut cursor = Some(assigned_fact.person_id.clone());
+    let mut seen = std::collections::BTreeSet::new();
+    let mut in_chain = false;
+    while let Some(person) = cursor {
+        if !seen.insert(person.clone()) {
+            break;
+        }
+        if person == reviewer.person_id {
+            in_chain = true;
+            break;
+        }
+        cursor = people
+            .iter()
+            .find(|candidate| candidate.person_id == person)
+            .and_then(|candidate| candidate.manager_person_id.clone());
+    }
+    if !in_chain {
+        return Ok(false);
+    }
+    let now = current.expires_at();
+    let _ = now;
+    let appointed: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM authority_seats WHERE company_id=$1 AND person_id=$2 \
+         AND kind IN ('ceo','hr') AND effective_at<=$3 LIMIT 1",
+    )
+    .bind(company)
+    .bind(&reviewer.person_id)
+    .bind(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_millis() as i64)
+            .unwrap_or_default(),
+    )
+    .fetch_optional(&mut *connection)
+    .await?;
+    if appointed.is_some() {
+        return Ok(true);
+    }
+    let assignment = current.selection().assignment().id.as_str();
+    let role: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM assignments WHERE id=$1 AND company_id=$2 AND user_id=$3 \
+         AND iam_role_allows(role,company_id,'workflow.people_manager') \
+         AND revoked_at IS NULL \
+         AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+         AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=$4 \
+           OR scope_kind='department' AND scope_node_id=$5)",
+    )
+    .bind(assignment)
+    .bind(company)
+    .bind(actor)
+    .bind(row.branch_id.as_deref())
+    .bind(row.department_id.as_deref())
+    .fetch_optional(&mut *connection)
+    .await?;
+    Ok(role.is_some())
+}
+
 struct DecisionEffects<'a, C> {
     current: &'a AuthorizedWorkContext,
     clock: &'a C,
@@ -4340,9 +4442,37 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
             .and_then(|value| value.as_array())
             .is_some_and(|pool| pool.iter().any(|id| id.as_str() == Some(actor.user_id.as_str())));
         let step_user = steps.get(current_step).and_then(|step| step.get("userId"));
-        if !pool_has_actor && !same(step_user) {
-            return Err(approver_unavailable().into());
-        }
+        let step = steps.get(current_step).cloned();
+        let overridden = if self.input.override_decision {
+            let stage = step
+                .as_ref()
+                .and_then(|step| step.get("stage"))
+                .and_then(|value| value.as_str());
+            if stage != Some("department_approval") {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "OVERRIDE_STEP_CHANGED",
+                    "The department step changed. Reload before deciding.",
+                )
+                .into());
+            }
+            let allowed = match step.as_ref() {
+                Some(step) => {
+                    can_override_department_step(connection, company, self.current, &row, step)
+                        .await?
+                }
+                None => false,
+            };
+            if !allowed {
+                return Err(approver_unavailable().into());
+            }
+            true
+        } else {
+            if !pool_has_actor && !same(step_user) {
+                return Err(approver_unavailable().into());
+            }
+            false
+        };
         let strict = steps.iter().any(|step| {
             step.get("snapshot").is_some_and(|snapshot| {
                 snapshot.get("spendingPolicy").is_some()
@@ -4354,7 +4484,8 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
             .and_then(|value| value.as_array())
             .cloned()
             .unwrap_or_default();
-        decisions.push(serde_json::json!({
+        let original = step_user.and_then(|value| value.as_str());
+        let mut decision = serde_json::json!({
             "stage": steps
                 .get(current_step)
                 .and_then(|step| step.get("stage"))
@@ -4364,7 +4495,13 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
             "note": self.input.note.trim(),
             "at": now,
             "version": row.version,
-        }));
+        });
+        if overridden {
+            decision["override"] = serde_json::json!(true);
+            decision["originalApproverUserId"] = serde_json::json!(original);
+            decision["actualApproverUserId"] = serde_json::json!(actor.user_id.as_str());
+        }
+        decisions.push(decision);
         saved["decisions"] = serde_json::Value::Array(decisions);
         let version = row.version + 1;
         let (state, team_id, routing_json, blocked_reason, recipients) = match action {

@@ -312,6 +312,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     assignee_user_id: None,
                     team_id: None,
                     purchase_order_id: None,
+                    override_decision: false,
                 },
                 key(command),
             )
@@ -333,6 +334,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     assignee_user_id: None,
                     team_id: None,
                     purchase_order_id: None,
+                    override_decision: false,
                 },
                 key(command),
             )
@@ -433,6 +435,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                 assignee_user_id: Some("other-user".into()),
                 team_id: None,
                 purchase_order_id: None,
+                override_decision: false,
             },
             key("act:assign-1"),
         ).await.unwrap();
@@ -504,6 +507,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     assignee_user_id: None,
                     team_id: None,
                     purchase_order_id: None,
+                    override_decision: false,
                 },
                 key("act:submit-equipment-head"),
             )
@@ -532,6 +536,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     assignee_user_id: None,
                     team_id: None,
                     purchase_order_id: None,
+                    override_decision: false,
                 },
                 key("act:repair-equipment-head"),
             )
@@ -623,6 +628,7 @@ async fn decides_saved_department_approvals_natively() {
                     assignee_user_id: None,
                     team_id: None,
                     purchase_order_id: None,
+                    override_decision: false,
                 },
                 key(command),
             )
@@ -683,6 +689,7 @@ async fn repairs_service_requests_as_company_owner() {
                     assignee_user_id: None,
                     team_id: team.map(str::to_owned),
                     purchase_order_id: None,
+                    override_decision: false,
                 },
                 key(command),
             )
@@ -706,6 +713,7 @@ async fn repairs_service_requests_as_company_owner() {
                 assignee_user_id: None,
                 team_id: None,
                 purchase_order_id: None,
+                override_decision: false,
             },
             key("repair:denied"),
         ).await.unwrap_err();
@@ -760,6 +768,7 @@ async fn links_approved_purchase_orders_natively() {
                     assignee_user_id: None,
                     team_id: None,
                     purchase_order_id: Some(order.into()),
+                    override_decision: false,
                 },
                 key(command),
             )
@@ -795,10 +804,125 @@ async fn links_approved_purchase_orders_natively() {
                 assignee_user_id: None,
                 team_id: None,
                 purchase_order_id: Some("order-2".into()),
+                override_decision: false,
             },
             key("link:forbidden"),
         ).await.unwrap_err();
         assert_eq!(business(forbidden).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn overrides_department_steps_for_superiors() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(
+            "INSERT INTO staff_levels(id,company_id,code,name,rank,active,version,created_at,updated_at,level_number) \
+             VALUES('level-1','company','L1','Junior',1,1,1,0,0,1),('level-3','company','L3','Head',3,1,1,0,0,3) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) \
+             VALUES('person-a','fixture-a','company','Fixture A','TH','active',1,'fixture-a',0,0),\
+                   ('person-b','fixture-b','company','Fixture B','TH','active',1,'fixture-a',0,0),\
+                   ('person-head','head-user','company','Head Person','TH','active',1,'fixture-a',0,0) ON CONFLICT DO NOTHING;\
+             DELETE FROM hr_engagements WHERE id IN ('engagement-a','engagement-b','engagement-head');\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,version,created_by,created_at,updated_at,level_id,manager_person_id) \
+             VALUES('engagement-a','person-a','company','branch','dept','employee','salaried','active','2020-01-01','Staff','THB',1,'fixture-a',0,0,'level-1',NULL),\
+                   ('engagement-b','person-b','company','branch','dept','employee','salaried','active','2020-01-01','Superior','THB',1,'fixture-a',0,0,'level-1',NULL),\
+                   ('engagement-head','person-head','company','branch','dept','employee','salaried','active','2020-01-01','Head','THB',1,'fixture-a',0,0,'level-3','person-b');\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) \
+             VALUES('assignment-head','head-user','custom_records_writer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL) ON CONFLICT DO NOTHING;\
+             UPDATE authority_seats SET person_id='person-b',effective_at=0,version=version+1 \
+             WHERE company_id='company' AND kind='hr' AND scope_id='company';",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_finance_review',2,'[\"finance.read\",\"finance.write\",\"finance.approve\",\"module.finance.read\",\"records.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("UPDATE iam_roles SET published_revision=2 WHERE id='custom_finance_review'").execute(pool.raw()).await.unwrap();
+        sqlx::query("UPDATE assignments SET valid_from=0, valid_until=4102444800000 WHERE company_id='company' AND user_id='fixture-b'").execute(pool.raw()).await.unwrap();
+        let approval = json!({
+            "pool": ["head-user"],
+            "route": {
+                "scope": {"company_id": "company", "branch_id": null, "department_id": "dept"},
+                "steps": [{
+                    "userId": "head-user",
+                    "authority": "department",
+                    "candidateUserIds": ["head-user"],
+                    "stage": "department_approval",
+                    "snapshot": {"departmentId": "dept", "departmentPolicyVersion": 0}
+                }],
+                "blockedReason": null
+            },
+            "currentStep": 0,
+            "decisions": [],
+            "version": 1,
+            "evidenceVersion": 1
+        })
+        .to_string();
+        for id in ["request-override", "request-override-stage", "request-override-denied"] {
+            sqlx::query("INSERT INTO employee_requests(id,company_id,branch_id,department_id,kind,category,title,description,location,impact,items_json,currency,state,approval_json,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES($1,'company','branch','dept','equipment','operations','Override','Decide this','Office','normal','[]','','awaiting_approval',$2,'other-user','other-user',1,1,0,0)")
+                .bind(id)
+                .bind(&approval)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        let wrong_stage = json!({
+            "pool": ["head-user"],
+            "route": {
+                "scope": {"company_id": "company", "branch_id": null, "department_id": "dept"},
+                "steps": [{
+                    "userId": "head-user",
+                    "authority": "named",
+                    "candidateUserIds": ["head-user"],
+                    "stage": "accounts_review",
+                    "snapshot": {"spendingPolicy": 1}
+                }],
+                "blockedReason": null
+            },
+            "currentStep": 0,
+            "decisions": [],
+            "version": 1,
+            "evidenceVersion": 1
+        })
+        .to_string();
+        sqlx::query("UPDATE employee_requests SET approval_json=$1 WHERE id='request-override-stage'")
+            .bind(wrong_stage)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let decide = |id: &str, command: &str, proof: erpx_identity_access_server::public::DeviceProof, selection: erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest| {
+            service.decide_employee_request_with_context(
+                "acme.example.test",
+                proof,
+                move || Ok(selection),
+                id.to_owned(),
+                ActEmployeeRequestInput {
+                    action: "approve".into(),
+                    expected_version: 1,
+                    note: "Approved as the superior".into(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: true,
+                },
+                key(command),
+            )
+        };
+        let approved = decide("request-override", "override:approve-1", p.reviewer.clone(), p.reviewer_selection.clone()).await.unwrap();
+        assert_eq!(approved.0.as_str(), json!({"id": "request-override", "version": 2, "state": "blocked"}).to_string());
+        let saved: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-override'").fetch_one(pool.raw()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(saved["decisions"][0]["override"], true);
+        assert_eq!(saved["decisions"][0]["originalApproverUserId"], "head-user");
+        assert_eq!(saved["decisions"][0]["actualApproverUserId"], "fixture-b");
+        assert_eq!(saved["decidedBy"], "fixture-b");
+        let wrong = decide("request-override-stage", "override:stage", p.reviewer.clone(), p.reviewer_selection.clone()).await.unwrap_err();
+        assert_eq!(business(wrong).code, "OVERRIDE_STEP_CHANGED");
+        let denied = decide("request-override-denied", "override:denied", p.maker.clone(), p.maker_selection.clone()).await.unwrap_err();
+        assert_eq!(business(denied).code, "APPROVER_UNAVAILABLE");
     })
     .await;
 }

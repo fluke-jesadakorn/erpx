@@ -165,6 +165,7 @@ type ActInput = Readonly<{
   assigneeUserId?: string | null;
   teamId?: string | null;
   purchaseOrderId?: string | null;
+  override?: boolean;
 }>;
 
 /** Apply one simple employee-request action in its owner Axum route. */
@@ -214,6 +215,7 @@ export async function nativeEmployeeRequestAct(
         assigneeUserId: input.assigneeUserId ?? null,
         teamId: input.teamId ?? null,
         purchaseOrderId: input.purchaseOrderId ?? null,
+        override: input.override ?? false,
       }),
       redirect: 'error',
       cache: 'no-store',
