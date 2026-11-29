@@ -17,7 +17,10 @@ use erpx_collaboration_server::public::notification_statement::{
     finance_intercompany_pair_decide_statement, finance_tax_identity_decide_statement,
     finance_tax_identity_supersede_statement, finance_tax_identity_upsert_statement,
     hospitality_tax_doc_decide_statement, hospitality_tax_doc_record_statement,
-    tax_entry_decision_statement, tax_entry_insert_statement,
+    calc_run_approve_statement, calc_run_insert_statement, statutory_package_approve_statement,
+    statutory_package_export_statement, statutory_package_file_statement,
+    statutory_package_insert_statement, statutory_package_supersede_statement,
+    tax_entry_decision_statement, tax_entry_insert_statement, tax_package_event_statement,
     wh_assessment_decision_statement, wh_assessment_insert_statement,
     wh_income_line_insert_statement, wh_payment_withholding_statement,
 };
@@ -238,6 +241,95 @@ async fn collaboration_statements(
                     &statement(&values[4..], None, None)?,
                 )
                 .await,
+            );
+        }
+        "collab_tax_package_prepare" => {
+            if count != 32 {
+                return Err(unavailable());
+            }
+            built.push(
+                calc_run_insert_statement(connection, company, &statement(&values[..10], None, None)?)
+                    .await,
+            );
+            built.push(
+                statutory_package_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[10..24], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                tax_package_event_statement(connection, company, &statement(&values[24..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_tax_package_approve" => {
+            if count != 9 {
+                return Err(unavailable());
+            }
+            built.push(
+                statutory_package_approve_statement(
+                    connection,
+                    company,
+                    &statement(&values[..5], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                calc_run_approve_statement(connection, company, &statement(&values[5..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_tax_package_export" => {
+            if count != 12 {
+                return Err(unavailable());
+            }
+            built.push(
+                statutory_package_export_statement(
+                    connection,
+                    company,
+                    &statement(&values[..4], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                tax_package_event_statement(connection, company, &statement(&values[4..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_tax_package_file" => {
+            if count != 13 {
+                return Err(unavailable());
+            }
+            built.push(
+                statutory_package_file_statement(
+                    connection,
+                    company,
+                    &statement(&values[..5], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                tax_package_event_statement(connection, company, &statement(&values[5..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_tax_package_supersede" => {
+            if count != 10 {
+                return Err(unavailable());
+            }
+            built.push(
+                statutory_package_supersede_statement(
+                    connection,
+                    company,
+                    &statement(&values[..2], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                tax_package_event_statement(connection, company, &statement(&values[2..], None, None)?)
+                    .await,
             );
         }
         "collab_tax_entry_insert" => built.push(

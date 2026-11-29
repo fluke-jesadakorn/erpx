@@ -190,49 +190,55 @@ function vatService(provided?: SqlDatabase) {
         }, commitPrepareVatPackage: async (facts) => {
             const { actor, key, operation, input, id, result, r, dates, p, reconciliation, runId, now, snapshot, original } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, id, 1, { id, status: "prepared", version: 1, result }, [
+            return nativeFinanceCommit(write, actor, key, operation, input, id, 1, { id, status: "prepared", version: 1, result }, 'collab_tax_package_prepare', [
+                runId, actor.companyId, actor.holdingId, r.sourceHash, JSON.stringify({ registerEntryIds: r.entries.map(e => e.id) }), JSON.stringify(result), JSON.stringify({ engine: "source-vat-register-v1", preparationOnly: true, priorCreditsIncluded: false }), actor.userId, now, now,
+                id, actor.companyId, input.filingKind, runId, dates.end, actor.userId, now, now, input.chartId, input.filingMonth, r.sourceHash, JSON.stringify(snapshot), original?.id ?? null, JSON.stringify({ preparationReason: input.reason }),
+                crypto.randomUUID(), id, key, 1, "prepare", actor.userId, JSON.stringify({ sourceHash: r.sourceHash, reason: input.reason }), now,
+            ], [
                 registerGuard(write, actor, key, { chart_id: input.chartId, filing_month: input.filingMonth }, r.json),
                 ...reconciliationGuards(write, actor, key, input.chartId, dates.end, String(p.effective_date), reconciliation.rows),
                 assertion(write, key, "vat-profile", "EXISTS(SELECT 1 FROM finance_accounting_profiles WHERE id=? AND company_id=? AND status='approved')", [p.id, actor.companyId]),
-                await nativeFinanceTaxRegister(write, actor.companyId).calcRunInsert([runId, actor.companyId, actor.holdingId, r.sourceHash, JSON.stringify({ registerEntryIds: r.entries.map(e => e.id) }), JSON.stringify(result), JSON.stringify({ engine: "source-vat-register-v1", preparationOnly: true, priorCreditsIncluded: false }), actor.userId, now, now]),
-                await nativeFinanceTaxRegister(write, actor.companyId).statutoryPackageInsert([id, actor.companyId, input.filingKind, runId, dates.end, actor.userId, now, now, input.chartId, input.filingMonth, r.sourceHash, JSON.stringify(snapshot), original?.id ?? null, JSON.stringify({ preparationReason: input.reason })]),
-                await packageEvent(write, actor, key, id, 1, "prepare", { sourceHash: r.sourceHash, reason: input.reason }),
             ]);
         }, commitApproveVatPackage: async (facts) => {
             const { actor, key, operation, input, id, p, r, currentProfile, current } = facts;
-            const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "approved_for_export", version: input.expectedVersion + 1 }, [
+            const write = await db(actor), now = Date.now();
+            return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "approved_for_export", version: input.expectedVersion + 1 }, 'collab_tax_package_approve', [
+                actor.userId, actor.userId, input.reason, now, id,
+                actor.userId, actor.userId, now, p.calculation_run_id,
+            ], [
                 assertion(write, key, "vat-package", idCompanyStatusVersionGuard("finance_statutory_packages", "prepared"), [id, actor.companyId, input.expectedVersion]),
                 assertion(write, key, "vat-calculation", "EXISTS(SELECT 1 FROM finance_calculation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1)", [p.calculation_run_id, actor.companyId]),
                 registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
-                await nativeFinanceTaxRegister(write, actor.companyId).statutoryPackageApprove([actor.userId, actor.userId, input.reason, Date.now(), id]),
-                await nativeFinanceTaxRegister(write, actor.companyId).calcRunApprove([actor.userId, actor.userId, Date.now(), p.calculation_run_id]),
-                decision(write, actor, key, id, operation, input.expectedVersion, input), await packageEvent(write, actor, key, id, input.expectedVersion + 1, "approve", input),
+                decision(write, actor, key, id, operation, input.expectedVersion, input),
             ]);
         }, commitExportVatWorkpaper: async (facts) => {
             const { actor, key, operation, input, id, p, content, exportHash, r, currentProfile, current } = facts;
-            const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "exported", version: input.expectedVersion + 1, filename: `ERPX-PP30-workpaper-${p.filing_month}.csv`, content, exportHash }, [
+            const write = await db(actor), now = Date.now();
+            return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "exported", version: input.expectedVersion + 1, filename: `ERPX-PP30-workpaper-${p.filing_month}.csv`, content, exportHash }, 'collab_tax_package_export', [
+                content, exportHash, now, id,
+                crypto.randomUUID(), id, key, input.expectedVersion + 1, "export", actor.userId, JSON.stringify({ exportHash, reason: input.reason }), now,
+            ], [
                 assertion(write, key, "vat-package", idCompanyStatusVersionGuard("finance_statutory_packages", "approved_for_export"), [id, actor.companyId, input.expectedVersion]), registerGuard(write, actor, key, p, r.json),
                 ...reconciliationGuards(write, actor, key, String(p.chart_id), String(p.effective_date), String(currentProfile.effective_date), current.rows),
-                await nativeFinanceTaxRegister(write, actor.companyId).statutoryPackageExport([content, exportHash, Date.now(), id]),
-                await packageEvent(write, actor, key, id, input.expectedVersion + 1, "export", { exportHash, reason: input.reason }),
             ]);
         }, commitRecordVatFiling: async (facts) => {
             const { actor, key, operation, input, id } = facts;
-            const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "filed", version: input.expectedVersion + 1 }, [
+            const write = await db(actor), now = Date.now();
+            return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "filed", version: input.expectedVersion + 1 }, 'collab_tax_package_file', [
+                input.filingReference, Date.parse(`${input.filedDate}T00:00:00+07:00`), JSON.stringify({ filing: input }), now, id,
+                crypto.randomUUID(), id, key, input.expectedVersion + 1, "file", actor.userId, JSON.stringify(input), now,
+            ], [
                 assertion(write, key, "vat-package", idCompanyStatusVersionGuard("finance_statutory_packages", "exported"), [id, actor.companyId, input.expectedVersion]),
-                await nativeFinanceTaxRegister(write, actor.companyId).statutoryPackageFile([input.filingReference, Date.parse(`${input.filedDate}T00:00:00+07:00`), JSON.stringify({ filing: input }), Date.now(), id]),
-                await packageEvent(write, actor, key, id, input.expectedVersion + 1, "file", input),
             ]);
         }, commitSupersedeVatPackage: async (facts) => {
             const { actor, key, operation, input, id } = facts;
-            const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "superseded", version: input.expectedVersion + 1 }, [
+            const write = await db(actor), now = Date.now();
+            return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status: "superseded", version: input.expectedVersion + 1 }, 'collab_tax_package_supersede', [
+                now, id,
+                crypto.randomUUID(), id, key, input.expectedVersion + 1, "supersede", actor.userId, JSON.stringify(input), now,
+            ], [
                 assertion(write, key, "vat-package", "EXISTS(SELECT 1 FROM finance_statutory_packages WHERE id=? AND company_id=? AND version=? AND status IN ('prepared','approved_for_export','exported'))", [id, actor.companyId, input.expectedVersion]),
-                await nativeFinanceTaxRegister(write, actor.companyId).statutoryPackageSupersede([Date.now(), id]), await packageEvent(write, actor, key, id, input.expectedVersion + 1, "supersede", input),
             ]);
         }, profiles: async (facts) => { const { actor } = facts; return (await nativeFinanceReadAll<TaxRow>(FINANCE_RD_TAX_PROFILES,[actor.companyId],await db(actor))).results; }, chart: async (facts) => { const { chartId, actor } = facts; return nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_TAX_CHART,[chartId, actor.companyId],await db(actor)); }, workspaceEntries: async (facts) => { const { actor, chartId, filingMonth } = facts; const write = await db(actor); return (await write.prepare("SELECT * FROM finance_current_tax_entries WHERE company_id=? AND chart_id=? AND claim_month=? ORDER BY tax_point_date,id LIMIT 1000").bind(actor.companyId, chartId, filingMonth).all<TaxRow>()).results; }, workspaceCandidates: async (facts) => {
             const { actor, chartId } = facts;
