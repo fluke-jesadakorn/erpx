@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16829,
+    "revision": 16832,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T20:40:18.938Z",
-      "expiresAt": "2026-11-29T21:10:18.938Z",
+      "heartbeatAt": "2026-11-29T20:51:30.933Z",
+      "expiresAt": "2026-11-29T21:21:30.933Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -231012,23 +231012,58 @@
         "resources": [
           "lane:guided-intake-quota"
         ],
-        "status": "in_progress",
-        "claim": {
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "02c5985741946e3bcf347f448b3cf6b39ff56818",
+        "implementedCommit": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+        "lastPushedSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+        "checks": [
+          {
+            "sourceSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+            "command": "cargo check -p erpx-finance-server -p erpx-manage-erpx-server -p erpx-people-payroll-server -p erpx-records-server -p erpx-agent-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+            "command": "cargo test -p erpx-agent-server --lib assistant_quota",
+            "result": "passed",
+            "detail": "2/2"
+          },
+          {
+            "sourceSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+            "command": "cargo test -p erpx-finance-server --lib assistant_quota && cargo test -p erpx-manage-erpx-server --lib assistant_quota && cargo test -p erpx-people-payroll-server --lib assistant_quota && cargo test -p erpx-records-server --lib assistant_quota",
+            "result": "passed",
+            "detail": "1/1 each"
+          },
+          {
+            "sourceSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+            "command": "cargo test -p erpx-agent-server --test agent_governance guided_intake_ports",
+            "result": "passed",
+            "detail": "5/5"
+          },
+          {
+            "sourceSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+            "command": "cargo test -p erpx-agent-server --test agent_governance_postgres guided_intake_ports_pg",
+            "result": "passed",
+            "detail": "3/3; 7 calls < 8 allowance, fails at 7"
+          },
+          {
+            "sourceSha": "11d41ac6ed5dcbf630c436cedfd02d1031443869",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-guided-intake-quota",
-          "claimedAt": "2026-11-29T20:40:29.375Z",
-          "heartbeatAt": "2026-11-29T20:40:29.375Z",
-          "expiresAt": "2026-11-29T21:10:29.375Z",
-          "generation": 238
+          "at": "2026-11-29T21:00:39.787Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Lead mounts the full assistant quota guard in the guided-intake composition runtime."
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "nextAction": "Expose the exact assistantQuotaSql fragments from their owners and a native Agent predicate for the guided-intake guard; test counts and allowance semantics."
+        "nextAction": "Lead mounts the full assistant quota guard in the guided-intake composition runtime."
       }
     ],
     "migrationProgress": {
@@ -231041,8 +231076,8 @@
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 1,
-        "ready_for_integration": 165,
+        "in_progress": 0,
+        "ready_for_integration": 166,
         "integrating": 0,
         "migrated": 381,
         "blocked": 1933,
@@ -231051,7 +231086,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:51:14.903Z",
+    "updatedAt": "2026-11-29T21:00:39.791Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
