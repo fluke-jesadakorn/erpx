@@ -172,11 +172,18 @@ impl<'c> PgOwnerWrite<'c> {
                 .await?;
             }
             "cart_create" => {
-                sqlx::query(
+                // An open cart requires the active channel and customer party
+                // that the retired TS assertions checked.
+                let changed = sqlx::query(
                     "INSERT INTO ecommerce_carts\
                      (id,company_id,branch_id,department_id,channel_id,party_id,warehouse_id,\
                      currency,status,created_by,version,created_at,updated_at) \
-                     VALUES($1,$2,$3,$4,$5,$6,$7,$8,'open',$9,1,$10,$11) ON CONFLICT(id) DO NOTHING",
+                     SELECT $1,$2,$3,$4,$5,$6,$7,$8,'open',$9,1,$10,$11 \
+                     WHERE EXISTS(SELECT 1 FROM ecommerce_channels \
+                                  WHERE id=$5 AND company_id=$2 AND status='active') \
+                       AND EXISTS(SELECT 1 FROM finance_parties \
+                                  WHERE id=$6 AND company_id=$2 AND kind='customer' AND status='active') \
+                     ON CONFLICT(id) DO NOTHING",
                 )
                 .bind(s(v, 0)?)
                 .bind(s(v, 1)?)
@@ -190,7 +197,15 @@ impl<'c> PgOwnerWrite<'c> {
                 .bind(n(v, 9)?)
                 .bind(n(v, 10)?)
                 .execute(&mut *self.connection)
-                .await?;
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CART_SOURCE_CHANGED",
+                        "Cart requires an active channel and customer.",
+                    )
+                    .into());
+                }
             }
             "cart_add_line" => {
                 sqlx::query(
@@ -242,12 +257,24 @@ impl<'c> PgOwnerWrite<'c> {
             }
             "checkout_create" => {
                 // values: [now, cartId, checkoutId, cartId, expectedVersion, orderId, 2, userId, now, now]
-                sqlx::query("UPDATE ecommerce_carts SET status='checked_out',version=version+1,updated_at=$1 WHERE id=$2")
-                    .bind(n(v, 0)?)
-                    .bind(s(v, 1)?)
-                    .execute(&mut *self.connection)
-                    .await?;
-                sqlx::query(
+                let changed = sqlx::query(
+                    "UPDATE ecommerce_carts SET status='checked_out',version=version+1,updated_at=$1 \
+                     WHERE id=$2 AND version=$3 AND status='open'",
+                )
+                .bind(n(v, 0)?)
+                .bind(s(v, 1)?)
+                .bind(n(v, 4)?)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CART_SOURCE_CHANGED",
+                        "Cart changed or was checked out.",
+                    )
+                    .into());
+                }
+                let inserted = sqlx::query(
                     "INSERT INTO ecommerce_checkouts\
                      (id,cart_id,cart_version,sales_order_id,status,created_by,version,created_at,updated_at) \
                      VALUES($1,$2,$3,$4,'submitted',$5,1,$6,$7) ON CONFLICT(id) DO NOTHING",
@@ -260,7 +287,15 @@ impl<'c> PgOwnerWrite<'c> {
                 .bind(n(v, 8)?)
                 .bind(n(v, 9)?)
                 .execute(&mut *self.connection)
-                .await?;
+                .await?
+                .rows_affected();
+                if inserted != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CHECKOUT_SOURCE_CHANGED",
+                        "Checkout identity already belongs to another request.",
+                    )
+                    .into());
+                }
                 let _ = n(v, 6)?; // fixed settlement version witness
             }
             "checkout_confirm" => {
@@ -285,16 +320,31 @@ impl<'c> PgOwnerWrite<'c> {
                 }
             }
             "checkout_fulfillment" => {
-                // values: [status, salesOrderVersion, now, checkoutId, linksJson]
-                let links: Vec<Vec<Value>> =
-                    serde_json::from_value(v[4].clone()).map_err(|_| invalid())?;
+                // values: [status, salesOrderVersion, now, checkoutId, linksJson, expectedVersion]
+                let current: Option<i64> = sqlx::query_scalar(
+                    "SELECT version FROM ecommerce_checkouts WHERE id=$1",
+                )
+                .bind(s(v, 3)?)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+                if current != Some(n(v, 5)?) {
+                    return Err(conflict(
+                        "ECOMMERCE_CHECKOUT_SOURCE_CHANGED",
+                        "Checkout changed before fulfillment.",
+                    )
+                    .into());
+                }
+                let links: Vec<Vec<Value>> = serde_json::from_str(
+                    v[4].as_str().ok_or_else(invalid)?,
+                )
+                .map_err(|_| invalid())?;
                 for link in links {
                     if link.len() != 6 {
                         return Err(invalid().into());
                     }
                     sqlx::query(
                         "INSERT INTO ecommerce_fulfillment_links\
-                         (id,checkout_id,fulfillment_id,order_version,state,created_at) \
+                         (id,checkout_id,fulfillment_id,source_order_version,status,created_at) \
                          VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(fulfillment_id) DO NOTHING",
                     )
                     .bind(link[0].as_str().ok_or_else(invalid)?)
@@ -306,24 +356,46 @@ impl<'c> PgOwnerWrite<'c> {
                     .execute(&mut *self.connection)
                     .await?;
                 }
-                sqlx::query(
+                let changed = sqlx::query(
                     "UPDATE ecommerce_checkouts SET status=$1,sales_order_version=$2,\
-                     version=version+1,updated_at=$3 WHERE id=$4",
+                     version=version+1,updated_at=$3 WHERE id=$4 AND version=$5",
                 )
                 .bind(s(v, 0)?)
                 .bind(n(v, 1)?)
                 .bind(n(v, 2)?)
                 .bind(s(v, 3)?)
+                .bind(n(v, 5)?)
                 .execute(&mut *self.connection)
-                .await?;
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CHECKOUT_SOURCE_CHANGED",
+                        "Checkout changed before fulfillment.",
+                    )
+                    .into());
+                }
             }
             "checkout_return" => {
                 // values: [linkId, checkoutId, fulfillmentId, commerceReturnId,
-                //          fulfillmentVersion, returnStatus, now, now, checkoutId]
+                //          fulfillmentVersion, returnStatus, now, now, checkoutId, expectedVersion]
+                let current: Option<i64> = sqlx::query_scalar(
+                    "SELECT version FROM ecommerce_checkouts WHERE id=$1",
+                )
+                .bind(s(v, 8)?)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+                if current != Some(n(v, 9)?) {
+                    return Err(conflict(
+                        "ECOMMERCE_CHECKOUT_SOURCE_CHANGED",
+                        "Checkout changed before return.",
+                    )
+                    .into());
+                }
                 sqlx::query(
                     "INSERT INTO ecommerce_return_links\
-                     (id,checkout_id,fulfillment_id,commerce_return_id,fulfillment_version,\
-                     return_status,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) \
+                     (id,checkout_id,fulfillment_id,commerce_return_id,source_fulfillment_version,\
+                     status,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) \
                      ON CONFLICT(id) DO NOTHING",
                 )
                 .bind(s(v, 0)?)
@@ -335,13 +407,23 @@ impl<'c> PgOwnerWrite<'c> {
                 .bind(n(v, 6)?)
                 .execute(&mut *self.connection)
                 .await?;
-                sqlx::query(
-                    "UPDATE ecommerce_checkouts SET version=version+1,updated_at=$1 WHERE id=$2",
+                let changed = sqlx::query(
+                    "UPDATE ecommerce_checkouts SET version=version+1,updated_at=$1 \
+                     WHERE id=$2 AND version=$3",
                 )
                 .bind(n(v, 7)?)
                 .bind(s(v, 8)?)
+                .bind(n(v, 9)?)
                 .execute(&mut *self.connection)
-                .await?;
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CHECKOUT_SOURCE_CHANGED",
+                        "Checkout changed before return.",
+                    )
+                    .into());
+                }
             }
             "channel_review" | "listing_review" => {
                 let table = if write.kind == "channel_review" {
@@ -349,16 +431,29 @@ impl<'c> PgOwnerWrite<'c> {
                 } else {
                     "ecommerce_listings"
                 };
+                // values: [status, userId, now, id, expectedVersion, expectedStatus, action]
                 let sql = format!(
-                    "UPDATE {table} SET status=$1,reviewed_by=$2,version=version+1,updated_at=$3 WHERE id=$4"
+                    "UPDATE {table} SET status=$1,reviewed_by=$2,version=version+1,updated_at=$3 \
+                     WHERE id=$4 AND version=$5 AND status=$6 AND ($7='retire' OR created_by<>$2)"
                 );
-                sqlx::query(sqlx::AssertSqlSafe(sql))
+                let changed = sqlx::query(sqlx::AssertSqlSafe(sql))
                     .bind(s(v, 0)?)
                     .bind(s(v, 1)?)
                     .bind(n(v, 2)?)
                     .bind(s(v, 3)?)
+                    .bind(n(v, 4)?)
+                    .bind(s(v, 5)?)
+                    .bind(s(v, 6)?)
                     .execute(&mut *self.connection)
-                    .await?;
+                    .await?
+                    .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_REVIEW_SOURCE_CHANGED",
+                        "The record changed or requires an independent reviewer.",
+                    )
+                    .into());
+                }
             }
             _ => return Err(invalid().into()),
         }

@@ -110,7 +110,7 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     expect(ecommerce).toContain('FOR UPDATE OF x,c,o');
     expect(ecommerce).toContain('lock ? " FOR UPDATE" : ""');
     expect(ecommerce).toContain('nativeWrite(');
-    for (const token of ['activeChannelAssertion', 'openCartAssertion', 'checkoutVersionAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
+    for (const token of ['activeChannelAssertion', 'openCartAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
       expect(ecommerce).toContain(token);
     }
   });

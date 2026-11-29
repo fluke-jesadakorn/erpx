@@ -62,7 +62,8 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     for (const [name, count] of [['ecommerceExistsGuard', 1], ['ecommerceOrderedList', 1], ['ecommerceListingChannelRow', 1], ['ecommerceSourceIdentity', 1]] as const) {
       expect(shared.match(new RegExp(`export const ${name} = `, 'g')) ?? []).toHaveLength(count);
     }
-    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(6);
+    // Checkout and review guards moved to the native wave2 SQL: 6 -> 4.
+    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(4);
     // Lane 39 cut both workspace lists over and native detail links cut the
     // two checkout link reads over to owner reads: 8 -> 4.
     expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
@@ -95,7 +96,7 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
 
   test('r1-r13 helpers and conditional FOR UPDATE reads are untouched', () => {
     for (const token of [
-      'activeChannelAssertion', 'openCartAssertion', 'checkoutVersionAssertion',
+      'activeChannelAssertion', 'openCartAssertion',
       'activeProjectionAssertion', 'readSource', 'checkoutRow', 'cartScope',
       "ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')",
       'FOR UPDATE OF x,c,o',

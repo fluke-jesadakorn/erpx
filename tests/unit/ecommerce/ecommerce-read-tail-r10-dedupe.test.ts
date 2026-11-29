@@ -25,11 +25,11 @@ describe('Ecommerce read-tail r10 projection-existence guard family', () => {
     expect(activeProjectionAssertion(financeProjectionSources.finance_parties, 'finance_parties', "kind='customer' AND status='active'")).toBe(head.party);
   });
 
-  test('family is defined once and composed at both call sites; literals are gone', () => {
+  test('family is defined once and the product call site remains; the party guard moved to Rust', () => {
     expect(src.match(/const activeProjectionAssertion = /g) ?? []).toHaveLength(1);
-    expect(src.match(/activeProjectionAssertion\(/g) ?? []).toHaveLength(2);
+    expect(src.match(/activeProjectionAssertion\(/g) ?? []).toHaveLength(1);
     expect(src.match(/activeProjectionAssertion\(commerceProjectionSources\.commerce_products, "commerce_products", "status='active'"\)/g) ?? []).toHaveLength(1);
-    expect(src.match(/activeProjectionAssertion\(financeProjectionSources\.finance_parties, "finance_parties", "kind='customer' AND status='active'"\)/g) ?? []).toHaveLength(1);
+    expect(src).not.toContain('activeProjectionAssertion(financeProjectionSources.finance_parties');
     expect(src.includes("EXISTS(SELECT 1 FROM (${commerceProjectionSources.commerce_products}) commerce_products")).toBe(false);
     expect(src.includes("EXISTS(SELECT 1 FROM (${financeProjectionSources.finance_parties}) finance_parties")).toBe(false);
   });
@@ -44,7 +44,7 @@ describe('Ecommerce read-tail r10 projection-existence guard family', () => {
 
   test('r1-r9 helpers and checkout locks are untouched', () => {
     for (const token of [
-      'activeChannelAssertion', 'openCartAssertion', 'checkoutVersionAssertion', 'cartScope',
+      'activeChannelAssertion', 'openCartAssertion', 'cartScope',
       "ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')",
       'FOR UPDATE OF x,c,o',
       'lock ? " FOR UPDATE" : ""',

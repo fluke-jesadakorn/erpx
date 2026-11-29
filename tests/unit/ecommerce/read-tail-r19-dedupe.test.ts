@@ -54,9 +54,10 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(po.match(/const checkoutSyncGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
     expect(po.match(/const checkoutReturnGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
     expect(src).toContain("assertion(write,key,'listing-current',ecommerceExistsGuard(");
-    expect(src).toContain('ecommerceExistsGuard(table, "id=? AND version=? AND status=? AND (?=\'retire\' OR created_by<>?)")');
+    expect(src).not.toContain('ecommerceExistsGuard(table, "id=? AND version=? AND status=?');
     expect(src).toContain('ecommerceExistsGuard(`(${source}) ${alias}`, `id=? AND company_id=? AND ${predicate}`)');
-    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(6);
+    // Checkout and review guards moved to the native wave2 SQL: 6 -> 4.
+    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(4);
     expect(shared.match(/export const ecommerceExistsGuard = /g) ?? []).toHaveLength(1);
     expect(po.match(/const receiptAuditGuard=/g) ?? []).toHaveLength(1);
     // r17 invariant: still exactly two in-template receipt-audit compositions.
@@ -71,7 +72,7 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect((head.productProjection.match(/\?/g) ?? []).length).toBe(2);
     expect((head.partyProjection.match(/\?/g) ?? []).length).toBe(2);
     expect(src).toContain('[i.listingId,i.listingVersion,a.companyId,cart.currency]');
-    expect(src).toContain('[id,i.expectedVersion,expected,i.action,a.userId]');
+    expect(src).toContain('[status, a.userId, now, id, i.expectedVersion, expected, i.action]');
     for (const oracle of Object.values(head)) {
       expect(oracle).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
     }
@@ -89,7 +90,7 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
     expect(src).toContain('nativeWrite(');
-    for (const token of ['activeChannelAssertion', 'openCartAssertion', 'checkoutVersionAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
+    for (const token of ['activeChannelAssertion', 'openCartAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
       expect(src).toContain(token);
     }
   });

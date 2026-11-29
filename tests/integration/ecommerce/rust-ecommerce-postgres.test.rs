@@ -745,3 +745,255 @@ fn created_channel_with_multiline_astral_name_survives_catalog_readback() {
         assert!(foreign.channels.iter().all(|row|row.id!=receipt.id));
     }));
 }
+
+// ---------------------------------------------------------------------------
+// wave2 owner-write guards
+// ---------------------------------------------------------------------------
+
+use erpx_ecommerce_server::public::wave2::{PgOwnerWrite, execute_owner_write};
+
+async fn setup_wave2(pool: &DatabasePool) {
+    sqlx::raw_sql(
+        "INSERT INTO organization_nodes\
+         (id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES \
+         ('company','company','company','Company',NULL,'company',NULL,'active'),\
+         ('branch','branch','branch','Branch','company','company','branch','active');\
+         INSERT INTO finance_parties\
+         (id,company_id,kind,code,name,currency,created_at,updated_at) VALUES \
+         ('customer','company','customer','CUSTOMER','Customer','THB',0,0),\
+         ('blocked-party','company','customer','BLOCKED','Blocked','THB',0,0);\
+         UPDATE finance_parties SET status='blocked' WHERE id='blocked-party';\
+         INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) \
+         VALUES ('warehouse','company','branch','WH','Warehouse');\
+         INSERT INTO ecommerce_carts\
+         (id,company_id,branch_id,department_id,channel_id,party_id,warehouse_id,\
+         currency,status,created_by,version,created_at,updated_at) VALUES \
+         ('cart-open','company','branch',NULL,'channel-active','customer','warehouse','THB','open','creator',1,0,0),\
+         ('cart-stale','company','branch',NULL,'channel-active','customer','warehouse','THB','open','creator',2,0,0);\
+         INSERT INTO commerce_orders\
+         (id,company_id,branch_id,kind,number,party_id,warehouse_id,currency,order_date,\
+         due_date,subtotal_minor,tax_minor,created_by,created_at,updated_at) VALUES \
+         ('order-1','company','branch','sales','S-1','customer','warehouse','THB','2026-01-01','2026-01-02',0,0,'creator',0,0);\
+         INSERT INTO ecommerce_checkouts\
+         (id,cart_id,cart_version,sales_order_id,sales_order_version,status,created_by,version,created_at,updated_at) VALUES \
+         ('checkout-stale','cart-stale',2,'order-1',1,'submitted','creator',1,0,0);",
+    )
+    .execute(pool.raw())
+    .await
+    .unwrap();
+}
+
+async fn run_wave2(
+    pool: &DatabasePool,
+    company: &str,
+    raw: serde_json::Value,
+    key: &str,
+) -> Result<serde_json::Value, PgTransactionError<BusinessError>> {
+    let key = CommandKey::new(key).unwrap();
+    let company = company.to_owned();
+    PgUnitOfWork::new(pool.clone())
+        .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+            let raw = raw.clone();
+            let key = key.clone();
+            Box::pin({
+                let company = company.clone();
+                async move {
+                    let mut write = PgOwnerWrite::new(connection, &company);
+                    execute_owner_write("actor", &raw, Some(&key), &mut write, NOW).await
+                }
+            })
+        })
+        .await
+}
+
+#[test]
+fn wave2_cart_create_requires_active_channel_and_customer() {
+    with_database(|pool| Box::pin(async move {
+        setup(&pool).await;
+        setup_wave2(&pool).await;
+        let values = |channel: &str, party: &str| {
+            json!({
+                "kind": "cart.create",
+                "recordId": "cart-new",
+                "values": ["cart-new", "company", "branch", null, channel, party, "warehouse", "THB", "actor", NOW.get(), NOW.get()],
+            })
+        };
+        let created = run_wave2(
+            &pool,
+            "company",
+            values("channel-active", "customer"),
+            "wave2-cart-create-ok",
+        )
+        .await
+        .unwrap();
+        assert_eq!(created["id"], "cart-new");
+        assert_eq!(
+            count(&pool, "ecommerce_carts", "id='cart-new'").await,
+            1
+        );
+
+        for (channel, party, key) in [
+            ("channel-draft", "customer", "wave2-cart-draft-channel"),
+            ("channel-active", "blocked-party", "wave2-cart-blocked-party"),
+        ] {
+            let result = run_wave2(
+                &pool,
+                "company",
+                json!({
+                    "kind": "cart.create",
+                    "recordId": "cart-bad",
+                    "values": ["cart-bad", "company", "branch", null, channel, party, "warehouse", "THB", "actor", NOW.get(), NOW.get()],
+                }),
+                key,
+            )
+            .await;
+            assert_eq!(
+                business(result.unwrap_err()).code,
+                "ECOMMERCE_CART_SOURCE_CHANGED"
+            );
+            assert_eq!(count(&pool, "ecommerce_carts", "id='cart-bad'").await, 0);
+        }
+    }));
+}
+
+#[test]
+fn wave2_checkout_create_rejects_a_stale_cart_without_side_effects() {
+    with_database(|pool| Box::pin(async move {
+        setup(&pool).await;
+        setup_wave2(&pool).await;
+        let result = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "checkout.create",
+                "recordId": "checkout-stale",
+                "values": [NOW.get(), "cart-stale", "checkout-new", "cart-stale", 1, "order-1", 2, "actor", NOW.get(), NOW.get()],
+            }),
+            "wave2-checkout-stale",
+        )
+        .await;
+        assert_eq!(
+            business(result.unwrap_err()).code,
+            "ECOMMERCE_CART_SOURCE_CHANGED"
+        );
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM ecommerce_carts WHERE id='cart-stale'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(status, "open");
+        assert_eq!(
+            count(&pool, "ecommerce_checkouts", "id='checkout-new'").await,
+            0
+        );
+    }));
+}
+
+#[test]
+fn wave2_fulfillment_and_return_reject_a_stale_checkout() {
+    with_database(|pool| Box::pin(async move {
+        setup(&pool).await;
+        setup_wave2(&pool).await;
+
+        let fulfillment = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "checkout.fulfillment",
+                "recordId": "checkout-stale",
+                "values": ["confirmed", 2, NOW.get(), "checkout-stale", "[]", 2],
+            }),
+            "wave2-fulfillment-stale",
+        )
+        .await;
+        assert_eq!(
+            business(fulfillment.unwrap_err()).code,
+            "ECOMMERCE_CHECKOUT_SOURCE_CHANGED"
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "ecommerce_fulfillment_links",
+                "checkout_id='checkout-stale'"
+            )
+            .await,
+            0
+        );
+
+        let returned = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "checkout.return",
+                "recordId": "checkout-stale",
+                "values": ["return-link", "checkout-stale", "fulfillment-1", "return-1", 1, "received", NOW.get(), NOW.get(), "checkout-stale", 2],
+            }),
+            "wave2-return-stale",
+        )
+        .await;
+        assert_eq!(
+            business(returned.unwrap_err()).code,
+            "ECOMMERCE_CHECKOUT_SOURCE_CHANGED"
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "ecommerce_return_links",
+                "checkout_id='checkout-stale'"
+            )
+            .await,
+            0
+        );
+    }));
+}
+
+#[test]
+fn wave2_review_requires_version_status_and_an_independent_creator() {
+    with_database(|pool| Box::pin(async move {
+        setup(&pool).await;
+        setup_wave2(&pool).await;
+        let stale = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "channel.review",
+                "recordId": "channel-active",
+                "values": ["retired", "reviewer", NOW.get(), "channel-active", 1, "active", "retire"],
+            }),
+            "wave2-review-stale",
+        )
+        .await;
+        assert_eq!(
+            business(stale.unwrap_err()).code,
+            "ECOMMERCE_REVIEW_SOURCE_CHANGED"
+        );
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM ecommerce_channels WHERE id='channel-active'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(status, "active");
+
+        let self_review = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "channel.review",
+                "recordId": "channel-draft",
+                "values": ["active", "creator", NOW.get(), "channel-draft", 1, "draft", "activate"],
+            }),
+            "wave2-review-self",
+        )
+        .await;
+        assert_eq!(
+            business(self_review.unwrap_err()).code,
+            "ECOMMERCE_REVIEW_SOURCE_CHANGED"
+        );
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM ecommerce_channels WHERE id='channel-draft'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(status, "draft");
+    }));
+}

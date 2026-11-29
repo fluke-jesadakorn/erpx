@@ -35,10 +35,10 @@ pub fn kind_spec(kind: &str) -> Option<(&'static str, usize, &'static str)> {
         "cart.abandon" => ("cart_abandon", 2, CART_RECORD_TYPE),
         "checkout.create" => ("checkout_create", 10, CHECKOUT_RECORD_TYPE),
         "checkout.confirm" => ("checkout_confirm", 4, CHECKOUT_RECORD_TYPE),
-        "checkout.fulfillment" => ("checkout_fulfillment", 5, CHECKOUT_RECORD_TYPE),
-        "checkout.return" => ("checkout_return", 9, CHECKOUT_RECORD_TYPE),
-        "channel.review" => ("channel_review", 4, CHANNEL_RECORD_TYPE),
-        "listing.review" => ("listing_review", 4, LISTING_RECORD_TYPE),
+        "checkout.fulfillment" => ("checkout_fulfillment", 6, CHECKOUT_RECORD_TYPE),
+        "checkout.return" => ("checkout_return", 10, CHECKOUT_RECORD_TYPE),
+        "channel.review" => ("channel_review", 7, CHANNEL_RECORD_TYPE),
+        "listing.review" => ("listing_review", 7, LISTING_RECORD_TYPE),
         _ => return None,
     })
 }
