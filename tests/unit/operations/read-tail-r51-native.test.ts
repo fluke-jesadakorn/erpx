@@ -171,7 +171,7 @@ describe('operations read-tail r51 native read plans', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(42);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(82);
   });
 });

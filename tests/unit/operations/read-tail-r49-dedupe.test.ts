@@ -92,7 +92,7 @@ describe('operations read-tail r49 EXISTS/CTE-head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(42);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(89);
   });
 });

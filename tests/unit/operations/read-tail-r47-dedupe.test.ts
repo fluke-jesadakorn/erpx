@@ -142,7 +142,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(42);
+    expect(total).toBe(41);
     expect(total).toBeLessThan(105);
   });
 });
