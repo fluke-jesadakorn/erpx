@@ -12,7 +12,8 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
-    finance_company_tool_set_statement,
+    finance_company_tool_set_statement, hospitality_tax_doc_decide_statement,
+    hospitality_tax_doc_record_statement,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
@@ -91,11 +92,23 @@ async fn collaboration_statement(
         "collab_finance_accounting_profile_decide" => {
             values.get(5).and_then(Value::as_str).ok_or_else(unavailable)?
         }
+        "collab_hospitality_tax_doc_record" => {
+            values.get(1).and_then(Value::as_str).ok_or_else(unavailable)?
+        }
+        "collab_hospitality_tax_doc_decide_verified"
+        | "collab_hospitality_tax_doc_decide_voided" => {
+            values.get(6).and_then(Value::as_str).ok_or_else(unavailable)?
+        }
         _ => return Ok(None),
     };
     let company = CompanyId::new(company).map_err(|_| unavailable())?;
     let input = NotificationStatementInput {
         values_json: Some(serde_json::to_string(values).map_err(|_| unavailable())?),
+        table_name: match kind {
+            "collab_hospitality_tax_doc_decide_verified" => Some("verified_by".to_owned()),
+            "collab_hospitality_tax_doc_decide_voided" => Some("voided_by".to_owned()),
+            _ => None,
+        },
         ..Default::default()
     };
     let statement = match kind {
@@ -107,6 +120,13 @@ async fn collaboration_statement(
         }
         "collab_finance_accounting_profile_decide" => {
             finance_accounting_profile_decide_statement(connection, &company, &input).await
+        }
+        "collab_hospitality_tax_doc_record" => {
+            hospitality_tax_doc_record_statement(connection, &company, &input).await
+        }
+        "collab_hospitality_tax_doc_decide_verified"
+        | "collab_hospitality_tax_doc_decide_voided" => {
+            hospitality_tax_doc_decide_statement(connection, &company, &input).await
         }
         _ => unreachable!(),
     }

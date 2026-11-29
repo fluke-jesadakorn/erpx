@@ -1,4 +1,3 @@
-import { hospitalityTaxDocuments } from '@erpx/collaboration-server/adapters/native-hospitality-tax-documents';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import {financeOwnedSnapshotSources as pmsSnapshotSources} from "@erpx/pms-server/public/finance-owned-snapshot-sources";
 import {financeOwnedSnapshotSources as posSnapshotSources} from "@erpx/pos-server/public/finance-owned-snapshot-sources";
@@ -7,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -29,14 +29,18 @@ function nativeTaxDocuments(){let pending:Promise<SqlDatabase>|undefined;const r
  document:async(invoiceId,documentId)=>(await pending!).prepare('SELECT * FROM hospitality_tax_documents WHERE id=? AND invoice_id=?').bind(documentId,invoiceId).first<Document>(),
  documents:async(companyId,invoiceId)=>(await (await pending!).prepare('SELECT * FROM hospitality_tax_documents WHERE company_id=? AND invoice_id=? ORDER BY created_at DESC,id DESC').bind(companyId,invoiceId).all<Document>()).results,
  replay:async(actor,key,operation,recordId,command)=>replayCommand(await ready(actor),actor,key,operation,recordId,command),
- commitRecord:async(facts)=>{const {actor,key,operation,command,recordId,invoice,documentId,now,result}=facts;const db=await ready(actor);    return executeCommand(db,actor,key,operation,command,recordId,1,result,[
+ commitRecord:async(facts)=>{const {actor,key,operation,command,recordId,invoice,documentId,now,result}=facts;const db=await ready(actor);    return nativeFinanceCommit(db,actor,key,operation,command,recordId,1,result,'collab_hospitality_tax_doc_record',[
+      documentId,actor.companyId,invoice.id,invoice.source_type,command.issuer,command.externalReference,command.issuedOn,
+      invoice.currency,invoice.total_minor,invoice.tax_minor,command.documentTotalMinor,command.documentTaxMinor,
+      actor.userId,command.reason,now,now,
+    ],[
       assertion(db,key,'invoice-current',`${INVOICE_EXISTS_PREFIX} AND source_type=? AND currency=? AND total_minor=? AND tax_minor=? AND status IN ('posted','partially_paid','paid'))`,[invoice.id,actor.companyId,invoice.source_type,invoice.currency,invoice.total_minor,invoice.tax_minor]),
-      await hospitalityTaxDocuments(db, actor.companyId).record({ documentId, companyId: actor.companyId, invoiceId: invoice.id, sourceType: invoice.source_type, issuer: command.issuer, externalReference: command.externalReference, issuedOn: command.issuedOn, currency: invoice.currency, totalMinor: invoice.total_minor, taxMinor: invoice.tax_minor, documentTotalMinor: command.documentTotalMinor, documentTaxMinor: command.documentTaxMinor, userId: actor.userId, reason: command.reason, createdAt: now }),
     ]);},
- commitDecision:async(facts)=>{const {actor,key,operation,command,recordId,invoice,doc,next,now,state,result}=facts;const db=await ready(actor);  return executeCommand(db,actor,key,operation,command,recordId,next,result,[
+ commitDecision:async(facts)=>{const {actor,key,operation,command,recordId,invoice,doc,next,now,state,result}=facts;const db=await ready(actor);  return nativeFinanceCommit(db,actor,key,operation,command,recordId,next,result,
+    command.action==='verify'?'collab_hospitality_tax_doc_decide_verified':'collab_hospitality_tax_doc_decide_voided',
+    [state,next,actor.userId,command.action==='void'?command.reason:doc.reason,now,doc.id,actor.companyId,doc.version],[
     assertion(db,key,'invoice-current',`${INVOICE_EXISTS_PREFIX} AND source_type=? AND currency=? AND total_minor=? AND tax_minor=? AND status IN ('posted','partially_paid','paid'))`,[invoice.id,actor.companyId,invoice.source_type,invoice.currency,invoice.total_minor,invoice.tax_minor]),
     assertion(db,key,'document-current',`EXISTS(SELECT 1 FROM hospitality_tax_documents WHERE id=? AND company_id=? AND invoice_id=? AND version=? AND state=? AND currency=? AND total_minor=? AND tax_minor=?)`,[doc.id,actor.companyId,invoice.id,doc.version,doc.state,invoice.currency,invoice.total_minor,invoice.tax_minor]),
-    await hospitalityTaxDocuments(db, actor.companyId).decide({ state, next, userId: actor.userId, reason: command.action==='void'?command.reason:doc.reason, now, docId: doc.id, companyId: actor.companyId, version: doc.version, action: command.action }),
   ]);},
  };return createHospitalityTaxDocuments({repository,ready:async actor=>{await ready(actor);},assertEnabled:async(actor,source)=>assertProductionModuleEnabled(await ready(actor),actor.companyId,source),hasPermission,now:Date.now,id:randomUUID,error:(...args)=>new ApiError(...args)});}
 export async function taxDocumentView(actor:WorkContext,invoiceId:string){return nativeTaxDocuments().taxDocumentView(actor,invoiceId);}
