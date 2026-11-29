@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16801,
+    "revision": 16803,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T19:45:13.563Z",
-      "expiresAt": "2026-11-29T20:15:13.563Z",
+      "heartbeatAt": "2026-11-29T19:56:43.403Z",
+      "expiresAt": "2026-11-29T20:26:43.403Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230680,14 +230680,37 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-guided-intake",
           "claimedAt": "2026-11-29T19:55:13.519Z",
-          "heartbeatAt": "2026-11-29T19:55:13.519Z",
-          "expiresAt": "2026-11-29T20:25:13.519Z",
+          "heartbeatAt": "2026-11-29T19:56:43.403Z",
+          "expiresAt": "2026-11-29T20:26:43.403Z",
           "generation": 238
         },
-        "baseSha": null,
+        "baseSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
         "implementedCommit": null,
         "lastPushedSha": null,
-        "checks": [],
+        "checks": [
+          {
+            "sourceSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
+            "command": "cargo test -p erpx-operations-server --lib guided_intake",
+            "result": "passed",
+            "detail": "7/7 contract, draft, missing-field and deterministic provider tests"
+          },
+          {
+            "sourceSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
+            "command": "cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "operations 1 / TOTAL 196 unchanged; TS route intentionally retained until native options/prepare land"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
@@ -230698,7 +230721,7 @@
           "reason": "released with work preserved",
           "nextAction": "Implement native guided-intake options/prepare with an honest AI transport, switch the assistant route, then delete the TS adapter and executeCommand wiring."
         },
-        "nextAction": "Implement native guided-intake options/prepare with an honest reqwest AI transport, switch the assistant route, then delete the TS adapter and executeCommand wiring."
+        "nextAction": "Foundation committed at 5afda2bcb: owner contract + real reqwest transport. Next: expose minimal Agent governance/provider/quota ports, implement native options/prepare and PG test, switch route, delete TS files."
       }
     ],
     "migrationProgress": {
@@ -230721,7 +230744,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:55:13.523Z",
+    "updatedAt": "2026-11-29T20:08:01.209Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
