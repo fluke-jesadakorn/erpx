@@ -13,6 +13,124 @@ use sqlx::{Connection, PgConnection, Row};
 
 pub type AgentError = PgTransactionError<BusinessError>;
 
+/// The retained approved-routing projection. Guided-intake's governance context
+/// reuses the exact same owner SQL instead of authoring a second read.
+pub(crate) const POLICY_CANDIDATES_SQL: &str =
+    "SELECT x.id,x.version assignment_version,x.scope_path,x.pool_id,x.agent_version_id,\
+     v.version version_revision,v.prompt,v.allowed_sources_json,v.status version_status,\
+     c.version catalog_version,c.status catalog_status,p.version pool_version,p.status pool_status \
+     FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id \
+     JOIN agent_catalog c ON c.id=v.agent_id LEFT JOIN agent_pools p ON p.id=x.pool_id \
+     WHERE x.company_id=$1 AND c.company_id=x.company_id AND x.status='active' \
+     AND (x.user_id=$2 OR EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=x.pool_id AND m.user_id=$2 AND m.revoked_at IS NULL)) \
+     ORDER BY length(x.scope_path) DESC,x.created_at DESC,x.id";
+
+/// The retained latest-private-session read, shared with guided-intake context.
+pub(crate) const LATEST_PRIVATE_SESSION_SQL: &str =
+    "SELECT s.id,s.generation,c.status,c.expires_at FROM ai_private_sessions s \
+     JOIN ai_private_session_controls c ON c.session_id=s.id \
+     WHERE s.company_id=$1 AND s.user_id=$2 AND s.assignment_id=$3 AND s.scope_key=$4 \
+     AND s.conversation_key=$5 ORDER BY s.generation DESC LIMIT 1";
+
+/// The retained DB-clock active-session witness, shared by validation and guards.
+pub(crate) const ACTIVE_PRIVATE_SESSION_SQL: &str =
+    "SELECT EXISTS(SELECT 1 FROM ai_private_session_controls c \
+     JOIN ai_private_sessions s ON s.id=c.session_id \
+     WHERE s.id=$1 AND s.company_id=$2 AND s.user_id=$3 \
+     AND s.assignment_id IS NOT DISTINCT FROM $4 AND c.status='active' \
+     AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PrivateSessionRow {
+    pub id: String,
+    pub generation: i64,
+    pub status: String,
+    pub expires_at: i64,
+}
+
+pub(crate) async fn policy_candidates_for(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+) -> Result<Vec<PolicyCandidate>, AgentError> {
+    let rows = sqlx::query(POLICY_CANDIDATES_SQL)
+        .bind(company_id)
+        .bind(user_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    rows.into_iter()
+        .map(|row| {
+            let allowed_sources_json: String = row.try_get("allowed_sources_json")?;
+            let allowed_sources = serde_json::from_str::<Vec<String>>(&allowed_sources_json)
+                .map_err(|_| {
+                    BusinessError::new(
+                        FailureKind::Unavailable,
+                        "AGENT_SOURCES_UNAVAILABLE",
+                        "The approved Agent sources are unavailable.",
+                    )
+                })?;
+            Ok(PolicyCandidate {
+                assignment_id: row.try_get("id")?,
+                assignment_version: row.try_get("assignment_version")?,
+                scope_path: row.try_get("scope_path")?,
+                pool_id: row.try_get("pool_id")?,
+                agent_version_id: row.try_get("agent_version_id")?,
+                agent_version_revision: row.try_get("version_revision")?,
+                prompt: row.try_get("prompt")?,
+                allowed_sources,
+                agent_version_status: row.try_get("version_status")?,
+                catalog_version: row.try_get("catalog_version")?,
+                catalog_status: row.try_get("catalog_status")?,
+                pool_version: row.try_get("pool_version")?,
+                pool_status: row.try_get("pool_status")?,
+            })
+        })
+        .collect()
+}
+
+pub(crate) async fn latest_private_session_for(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    scope_key: &str,
+    conversation_key: &str,
+) -> Result<Option<PrivateSessionRow>, AgentError> {
+    let row = sqlx::query(LATEST_PRIVATE_SESSION_SQL)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(assignment_id)
+        .bind(scope_key)
+        .bind(conversation_key)
+        .fetch_optional(&mut *connection)
+        .await?;
+    match row {
+        Some(row) => Ok(Some(PrivateSessionRow {
+            id: row.try_get("id")?,
+            generation: row.try_get("generation")?,
+            status: row.try_get("status")?,
+            expires_at: row.try_get("expires_at")?,
+        })),
+        None => Ok(None),
+    }
+}
+
+pub(crate) async fn active_private_session_for(
+    connection: &mut PgConnection,
+    session_id: &str,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: Option<&str>,
+) -> Result<bool, AgentError> {
+    Ok(sqlx::query_scalar(ACTIVE_PRIVATE_SESSION_SQL)
+        .bind(session_id)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(assignment_id)
+        .fetch_one(&mut *connection)
+        .await?)
+}
+
 fn conflict() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -384,48 +502,7 @@ impl AgentGovernancePorts for PgAgentGovernance<'_> {
     }
 
     async fn policy_candidates(&mut self) -> Result<Vec<PolicyCandidate>, Self::Error> {
-        let rows = sqlx::query(
-            "SELECT x.id,x.version assignment_version,x.scope_path,x.pool_id,x.agent_version_id,\
-             v.version version_revision,v.prompt,v.allowed_sources_json,v.status version_status,\
-             c.version catalog_version,c.status catalog_status,p.version pool_version,p.status pool_status \
-             FROM agent_assignments x JOIN agent_versions v ON v.id=x.agent_version_id \
-             JOIN agent_catalog c ON c.id=v.agent_id LEFT JOIN agent_pools p ON p.id=x.pool_id \
-             WHERE x.company_id=$1 AND c.company_id=x.company_id AND x.status='active' \
-             AND (x.user_id=$2 OR EXISTS(SELECT 1 FROM agent_pool_members m WHERE m.pool_id=x.pool_id AND m.user_id=$2 AND m.revoked_at IS NULL)) \
-             ORDER BY length(x.scope_path) DESC,x.created_at DESC,x.id",
-        )
-        .bind(self.actor.company_id())
-        .bind(self.actor.user_id())
-        .fetch_all(&mut *self.connection)
-        .await?;
-        rows.into_iter()
-            .map(|row| {
-                let allowed_sources_json: String = row.try_get("allowed_sources_json")?;
-                let allowed_sources = serde_json::from_str::<Vec<String>>(&allowed_sources_json)
-                    .map_err(|_| {
-                        BusinessError::new(
-                            FailureKind::Unavailable,
-                            "AGENT_SOURCES_UNAVAILABLE",
-                            "The approved Agent sources are unavailable.",
-                        )
-                    })?;
-                Ok(PolicyCandidate {
-                    assignment_id: row.try_get("id")?,
-                    assignment_version: row.try_get("assignment_version")?,
-                    scope_path: row.try_get("scope_path")?,
-                    pool_id: row.try_get("pool_id")?,
-                    agent_version_id: row.try_get("agent_version_id")?,
-                    agent_version_revision: row.try_get("version_revision")?,
-                    prompt: row.try_get("prompt")?,
-                    allowed_sources,
-                    agent_version_status: row.try_get("version_status")?,
-                    catalog_version: row.try_get("catalog_version")?,
-                    catalog_status: row.try_get("catalog_status")?,
-                    pool_version: row.try_get("pool_version")?,
-                    pool_status: row.try_get("pool_status")?,
-                })
-            })
-            .collect()
+        policy_candidates_for(self.connection, self.actor.company_id(), self.actor.user_id()).await
     }
 
     async fn active_private_session(
@@ -433,19 +510,14 @@ impl AgentGovernancePorts for PgAgentGovernance<'_> {
         session_id: &str,
         assignment_id: Option<&str>,
     ) -> Result<bool, Self::Error> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM ai_private_session_controls c \
-             JOIN ai_private_sessions s ON s.id=c.session_id \
-             WHERE s.id=$1 AND s.company_id=$2 AND s.user_id=$3 \
-             AND s.assignment_id IS NOT DISTINCT FROM $4 AND c.status='active' \
-             AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+        active_private_session_for(
+            self.connection,
+            session_id,
+            self.actor.company_id(),
+            self.actor.user_id(),
+            assignment_id,
         )
-        .bind(session_id)
-        .bind(self.actor.company_id())
-        .bind(self.actor.user_id())
-        .bind(assignment_id)
-        .fetch_one(&mut *self.connection)
-        .await?)
+        .await
     }
 
     async fn commit(

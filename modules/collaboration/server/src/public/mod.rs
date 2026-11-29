@@ -294,3 +294,4 @@ pub mod wf1a7 {
 }
 pub mod native_lane_15;
 pub mod native_lane_16;
+pub mod guided_intake_quota;

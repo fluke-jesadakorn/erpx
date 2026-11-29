@@ -7,6 +7,7 @@ pub(crate) mod task_source_origin;
 pub(crate) mod web_push_preferences;
 pub(crate) mod wf1a7;
 pub(crate) mod wf1a7_http;
+pub(crate) mod guided_intake_quota;
 
 pub(crate) mod field_service_notifications;
 pub(crate) mod service_count_flow_notification;

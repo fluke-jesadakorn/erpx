@@ -16,3 +16,4 @@ pub mod assistant_view_http;
 pub mod native_assistant_sources;
 pub mod native_r3_agents_read;
 pub mod native_r3_assistant_get;
+pub mod guided_intake_ports;

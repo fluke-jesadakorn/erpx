@@ -464,3 +464,6 @@ fn private_session_input_allows_hold_release_and_expire_only() {
         FailureKind::InvalidInput
     );
 }
+
+#[path = "rust-guided-intake-ports.test.rs"]
+mod guided_intake_ports;

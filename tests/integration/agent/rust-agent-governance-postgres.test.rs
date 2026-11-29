@@ -966,3 +966,6 @@ async fn ai_provider_settings_own_the_retained_overview_and_command_parity() {
     })
     .await;
 }
+
+#[path = "rust-guided-intake-ports-postgres.test.rs"]
+mod guided_intake_ports_pg;
