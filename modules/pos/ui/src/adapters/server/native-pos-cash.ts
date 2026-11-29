@@ -37,11 +37,12 @@ export type NativePosCashBody = Readonly<{
 }>;
 
 export type NativePosCashReceipt = Readonly<{ id: string }>;
-export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'prepared'|'approved'|'completed'|'succeeded'|'cancelled'; saleId?:string; invoiceId?:string|null; bankTransactionId?:string }>;
+export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'queued'|'preparing'|'ready'|'delivered'|'prepared'|'approved'|'completed'|'succeeded'|'cancelled'; saleId?:string; invoiceId?:string|null; bankTransactionId?:string }>;
 
 /** Closed native command set. Operations outside this set remain on the
  * retained TypeScript POS application until their public ports exist. */
 export const NATIVE_POS_COMMANDS = new Set([
+  'kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel',
   'shift.open', 'shift.close', 'shift.review', 'cash.approve',
   'sale.create', 'sale.add', 'sale.update_line', 'sale.customer', 'sale.guests', 'sale.move_table', 'sale.remove',
   'sale.discount', 'sale.merge', 'sale.split', 'payment.create', 'payment.verify_transfer',
@@ -80,6 +81,7 @@ export function nativePosCommandCapability(operation: string): {
   if (operation.startsWith('shift.') || operation.startsWith('cash.'))
     return { capability: 'pos.shifts', purpose: operation === 'shift.open' ? 'new-work' : 'settle-existing' };
   if (operation.startsWith('refund.')) return { capability: 'pos.refunds', purpose: 'settle-existing' };
+  if (operation.startsWith('kitchen.') && operation !== 'kitchen.send') return { capability: 'pos.sales', purpose: 'settle-existing' };
   if (operation === 'sale.cancel' || operation === 'sale.complete' || operation === 'sale.approve_discount')
     return { capability: 'pos.sales', purpose: 'settle-existing' };
   return { capability: 'pos.sales', purpose: 'new-work' };
@@ -611,7 +613,9 @@ function commandReceipt(operation: string, value: unknown, input:unknown, compan
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
   const invalid=()=>failure('NATIVE_POS_CASH_RESPONSE_INVALID');
   const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=200;
+  const kitchenStates:Record<string,string>={'kitchen.send':'queued','kitchen.start':'preparing','kitchen.ready':'ready','kitchen.deliver':'delivered','kitchen.cancel':'cancelled'};
   const extra:Record<string,string[]>={
+    ...Object.fromEntries(Object.keys(kitchenStates).map(op=>[op,['state']])),
     'settings.save':['state'],'accounting.prepare':['state'],'settings.service_policy':['state'],'accounting.approve':['state'],
     'payment.create':['saleId'],'payment.verify_transfer':['saleId','state','bankTransactionId'],
     'payment.cancel_transfer':['saleId','state'],'sale.complete':['state','invoiceId'],
@@ -627,6 +631,10 @@ function commandReceipt(operation: string, value: unknown, input:unknown, compan
     if(operation==='settings.service_policy'&&!integer(input.expectedVersion,1))return invalid();
     if(value.id!==companyId||value.state!=='prepared'||value.version!==Number(input.expectedVersion)+1)return invalid();
     return {id:value.id,version:Number(value.version),state:'prepared'};
+  }
+  if(kitchenStates[operation]){
+    if(value.id!==input.id||!integer(input.expectedVersion,1)||value.version!==input.expectedVersion+1||value.state!==kitchenStates[operation])return invalid();
+    return {id:value.id,version:Number(value.version),state:value.state as NativePosCommandReceipt['state']};
   }
   if(operation==='sale.guests'){
     if(value.id!==input.id||!integer(input.expectedVersion,1)||value.version!==input.expectedVersion+1)return invalid();
@@ -714,11 +722,12 @@ export function createNativePosCashClient(
       !keyPattern.test(key)
     )
       return failure('NATIVE_POS_CASH_REQUEST_INVALID');
-    const permission = ['settings.save','accounting.prepare','settings.service_policy'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations','settings.schedules', 'table.create','register.save','catalog.save'].includes(operation)
+    const permission = ['kitchen.start','kitchen.ready','kitchen.cancel'].includes(operation)?'pos.kitchen':['settings.save','accounting.prepare','settings.service_policy'].includes(operation)?'pos.accounting.prepare':operation==='accounting.approve'?'pos.accounting.approve':operation==='payment.verify_transfer'?'finance.approve':['settings.operations','settings.schedules', 'table.create','register.save','catalog.save'].includes(operation)
       ? 'pos.configure'
       : ['shift.review', 'cash.approve', 'refund.approve', 'refund.reject', 'sale.approve_discount'].includes(operation)
         ? 'pos.approve'
         : 'pos.sell';
+    if (operation==='kitchen.cancel' && !(actor.iam.permissions ?? []).includes('pos.approve')) return failure('POS_PERMISSION_REQUIRED',403,'Kitchen cancellation requires approval access.');
     if (!(actor.iam.permissions ?? []).includes(permission))
       return failure(
         'POS_PERMISSION_REQUIRED',

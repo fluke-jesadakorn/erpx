@@ -126,9 +126,15 @@ struct PosSettingsSetup {
     commerce_currency: Option<String>,
 }
 
-struct PosPolicyAccountSource {company:CompanyId,chart:String,currency:String,account:String,valid:bool}
+struct PosPolicyAccountSource {
+    company: CompanyId,
+    chart: String,
+    currency: String,
+    account: String,
+    valid: bool,
+}
 struct PosFinanceQueue {
-    policy_account:Option<PosPolicyAccountSource>,
+    policy_account: Option<PosPolicyAccountSource>,
     settings_setup: Option<PosSettingsSetup>,
     business_date: String,
     period_open: bool,
@@ -157,6 +163,7 @@ struct PosInventoryQueue {
     products_setup: Option<PosProductSetup>,
     price_updates: Vec<(CompanyId, String, i64, i64)>,
     warehouse_setup: Option<PosWarehouseSetup>,
+    dates: Vec<(CompanyId, Vec<PosConsumptionPart>, String)>,
     parts: Vec<PosConsumptionPart>,
     returns: Vec<PosReturnPart>,
 }
@@ -222,6 +229,16 @@ impl PosInventoryPort for PosInventoryQueue {
             Ok(setup.branch.clone())
         })
     }
+    fn require_consumption_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        parts: &'a [PosConsumptionPart],
+        date: &'a str,
+    ) -> PosFuture<'a, ()> {
+        self.dates
+            .push((company.clone(), parts.to_vec(), date.to_owned()));
+        Box::pin(async { Ok(()) })
+    }
     fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64> {
         Box::pin(async move {
             self.parts.extend_from_slice(parts);
@@ -238,11 +255,37 @@ impl PosInventoryPort for PosInventoryQueue {
 }
 
 impl PosFinancePort for PosFinanceQueue {
-    fn validate_service_policy_account<'a>(&'a mut self,company:&'a CompanyId,chart:&'a str,currency:&'a str,account:&'a str)->PosFuture<'a,()>{
-        Box::pin(async move{
-            let source=self.policy_account.as_ref().ok_or_else(||BusinessError::invalid("POS_POLICY_FINANCE_SOURCE_REQUIRED","The gratuity revenue account needs Finance validation."))?;
-            if &source.company!=company||source.chart!=chart||source.currency!=currency||source.account!=account {return Err(BusinessError::invalid("POS_SOURCE_INVALID","Review the current pricing policy source."));}
-            if !source.valid{return Err(BusinessError::invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Choose an active revenue account in the Company chart and currency."));}Ok(())
+    fn validate_service_policy_account<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        chart: &'a str,
+        currency: &'a str,
+        account: &'a str,
+    ) -> PosFuture<'a, ()> {
+        Box::pin(async move {
+            let source = self.policy_account.as_ref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_POLICY_FINANCE_SOURCE_REQUIRED",
+                    "The gratuity revenue account needs Finance validation.",
+                )
+            })?;
+            if &source.company != company
+                || source.chart != chart
+                || source.currency != currency
+                || source.account != account
+            {
+                return Err(BusinessError::invalid(
+                    "POS_SOURCE_INVALID",
+                    "Review the current pricing policy source.",
+                ));
+            }
+            if !source.valid {
+                return Err(BusinessError::invalid(
+                    "POS_SERVICE_CHARGE_ACCOUNT_INVALID",
+                    "Choose an active revenue account in the Company chart and currency.",
+                ));
+            }
+            Ok(())
         })
     }
     fn validate_settings<'a>(
@@ -1034,7 +1077,9 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         let permission = match command.operation() {
-            "settings.save" | "accounting.prepare" | "settings.service_policy" => "pos.accounting.prepare",
+            "settings.save" | "accounting.prepare" | "settings.service_policy" => {
+                "pos.accounting.prepare"
+            }
             "catalog.save"
             | "register.save"
             | "settings.operations"
@@ -1047,6 +1092,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
             | "refund.approve"
             | "refund.reject" => "pos.approve",
             "payment.verify_transfer" => "finance.approve",
+            "kitchen.start" | "kitchen.ready" | "kitchen.cancel" => "pos.kitchen",
             _ => "pos.sell",
         };
         self.authorizer
@@ -1076,7 +1122,9 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         let now = clock.now();
                         let business_date = {
                             let mut repository = PgPosCommandRepository::new(connection);
-                            repository.business_date(&company, now).await.map_err(business)?
+                            if command.operation()=="kitchen.start" {
+                                repository.kitchen_fulfillment(&company,match &command.input {PosCommandInput::Kitchen(input)=>&input.id,_=>unreachable!()}).await.map_err(business)?.ok_or_else(||BusinessError::new(FailureKind::NotFound,"POS_NOT_FOUND","Kitchen item not found."))?.business_date
+                            } else {repository.business_date(&company, now).await.map_err(business)?}
                         };
                         let period_open =
                             read_open_period_for_date(connection, company.as_str(), &business_date)
@@ -1144,7 +1192,8 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                         } else {None};
                         let stock = match &command.input {
                             PosCommandInput::PaymentCreate(_)
-                            | PosCommandInput::SaleComplete(_) => {
+                            | PosCommandInput::SaleComplete(_)
+                            | PosCommandInput::Kitchen(_) => {
                                 let rows = read_availability(
                                     connection,
                                     company.as_str(),
@@ -1154,14 +1203,14 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                                 .map_err(business)?;
                                 Some(
                                     rows.into_iter()
-                                        .map(|row| PosStockRow {
+                                        .map(|row| Ok::<_,BusinessError>(PosStockRow {
                                             warehouse_id: row.warehouse_id,
                                             product_id: row.product_id,
                                             quantity_milli: row.quantity_milli,
-                                            reserved_milli: row.reserved_milli,
+                                            reserved_milli: row.reserved_milli.checked_add(row.quarantined_milli).ok_or_else(||BusinessError::invalid("POS_STOCK_UNAVAILABLE","Review the held stock quantity."))?,
                                             value_minor: row.value_minor,
-                                        })
-                                        .collect::<Vec<_>>(),
+                                        }))
+                                        .collect::<Result<Vec<_>,_>>()?,
                                 )
                             }
                             _ => None,
@@ -1273,6 +1322,9 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             company_id: actor.company_id.clone(),
                             assignment_id: actor.assignment_id.clone(),
                         };
+                        for (company,parts,date) in &inventory.dates {
+                            erpx_inventory_server::public::pos_consumption::require_pos_consumption_date(connection,company.as_str(),&parts.iter().map(|part|erpx_inventory_server::public::pos_consumption::PosConsumptionPart{fulfillment_id:part.fulfillment_id.clone(),warehouse_id:part.warehouse_id.clone(),product_id:part.product_id.clone(),quantity_milli:part.quantity_milli,expected_value_minor:part.expected_value_minor}).collect::<Vec<_>>(),date).await?;
+                        }
                         flush_pos_effects(
                             connection,
                             clock.as_ref(),

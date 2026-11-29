@@ -1312,7 +1312,7 @@ fn sale_complete_consumes_stock_and_marks_the_bill_completed() {
             warehouse_id: "warehouse".into(),
             product_id: "product".into(),
             quantity_milli: 100000,
-            reserved_milli: 0,
+            reserved_milli: 1000,
             value_minor: 100000,
         }];
         let result = run_with_snapshots(&pool, actor("manager"), complete, None, Some(stock))

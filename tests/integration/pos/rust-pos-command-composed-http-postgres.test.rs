@@ -1615,15 +1615,38 @@ async fn native_receipt_refuses_a_paid_invoice_without_actual_finance_payment_al
     .await;
 }
 
-async fn policy_command(p:&review::Prepared,app:&axum::Router,op:&str,input:serde_json::Value,key:&str,reviewer:bool)->serde_json::Value{
-    let path=format!("/api/v1/holdings/acme/pos/commands/{op}");
-    let req=if reviewer{request_with(&p.reviewer_token,"finance-fixture-b","3",&path,&input.to_string(),key)}else{request_op(p,&path,&input.to_string(),key)};
-    let response=app.clone().oneshot(req).await.unwrap();let status=response.status();let value=json(response).await;assert_eq!(status,StatusCode::OK,"{op}: {value}");value["data"].clone()
+async fn policy_command(
+    p: &review::Prepared,
+    app: &axum::Router,
+    op: &str,
+    input: serde_json::Value,
+    key: &str,
+    reviewer: bool,
+) -> serde_json::Value {
+    let path = format!("/api/v1/holdings/acme/pos/commands/{op}");
+    let req = if reviewer {
+        request_with(
+            &p.reviewer_token,
+            "finance-fixture-b",
+            "3",
+            &path,
+            &input.to_string(),
+            key,
+        )
+    } else {
+        request_op(p, &path, &input.to_string(), key)
+    };
+    let response = app.clone().oneshot(req).await.unwrap();
+    let status = response.status();
+    let value = json(response).await;
+    assert_eq!(status, StatusCode::OK, "{op}: {value}");
+    value["data"].clone()
 }
 
 #[tokio::test]
-async fn native_gratuity_policy_posts_real_invoice_receipt_partial_refund_and_preserves_old_bills(){
- review::account::with_system(|system|async move{
+async fn native_gratuity_policy_posts_real_invoice_receipt_partial_refund_and_preserves_old_bills()
+{
+    review::account::with_system(|system|async move{
     use erpx_pos_server::public::commands::PosServicePolicy;
     use serde_json::json;
     let p=review::setup_with_finance(system,false).await;grant_pos(&p).await;seed_pos(&p).await;
@@ -1678,15 +1701,274 @@ async fn native_gratuity_policy_posts_real_invoice_receipt_partial_refund_and_pr
 }
 
 #[tokio::test]
-async fn finance_pos_invoice_port_refuses_overflow_before_creating_any_document(){
- review::account::with_system(|system|async move{
-    use erpx_finance_server::public::pos_journal::{PosInvoiceRecord,insert_pos_invoice};
-    let p=review::setup_with_finance(system,false).await;
-    let mut tx=p.system.holdings[0].raw().begin().await.unwrap();
-    let invoice=PosInvoiceRecord{lines:vec![],invoice_id:"unsafe-pos-invoice".into(),company_id:"company".into(),party_id:None,number:"UNSAFE".into(),invoice_date:"2027-01-15".into(),currency:"THB".into(),subtotal_minor:i64::MAX,tax_minor:i64::MAX,total_minor:1,receivable_account_id:"receivable".into(),revenue_account_id:"revenue".into(),tax_account_id:"tax".into(),journal_id:"journal".into(),source_id:"sale".into(),actor_id:"fixture-a".into(),now:1800000000000};
-    let error=insert_pos_invoice(&mut tx,&invoice).await.unwrap_err();
-    match error{erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)=>assert_eq!(error.code,"POS_FINANCE_INVOICE_INVALID"),other=>panic!("Expected bounded invoice error: {other:?}")};
-    let count:i64=sqlx::query_scalar("SELECT count(*) FROM finance_invoices WHERE id='unsafe-pos-invoice'").fetch_one(&mut *tx).await.unwrap();assert_eq!(count,0);
-    tx.rollback().await.unwrap();
- }).await;
+async fn finance_pos_invoice_port_refuses_overflow_before_creating_any_document() {
+    review::account::with_system(|system| async move {
+        use erpx_finance_server::public::pos_journal::{PosInvoiceRecord, insert_pos_invoice};
+        let p = review::setup_with_finance(system, false).await;
+        let mut tx = p.system.holdings[0].raw().begin().await.unwrap();
+        let invoice = PosInvoiceRecord {
+            lines: vec![],
+            invoice_id: "unsafe-pos-invoice".into(),
+            company_id: "company".into(),
+            party_id: None,
+            number: "UNSAFE".into(),
+            invoice_date: "2027-01-15".into(),
+            currency: "THB".into(),
+            subtotal_minor: i64::MAX,
+            tax_minor: i64::MAX,
+            total_minor: 1,
+            receivable_account_id: "receivable".into(),
+            revenue_account_id: "revenue".into(),
+            tax_account_id: "tax".into(),
+            journal_id: "journal".into(),
+            source_id: "sale".into(),
+            actor_id: "fixture-a".into(),
+            now: 1800000000000,
+        };
+        let error = insert_pos_invoice(&mut tx, &invoice).await.unwrap_err();
+        match error {
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "POS_FINANCE_INVOICE_INVALID")
+            }
+            other => panic!("Expected bounded invoice error: {other:?}"),
+        };
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM finance_invoices WHERE id='unsafe-pos-invoice'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(count, 0);
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+async fn seed_kitchen(p: &review::Prepared) {
+    grant_pos(&p).await;
+    seed_pos(&p).await;
+    sqlx::raw_sql(r#"
+        INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,created_at,updated_at)
+          VALUES('wip','company','chart','135','Kitchen work in progress','asset',0,0),('waste','company','chart','510','Kitchen waste','expense',0,0);
+        UPDATE pos_settings SET accounts_json=(accounts_json::jsonb||'{"wip":"wip","waste":"waste"}'::jsonb)::text;
+        UPDATE pos_registers SET mode='restaurant' WHERE id='register';
+        UPDATE pos_catalog SET kind='recipe',station='Kitchen',recipe_json='[{"productId":"product","quantityMilli":250},{"productId":"product","quantityMilli":250}]' WHERE product_id='product';
+        UPDATE commerce_stock SET quantity_milli=1000,value_minor=333 WHERE product_id='product';
+        INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+          SELECT company_id,role_id,3,permissions_json::jsonb||'["pos.kitchen"]'::jsonb,grantable_json,scopes_json,created_by,created_at FROM iam_role_revisions WHERE role_id='custom_finance_review' AND revision=2;
+        UPDATE iam_roles SET published_revision=3 WHERE id='custom_finance_review' AND company_id='*';
+    "#).execute(p.system.holdings[0].raw()).await.unwrap();
+}
+async fn kitchen_bill(p: &review::Prepared, app: &axum::Router, key: &str) -> (String, String) {
+    use serde_json::json;
+    let sale = policy_command(
+        p,
+        app,
+        "sale.create",
+        json!({"shiftId":"shift","guests":1,"serviceMode":"dine_in"}),
+        &format!("{key}-create"),
+        false,
+    )
+    .await;
+    let sale = sale["id"].as_str().unwrap().to_owned();
+    policy_command(p,app,"sale.add",json!({"id":sale,"expectedVersion":1,"productId":"product","quantityMilli":2000,"modifierIds":[]}),&format!("{key}-add"),false).await;
+    let fulfillment: String =
+        sqlx::query_scalar("SELECT fulfillment_id FROM pos_lines WHERE sale_id=$1")
+            .bind(&sale)
+            .fetch_one(p.system.holdings[0].raw())
+            .await
+            .unwrap();
+    (sale, fulfillment)
+}
+async fn kitchen_denied(
+    p: &review::Prepared,
+    app: &axum::Router,
+    op: &str,
+    id: &str,
+    version: i64,
+    key: &str,
+    reviewer: bool,
+) -> String {
+    let path = format!("/api/v1/holdings/acme/pos/commands/{op}");
+    let bytes =
+        serde_json::json!({"id":id,"expectedVersion":version,"reason":"Customer cancelled"})
+            .to_string();
+    let req = if reviewer {
+        request_with(
+            &p.reviewer_token,
+            "finance-fixture-b",
+            "3",
+            &path,
+            &bytes,
+            key,
+        )
+    } else {
+        request_op(p, &path, &bytes, key)
+    };
+    let response = app.clone().oneshot(req).await.unwrap();
+    let status = response.status();
+    let body = json(response).await;
+    assert_ne!(status, StatusCode::OK, "{body}");
+    body["error"]["code"].as_str().unwrap().into()
+}
+async fn kitchen_journal(p: &review::Prepared, kind: &str, id: &str) -> Vec<(String, i64, i64)> {
+    sqlx::query_as("SELECT account_id,debit_minor,credit_minor FROM finance_journal_lines WHERE journal_id=$1 ORDER BY ordinal")
+        .bind(format!("journal-{kind}:{id}")).fetch_all(p.system.holdings[0].raw()).await.unwrap()
+}
+#[tokio::test]
+async fn native_kitchen_last_reserved_stock_actual_wip_cogs_cash_receipt_and_replay() {
+    review::account::with_system(|system|async move{
+        use serde_json::json;
+        let p=review::setup_with_finance(system,false).await;seed_kitchen(&p).await;let app=router(&p);
+        let (sale,f)=kitchen_bill(&p,&app,"kitchen-flow").await;
+        policy_command(&p,&app,"sale.guests",json!({"id":sale,"expectedVersion":2,"guests":6}),"kitchen-six-guests",false).await;
+        for (op,version,state) in [("kitchen.send",1,"queued"),("kitchen.start",2,"preparing"),("kitchen.ready",3,"ready"),("kitchen.deliver",4,"delivered")] {
+            let input=json!({"id":f,"expectedVersion":version});let key=format!("kitchen-flow-{version}");
+            let ack=policy_command(&p,&app,op,input.clone(),&key,false).await;assert_eq!(ack,json!({"id":f,"version":version+1,"state":state}));
+            assert_eq!(policy_command(&p,&app,op,input,&key,false).await,ack);
+            if state=="queued" {
+                let reservation:(i64,i64)=sqlx::query_as("SELECT COUNT(*)::bigint,SUM(quantity_milli)::bigint FROM pos_reservations WHERE fulfillment_id=$1").bind(&f).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(reservation,(1,1000));
+            }
+        }
+        assert_eq!(kitchen_denied(&p,&app,"kitchen.deliver",&f,5,"kitchen-deliver-new-key",false).await,"POS_KITCHEN_TRANSITION");
+        let stock:(i64,i64)=sqlx::query_as("SELECT quantity_milli,value_minor FROM commerce_stock WHERE product_id='product'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(stock,(0,0));
+        let movement:(i64,i64,i64)=sqlx::query_as("SELECT COUNT(*)::bigint,SUM(quantity_milli)::bigint,SUM(value_minor)::bigint FROM pos_stock_moves WHERE fulfillment_id=$1 AND kind='kitchen'").bind(&f).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(movement,(1,-1000,-333));
+        assert_eq!(kitchen_journal(&p,"consume",&f).await,vec![("wip".into(),333,0),("inventory".into(),0,333)]);
+        assert_eq!(kitchen_journal(&p,"deliver",&f).await,vec![("cogs".into(),333,0),("wip".into(),0,333)]);
+        // Payment after actual preparation must not reserve or consume the ingredients again.
+        policy_command(&p,&app,"payment.create",json!({"id":sale,"expectedVersion":3,"method":"cash","amountMinor":21400,"tenderedMinor":22000,"reference":""}),"kitchen-cash-pay",false).await;
+        assert_eq!(kitchen_denied(&p,&app,"kitchen.cancel",&f,5,"kitchen-cash-pending-cancel",true).await,"POS_REFUND_REQUIRED");
+        let complete=policy_command(&p,&app,"sale.complete",json!({"id":sale,"expectedVersion":4}),"kitchen-cash-complete",false).await;
+        assert!(complete["invoiceId"].is_string());
+        let receipt:serde_json::Value=sqlx::query_scalar("SELECT snapshot_json FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(receipt["totalMinor"],21400);
+        assert_eq!(kitchen_denied(&p,&app,"kitchen.cancel",&f,5,"kitchen-paid-cancel",true).await,"POS_REFUND_REQUIRED");
+        let reservations:i64=sqlx::query_scalar("SELECT COUNT(*) FROM pos_reservations WHERE fulfillment_id=$1").bind(&f).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(reservations,0);
+        let line:String=sqlx::query_scalar("SELECT id FROM pos_lines WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();
+        let refund=policy_command(&p,&app,"refund.request",json!({"id":sale,"expectedVersion":5,"reason":"Customer returned prepared food","payoutShiftId":"shift","lines":[{"lineId":line,"quantityMilli":2000,"restock":false}]}),"kitchen-full-refund",false).await;
+        policy_command(&p,&app,"refund.approve",json!({"id":refund["id"],"expectedVersion":1,"reason":"Independent full cash refund"}),"kitchen-full-refund-approve",true).await;
+        policy_command(&p,&app,"kitchen.cancel",json!({"id":f,"expectedVersion":5,"reason":"Waste after full customer refund"}),"kitchen-refunded-waste",true).await;
+        assert_eq!(kitchen_journal(&p,"waste",&f).await,vec![("waste".into(),333,0),("cogs".into(),0,333)]);
+
+    }).await;
+}
+#[tokio::test]
+async fn native_kitchen_cancel_releases_queued_stock_and_reviews_started_waste_using_frozen_accounts()
+ {
+    review::account::with_system(|system|async move{
+        use serde_json::json;
+        let p=review::setup_with_finance(system,false).await;seed_kitchen(&p).await;let app=router(&p);
+        let (_,f)=kitchen_bill(&p,&app,"kitchen-cancel-queued").await;
+        policy_command(&p,&app,"kitchen.send",json!({"id":f,"expectedVersion":1}),"kitchen-queue-send",false).await;
+        policy_command(&p,&app,"kitchen.cancel",json!({"id":f,"expectedVersion":2,"reason":"Customer changed order"}),"kitchen-queue-cancel",false).await;
+        let reserved:i64=sqlx::query_scalar("SELECT COUNT(*) FROM pos_reservations").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(reserved,0);
+        assert!(kitchen_journal(&p,"waste",&f).await.is_empty());
+        let (_,f)=kitchen_bill(&p,&app,"kitchen-cancel-started").await;
+        policy_command(&p,&app,"kitchen.send",json!({"id":f,"expectedVersion":1}),"kitchen-waste-send",false).await;
+        policy_command(&p,&app,"kitchen.start",json!({"id":f,"expectedVersion":2}),"kitchen-waste-start",false).await;
+        assert_eq!(kitchen_denied(&p,&app,"kitchen.cancel",&f,3,"kitchen-self-waste",false).await,"POS_INDEPENDENT_REVIEW");
+        // Subsequent Company master mapping changes cannot redirect frozen food costs.
+        sqlx::query("UPDATE pos_settings SET accounts_json=jsonb_set(accounts_json::jsonb,'{waste}','\"difference\"')::text").execute(p.system.holdings[0].raw()).await.unwrap();
+        let input=json!({"id":f,"expectedVersion":3,"reason":"Customer cancelled after preparation"});
+        let ack=policy_command(&p,&app,"kitchen.cancel",input.clone(),"kitchen-independent-waste",true).await;assert_eq!(ack["state"],"cancelled");
+        assert_eq!(policy_command(&p,&app,"kitchen.cancel",input,"kitchen-independent-waste",true).await,ack);
+        assert_eq!(kitchen_journal(&p,"waste",&f).await,vec![("waste".into(),333,0),("wip".into(),0,333)]);
+        let stock:i64=sqlx::query_scalar("SELECT quantity_milli FROM commerce_stock WHERE product_id='product'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(stock,0);
+    }).await;
+}
+#[tokio::test]
+async fn native_kitchen_finance_failure_rolls_back_consumption_reservation_state_and_receipt() {
+    review::account::with_system(|system| async move {
+        use serde_json::json;
+        let p = review::setup_with_finance(system, false).await;
+        seed_kitchen(&p).await;
+        let app = router(&p);
+        let (_, f) = kitchen_bill(&p, &app, "kitchen-atomic").await;
+        policy_command(
+            &p,
+            &app,
+            "kitchen.send",
+            json!({"id":f,"expectedVersion":1}),
+            "kitchen-atomic-send",
+            false,
+        )
+        .await;
+        sqlx::query("UPDATE finance_accounts SET status='inactive' WHERE id='wip'")
+            .execute(p.system.holdings[0].raw())
+            .await
+            .unwrap();
+        let error = kitchen_denied(
+            &p,
+            &app,
+            "kitchen.start",
+            &f,
+            2,
+            "kitchen-atomic-start",
+            false,
+        )
+        .await;
+        assert!(!error.is_empty());
+        let facts: (String, i64, i64, bool) = sqlx::query_as(
+            "SELECT state,version,cost_minor,reserved FROM pos_fulfillments WHERE id=$1",
+        )
+        .bind(&f)
+        .fetch_one(p.system.holdings[0].raw())
+        .await
+        .unwrap();
+        assert_eq!(facts, ("queued".into(), 2, 0, true));
+        let stock: (i64, i64) = sqlx::query_as(
+            "SELECT quantity_milli,value_minor FROM commerce_stock WHERE product_id='product'",
+        )
+        .fetch_one(p.system.holdings[0].raw())
+        .await
+        .unwrap();
+        assert_eq!(stock, (1000, 333));
+        let reservations: i64 = sqlx::query_scalar(
+            "SELECT SUM(quantity_milli)::bigint FROM pos_reservations WHERE fulfillment_id=$1",
+        )
+        .bind(&f)
+        .fetch_one(p.system.holdings[0].raw())
+        .await
+        .unwrap();
+        assert_eq!(reservations, 1000);
+        let receipts: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_receipts WHERE id='kitchen-atomic-start'")
+                .fetch_one(p.system.holdings[0].raw())
+                .await
+                .unwrap();
+        assert_eq!(receipts, 0);
+        assert!(kitchen_journal(&p, "consume", &f).await.is_empty());
+        sqlx::query("UPDATE finance_accounts SET status='active' WHERE id='wip'")
+            .execute(p.system.holdings[0].raw())
+            .await
+            .unwrap();
+        policy_command(
+            &p,
+            &app,
+            "kitchen.start",
+            json!({"id":f,"expectedVersion":2,"reason":"Customer cancelled"}),
+            "kitchen-atomic-start",
+            false,
+        )
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn native_kitchen_rejects_backdated_stock_from_actual_inventory_ledger_and_retries_same_key()
+{
+    review::account::with_system(|system|async move{
+        use serde_json::json;
+        let p=review::setup_with_finance(system,false).await;seed_kitchen(&p).await;let app=router(&p);
+        let (_,f)=kitchen_bill(&p,&app,"kitchen-backdate").await;
+        policy_command(&p,&app,"kitchen.send",json!({"id":f,"expectedVersion":1}),"kitchen-backdate-send",false).await;
+        sqlx::query("INSERT INTO pos_stock_moves(id,company_id,warehouse_id,product_id,source_id,source_number,kind,quantity_milli,value_minor,movement_date,created_at) VALUES('later-return','company','warehouse','product','fixture-return','Fixture return','return',1,1,'2027-01-16',1800000000000)").execute(p.system.holdings[0].raw()).await.unwrap();
+        assert_eq!(kitchen_denied(&p,&app,"kitchen.start",&f,2,"kitchen-backdate-start",false).await,"POS_BACKDATED_STOCK");
+        let facts:(String,i64,bool)=sqlx::query_as("SELECT state,version,reserved FROM pos_fulfillments WHERE id=$1").bind(&f).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(facts,("queued".into(),2,true));
+        let stock:(i64,i64)=sqlx::query_as("SELECT quantity_milli,value_minor FROM commerce_stock WHERE product_id='product'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(stock,(1000,333));
+        assert!(kitchen_journal(&p,"consume",&f).await.is_empty());
+        let receipts:i64=sqlx::query_scalar("SELECT COUNT(*) FROM pos_receipts WHERE id='kitchen-backdate-start'").fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(receipts,0);
+        sqlx::query("UPDATE pos_stock_moves SET movement_date='2027-01-15' WHERE id='later-return'").execute(p.system.holdings[0].raw()).await.unwrap();
+        policy_command(&p,&app,"kitchen.start",json!({"id":f,"expectedVersion":2,"reason":"Customer cancelled"}),"kitchen-backdate-start",false).await;
+    }).await;
 }

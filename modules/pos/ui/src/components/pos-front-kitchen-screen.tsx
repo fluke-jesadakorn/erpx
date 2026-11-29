@@ -189,7 +189,7 @@ export function FrontPosDailyKitchenScreen({context}: {context: FrontPosDailyCon
                           </Button>
                         )}
                       </div>
-                      {can("pos.approve") && (
+                      {can("pos.approve") && can("pos.kitchen") && (
                         <details className={styles.spaced}>
                           <summary>{tr("Cancel / record waste")}</summary>
                           <form
@@ -205,7 +205,7 @@ export function FrontPosDailyKitchenScreen({context}: {context: FrontPosDailyCon
                           >
                             <Field>
                               {tr("Reason")}
-                              <TextInput name="reason" minLength={3} required />
+                              <TextInput name="reason" minLength={3} maxLength={500} required />
                             </Field>
                             <Button type="submit" disabled={busy || !online}>
                               {tr("Confirm cancellation")}

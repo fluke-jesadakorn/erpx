@@ -240,6 +240,7 @@ describe('native POS cash command transport',()=>{
   const {NATIVE_POS_COMMANDS,nativePosCommandAvailable,nativePosCommandCapability,nativePosCommandScope,nativePosWorkflowOperation} =
     await import('../../../modules/pos/ui/src/adapters/server/native-pos-cash');
   expect([...NATIVE_POS_COMMANDS]).toEqual([
+    'kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel',
     'shift.open','shift.close','shift.review','cash.approve',
     'sale.create','sale.add','sale.update_line','sale.customer','sale.guests','sale.move_table','sale.remove',
     'sale.discount','sale.merge','sale.split','payment.create','payment.verify_transfer','payment.cancel_transfer','sale.complete','sale.hold','sale.resume','sale.cancel','sale.approve_discount',
@@ -255,6 +256,8 @@ describe('native POS cash command transport',()=>{
   expect(nativePosCommandCapability('sale.update_line')).toEqual({capability:'pos.sales',purpose:'new-work'});
   for (const operation of ['sale.customer','sale.guests','sale.move_table','sale.remove','sale.discount','sale.merge','sale.split'])
     expect(nativePosCommandCapability(operation)).toEqual({capability:'pos.sales',purpose:'new-work'});
+  for(const operation of ['kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel'])expect(nativePosCommandCapability(operation)).toEqual({capability:'pos.sales',purpose:'settle-existing'});
+  expect(nativePosCommandCapability('kitchen.send')).toEqual({capability:'pos.sales',purpose:'new-work'});
   expect(nativePosCommandCapability('sale.cancel')).toEqual({capability:'pos.sales',purpose:'settle-existing'});
   expect(nativePosCommandCapability('refund.request')).toEqual({capability:'pos.refunds',purpose:'settle-existing'});
   expect(nativePosCommandCapability('refund.approve')).toEqual({capability:'pos.refunds',purpose:'settle-existing'});
@@ -381,4 +384,31 @@ it('policy transport requires preparation duty and refuses wrong prepared or gue
  for(const data of [{id:'sale'},{id:'foreign',version:3},{id:'sale',version:4},{id:'sale',version:3,state:'prepared'}]){
   await expect(createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn(async()=>ok({data,context}))).command(incoming(),actor,'sale.guests','guest-shape-0001','{"id":"sale","expectedVersion":2,"guests":6}')).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
  }
+});
+
+it('kitchen native commands preserve exact bytes and captured fulfillment state/version',async()=>{
+ const states:Record<string,string>={'kitchen.send':'queued','kitchen.start':'preparing','kitchen.ready':'ready','kitchen.deliver':'delivered','kitchen.cancel':'cancelled'};
+ for(const [op,state] of Object.entries(states)){
+  const permissions=op==='kitchen.cancel'?['pos.kitchen','pos.approve']:['kitchen.start','kitchen.ready'].includes(op)?['pos.kitchen']:['pos.sell'];
+  const a={...actor,iam:{permissions}},ctx={...context,permissions};
+  const body='{"id":"food","expectedVersion":3,"reason":"Customer cancelled"}',data={id:'food',version:4,state};
+  const transport=vi.fn<NativePosCashTransport>(async()=>ok({data,context:ctx}));
+  const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+  expect(await client.command(incoming(),a,op,'kitchen-exact-key',body)).toEqual(data);
+  expect(await client.command(incoming(),a,op,'kitchen-exact-key',body)).toEqual(data);
+  expect(transport.mock.calls.every(call=>call[3]===body)).toBe(true);
+  expect(transport.mock.calls[0][1].pathname).toBe(`/api/v1/holdings/acme/pos/commands/${op}`);
+  for(const malformed of [{id:'food',state},{id:'food',version:4},{id:'food',version:5,state},{id:'other',version:4,state},{id:'food',version:4,state:'completed'},{...data,accounts_json:'private'}]){
+   const bad=createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn(async()=>ok({data:malformed,context:ctx})));
+   await expect(bad.command(incoming(),a,op,'kitchen-bad-key',body)).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
+  }
+ }
+});
+
+it('requires both actual kitchen and approval duties for cancellation before transport',async()=>{
+ const transport=vi.fn(),client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+ for(const permissions of [['pos.sell'],['pos.approve'],['pos.kitchen']]){
+  await expect(client.command(incoming(),{...actor,iam:{permissions}},'kitchen.cancel','kitchen-role-key','{"id":"food","expectedVersion":1,"reason":"Cancel food"}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
+ }
+ expect(transport).not.toHaveBeenCalled();
 });

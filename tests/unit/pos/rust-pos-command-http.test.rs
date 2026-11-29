@@ -410,3 +410,56 @@ fn http_preserves_captured_receipts_and_rejects_partial_or_wrong_operation_shape
         }
     });
 }
+
+struct KitchenReceipt(serde_json::Value);
+impl PosCommandHttpBackend for KitchenReceipt {
+    fn company_id(&self) -> &str {
+        "company"
+    }
+    fn execute<'a>(
+        &'a self,
+        _: PosCommandHttpRequest<'a>,
+    ) -> PosCommandHttpFuture<'a, PosCommandHttpResponse> {
+        Box::pin(async move {
+            Ok(PosCommandHttpResponse {
+                data: self.0.clone(),
+                context: serde_json::json!({"userId":"user","companyId":"company"}),
+            })
+        })
+    }
+}
+#[test]
+fn kitchen_http_requires_captured_exact_next_version_state_and_target() {
+    sqlx::test_block_on(async {
+        for (op, state) in [
+            ("kitchen.send", "queued"),
+            ("kitchen.start", "preparing"),
+            ("kitchen.ready", "ready"),
+            ("kitchen.deliver", "delivered"),
+            ("kitchen.cancel", "cancelled"),
+        ] {
+            let input = body(r#"{"id":"food","expectedVersion":2,"reason":"Customer cancelled"}"#);
+            for (data, valid) in [
+                (
+                    serde_json::json!({"id":"food","version":3,"state":state}),
+                    true,
+                ),
+                (serde_json::json!({"id":"food","state":state}), false),
+                (
+                    serde_json::json!({"id":"food","version":4,"state":state}),
+                    false,
+                ),
+                (
+                    serde_json::json!({"id":"other","version":3,"state":state}),
+                    false,
+                ),
+                (serde_json::json!({"id":"food","version":3}), false),
+            ] {
+                let backend = Arc::new(KitchenReceipt(data));
+                let state = PosCommandHttpState::new(vec![target(backend)]).unwrap();
+                let (status, _) = reply(&state, &headers(&[]), op, &input).await;
+                assert_eq!(status == StatusCode::OK, valid, "{op} {status}");
+            }
+        }
+    });
+}

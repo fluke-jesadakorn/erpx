@@ -118,6 +118,9 @@ impl PosActor {
         }
         Ok(())
     }
+    pub fn require_kitchen(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        self.require_scope(now, "pos.kitchen")
+    }
     pub fn require_sell(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_scope(now, "pos.sell")
     }
@@ -146,6 +149,11 @@ impl PosActor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PosOperation {
+    KitchenSend,
+    KitchenStart,
+    KitchenReady,
+    KitchenDeliver,
+    KitchenCancel,
     ShiftOpen,
     ShiftClose,
     ShiftReview,
@@ -185,6 +193,11 @@ pub enum PosOperation {
 impl PosOperation {
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
+            "kitchen.send" => Self::KitchenSend,
+            "kitchen.start" => Self::KitchenStart,
+            "kitchen.ready" => Self::KitchenReady,
+            "kitchen.deliver" => Self::KitchenDeliver,
+            "kitchen.cancel" => Self::KitchenCancel,
             OPERATION_SHIFT_OPEN => Self::ShiftOpen,
             OPERATION_SHIFT_CLOSE => Self::ShiftClose,
             OPERATION_SHIFT_REVIEW => Self::ShiftReview,
@@ -224,6 +237,11 @@ impl PosOperation {
     }
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::KitchenSend => "kitchen.send",
+            Self::KitchenStart => "kitchen.start",
+            Self::KitchenReady => "kitchen.ready",
+            Self::KitchenDeliver => "kitchen.deliver",
+            Self::KitchenCancel => "kitchen.cancel",
             Self::ShiftOpen => OPERATION_SHIFT_OPEN,
             Self::ShiftClose => OPERATION_SHIFT_CLOSE,
             Self::ShiftReview => OPERATION_SHIFT_REVIEW,
@@ -489,7 +507,42 @@ pub struct SaleApproveDiscountInput {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KitchenInput {
+    pub id: String,
+    pub expected_version: i64,
+    pub reason: Option<String>,
+}
+/// Immutable fulfillment facts and actual linked POS authority, never client supplied.
+#[derive(Clone, Debug)]
+pub struct PosKitchenFulfillment {
+    pub id: String,
+    pub company_id: String,
+    pub branch_id: String,
+    pub warehouse_id: String,
+    pub quantity_milli: i64,
+    pub kind: String,
+    pub state: String,
+    pub recipe_json: String,
+    pub accounts_json: String,
+    pub currency: String,
+    pub business_date: String,
+    pub cost_minor: i64,
+    pub reserved: bool,
+    pub version: i64,
+    pub property_ids: Vec<String>,
+    pub creator_ids: Vec<String>,
+    pub starter_id: Option<String>,
+    pub paid_unreturned: bool,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosFulfillmentReservation {
+    pub warehouse_id: String,
+    pub product_id: String,
+    pub quantity_milli: i64,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PosCommandInput {
+    Kitchen(KitchenInput),
     ShiftOpen(ShiftOpenInput),
     ShiftClose(ShiftCloseInput),
     ShiftReview(ShiftReviewInput),
@@ -599,7 +652,15 @@ fn catalog_choice(
 ) -> Result<(i64, bool), BusinessError> {
     object(
         value,
-        &["id", "name", "priceMinor", "ingredients", "maximumQuantity", "substitution", "replacesProductIds"],
+        &[
+            "id",
+            "name",
+            "priceMinor",
+            "ingredients",
+            "maximumQuantity",
+            "substitution",
+            "replacesProductIds",
+        ],
         &["id", "name", "priceMinor"],
     )?;
     let id = text(value, "id")?;
@@ -638,13 +699,58 @@ fn catalog_choice(
             "Use at most 30 ingredients per modifier.",
         ));
     }
-    if value.get("substitution").is_some_and(|v|v.as_bool().is_none()){return Err(request_invalid("POS_MODIFIER_INVALID","Review substitution eligibility."));}
-    if value.get("substitution").and_then(serde_json::Value::as_bool)==Some(true){
-        if maximum!=1||ingredients==0 {return Err(request_invalid("POS_MODIFIER_INVALID","A substitution needs one replacement choice with real ingredients."));}
-        let replaced=value.get("replacesProductIds").and_then(serde_json::Value::as_array).filter(|ids|!ids.is_empty()&&ids.len()<=30).ok_or_else(||request_invalid("POS_MODIFIER_INVALID","Choose the base ingredients this substitution replaces."))?;
-        let mut seen=std::collections::BTreeSet::new();
-        for id in replaced {let id=id.as_str().filter(|id|!id.is_empty()).ok_or_else(source_invalid)?;if !seen.insert(id){return Err(request_invalid("POS_MODIFIER_INVALID","Do not repeat a replaced ingredient."));}}
-    }else if value.get("replacesProductIds").is_some_and(|v|v.as_array().is_none_or(|ids|!ids.is_empty())){return Err(request_invalid("POS_MODIFIER_INVALID","Only substitutions may replace ingredients."));}
+    if value
+        .get("substitution")
+        .is_some_and(|v| v.as_bool().is_none())
+    {
+        return Err(request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Review substitution eligibility.",
+        ));
+    }
+    if value
+        .get("substitution")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
+        if maximum != 1 || ingredients == 0 {
+            return Err(request_invalid(
+                "POS_MODIFIER_INVALID",
+                "A substitution needs one replacement choice with real ingredients.",
+            ));
+        }
+        let replaced = value
+            .get("replacesProductIds")
+            .and_then(serde_json::Value::as_array)
+            .filter(|ids| !ids.is_empty() && ids.len() <= 30)
+            .ok_or_else(|| {
+                request_invalid(
+                    "POS_MODIFIER_INVALID",
+                    "Choose the base ingredients this substitution replaces.",
+                )
+            })?;
+        let mut seen = std::collections::BTreeSet::new();
+        for id in replaced {
+            let id = id
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or_else(source_invalid)?;
+            if !seen.insert(id) {
+                return Err(request_invalid(
+                    "POS_MODIFIER_INVALID",
+                    "Do not repeat a replaced ingredient.",
+                ));
+            }
+        }
+    } else if value
+        .get("replacesProductIds")
+        .is_some_and(|v| v.as_array().is_none_or(|ids| !ids.is_empty()))
+    {
+        return Err(request_invalid(
+            "POS_MODIFIER_INVALID",
+            "Only substitutions may replace ingredients.",
+        ));
+    }
     Ok((maximum, ingredients > 0))
 }
 
@@ -720,8 +826,20 @@ fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, Business
             ingredient_modifiers |= catalog_choice(choice, &mut ingredient_ids, &mut choice_ids)?.1;
         }
     } else {
-        object(modifiers, &["version", "groups", "substitutionsAllowed"], &["version", "groups"])?;
-        if modifiers.get("substitutionsAllowed").is_some_and(|v|v.as_bool().is_none()){return Err(request_invalid("POS_MODIFIER_INVALID","Review menu substitution eligibility."));}
+        object(
+            modifiers,
+            &["version", "groups", "substitutionsAllowed"],
+            &["version", "groups"],
+        )?;
+        if modifiers
+            .get("substitutionsAllowed")
+            .is_some_and(|v| v.as_bool().is_none())
+        {
+            return Err(request_invalid(
+                "POS_MODIFIER_INVALID",
+                "Review menu substitution eligibility.",
+            ));
+        }
         if integer(modifiers, "version")? != 2 {
             return Err(request_invalid(
                 "POS_MODIFIER_INVALID",
@@ -774,13 +892,47 @@ fn parse_catalog(value: &serde_json::Value) -> Result<CatalogSaveInput, Business
             }
         }
     }
-    let allowed=modifiers.get("substitutionsAllowed").and_then(serde_json::Value::as_bool)==Some(true);
-    if allowed&&kind!="recipe"{return Err(request_invalid("POS_RECIPE_REQUIRED","Substitutions require a recipe menu."));}
-    let base_ids:std::collections::BTreeSet<&str>=recipe.as_array().ok_or_else(source_invalid)?.iter().filter_map(|p|p["productId"].as_str()).collect();
-    let choices:Vec<&serde_json::Value>=if let Some(flat)=modifiers.as_array(){flat.iter().collect()}else{modifiers["groups"].as_array().ok_or_else(source_invalid)?.iter().flat_map(|g|g["choices"].as_array().into_iter().flatten()).collect()};
+    let allowed = modifiers
+        .get("substitutionsAllowed")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true);
+    if allowed && kind != "recipe" {
+        return Err(request_invalid(
+            "POS_RECIPE_REQUIRED",
+            "Substitutions require a recipe menu.",
+        ));
+    }
+    let base_ids: std::collections::BTreeSet<&str> = recipe
+        .as_array()
+        .ok_or_else(source_invalid)?
+        .iter()
+        .filter_map(|p| p["productId"].as_str())
+        .collect();
+    let choices: Vec<&serde_json::Value> = if let Some(flat) = modifiers.as_array() {
+        flat.iter().collect()
+    } else {
+        modifiers["groups"]
+            .as_array()
+            .ok_or_else(source_invalid)?
+            .iter()
+            .flat_map(|g| g["choices"].as_array().into_iter().flatten())
+            .collect()
+    };
     for choice in choices {
-        if choice.get("substitution").and_then(serde_json::Value::as_bool)==Some(true){
-            if choice["replacesProductIds"].as_array().is_none_or(|ids|ids.iter().any(|id|id.as_str().is_none_or(|id|!base_ids.contains(id)))){return Err(request_invalid("POS_MODIFIER_INVALID","Explicitly enable substitutions and choose existing base ingredients to replace."));}
+        if choice
+            .get("substitution")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+        {
+            if choice["replacesProductIds"].as_array().is_none_or(|ids| {
+                ids.iter()
+                    .any(|id| id.as_str().is_none_or(|id| !base_ids.contains(id)))
+            }) {
+                return Err(request_invalid(
+                    "POS_MODIFIER_INVALID",
+                    "Explicitly enable substitutions and choose existing base ingredients to replace.",
+                ));
+            }
         }
     }
     if kind != "recipe" && ingredient_modifiers {
@@ -1299,6 +1451,9 @@ pub struct PosJournalRequest {
 /// Captured owner facts persisted with the original command receipt.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PosAcknowledgement {
+    KitchenTransition {
+        state: String,
+    },
     Prepared,
     AccountingApproved,
     PaymentCreated {
@@ -1339,6 +1494,9 @@ impl PosResult {
             value["version"] = serde_json::json!(version);
         }
         match &self.acknowledgement {
+            Some(PosAcknowledgement::KitchenTransition { state }) => {
+                value["state"] = serde_json::json!(state)
+            }
             Some(PosAcknowledgement::Prepared) => value["state"] = serde_json::json!("prepared"),
             Some(PosAcknowledgement::AccountingApproved) => {
                 value["state"] = serde_json::json!("approved")
@@ -1369,6 +1527,23 @@ impl PosResult {
     /// A receipt from another operation cannot be accepted as this result.
     pub fn acknowledges(&self, command: &PosCommand) -> bool {
         match (&command.input, &self.acknowledgement) {
+            (
+                PosCommandInput::Kitchen(input),
+                Some(PosAcknowledgement::KitchenTransition { state }),
+            ) => {
+                let expected = match command.operation {
+                    PosOperation::KitchenSend => "queued",
+                    PosOperation::KitchenStart => "preparing",
+                    PosOperation::KitchenReady => "ready",
+                    PosOperation::KitchenDeliver => "delivered",
+                    PosOperation::KitchenCancel => "cancelled",
+                    _ => return false,
+                };
+                self.id == input.id
+                    && self.version == input.expected_version.checked_add(1)
+                    && state == expected
+            }
+            (PosCommandInput::Kitchen(_), _) => false,
             (PosCommandInput::SettingsSave(_), Some(PosAcknowledgement::Prepared)) => true,
             (
                 PosCommandInput::AccountingApprove(_),
@@ -1393,7 +1568,9 @@ impl PosResult {
                 PosCommandInput::SaleComplete(input),
                 Some(PosAcknowledgement::SaleCompleted { .. }),
             ) => self.id == input.id,
-            (PosCommandInput::SettingsServicePolicy(input), Some(PosAcknowledgement::Prepared)) => self.version == Some(input.expected_version + 1),
+            (PosCommandInput::SettingsServicePolicy(input), Some(PosAcknowledgement::Prepared)) => {
+                self.version == Some(input.expected_version + 1)
+            }
             (
                 PosCommandInput::SettingsSave(_)
                 | PosCommandInput::SettingsServicePolicy(_)
@@ -2721,20 +2898,100 @@ impl PosCommand {
                 (PosCommandInput::SettingsSave(input), canonical_input)
             }
             PosOperation::SettingsServicePolicy => {
-                object(value, &["expectedVersion", "policy"], &["expectedVersion", "policy"])?;
+                object(
+                    value,
+                    &["expectedVersion", "policy"],
+                    &["expectedVersion", "policy"],
+                )?;
                 let expected_version = version(integer(value, "expectedVersion")?)?;
-                let policy = crate::domain::service_policy::PosServicePolicy::parse(&value["policy"].to_string())?;
+                let policy = crate::domain::service_policy::PosServicePolicy::parse(
+                    &value["policy"].to_string(),
+                )?;
                 let canonical_input = serde_json::to_string(value).map_err(|_| source_invalid())?;
-                (PosCommandInput::SettingsServicePolicy(SettingsServicePolicyInput {expected_version, policy}), canonical_input)
+                (
+                    PosCommandInput::SettingsServicePolicy(SettingsServicePolicyInput {
+                        expected_version,
+                        policy,
+                    }),
+                    canonical_input,
+                )
+            }
+            PosOperation::KitchenSend
+            | PosOperation::KitchenStart
+            | PosOperation::KitchenReady
+            | PosOperation::KitchenDeliver
+            | PosOperation::KitchenCancel => {
+                object(
+                    value,
+                    &["id", "expectedVersion", "reason"],
+                    &["id", "expectedVersion"],
+                )?;
+                let id = text(value, "id")?;
+                let expected_version = version(integer(value, "expectedVersion")?)?;
+                if expected_version >= 9_007_199_254_740_991 {
+                    return Err(version_conflict());
+                }
+                let reason = match value.get("reason") {
+                    None => None,
+                    Some(serde_json::Value::String(v))
+                        if (3..=500).contains(&js_trim(v).chars().count()) =>
+                    {
+                        Some(js_trim(v).to_owned())
+                    }
+                    _ => {
+                        return Err(request_invalid(
+                            "POS_REASON_REQUIRED",
+                            "Enter a reason between 3 and 500 characters.",
+                        ));
+                    }
+                };
+                if operation == PosOperation::KitchenCancel && reason.is_none() {
+                    return Err(request_invalid(
+                        "POS_REASON_REQUIRED",
+                        "Enter the cancellation reason.",
+                    ));
+                }
+                let canonical_input = canonical(&[
+                    ("id", json_string(&id)),
+                    ("expectedVersion", expected_version.to_string()),
+                    (
+                        "reason",
+                        reason.as_ref().map_or("null".into(), |v| json_string(v)),
+                    ),
+                ]);
+                (
+                    PosCommandInput::Kitchen(KitchenInput {
+                        id,
+                        expected_version,
+                        reason,
+                    }),
+                    canonical_input,
+                )
             }
             PosOperation::SaleGuests => {
-                object(value, &["id", "expectedVersion", "guests"], &["id", "expectedVersion", "guests"])?;
+                object(
+                    value,
+                    &["id", "expectedVersion", "guests"],
+                    &["id", "expectedVersion", "guests"],
+                )?;
                 let id = text(value, "id")?;
                 let expected_version = version(integer(value, "expectedVersion")?)?;
                 let guests = integer(value, "guests")?;
-                if !(1..=100).contains(&guests) {return Err(request_invalid("POS_GUESTS_INVALID", "Choose between 1 and 100 guests."));}
+                if !(1..=100).contains(&guests) {
+                    return Err(request_invalid(
+                        "POS_GUESTS_INVALID",
+                        "Choose between 1 and 100 guests.",
+                    ));
+                }
                 let canonical_input = serde_json::to_string(value).map_err(|_| source_invalid())?;
-                (PosCommandInput::SaleGuests(SaleGuestsInput {id, expected_version, guests}), canonical_input)
+                (
+                    PosCommandInput::SaleGuests(SaleGuestsInput {
+                        id,
+                        expected_version,
+                        guests,
+                    }),
+                    canonical_input,
+                )
             }
             PosOperation::SettingsSchedules => {
                 object(
@@ -2924,6 +3181,13 @@ pub fn parse_receipt_result(value: &str) -> Result<PosResult, BusinessError> {
         Some("cancelled") if exact(&["state", "saleId"]) && version.is_some() => {
             Some(PosAcknowledgement::TransferCancelled {
                 sale_id: text("saleId")?,
+            })
+        }
+        Some(state @ ("queued" | "preparing" | "ready" | "delivered" | "cancelled"))
+            if exact(&["state"]) && version.is_some() =>
+        {
+            Some(PosAcknowledgement::KitchenTransition {
+                state: state.to_owned(),
             })
         }
         Some("completed") if exact(&["state", "invoiceId"]) && version.is_some() => {

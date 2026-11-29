@@ -598,7 +598,7 @@ it('generic POS releases only the first native complete-rollback code; a previou
 });
 it('generic POS decoder preserves actual native refund/day/room/stock shapes and rejects wrong existing or linked targets instead of imposing universal versions',()=>{
  const id='00000000-0000-0000-0000-000000000001',valid=posGenericModule.validPosWorkspaceReceipt;
- expect(valid('refund.request',{id:'sale'},'company',{id})).toBe(true);expect(valid('refund.approve',{id:'refund'},'company',{id:'refund'})).toBe(true);expect(valid('refund.approve',{id:'refund'},'company',{id:'sale'})).toBe(false);expect(valid('day.prepare',{},'company',{id,state:'prepared'})).toBe(true);expect(valid('day.confirm',{id:'close'},'company',{id:'close',state:'confirmed'})).toBe(true);expect(valid('kitchen.start',{id:'fulfillment'},'company',{id:'fulfillment',state:'preparing'})).toBe(true);expect(valid('kitchen.start',{id:'fulfillment'},'company',{id:'other',state:'preparing'})).toBe(false);expect(valid('sale.charge_to_room',{id:'sale',propertyId:'hotel',stayId:'stay'},'company',{id:'sale',state:'completed',tender:'room_charge',propertyId:'hotel',stayId:'stay',guestAccountEntryId:'entry'})).toBe(true);expect(valid('payment.verify_transfer',{id:'payment',bankTransactionId:'bank'},'company',{id:'payment',saleId:'foreign-sale',state:'succeeded',bankTransactionId:'bank'},{saleId:'original-sale'})).toBe(false);expect(valid('sale.merge',{id:'original',targetId:'target',expectedVersion:2},'company',{id:'original',version:3})).toBe(true);expect(valid('sale.merge',{id:'original',targetId:'target',expectedVersion:2},'company',{id:'target',version:3})).toBe(false);expect(valid('settings.operations',{expectedVersion:1},'company',{id:'company',version:2,url:'https://evil.invalid'})).toBe(false);
+ expect(valid('refund.request',{id:'sale'},'company',{id})).toBe(true);expect(valid('refund.approve',{id:'refund'},'company',{id:'refund'})).toBe(true);expect(valid('refund.approve',{id:'refund'},'company',{id:'sale'})).toBe(false);expect(valid('day.prepare',{},'company',{id,state:'prepared'})).toBe(true);expect(valid('day.confirm',{id:'close'},'company',{id:'close',state:'confirmed'})).toBe(true);expect(valid('kitchen.start',{id:'fulfillment',expectedVersion:1},'company',{id:'fulfillment',version:2,state:'preparing'})).toBe(true);expect(valid('kitchen.start',{id:'fulfillment'},'company',{id:'other',state:'preparing'})).toBe(false);expect(valid('sale.charge_to_room',{id:'sale',propertyId:'hotel',stayId:'stay'},'company',{id:'sale',state:'completed',tender:'room_charge',propertyId:'hotel',stayId:'stay',guestAccountEntryId:'entry'})).toBe(true);expect(valid('payment.verify_transfer',{id:'payment',bankTransactionId:'bank'},'company',{id:'payment',saleId:'foreign-sale',state:'succeeded',bankTransactionId:'bank'},{saleId:'original-sale'})).toBe(false);expect(valid('sale.merge',{id:'original',targetId:'target',expectedVersion:2},'company',{id:'original',version:3})).toBe(true);expect(valid('sale.merge',{id:'original',targetId:'target',expectedVersion:2},'company',{id:'target',version:3})).toBe(false);expect(valid('settings.operations',{expectedVersion:1},'company',{id:'company',version:2,url:'https://evil.invalid'})).toBe(false);
  expect(isFirstPosWorkspaceRollback('refund.approve',422,'POS_REFUND_PROOF_REQUIRED')).toBe(true);expect(isFirstPosWorkspaceRollback('sale.add',409,'POS_CATALOG_CHANGED')).toBe(true);expect(isFirstPosWorkspaceRollback('sale.add',422,'POS_MODIFIER_INVALID')).toBe(true);expect(isFirstPosWorkspaceRollback('settings.operations',409,'WORK_CONTEXT_CHANGED')).toBe(false);expect(isFirstPosWorkspaceRollback('refund.request',422,'VALIDATION_FAILED')).toBe(false);
 });
 it('generic POS exact retry keeps the first form callback, while changed native field values without an edit-version change do not reset a newer draft',async()=>{
@@ -955,4 +955,42 @@ it.each(['settings.service_policy','accounting.prepare','accounting.approve','sa
  vi.stubGlobal('fetch',async()=>{throw Error('Original result unknown');});await expect(c.commands.run(op,input)).rejects.toThrow('unknown');const original=c.commands.pending()!;
  vi.stubGlobal('fetch',async()=>Response.json({error:{code:'POS_SERVICE_CHARGE_ACCOUNT_INVALID',message:'Review the gratuity account'}},{status:422}));
  await expect(c.commands.run(op,input)).rejects.toThrow('gratuity account');expect(c.commands.pending()?.key).toBe(original.key);expect(c.commands.pending()?.body).toBe(original.body);
+});
+
+it('native kitchen acknowledgements reject stale versions and preserve prior unknown command identity',()=>{
+ const valid=posGenericModule.validPosWorkspaceReceipt;
+ for(const receipt of [{id:'food',state:'preparing'},{id:'food',version:3,state:'preparing'},{id:'food',version:2,state:'ready'}])expect(valid('kitchen.start',{id:'food',expectedVersion:1},'company',receipt)).toBe(false);
+ expect(valid('kitchen.start',{id:'food',expectedVersion:1},'company',{id:'food',version:2,state:'preparing'})).toBe(true);
+ for(const [status,code] of [[409,'POS_KITCHEN_TRANSITION'],[409,'POS_STOCK_CHANGED'],[409,'POS_REFUND_REQUIRED'],[409,'POS_INDEPENDENT_REVIEW'],[422,'POS_REASON_REQUIRED']] as const)expect(isFirstPosWorkspaceRollback('kitchen.cancel',status,code)).toBe(true);
+ expect(isFirstPosWorkspaceRollback('kitchen.start',503,'POS_STOCK_CHANGED')).toBe(false);
+});
+it.each(['kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel'])('retired TypeScript %s cannot read or mutate kitchen state',async operation=>{
+ await expect(commands().posCommand(repository<PosRepository<PosEffect>>({}),actor,operation,{id:'food',expectedVersion:1,reason:'Cancel food'},'native-kitchen-command')).rejects.toMatchObject({code:'POS_NATIVE_KITCHEN_REQUIRED',status:503});
+});
+
+it.each([
+ ['completed',1000,0,['pos.kitchen','pos.approve'],true],
+ ['completed',500,0,['pos.kitchen','pos.approve'],false],
+ ['payment_pending',0,100,['pos.kitchen','pos.approve'],false],
+ ['open',0,0,['pos.kitchen','pos.approve'],true],
+ ['completed',1000,0,['pos.approve'],false],
+ ['completed',1000,0,['pos.kitchen'],false],
+] as const)('actual bill waste action respects paid/refund state and duties (%s,%s,%s,%s)',async(state,returned,paid,permissions,visible)=>{
+ const data=deviceView();data.sale={...data.sale!,state};data.permissions={...data.permissions,...Object.fromEntries(permissions.map(permission=>[permission,true]))};
+ data.lines=[{id:'food-line',sale_id:'sale',fulfillment_id:'frozen-food',fulfillment_version:7,fulfillment_state:'delivered',kind:'recipe',product_id:'product',name:'Prepared rice',quantity_milli:1000,returned_milli:returned,subtotal_minor:100,price_minor:100,tax_minor:0,modifiers_json:'[]'}];
+ if(paid)data.payments=[{id:'paid-cash',method:'cash',state:'succeeded',amount_minor:paid,refunded_minor:0}];
+ const c=genericPosBrowser(),requests:RequestInit[]=[],network=vi.fn(async(_url:RequestInfo|URL,init?:RequestInit)=>{if(init?.method==='POST'){requests.push(init);return Response.json({data:{id:'frozen-food',version:8,state:'cancelled'}});}return Response.json({data});}),mounted=mountGenericPos(c,network,data);
+ try{
+  mounted.renderCart();await deviceFlush();
+  const action=genericPosNodes(mounted.renderCart()).find(node=>node.type==='form'&&String(node.props.onSubmit).includes('kitchen.cancel'));
+  expect(Boolean(action)).toBe(visible);
+  if(action){
+   const NativeFormData=FormData,form={isConnected:true,getAttribute:()=>null,reset:vi.fn()} as unknown as HTMLFormElement;
+   class ActualFields extends NativeFormData{constructor(node?:HTMLFormElement){super();if(node===form)this.append('reason','Spoiled after customer return');}}
+   vi.stubGlobal('FormData',ActualFields);
+   Reflect.apply(action.props.onSubmit as (event:unknown)=>unknown,undefined,[{currentTarget:form,preventDefault:vi.fn()}]);
+   await vi.waitFor(()=>expect(requests).toHaveLength(1));
+   expect(JSON.parse(String(requests[0].body))).toEqual({id:'frozen-food',expectedVersion:7,reason:'Spoiled after customer return'});
+  }
+ }finally{mounted.close();}
 });

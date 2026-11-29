@@ -4,21 +4,20 @@
 //! Commerce/Inventory stock and PMS room-charge facts are explicit ports; no
 //! cross-owner SQL is constructed here.
 #![allow(clippy::too_many_arguments)]
-use crate::domain::service_policy::{PosRefundChargeBasis, PosSaleCharge, PosServiceChargeAmounts, PosServicePolicy, refund_service_charge};
-use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput};
 use crate::domain::commands::{
     AccountingApproveInput, CashApproveInput, CatalogSaveInput, PaymentCancelTransferInput,
     PaymentCreateInput, PaymentVerifyTransferInput, PosAcknowledgement, PosActor,
     PosBankTransaction, PosCashMovement, PosCatalogSnapshot, PosCommand, PosCommandInput,
     PosConsumptionPart, PosFulfillment, PosFulfillmentInsert, PosFulfillmentReturnFacts,
     PosFulfillmentSplitFacts, PosFulfillmentStock, PosInvoiceAllocation,
-    PosInvoiceAllocationRequest, PosInvoiceRequest, PosInvoiceLine, PosJournalLine, PosJournalRequest, PosLine,
-    PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineOptionsUpdate, PosLineSplitRow,
-    PosOperation, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt, PosReceiptRequest,
-    PosRefund, PosRefundDetail, PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult,
-    PosReturnPart, PosSale, PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift,
-    PosStockRow, RefundApproveInput, RefundRejectInput, RefundRequestInput, RegisterSaveInput,
-    SaleAddInput, SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
+    PosInvoiceAllocationRequest, PosInvoiceLine, PosInvoiceRequest, PosJournalLine,
+    PosJournalRequest, PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert,
+    PosLineOptionsUpdate, PosLineSplitRow, PosOperation, PosPayment, PosPaymentInsert,
+    PosPaymentRefundRow, PosReceipt, PosReceiptRequest, PosRefund, PosRefundDetail,
+    PosRefundLineRow, PosRefundPaymentRequest, PosRegister, PosResult, PosReturnPart, PosSale,
+    PosSaleMoneyRequest, PosSettings, PosSettledPayment, PosShift, PosStockRow, RefundApproveInput,
+    RefundRejectInput, RefundRequestInput, RegisterSaveInput, SaleAddInput,
+    SaleApproveDiscountInput, SaleCreateInput, SaleCustomerInput, SaleDiscountInput,
     SaleMergeInput, SaleMoveTableInput, SaleRemoveInput, SaleSplitInput, SaleUpdateLineInput,
     SaleVersionInput, SettingsOperationsInput, SettingsSaveInput, SettingsSchedulesInput,
     ShiftCloseInput, ShiftOpenInput, ShiftReviewInput, TableCreateInput,
@@ -26,8 +25,14 @@ use crate::domain::commands::{
     not_found, parse_receipt_result, period_closed, request_invalid, setup_required,
     source_invalid, valid_uuid, version_conflict,
 };
+use crate::domain::commands::{KitchenInput, PosFulfillmentReservation, PosKitchenFulfillment};
 use crate::domain::commands::{PosCatalogProduct, PosSaleDocumentRequest};
+use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput};
 use crate::domain::options::{apply_modifiers_to_recipe, select_modifiers_with_policy};
+use crate::domain::service_policy::{
+    PosRefundChargeBasis, PosSaleCharge, PosServiceChargeAmounts, PosServicePolicy,
+    refund_service_charge,
+};
 use erpx_platform_shared_server::public::RecordId;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use std::future::Future;
@@ -38,6 +43,41 @@ pub type PosFuture<'a, T, E = BusinessError> =
 pub trait PosCommandRepository: Send {
     type Error: From<BusinessError> + Send;
 
+    fn kitchen_fulfillment<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        id: &'a str,
+    ) -> PosFuture<'a, Option<PosKitchenFulfillment>, Self::Error> {
+        let _ = (company, id);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn fulfillment_reservations<'a>(
+        &'a mut self,
+        id: &'a str,
+    ) -> PosFuture<'a, Vec<PosFulfillmentReservation>, Self::Error> {
+        let _ = id;
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn transition_kitchen<'a>(
+        &'a mut self,
+        f: &'a PosKitchenFulfillment,
+        state: &'a str,
+        cost: i64,
+        reserved: bool,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (f, state, cost, reserved);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn insert_kitchen_stock_move<'a>(
+        &'a mut self,
+        id: &'a str,
+        f: &'a PosKitchenFulfillment,
+        part: &'a PosConsumptionPart,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (id, f, part, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
     fn digest<'a>(&'a mut self, value: &'a str) -> PosFuture<'a, String, Self::Error>;
     fn receipt<'a>(&'a mut self, key: &'a str) -> PosFuture<'a, Option<PosReceipt>, Self::Error>;
     fn insert_receipt<'a>(
@@ -93,26 +133,95 @@ pub trait PosCommandRepository: Send {
             .into())
         })
     }
-    fn save_service_policy<'a>(&'a mut self, company:&'a CompanyId, input:&'a SettingsServicePolicyInput, actor:&'a PosActor) -> PosFuture<'a,bool,Self::Error> {
-        let _=(company,input,actor);Box::pin(async {Err(BusinessError::new(FailureKind::Unavailable,"POS_SERVICE_POLICY_UNAVAILABLE","Company pricing policy is unavailable.").into())})
+    fn save_service_policy<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        input: &'a SettingsServicePolicyInput,
+        actor: &'a PosActor,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (company, input, actor);
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_SERVICE_POLICY_UNAVAILABLE",
+                "Company pricing policy is unavailable.",
+            )
+            .into())
+        })
     }
-    fn invoice_menu_lines<'a>(&'a mut self, sale_id:&'a str, revenue_account:&'a str)->PosFuture<'a,Vec<PosInvoiceLine>,Self::Error>{
-        let _=(sale_id,revenue_account);Box::pin(async {Ok(Vec::new())})
+    fn invoice_menu_lines<'a>(
+        &'a mut self,
+        sale_id: &'a str,
+        revenue_account: &'a str,
+    ) -> PosFuture<'a, Vec<PosInvoiceLine>, Self::Error> {
+        let _ = (sale_id, revenue_account);
+        Box::pin(async { Ok(Vec::new()) })
     }
-    fn service_policy<'a>(&'a mut self, company:&'a CompanyId)->PosFuture<'a,PosServicePolicy,Self::Error>{let _=company;Box::pin(async{Ok(PosServicePolicy::default())})}
-    fn sale_charge<'a>(&'a mut self, sale_id:&'a str) -> PosFuture<'a,Option<PosSaleCharge>,Self::Error> {
-        let _=sale_id;Box::pin(async {Ok(None)})
+    fn service_policy<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+    ) -> PosFuture<'a, PosServicePolicy, Self::Error> {
+        let _ = company;
+        Box::pin(async { Ok(PosServicePolicy::default()) })
     }
-    fn set_sale_guests<'a>(&'a mut self, input:&'a SaleGuestsInput, now:TimestampMillis) -> PosFuture<'a,bool,Self::Error> {
-        let _=(input,now);Box::pin(async {Err(BusinessError::new(FailureKind::Unavailable,"POS_GUESTS_UNAVAILABLE","Guest count changes are unavailable.").into())})
+    fn sale_charge<'a>(
+        &'a mut self,
+        sale_id: &'a str,
+    ) -> PosFuture<'a, Option<PosSaleCharge>, Self::Error> {
+        let _ = sale_id;
+        Box::pin(async { Ok(None) })
     }
-    fn refund_charge_basis<'a>(&'a mut self, sale_id:&'a str)->PosFuture<'a,Option<PosRefundChargeBasis>,Self::Error>{
-        let _=sale_id;Box::pin(async {Ok(None)})
+    fn set_sale_guests<'a>(
+        &'a mut self,
+        input: &'a SaleGuestsInput,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, bool, Self::Error> {
+        let _ = (input, now);
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_GUESTS_UNAVAILABLE",
+                "Guest count changes are unavailable.",
+            )
+            .into())
+        })
     }
-    fn save_refund_charge<'a>(&'a mut self, refund_id:&'a str, sale_id:&'a str, amounts:&'a PosServiceChargeAmounts, now:TimestampMillis)->PosFuture<'a,(),Self::Error>{
-        let _=(refund_id,sale_id,now);let positive=amounts.total_minor!=0;Box::pin(async move{if positive{Err(BusinessError::new(FailureKind::Unavailable,"POS_REFUND_CHARGE_UNAVAILABLE","The gratuity refund source is unavailable.").into())}else{Ok(())}})
+    fn refund_charge_basis<'a>(
+        &'a mut self,
+        sale_id: &'a str,
+    ) -> PosFuture<'a, Option<PosRefundChargeBasis>, Self::Error> {
+        let _ = sale_id;
+        Box::pin(async { Ok(None) })
     }
-    fn refund_charge<'a>(&'a mut self, refund_id:&'a str)->PosFuture<'a,Option<(PosServiceChargeAmounts,String)>,Self::Error>{let _=refund_id;Box::pin(async{Ok(None)})}
+    fn save_refund_charge<'a>(
+        &'a mut self,
+        refund_id: &'a str,
+        sale_id: &'a str,
+        amounts: &'a PosServiceChargeAmounts,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (refund_id, sale_id, now);
+        let positive = amounts.total_minor != 0;
+        Box::pin(async move {
+            if positive {
+                Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "POS_REFUND_CHARGE_UNAVAILABLE",
+                    "The gratuity refund source is unavailable.",
+                )
+                .into())
+            } else {
+                Ok(())
+            }
+        })
+    }
+    fn refund_charge<'a>(
+        &'a mut self,
+        refund_id: &'a str,
+    ) -> PosFuture<'a, Option<(PosServiceChargeAmounts, String)>, Self::Error> {
+        let _ = refund_id;
+        Box::pin(async { Ok(None) })
+    }
     fn same_person<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -671,8 +780,20 @@ pub trait PosCommandRepository: Send {
 }
 
 pub trait PosFinancePort: Send {
-    fn validate_service_policy_account<'a>(&'a mut self, company:&'a CompanyId, chart:&'a str, currency:&'a str, account:&'a str)->PosFuture<'a,()> {
-        let _=(company,chart,currency,account);Box::pin(async{Err(BusinessError::invalid("POS_POLICY_FINANCE_SOURCE_REQUIRED","The gratuity revenue account needs Finance validation."))})
+    fn validate_service_policy_account<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        chart: &'a str,
+        currency: &'a str,
+        account: &'a str,
+    ) -> PosFuture<'a, ()> {
+        let _ = (company, chart, currency, account);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_POLICY_FINANCE_SOURCE_REQUIRED",
+                "The gratuity revenue account needs Finance validation.",
+            ))
+        })
     }
     /// Validate the exact Company/chart/accounts and Commerce currency snapshot
     /// prepared by composition on the command transaction.
@@ -779,6 +900,21 @@ pub trait PosInventoryPort: Send {
     }
     /// Queue the precise Inventory consumption facts and return the snapshot
     /// cost the owner transaction must reproduce exactly.
+    fn require_consumption_date<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        parts: &'a [PosConsumptionPart],
+        date: &'a str,
+    ) -> PosFuture<'a, ()> {
+        let _ = (company, parts, date);
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_INVENTORY_DATE_REQUIRED",
+                "The Inventory movement date source is required.",
+            ))
+        })
+    }
     fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64>;
     /// Queue the exact Inventory return facts for a restocked refund line.
     fn queue_return<'a>(&'a mut self, parts: &'a [PosReturnPart]) -> PosFuture<'a, ()>;
@@ -1031,9 +1167,14 @@ where
     O: PosOrganizationPort,
 {
     match command.operation {
-        PosOperation::SettingsSave | PosOperation::AccountingPrepare | PosOperation::SettingsServicePolicy => {
-            actor.require_accounting_prepare(now)?
+        PosOperation::KitchenStart | PosOperation::KitchenReady => actor.require_kitchen(now)?,
+        PosOperation::KitchenCancel => {
+            actor.require_kitchen(now)?;
+            actor.require_approve(now)?;
         }
+        PosOperation::SettingsSave
+        | PosOperation::AccountingPrepare
+        | PosOperation::SettingsServicePolicy => actor.require_accounting_prepare(now)?,
         PosOperation::AccountingApprove => actor.require_accounting_approve(now)?,
         PosOperation::PaymentVerifyTransfer => actor.require_finance_approve(now)?,
         PosOperation::ShiftReview
@@ -1068,6 +1209,20 @@ where
         return Ok(result);
     }
     let result = match &command.input {
+        PosCommandInput::Kitchen(input) => {
+            kitchen(
+                actor,
+                command.operation,
+                input,
+                stock,
+                repository,
+                finance,
+                inventory,
+                hospitality,
+                now,
+            )
+            .await?
+        }
         PosCommandInput::ShiftOpen(input) => {
             shift_open(actor, input, repository, finance, hospitality, now).await?
         }
@@ -1151,16 +1306,14 @@ where
             )
         }
         PosCommandInput::SettingsServicePolicy(input) => {
-            settings_service_policy(actor,input,repository,finance).await?
+            settings_service_policy(actor, input, repository, finance).await?
         }
-        PosCommandInput::SaleGuests(input) => {
-            sale_guests(actor,input,repository,now).await?
-        }
+        PosCommandInput::SaleGuests(input) => sale_guests(actor, input, repository, now).await?,
         PosCommandInput::SettingsOperations(input) => {
             settings_operations(actor, input, repository).await?
         }
         PosCommandInput::AccountingApprove(input) => {
-            accounting_approve(actor, input, repository,finance).await?
+            accounting_approve(actor, input, repository, finance).await?
         }
         PosCommandInput::TableCreate(input) => table_create(actor, input, repository).await?,
         PosCommandInput::SaleApproveDiscount(input) => {
@@ -1542,7 +1695,7 @@ where
     if !settings.enabled {
         return Err(conflict("POS_DISABLED", "New transactions are temporarily paused.").into());
     }
-    validate_current_service_policy(actor,&settings,repository,finance).await?;
+    validate_current_service_policy(actor, &settings, repository, finance).await?;
     if let Some(currency) = &input.currency
         && currency != &settings.currency
     {
@@ -1647,35 +1800,111 @@ where
     Ok(PosResult::new(id, None))
 }
 
-async fn validate_current_service_policy<R:PosCommandRepository,F:PosFinancePort>(actor:&PosActor,settings:&PosSettings,repository:&mut R,finance:&mut F)->Result<(),R::Error>{
-    let policy=repository.service_policy(&actor.company_id).await?;
+async fn validate_current_service_policy<R: PosCommandRepository, F: PosFinancePort>(
+    actor: &PosActor,
+    settings: &PosSettings,
+    repository: &mut R,
+    finance: &mut F,
+) -> Result<(), R::Error> {
+    let policy = repository.service_policy(&actor.company_id).await?;
     if policy.enabled {
-        let account=policy.revenue_account_id.as_deref().ok_or_else(source_invalid)?;
-        if account==sale_accounts(settings)?.revenue {return Err(request_invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Mandatory gratuity requires a separate revenue account.").into());}
-        finance.validate_service_policy_account(&actor.company_id,&settings_chart_id(settings)?,&settings.currency,account).await.map_err(R::Error::from)?;
+        let account = policy
+            .revenue_account_id
+            .as_deref()
+            .ok_or_else(source_invalid)?;
+        if account == sale_accounts(settings)?.revenue {
+            return Err(request_invalid(
+                "POS_SERVICE_CHARGE_ACCOUNT_INVALID",
+                "Mandatory gratuity requires a separate revenue account.",
+            )
+            .into());
+        }
+        finance
+            .validate_service_policy_account(
+                &actor.company_id,
+                &settings_chart_id(settings)?,
+                &settings.currency,
+                account,
+            )
+            .await
+            .map_err(R::Error::from)?;
     }
     Ok(())
 }
 
-async fn settings_service_policy<R:PosCommandRepository,F:PosFinancePort>(actor:&PosActor,input:&SettingsServicePolicyInput,repository:&mut R,finance:&mut F)->Result<PosResult,R::Error>{
+async fn settings_service_policy<R: PosCommandRepository, F: PosFinancePort>(
+    actor: &PosActor,
+    input: &SettingsServicePolicyInput,
+    repository: &mut R,
+    finance: &mut F,
+) -> Result<PosResult, R::Error> {
     actor.require_company_settings()?;
-    let settings=repository.settings(&actor.company_id).await?.ok_or_else(setup_required)?;
-    version_matches(settings.version,input.expected_version)?;
+    let settings = repository
+        .settings(&actor.company_id)
+        .await?
+        .ok_or_else(setup_required)?;
+    version_matches(settings.version, input.expected_version)?;
     input.policy.validate()?;
     if input.policy.enabled {
-        let account=input.policy.revenue_account_id.as_deref().ok_or_else(source_invalid)?;
-        if account==sale_accounts(&settings)?.revenue {return Err(request_invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Choose a separate reviewed revenue account for mandatory gratuity.").into());}
-        finance.validate_service_policy_account(&actor.company_id,&settings_chart_id(&settings)?,&settings.currency,account).await.map_err(R::Error::from)?;
+        let account = input
+            .policy
+            .revenue_account_id
+            .as_deref()
+            .ok_or_else(source_invalid)?;
+        if account == sale_accounts(&settings)?.revenue {
+            return Err(request_invalid(
+                "POS_SERVICE_CHARGE_ACCOUNT_INVALID",
+                "Choose a separate reviewed revenue account for mandatory gratuity.",
+            )
+            .into());
+        }
+        finance
+            .validate_service_policy_account(
+                &actor.company_id,
+                &settings_chart_id(&settings)?,
+                &settings.currency,
+                account,
+            )
+            .await
+            .map_err(R::Error::from)?;
     }
-    if !repository.save_service_policy(&actor.company_id,input,actor).await? {return Err(version_conflict().into());}
-    Ok(PosResult::new(actor.company_id.as_str().to_owned(),Some(input.expected_version+1)).acknowledged(PosAcknowledgement::Prepared))
+    if !repository
+        .save_service_policy(&actor.company_id, input, actor)
+        .await?
+    {
+        return Err(version_conflict().into());
+    }
+    Ok(PosResult::new(
+        actor.company_id.as_str().to_owned(),
+        Some(input.expected_version + 1),
+    )
+    .acknowledged(PosAcknowledgement::Prepared))
 }
-async fn sale_guests<R:PosCommandRepository>(actor:&PosActor,input:&SaleGuestsInput,repository:&mut R,now:TimestampMillis)->Result<PosResult,R::Error>{
-    let sale=repository.sale(&actor.company_id,&input.id).await?.ok_or_else(not_found)?;
-    scope_sale(actor,&sale)?;version_matches(sale.version,input.expected_version)?;
-    if !["open","held"].contains(&sale.state.as_str())||repository.payment_started(&sale.id).await? {return Err(conflict("POS_PAYMENT_STARTED","Guest count is locked after payment starts.").into());}
-    if !repository.set_sale_guests(input,now).await? {return Err(version_conflict().into());}
-    Ok(PosResult::new(sale.id,Some(input.expected_version+1)))
+async fn sale_guests<R: PosCommandRepository>(
+    actor: &PosActor,
+    input: &SaleGuestsInput,
+    repository: &mut R,
+    now: TimestampMillis,
+) -> Result<PosResult, R::Error> {
+    let sale = repository
+        .sale(&actor.company_id, &input.id)
+        .await?
+        .ok_or_else(not_found)?;
+    scope_sale(actor, &sale)?;
+    version_matches(sale.version, input.expected_version)?;
+    if !["open", "held"].contains(&sale.state.as_str())
+        || repository.payment_started(&sale.id).await?
+    {
+        return Err(conflict(
+            "POS_PAYMENT_STARTED",
+            "Guest count is locked after payment starts.",
+        )
+        .into());
+    }
+    if !repository.set_sale_guests(input, now).await? {
+        return Err(version_conflict().into());
+    }
+    Ok(PosResult::new(sale.id, Some(input.expected_version + 1)))
 }
 
 async fn sale_version<R>(
@@ -1874,13 +2103,20 @@ where
     }
     let charge = if !advance {
         match repository.refund_charge_basis(&sale.id).await? {
-            Some(source) => Some(refund_service_charge(&source, amount-tax)?),
+            Some(source) => Some(refund_service_charge(&source, amount - tax)?),
             None => None,
         }
-    } else { None };
+    } else {
+        None
+    };
     if let Some(charge) = &charge {
-        amount=amount.checked_add(charge.total_minor).filter(|v|*v<=9_007_199_254_740_991).ok_or_else(source_invalid)?;
-        tax=tax.checked_add(charge.tax_minor).ok_or_else(source_invalid)?;
+        amount = amount
+            .checked_add(charge.total_minor)
+            .filter(|v| *v <= 9_007_199_254_740_991)
+            .ok_or_else(source_invalid)?;
+        tax = tax
+            .checked_add(charge.tax_minor)
+            .ok_or_else(source_invalid)?;
     }
     let id = repository.new_id().await?;
     if !valid_uuid(&id) {
@@ -1901,7 +2137,11 @@ where
             now,
         )
         .await?;
-    if let Some(charge)=charge { repository.save_refund_charge(&id,&sale.id,&charge,now).await?; }
+    if let Some(charge) = charge {
+        repository
+            .save_refund_charge(&id, &sale.id, &charge, now)
+            .await?;
+    }
     Ok(PosResult::new(id, None))
 }
 
@@ -2056,12 +2296,30 @@ async fn settings_save<R: PosCommandRepository, F: PosFinancePort>(
         return Err(version_conflict().into());
     }
     finance.validate_settings(&actor.company_id, input).await?;
-    let policy=repository.service_policy(&actor.company_id).await?;
+    let policy = repository.service_policy(&actor.company_id).await?;
     if policy.enabled {
-        let account=policy.revenue_account_id.as_deref().ok_or_else(source_invalid)?;
-        let accounts:serde_json::Value=serde_json::from_str(&input.accounts_json).map_err(|_|source_invalid())?;
-        if accounts["revenue"].as_str()==Some(account){return Err(request_invalid("POS_SERVICE_CHARGE_ACCOUNT_INVALID","Mandatory gratuity requires a separate revenue account.").into());}
-        finance.validate_service_policy_account(&actor.company_id,accounts["chartId"].as_str().ok_or_else(source_invalid)?,&input.currency,account).await.map_err(R::Error::from)?;
+        let account = policy
+            .revenue_account_id
+            .as_deref()
+            .ok_or_else(source_invalid)?;
+        let accounts: serde_json::Value =
+            serde_json::from_str(&input.accounts_json).map_err(|_| source_invalid())?;
+        if accounts["revenue"].as_str() == Some(account) {
+            return Err(request_invalid(
+                "POS_SERVICE_CHARGE_ACCOUNT_INVALID",
+                "Mandatory gratuity requires a separate revenue account.",
+            )
+            .into());
+        }
+        finance
+            .validate_service_policy_account(
+                &actor.company_id,
+                accounts["chartId"].as_str().ok_or_else(source_invalid)?,
+                &input.currency,
+                account,
+            )
+            .await
+            .map_err(R::Error::from)?;
     }
 
     let configure = actor
@@ -2123,7 +2381,7 @@ where
     ))
 }
 
-async fn accounting_approve<R,F>(
+async fn accounting_approve<R, F>(
     actor: &PosActor,
     input: &AccountingApproveInput,
     repository: &mut R,
@@ -2150,7 +2408,7 @@ where
     {
         return Err(independent_review().into());
     }
-    validate_current_service_policy(actor,&settings,repository,finance).await?;
+    validate_current_service_policy(actor, &settings, repository, finance).await?;
     if !repository
         .approve_accounting(
             &actor.company_id,
@@ -2372,7 +2630,7 @@ where
         )
         .into());
     }
-    let policy=repository.sale_charge(&sale.id).await?.map(|c|c.policy);
+    let policy = repository.sale_charge(&sale.id).await?.map(|c| c.policy);
     let modifiers = select_modifiers_with_policy(
         &product.modifiers_json,
         &input.modifier_ids,
@@ -2407,7 +2665,7 @@ where
         "recipe" => recipe_parts(&product.recipe_json)?,
         _ => Vec::new(),
     };
-    let recipe=apply_modifiers_to_recipe(recipe,&modifiers)?;
+    let recipe = apply_modifiers_to_recipe(recipe, &modifiers)?;
     let register = repository
         .register(&actor.company_id, &sale.register_id)
         .await?
@@ -2546,7 +2804,7 @@ where
             )
             .into());
         }
-        let policy=repository.sale_charge(&sale.id).await?.map(|c|c.policy);
+        let policy = repository.sale_charge(&sale.id).await?.map(|c| c.policy);
         let modifiers = select_modifiers_with_policy(
             &product.modifiers_json,
             input.modifier_ids.as_deref().unwrap_or(&[]),
@@ -2576,7 +2834,7 @@ where
             "recipe" => recipe_parts(&product.recipe_json)?,
             _ => Vec::new(),
         };
-        let recipe=apply_modifiers_to_recipe(recipe,&modifiers)?;
+        let recipe = apply_modifiers_to_recipe(recipe, &modifiers)?;
         let modifiers_json = serde_json::to_string(
             &modifiers
                 .iter()
@@ -2892,9 +3150,9 @@ where
         )
         .into());
     }
-    let source_policy=repository.sale_charge(&source.id).await?.map(|c|c.policy);
-    let target_policy=repository.sale_charge(&target.id).await?.map(|c|c.policy);
-    if source_policy!=target_policy || source.service_mode!=target.service_mode {
+    let source_policy = repository.sale_charge(&source.id).await?.map(|c| c.policy);
+    let target_policy = repository.sale_charge(&target.id).await?.map(|c| c.policy);
+    if source_policy != target_policy || source.service_mode != target.service_mode {
         return Err(conflict("POS_MERGE_POLICY_CHANGED","These bills use different captured pricing policies or service modes. Close them separately.").into());
     }
     repository.move_lines(&target.id, &source.id).await?;
@@ -3037,27 +3295,331 @@ fn ingredients(
     };
     let value: serde_json::Value = serde_json::from_str(recipe_json).map_err(|_| invalid())?;
     let parts = value.as_array().ok_or_else(invalid)?;
-    parts
-        .iter()
-        .map(|part| {
-            let product_id = part
-                .get("productId")
-                .and_then(|value| value.as_str())
-                .filter(|value| !value.is_empty() && value.len() <= 128)
-                .ok_or_else(invalid)?
-                .to_owned();
-            let base = part
-                .get("quantityMilli")
-                .and_then(|value| value.as_i64())
-                .filter(|value| *value > 0)
-                .ok_or_else(invalid)?;
+    if quantity_milli <= 0 || parts.len() > 1000 {
+        return Err(invalid());
+    }
+    // Combine base and modifier ingredients before scaling and rounding once.
+    let mut combined = std::collections::BTreeMap::<String, i64>::new();
+    for part in parts {
+        let id = part
+            .get("productId")
+            .and_then(serde_json::Value::as_str)
+            .filter(|v| !v.is_empty() && v.len() <= 128)
+            .ok_or_else(invalid)?;
+        let base = part
+            .get("quantityMilli")
+            .and_then(serde_json::Value::as_i64)
+            .filter(|v| *v > 0)
+            .ok_or_else(invalid)?;
+        let total = combined.entry(id.to_owned()).or_default();
+        *total = total.checked_add(base).ok_or_else(invalid)?;
+    }
+    combined
+        .into_iter()
+        .map(|(id, base)| {
             let quantity = scaled(base, quantity_milli, 1000)?;
             if quantity <= 0 {
                 return Err(invalid());
             }
-            Ok((product_id, quantity))
+            Ok((id, quantity))
         })
         .collect()
+}
+
+/// A strict one-hop transition. Frozen recipe quantities concern food, never guests.
+async fn kitchen<R, F, I, H>(
+    actor: &PosActor,
+    operation: PosOperation,
+    input: &KitchenInput,
+    stock: Option<&[PosStockRow]>,
+    repository: &mut R,
+    finance: &mut F,
+    inventory: &mut I,
+    hospitality: &mut H,
+    now: TimestampMillis,
+) -> Result<PosResult, R::Error>
+where
+    R: PosCommandRepository,
+    F: PosFinancePort,
+    I: PosInventoryPort,
+    H: PosHospitalityPort,
+{
+    let f = repository
+        .kitchen_fulfillment(&actor.company_id, &input.id)
+        .await?
+        .ok_or_else(not_found)?;
+    if f.company_id != actor.company_id.as_str()
+        || actor
+            .branch_id
+            .as_ref()
+            .is_some_and(|b| b.as_str() != f.branch_id)
+    {
+        return Err(not_found().into());
+    }
+    version_matches(f.version, input.expected_version)?;
+    if f.kind != "recipe" {
+        return Err(
+            request_invalid("POS_KITCHEN_ITEM", "This item is not a prepared food item.").into(),
+        );
+    }
+    for property in &f.property_ids {
+        if !hospitality
+            .hotel_day_open(&actor.company_id, property, &f.branch_id, &f.business_date)
+            .await
+            .map_err(R::Error::from)?
+        {
+            return Err(day_closed().into());
+        }
+    }
+    if !repository
+        .day_writable(&actor.company_id, &f.branch_id, &f.business_date)
+        .await?
+    {
+        return Err(day_closed().into());
+    }
+    let target = match (operation, f.state.as_str()) {
+        (PosOperation::KitchenSend, "draft") => "queued",
+        (PosOperation::KitchenStart, "queued") => "preparing",
+        (PosOperation::KitchenReady, "preparing") => "ready",
+        (PosOperation::KitchenDeliver, "ready") => "delivered",
+        (PosOperation::KitchenCancel, "draft" | "queued" | "preparing" | "ready" | "delivered") => {
+            "cancelled"
+        }
+        _ => {
+            return Err(conflict(
+                "POS_KITCHEN_TRANSITION",
+                "Kitchen status changed. Refresh the item.",
+            )
+            .into());
+        }
+    };
+    let mut cost = f.cost_minor;
+    if cost < 0 {
+        return Err(source_invalid().into());
+    }
+    let mut journal: Option<(&str, &str, &str, String)> = None;
+    if matches!(
+        operation,
+        PosOperation::KitchenSend | PosOperation::KitchenStart
+    ) {
+        let required = ingredients(&f.recipe_json, f.quantity_milli)?;
+        if required.is_empty() {
+            return Err(request_invalid(
+                "POS_KITCHEN_ITEM",
+                "This prepared item needs an ingredient recipe.",
+            )
+            .into());
+        }
+        let own = repository.fulfillment_reservations(&f.id).await?;
+        if f.reserved {
+            if own.len() != required.len()
+                || required.iter().any(|(id, qty)| {
+                    !own.iter().any(|r| {
+                        r.warehouse_id == f.warehouse_id
+                            && r.product_id == *id
+                            && r.quantity_milli == *qty
+                    })
+                })
+            {
+                return Err(conflict(
+                    "POS_STOCK_CHANGED",
+                    "The ingredient reservation changed. Review this item.",
+                )
+                .into());
+            }
+        } else if !own.is_empty() || operation == PosOperation::KitchenStart {
+            return Err(conflict(
+                "POS_STOCK_CHANGED",
+                "The ingredient reservation is unavailable.",
+            )
+            .into());
+        }
+        let mut consumption = Vec::new();
+        let mut new_cost = 0i64;
+        for (product, qty) in required {
+            let row = stock
+                .unwrap_or(&[])
+                .iter()
+                .find(|r| r.warehouse_id == f.warehouse_id && r.product_id == product)
+                .ok_or_else(|| {
+                    conflict(
+                        "POS_STOCK_UNAVAILABLE",
+                        "Insufficient ingredients for this item.",
+                    )
+                })?;
+            let own_qty = if f.reserved { qty } else { 0 };
+            if row.quantity_milli <= 0
+                || row.value_minor < 0
+                || row.reserved_milli < own_qty
+                || row
+                    .quantity_milli
+                    .saturating_sub(row.reserved_milli - own_qty)
+                    < qty
+            {
+                return Err(conflict(
+                    "POS_STOCK_UNAVAILABLE",
+                    "Insufficient ingredients for this item.",
+                )
+                .into());
+            }
+            if operation == PosOperation::KitchenSend {
+                if !f.reserved {
+                    repository
+                        .reserve_stock(&f.id, &f.warehouse_id, &product, qty)
+                        .await?;
+                }
+            } else {
+                let value = if row.quantity_milli == qty {
+                    row.value_minor
+                } else {
+                    scaled(row.value_minor, qty, row.quantity_milli)?
+                };
+                new_cost = new_cost.checked_add(value).ok_or_else(source_invalid)?;
+                consumption.push(PosConsumptionPart {
+                    fulfillment_id: f.id.clone(),
+                    warehouse_id: f.warehouse_id.clone(),
+                    product_id: product,
+                    quantity_milli: qty,
+                    expected_value_minor: value,
+                });
+            }
+        }
+        if operation == PosOperation::KitchenStart {
+            inventory
+                .require_consumption_date(&actor.company_id, &consumption, &f.business_date)
+                .await
+                .map_err(R::Error::from)?;
+            if inventory
+                .queue_consumption(&consumption)
+                .await
+                .map_err(R::Error::from)?
+                != new_cost
+            {
+                return Err(conflict(
+                    "POS_STOCK_CHANGED",
+                    "Stock valuation changed. Review the item.",
+                )
+                .into());
+            }
+            // Release only this fulfillment's rows before the real Inventory owner
+            // consumes stock, within the same serializable unit and rollback boundary.
+            repository.delete_reservations(&f.id).await?;
+            for part in &consumption {
+                let id = repository.new_id().await?;
+                if !valid_uuid(&id) {
+                    return Err(source_invalid().into());
+                }
+                repository
+                    .insert_kitchen_stock_move(&id, &f, part, now)
+                    .await?;
+            }
+            cost = new_cost;
+            journal = Some(("consume", "wip", "inventory", f.business_date.clone()));
+        }
+    }
+    if operation == PosOperation::KitchenDeliver {
+        journal = Some((
+            "deliver",
+            "cogs",
+            "wip",
+            repository.business_date(&actor.company_id, now).await?,
+        ));
+    }
+    if operation == PosOperation::KitchenCancel {
+        if input.reason.as_ref().is_none_or(|v| v.trim().len() < 3) {
+            return Err(
+                request_invalid("POS_REASON_REQUIRED", "Enter the cancellation reason.").into(),
+            );
+        }
+        if f.paid_unreturned {
+            return Err(conflict(
+                "POS_REFUND_REQUIRED",
+                "Refund the paid food item before cancelling it.",
+            )
+            .into());
+        }
+        if matches!(f.state.as_str(), "preparing" | "ready" | "delivered") {
+            for user in f.creator_ids.iter().chain(f.starter_id.iter()) {
+                if repository
+                    .same_person(&actor.company_id, user, actor.user_id.as_str())
+                    .await?
+                {
+                    return Err(independent_review().into());
+                }
+            }
+            journal = Some((
+                "waste",
+                "waste",
+                if f.state == "delivered" {
+                    "cogs"
+                } else {
+                    "wip"
+                },
+                repository.business_date(&actor.company_id, now).await?,
+            ));
+        }
+        repository.delete_reservations(&f.id).await?;
+    }
+    if let Some((source, debit, credit, date)) = journal {
+        if cost > 0 {
+            let accounts: serde_json::Value =
+                serde_json::from_str(&f.accounts_json).map_err(|_| source_invalid())?;
+            let account = |key: &str| {
+                accounts
+                    .get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+                    .ok_or_else(source_invalid)
+            };
+            finance
+                .open_period(&actor.company_id, &date)
+                .await
+                .map_err(R::Error::from)?;
+            finance
+                .post_journal(&PosJournalRequest {
+                    company_id: actor.company_id.clone(),
+                    branch_id: Some(
+                        RecordId::new(f.branch_id.as_str()).map_err(|_| source_invalid())?,
+                    ),
+                    chart_id: account("chartId")?,
+                    currency: f.currency.clone(),
+                    business_date: date,
+                    source_key: format!("{source}:{}", f.id),
+                    source_id: f.id.clone(),
+                    actor_id: actor.user_id.clone(),
+                    lines: vec![
+                        PosJournalLine {
+                            account_id: account(debit)?,
+                            debit: cost,
+                            credit: 0,
+                        },
+                        PosJournalLine {
+                            account_id: account(credit)?,
+                            debit: 0,
+                            credit: cost,
+                        },
+                    ],
+                    now,
+                })
+                .await
+                .map_err(R::Error::from)?;
+        }
+    }
+    let reserved = target == "queued";
+    if !repository
+        .transition_kitchen(&f, target, cost, reserved)
+        .await?
+    {
+        return Err(version_conflict().into());
+    }
+    Ok(
+        PosResult::new(f.id, Some(input.expected_version + 1)).acknowledged(
+            PosAcknowledgement::KitchenTransition {
+                state: target.to_owned(),
+            },
+        ),
+    )
 }
 
 async fn payment_create<R, F>(
@@ -3093,7 +3655,7 @@ where
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
-    settings.accounts_json=sale.accounts_json.clone();
+    settings.accounts_json = sale.accounts_json.clone();
     if settings
         .accounting_approved_by
         .as_deref()
@@ -3165,7 +3727,13 @@ where
             )
             .into());
         }
-        if fulfillment.reserved {
+        if fulfillment.reserved
+            || (fulfillment.kind == "recipe"
+                && matches!(
+                    fulfillment.state.as_str(),
+                    "preparing" | "ready" | "delivered"
+                ))
+        {
             continue;
         }
         for (product_id, quantity) in
@@ -3363,7 +3931,7 @@ where
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
-    settings.accounts_json=sale.accounts_json.clone();
+    settings.accounts_json = sale.accounts_json.clone();
     finance
         .open_period(&actor.company_id, &sale.business_date)
         .await
@@ -3412,6 +3980,27 @@ where
             continue;
         }
         let parts = ingredients(&fulfillment.recipe_json, fulfillment.quantity_milli)?;
+        let own = if fulfillment.reserved {
+            repository.fulfillment_reservations(&fulfillment.id).await?
+        } else {
+            Vec::new()
+        };
+        if fulfillment.reserved
+            && (own.len() != parts.len()
+                || parts.iter().any(|(id, qty)| {
+                    !own.iter().any(|r| {
+                        r.warehouse_id == fulfillment.warehouse_id
+                            && r.product_id == *id
+                            && r.quantity_milli == *qty
+                    })
+                }))
+        {
+            return Err(conflict(
+                "POS_STOCK_CHANGED",
+                "The bill's ingredient reservation changed.",
+            )
+            .into());
+        }
         let mut consumption = Vec::new();
         let mut cost = 0i64;
         for (product_id, quantity) in parts {
@@ -3423,7 +4012,13 @@ where
                         "Insufficient product or ingredients for this item.",
                     )
                 })?;
-            let available = quantity_total.saturating_sub(reserved);
+            let own_quantity = if fulfillment.reserved { quantity } else { 0 };
+            if reserved < own_quantity {
+                return Err(
+                    conflict("POS_STOCK_CHANGED", "The bill reservation is unavailable.").into(),
+                );
+            }
+            let available = quantity_total.saturating_sub(reserved - own_quantity);
             if available < quantity || quantity_total <= 0 || value < 0 {
                 return Err(conflict(
                     "POS_STOCK_UNAVAILABLE",
@@ -3440,7 +4035,7 @@ where
                 key,
                 (
                     quantity_total - quantity,
-                    reserved.saturating_sub(quantity),
+                    reserved - own_quantity,
                     value - part_value,
                 ),
             );
@@ -3530,9 +4125,13 @@ where
         return Err(source_invalid().into());
     }
     let journal_id = format!("journal-sale:{}", sale.id);
-    let charge=repository.sale_charge(&sale.id).await?;
-    let charge_net=charge.as_ref().map_or(0,|c|c.amounts.subtotal_minor);
-    let item_net=sale.subtotal_minor.checked_sub(charge_net).filter(|v|*v>=0).ok_or_else(source_invalid)?;
+    let charge = repository.sale_charge(&sale.id).await?;
+    let charge_net = charge.as_ref().map_or(0, |c| c.amounts.subtotal_minor);
+    let item_net = sale
+        .subtotal_minor
+        .checked_sub(charge_net)
+        .filter(|v| *v >= 0)
+        .ok_or_else(source_invalid)?;
     finance
         .post_journal(&PosJournalRequest {
             company_id: actor.company_id.clone(),
@@ -3556,10 +4155,17 @@ where
                         credit: item_net,
                     },
                 ];
-                if charge_net>0 {
-                    lines.push(PosJournalLine{account_id:charge.as_ref().and_then(|c|c.policy.revenue_account_id.clone()).ok_or_else(source_invalid)?,debit:0,credit:charge_net});
+                if charge_net > 0 {
+                    lines.push(PosJournalLine {
+                        account_id: charge
+                            .as_ref()
+                            .and_then(|c| c.policy.revenue_account_id.clone())
+                            .ok_or_else(source_invalid)?,
+                        debit: 0,
+                        credit: charge_net,
+                    });
                 }
-                lines.retain(|l|l.debit>0||l.credit>0);
+                lines.retain(|l| l.debit > 0 || l.credit > 0);
                 if sale.tax_minor > 0 {
                     lines.push(PosJournalLine {
                         account_id: accounts.output_tax.clone(),
@@ -3603,15 +4209,17 @@ where
             .await
             .map_err(R::Error::from)?;
     }
-    let mut invoice_lines=repository.invoice_menu_lines(&sale.id,&accounts.revenue).await?;
-    if let Some(charge)=&charge {
-        if charge.amounts.total_minor>0 {
+    let mut invoice_lines = repository
+        .invoice_menu_lines(&sale.id, &accounts.revenue)
+        .await?;
+    if let Some(charge) = &charge {
+        if charge.amounts.total_minor > 0 {
             invoice_lines.push(PosInvoiceLine{source_line_id:format!("charge:{}",sale.id),description:charge.label.clone(),quantity_milli:1000,unit_price_minor:if charge.policy.tax_inclusive{charge.amounts.total_minor}else{charge.amounts.subtotal_minor},tax_bps:charge.policy.tax_bps,subtotal_minor:charge.amounts.subtotal_minor,tax_minor:charge.amounts.tax_minor,account_id:charge.policy.revenue_account_id.clone().ok_or_else(source_invalid)?,source_snapshot:serde_json::json!({"kind":"pos_service_charge","saleId":sale.id,"policy":charge.policy,"guests":charge.guest_count,"baseMinor":charge.amounts.base_minor})});
         }
     }
     finance
         .record_invoice(&PosInvoiceRequest {
-            lines:invoice_lines,
+            lines: invoice_lines,
             invoice_id: invoice_id.clone(),
             company_id: actor.company_id.clone(),
             party_id: sale.party_id.clone(),
@@ -3765,7 +4373,7 @@ where
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
-    settings.accounts_json=sale.accounts_json.clone();
+    settings.accounts_json = sale.accounts_json.clone();
     let accounts = payment_accounts(&settings)?;
     finance
         .open_period(&actor.company_id, &sale.business_date)
@@ -4059,7 +4667,7 @@ where
         .settings(&actor.company_id)
         .await?
         .ok_or_else(setup_required)?;
-    settings.accounts_json=sale.accounts_json.clone();
+    settings.accounts_json = sale.accounts_json.clone();
     let accounts = refund_accounts(&settings)?;
     finance
         .open_period(&actor.company_id, &refund.accounting_date)
@@ -4205,13 +4813,32 @@ where
     } else {
         accounts.revenue.clone()
     };
-    let charge=repository.refund_charge(&refund.id).await?;
-    if refund.kind!="sale" && charge.is_some(){return Err(source_invalid().into());}
-    let charge_net=charge.as_ref().map_or(0,|(c,_)|c.subtotal_minor);
-    let item_net=(refund.amount_minor-refund.tax_minor).checked_sub(charge_net).filter(|v|*v>=0).ok_or_else(source_invalid)?;
+    let charge = repository.refund_charge(&refund.id).await?;
+    if refund.kind != "sale" && charge.is_some() {
+        return Err(source_invalid().into());
+    }
+    let charge_net = charge.as_ref().map_or(0, |(c, _)| c.subtotal_minor);
+    let item_net = (refund.amount_minor - refund.tax_minor)
+        .checked_sub(charge_net)
+        .filter(|v| *v >= 0)
+        .ok_or_else(source_invalid)?;
     let mut refund_lines = Vec::new();
-    if item_net>0 {refund_lines.push(PosJournalLine {account_id:credit,debit:item_net,credit:0});}
-    if let Some((amounts,account))=charge {if amounts.subtotal_minor>0 {refund_lines.push(PosJournalLine{account_id:account,debit:amounts.subtotal_minor,credit:0});}}
+    if item_net > 0 {
+        refund_lines.push(PosJournalLine {
+            account_id: credit,
+            debit: item_net,
+            credit: 0,
+        });
+    }
+    if let Some((amounts, account)) = charge {
+        if amounts.subtotal_minor > 0 {
+            refund_lines.push(PosJournalLine {
+                account_id: account,
+                debit: amounts.subtotal_minor,
+                credit: 0,
+            });
+        }
+    }
     if refund.tax_minor > 0 {
         refund_lines.push(PosJournalLine {
             account_id: accounts.output_tax.clone(),

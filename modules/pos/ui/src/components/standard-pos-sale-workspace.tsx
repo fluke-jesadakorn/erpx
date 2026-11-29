@@ -1055,6 +1055,19 @@ export function StandardPosSaleWorkspace({
                   {t("ส่งครัว", "Send to kitchen")}
                 </Button>
               )}
+              {line.kind === "recipe" && ["preparing","ready","delivered"].includes(s(line,"fulfillment_state")) && data.permissions["pos.kitchen"] && data.permissions["pos.approve"] && (sale?.state === "completed" ? n(line,"returned_milli") >= n(line,"quantity_milli") : paid === 0) && (
+                <FormDisclosure appearance="standard">
+                  <summary>{t("บันทึกอาหารเป็นของเสีย", "Record food waste")}</summary>
+                  <form onSubmit={event=>{
+                    const values=form(event);
+                    void send("kitchen.cancel",{id:line.fulfillment_id,expectedVersion:line.fulfillment_version,reason:String(values.get("reason")??"")},false,undefined,{form:event.currentTarget});
+                  }}>
+                    <p>{t("ผู้อนุมัติต้องเป็นคนละคนกับผู้เปิดบิลและผู้เริ่มทำอาหาร ส่วนที่รับเงินแล้วต้องคืนเงินให้ครบก่อน", "A different person from the bill creator and cook must approve. Refund all paid portions before recording waste.")}</p>
+                    <Field appearance="standard">{t("เหตุผล", "Reason")}<TextInput appearance="standard" name="reason" minLength={3} maxLength={500} required /></Field>
+                    <Button appearance="standard" type="submit" disabled={busy||!online}>{t("ยืนยันบันทึกของเสีย", "Confirm food waste")}</Button>
+                  </form>
+                </FormDisclosure>
+              )}
             </article>
           ))}
           {!!drafts.length && (

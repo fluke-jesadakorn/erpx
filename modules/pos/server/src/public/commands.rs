@@ -39,10 +39,12 @@ pub use crate::domain::commands::{PosSaleDocumentRequest, build_pos_sale_documen
 pub use crate::domain::commands::{SaleGuestsInput, SettingsServicePolicyInput};
 
 pub use crate::domain::service_policy::{
-    PosChargeBase, PosChargeRounding, PosRefundChargeBasis, PosSaleCharge,
-    PosServiceChargeAmounts, PosServicePolicy, refund_service_charge, service_charge_amounts,
+    PosChargeBase, PosChargeRounding, PosRefundChargeBasis, PosSaleCharge, PosServiceChargeAmounts,
+    PosServicePolicy, refund_service_charge, service_charge_amounts,
 };
 
 pub use crate::domain::commands::PosInvoiceLine;
 
-pub use crate::domain::options::{select_modifiers_with_policy,apply_modifiers_to_recipe};
+pub use crate::domain::options::{apply_modifiers_to_recipe, select_modifiers_with_policy};
+
+pub use crate::domain::commands::{KitchenInput, PosFulfillmentReservation, PosKitchenFulfillment};

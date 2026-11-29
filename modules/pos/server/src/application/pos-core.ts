@@ -925,7 +925,7 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
         }
         await db.writePosFulfillments1({ id: f.id });
     }
-    async function consume(db: PosUnit<Effect>, f: PosRow, actorId: string, kitchen: boolean) {
+    async function consume(db: PosUnit<Effect>, f: PosRow, actorId: string) {
         await reserve(db, f);
         let cost = 0;
         for (const part of await ingredients(db, f)) {
@@ -938,10 +938,10 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
             cost += value;
             await db.writePosReservations2({ id: f.id, productId: part.productId });
             await db.writeCommerceStock1({ quantityMilli: part.quantityMilli, value: value, warehouse_id: f.warehouse_id, productId: part.productId });
-            await db.writePosStockMoves1({ fact0: id(), company_id: f.company_id, warehouse_id: f.warehouse_id, productId: part.productId, id: f.id, id2: f.id, fact6: `POS-${f.id}`, fact7: kitchen ? 'kitchen' : 'sale', fact8: -part.quantityMilli, fact9: -value, business_date: f.business_date, fact11: ports.clock.now() });
+            await db.writePosStockMoves1({ fact0: id(), company_id: f.company_id, warehouse_id: f.warehouse_id, productId: part.productId, id: f.id, id2: f.id, fact6: `POS-${f.id}`, fact7: 'sale', fact8: -part.quantityMilli, fact9: -value, business_date: f.business_date, fact11: ports.clock.now() });
         }
         const a = json<PosAccounts>(f.accounts_json);
-        await posting(db, str(f, 'company_id'), str(f, 'branch_id'), a, str(f, 'business_date'), str(f, 'currency'), `consume:${f.id}`, str(f, 'id'), actorId, pair(kitchen ? a.wip : a.cogs, a.inventory, cost));
+        await posting(db, str(f, 'company_id'), str(f, 'branch_id'), a, str(f, 'business_date'), str(f, 'currency'), `consume:${f.id}`, str(f, 'id'), actorId, pair(a.cogs, a.inventory, cost));
         await db.writePosFulfillments2({ cost: cost, id: f.id });
         return cost;
     }
@@ -984,7 +984,7 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
             if (f.kind === 'recipe' && f.state === 'draft')
                 fail('POS_SEND_KITCHEN', 'Send items to the kitchen before closing the bill');
             if (f.kind !== 'recipe' && f.state !== 'delivered') {
-                await consume(db, { ...f, business_date: when }, actorId, false);
+                await consume(db, { ...f, business_date: when }, actorId);
                 await db.writePosFulfillments3({ id: f.id });
             }
         }
@@ -1037,6 +1037,8 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
         input = canonicalGuestAccount(input);
         keySchema.parse(key);
 
+        if (operation.startsWith('kitchen.'))
+            fail('POS_NATIVE_KITCHEN_REQUIRED', 'Kitchen commands require the native POS backend', 503);
         if (operation.startsWith('connection.')) {
             if (!hasPermission(actor, 'pos.payments.configure') && !hasPermission(actor, 'finance.approve'))
                 fail('POS_CONNECTION_FORBIDDEN', 'Company Finance access is required', 403);
@@ -1448,7 +1450,7 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
                     if (f.kind === 'recipe' && f.state !== 'delivered')
                         fail('POS_SEND_KITCHEN', 'Deliver kitchen items before charging the room');
                     if (f.kind !== 'recipe' && f.state !== 'delivered') {
-                        await consume(db, f, user, false);
+                        await consume(db, f, user);
                         await db.writePosFulfillments3({ id: f.id });
                     }
                 }
@@ -1465,52 +1467,6 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
                 return { id: sale.id, state: 'completed', tender: 'room_charge', propertyId: p.propertyId, stayId: p.stayId, guestAccountEntryId: result.entryId };
             }
             fail('POS_ACTION_UNKNOWN', 'Command not found', 404);
-        }
-        if (op.startsWith('kitchen.')) {
-            const p = base.extend({ reason: z.string().min(3).max(500).optional() }).parse(input), f = scopeRow(actor, await db.readPosFulfillments5({ id: p.id }));
-            version(f, p);
-            await db.assertFulfillmentHotelDay(company, f.id, str(f, 'business_date'));
-            await db.assertPosDayWritable(company, str(f, 'branch_id'), str(f, 'business_date'));
-            if (f.kind !== 'recipe')
-                fail('POS_KITCHEN_ITEM', 'This item is not a prepared food item', 422);
-            let state = '';
-            const a = json<PosAccounts>(f.accounts_json);
-            if (op === 'kitchen.send' && f.state === 'draft') {
-                await reserve(db, f);
-                state = 'queued';
-            }
-            else if (op === 'kitchen.start' && f.state === 'queued') {
-                await consume(db, f, user, true);
-                state = 'preparing';
-            }
-            else if (op === 'kitchen.ready' && f.state === 'preparing')
-                state = 'ready';
-            else if (op === 'kitchen.deliver' && f.state === 'ready') {
-                await posting(db, company, str(f, 'branch_id'), a, businessDate(), str(f, 'currency'), `deliver:${f.id}`, str(f, 'id'), user, pair(a.cogs, a.wip, num(f, 'cost_minor')));
-                state = 'delivered';
-            }
-            else if (op === 'kitchen.cancel' && ['draft', 'queued', 'preparing', 'ready', 'delivered'].includes(str(f, 'state'))) {
-                ports.require(actor, 'pos.approve');
-                if (!p.reason)
-                    fail('POS_REASON_REQUIRED', 'Enter the cancellation reason', 422);
-                if (['preparing', 'ready', 'delivered'].includes(str(f, 'state'))) {
-                    const creator = await db.readPosLines11({ id: f.id, user: user });
-                    const starter = await db.readPosAudit2({ id: f.id });
-                    if (creator || starter && samePerson(actor, starter.actor_id))
-                        fail('POS_INDEPENDENT_REVIEW', 'ผู้อนุมัติอีกคนต้องยกเลิกรายการที่เริ่มทำแล้ว');
-                }
-                if (await db.readPosLines12({ id: f.id }))
-                    fail('POS_REFUND_REQUIRED', 'The bill is paid. Refund it through a refund request first');
-                await posting(db, company, str(f, 'branch_id'), a, businessDate(), str(f, 'currency'), `waste:${f.id}`, str(f, 'id'), user, pair(a.waste, f.state === 'delivered' ? a.cogs : a.wip, num(f, 'cost_minor')));
-                await db.writePosReservations4({ id: f.id });
-                state = 'cancelled';
-            }
-            else
-                fail('POS_KITCHEN_TRANSITION', 'Kitchen status changed');
-            await db.writePosFulfillments10({ state: state, id: f.id });
-            if (state === 'queued')
-                await db.writePosFulfillments1({ id: f.id });
-            return { id: f.id, state };
         }
         if (op === 'payment.retry' || op === 'payment.cancel') {
             const p = base.extend({ payerEmail: z.email().optional() }).parse(input), payment = await db.readPosPayments13({ id: p.id });

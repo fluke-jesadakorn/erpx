@@ -7,13 +7,14 @@ use erpx_platform_shared_server::public::{
 use erpx_pos_server::public::commands::{
     CashApproveInput, PosActor, PosBankTransaction, PosCashMovement, PosCommand,
     PosCommandRepository, PosConsumptionPart, PosFinancePort, PosFulfillment, PosFulfillmentInsert,
-    PosFulfillmentReturnFacts, PosFulfillmentSplitFacts, PosFulfillmentStock, PosFuture,
-    PosHospitalityPort, PosInventoryPort, PosInvoiceAllocationRequest, PosInvoiceRequest,
-    PosJournalRequest, PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow,
-    PosOperation, PosOrganizationPort, PosPayment, PosPaymentInsert, PosPaymentRefundRow,
-    PosReceipt, PosReceiptRequest, PosRefund, PosRefundDetail, PosRefundLineRow,
-    PosRefundPaymentRequest, PosRegister, PosResult, PosReturnPart, PosSale, PosSaleMoneyRequest,
-    PosSettings, PosSettledPayment, PosShift, PosStockRow, execute_pos_command,
+    PosFulfillmentReservation, PosFulfillmentReturnFacts, PosFulfillmentSplitFacts,
+    PosFulfillmentStock, PosFuture, PosHospitalityPort, PosInventoryPort,
+    PosInvoiceAllocationRequest, PosInvoiceRequest, PosJournalRequest, PosKitchenFulfillment,
+    PosLine, PosLineDetail, PosLineDiscountRow, PosLineInsert, PosLineSplitRow, PosOperation,
+    PosOrganizationPort, PosPayment, PosPaymentInsert, PosPaymentRefundRow, PosReceipt,
+    PosReceiptRequest, PosRefund, PosRefundDetail, PosRefundLineRow, PosRefundPaymentRequest,
+    PosRegister, PosResult, PosReturnPart, PosSale, PosSaleMoneyRequest, PosSettings,
+    PosSettledPayment, PosShift, PosStockRow, execute_pos_command,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -118,6 +119,10 @@ fn line(id: &str, quantity: i64, subtotal: i64, tax: i64) -> PosLine {
 }
 
 struct Probe {
+    kitchen: Option<PosKitchenFulfillment>,
+    reservations: Vec<PosFulfillmentReservation>,
+    kitchen_moves: Vec<PosConsumptionPart>,
+    kitchen_cas: bool,
     calls: Vec<&'static str>,
     hash: String,
     receipt: Option<PosReceipt>,
@@ -161,6 +166,10 @@ struct Probe {
 impl Default for Probe {
     fn default() -> Self {
         Self {
+            kitchen: None,
+            reservations: Vec::new(),
+            kitchen_moves: Vec::new(),
+            kitchen_cas: true,
             hash: "a".repeat(64),
             settings: Some(settings()),
             register: Some(register()),
@@ -205,6 +214,49 @@ impl Default for Probe {
 }
 impl PosCommandRepository for Probe {
     type Error = BusinessError;
+    fn kitchen_fulfillment<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        _: &'a str,
+    ) -> PosFuture<'a, Option<PosKitchenFulfillment>> {
+        self.calls.push("kitchen-read");
+        Box::pin(async move { Ok(self.kitchen.clone()) })
+    }
+    fn fulfillment_reservations<'a>(
+        &'a mut self,
+        _: &'a str,
+    ) -> PosFuture<'a, Vec<PosFulfillmentReservation>> {
+        Box::pin(async move { Ok(self.reservations.clone()) })
+    }
+    fn transition_kitchen<'a>(
+        &'a mut self,
+        _: &'a PosKitchenFulfillment,
+        state: &'a str,
+        cost: i64,
+        reserved: bool,
+    ) -> PosFuture<'a, bool> {
+        self.calls.push("kitchen-cas");
+        Box::pin(async move {
+            if self.kitchen_cas {
+                let f = self.kitchen.as_mut().unwrap();
+                f.state = state.into();
+                f.cost_minor = cost;
+                f.reserved = reserved;
+                f.version += 1;
+            }
+            Ok(self.kitchen_cas)
+        })
+    }
+    fn insert_kitchen_stock_move<'a>(
+        &'a mut self,
+        _: &'a str,
+        _: &'a PosKitchenFulfillment,
+        part: &'a PosConsumptionPart,
+        _: TimestampMillis,
+    ) -> PosFuture<'a, ()> {
+        self.kitchen_moves.push(part.clone());
+        Box::pin(async { Ok(()) })
+    }
     fn digest<'a>(&'a mut self, _: &'a str) -> PosFuture<'a, String> {
         self.calls.push("digest");
         Box::pin(async move { Ok(self.hash.clone()) })
@@ -836,6 +888,7 @@ impl PosCommandRepository for Probe {
 #[derive(Default)]
 struct Finance {
     journal: Option<String>,
+    requests: Vec<PosJournalRequest>,
     branches: Vec<Option<String>>,
     party: bool,
     calls: Vec<String>,
@@ -849,6 +902,7 @@ impl PosFinancePort for Finance {
         &'a mut self,
         request: &'a PosJournalRequest,
     ) -> PosFuture<'a, Option<String>> {
+        self.requests.push(request.clone());
         self.branches
             .push(request.branch_id.as_ref().map(|b| b.as_str().to_owned()));
         self.calls.push(format!(
@@ -911,6 +965,15 @@ struct Inventory {
     calls: Vec<String>,
 }
 impl PosInventoryPort for Inventory {
+    fn require_consumption_date<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        _: &'a [PosConsumptionPart],
+        date: &'a str,
+    ) -> PosFuture<'a, ()> {
+        self.calls.push(format!("date:{date}"));
+        Box::pin(async { Ok(()) })
+    }
     fn queue_consumption<'a>(&'a mut self, parts: &'a [PosConsumptionPart]) -> PosFuture<'a, i64> {
         self.calls.push(format!("consume:{}", parts.len()));
         Box::pin(async move { Ok(parts.iter().map(|part| part.expected_value_minor).sum()) })
@@ -3060,36 +3123,291 @@ fn complete_partial_returns_allocate_every_posted_charge_cent_exactly_once() {
 }
 
 #[test]
-fn substitution_fee_replaces_real_ingredients_and_keeps_ordinary_choices_free(){
- use erpx_pos_server::public::commands::{select_modifiers_with_policy,apply_modifiers_to_recipe,PosModifierSelection};
- let raw=serde_json::json!({"version":2,"substitutionsAllowed":true,"groups":[{"id":"protein","name":"Protein","minSelections":1,"maxSelections":1,"choices":[{"id":"normal","name":"Standard fish","priceMinor":0,"maximumQuantity":1,"ingredients":[]},{"id":"replace","name":"Vegetable replacement","priceMinor":999,"maximumQuantity":1,"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}]}]}).to_string();
- let choice=|id:&str|vec![PosModifierSelection{group_id:Some("protein".into()),choice_id:id.into(),quantity:1}];
- let base=vec![serde_json::json!({"productId":"fish","quantityMilli":100}),serde_json::json!({"productId":"rice","quantityMilli":200})];
- let normal=select_modifiers_with_policy(&raw,&[],Some(&choice("normal")),Some(200)).unwrap();
- assert_eq!(normal[0].price_minor,0);
- assert_eq!(apply_modifiers_to_recipe(base.clone(),&normal).unwrap(),base);
- let replacement=select_modifiers_with_policy(&raw,&[],Some(&choice("replace")),Some(200)).unwrap();
- assert_eq!(replacement[0].price_minor,200);assert_eq!(replacement[0].value["priceMinor"],200);
- assert_eq!(apply_modifiers_to_recipe(base,&replacement).unwrap(),vec![serde_json::json!({"productId":"rice","quantityMilli":200}),serde_json::json!({"productId":"vegetables","quantityMilli":150})]);
- assert!(select_modifiers_with_policy(&raw,&[],Some(&choice("replace")),None).is_err());
- let mut disabled:serde_json::Value=serde_json::from_str(&raw).unwrap();disabled["substitutionsAllowed"]=serde_json::Value::Bool(false);
- assert!(select_modifiers_with_policy(&disabled.to_string(),&[],Some(&choice("replace")),Some(200)).is_err());
+fn substitution_fee_replaces_real_ingredients_and_keeps_ordinary_choices_free() {
+    use erpx_pos_server::public::commands::{
+        PosModifierSelection, apply_modifiers_to_recipe, select_modifiers_with_policy,
+    };
+    let raw=serde_json::json!({"version":2,"substitutionsAllowed":true,"groups":[{"id":"protein","name":"Protein","minSelections":1,"maxSelections":1,"choices":[{"id":"normal","name":"Standard fish","priceMinor":0,"maximumQuantity":1,"ingredients":[]},{"id":"replace","name":"Vegetable replacement","priceMinor":999,"maximumQuantity":1,"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}]}]}).to_string();
+    let choice = |id: &str| {
+        vec![PosModifierSelection {
+            group_id: Some("protein".into()),
+            choice_id: id.into(),
+            quantity: 1,
+        }]
+    };
+    let base = vec![
+        serde_json::json!({"productId":"fish","quantityMilli":100}),
+        serde_json::json!({"productId":"rice","quantityMilli":200}),
+    ];
+    let normal =
+        select_modifiers_with_policy(&raw, &[], Some(&choice("normal")), Some(200)).unwrap();
+    assert_eq!(normal[0].price_minor, 0);
+    assert_eq!(
+        apply_modifiers_to_recipe(base.clone(), &normal).unwrap(),
+        base
+    );
+    let replacement =
+        select_modifiers_with_policy(&raw, &[], Some(&choice("replace")), Some(200)).unwrap();
+    assert_eq!(replacement[0].price_minor, 200);
+    assert_eq!(replacement[0].value["priceMinor"], 200);
+    assert_eq!(
+        apply_modifiers_to_recipe(base, &replacement).unwrap(),
+        vec![
+            serde_json::json!({"productId":"rice","quantityMilli":200}),
+            serde_json::json!({"productId":"vegetables","quantityMilli":150})
+        ]
+    );
+    assert!(select_modifiers_with_policy(&raw, &[], Some(&choice("replace")), None).is_err());
+    let mut disabled: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    disabled["substitutionsAllowed"] = serde_json::Value::Bool(false);
+    assert!(
+        select_modifiers_with_policy(
+            &disabled.to_string(),
+            &[],
+            Some(&choice("replace")),
+            Some(200)
+        )
+        .is_err()
+    );
 }
 #[test]
-fn substitution_cannot_remove_missing_or_twice_replaced_ingredients(){
- use erpx_pos_server::public::commands::{apply_modifiers_to_recipe,SelectedPosModifier};
- let choice=SelectedPosModifier{value:serde_json::json!({"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}),price_minor:200,quantity:1};
- assert!(apply_modifiers_to_recipe(vec![serde_json::json!({"productId":"rice","quantityMilli":100})],&[choice.clone()]).is_err());
- assert!(apply_modifiers_to_recipe(vec![serde_json::json!({"productId":"fish","quantityMilli":100})],&[choice.clone(),choice]).is_err());
+fn substitution_cannot_remove_missing_or_twice_replaced_ingredients() {
+    use erpx_pos_server::public::commands::{SelectedPosModifier, apply_modifiers_to_recipe};
+    let choice = SelectedPosModifier {
+        value: serde_json::json!({"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}),
+        price_minor: 200,
+        quantity: 1,
+    };
+    assert!(
+        apply_modifiers_to_recipe(
+            vec![serde_json::json!({"productId":"rice","quantityMilli":100})],
+            &[choice.clone()]
+        )
+        .is_err()
+    );
+    assert!(
+        apply_modifiers_to_recipe(
+            vec![serde_json::json!({"productId":"fish","quantityMilli":100})],
+            &[choice.clone(), choice]
+        )
+        .is_err()
+    );
 }
 
 #[test]
-fn configured_substitutions_can_be_paused_without_losing_the_replacement_recipe(){
-    let input=serde_json::json!({"productId":"menu","kind":"recipe","station":"Kitchen","recipe":[{"productId":"fish","quantityMilli":100}],"modifiers":{"version":2,"substitutionsAllowed":false,"groups":[{"id":"protein","name":"Protein","minSelections":0,"maxSelections":1,"choices":[{"id":"vegetable","name":"Vegetable replacement","priceMinor":0,"maximumQuantity":1,"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}]}]},"taxInclusive":false,"expectedVersion":1});
-    assert!(PosCommand::parse(PosOperation::CatalogSave,CommandKey::new("pause-substitution-menu").unwrap(),&input).is_ok());
-    let mut bad=input.clone();bad["modifiers"]["groups"][0]["choices"][0]["replacesProductIds"]=serde_json::json!(["missing-base"]);
-    assert!(PosCommand::parse(PosOperation::CatalogSave,CommandKey::new("bad-paused-substitution-menu").unwrap(),&bad).is_err());
-    use erpx_pos_server::public::commands::{select_modifiers_with_policy,PosModifierSelection};
-    let selected=[PosModifierSelection{group_id:Some("protein".into()),choice_id:"vegetable".into(),quantity:1}];
-    assert!(select_modifiers_with_policy(&input["modifiers"].to_string(),&[],Some(&selected),Some(200)).is_err());
+fn configured_substitutions_can_be_paused_without_losing_the_replacement_recipe() {
+    let input = serde_json::json!({"productId":"menu","kind":"recipe","station":"Kitchen","recipe":[{"productId":"fish","quantityMilli":100}],"modifiers":{"version":2,"substitutionsAllowed":false,"groups":[{"id":"protein","name":"Protein","minSelections":0,"maxSelections":1,"choices":[{"id":"vegetable","name":"Vegetable replacement","priceMinor":0,"maximumQuantity":1,"substitution":true,"replacesProductIds":["fish"],"ingredients":[{"productId":"vegetables","quantityMilli":150}]}]}]},"taxInclusive":false,"expectedVersion":1});
+    assert!(
+        PosCommand::parse(
+            PosOperation::CatalogSave,
+            CommandKey::new("pause-substitution-menu").unwrap(),
+            &input
+        )
+        .is_ok()
+    );
+    let mut bad = input.clone();
+    bad["modifiers"]["groups"][0]["choices"][0]["replacesProductIds"] =
+        serde_json::json!(["missing-base"]);
+    assert!(
+        PosCommand::parse(
+            PosOperation::CatalogSave,
+            CommandKey::new("bad-paused-substitution-menu").unwrap(),
+            &bad
+        )
+        .is_err()
+    );
+    use erpx_pos_server::public::commands::{PosModifierSelection, select_modifiers_with_policy};
+    let selected = [PosModifierSelection {
+        group_id: Some("protein".into()),
+        choice_id: "vegetable".into(),
+        quantity: 1,
+    }];
+    assert!(
+        select_modifiers_with_policy(
+            &input["modifiers"].to_string(),
+            &[],
+            Some(&selected),
+            Some(200)
+        )
+        .is_err()
+    );
+}
+
+fn food(state: &str) -> PosKitchenFulfillment {
+    PosKitchenFulfillment{id:"food".into(),company_id:"company".into(),branch_id:"branch".into(),warehouse_id:"warehouse".into(),quantity_milli:2000,kind:"recipe".into(),state:state.into(),recipe_json:r#"[{"productId":"rice","quantityMilli":250},{"productId":"rice","quantityMilli":250}]"#.into(),accounts_json:r#"{"chartId":"frozen-chart","wip":"frozen-wip","inventory":"frozen-inventory","cogs":"frozen-cogs","waste":"frozen-waste"}"#.into(),currency:"USD".into(),business_date:"2026-11-06".into(),cost_minor:0,reserved:state=="queued",version:1,property_ids:vec![],creator_ids:vec!["cashier".into()],starter_id:Some("cook".into()),paid_unreturned:false}
+}
+fn kitchen_run(
+    p: &mut Probe,
+    f: &mut Finance,
+    operation: PosOperation,
+    stock: &[PosStockRow],
+) -> Result<PosResult, BusinessError> {
+    let mut a = actor();
+    a.permissions.push("pos.kitchen".into());
+    let cmd = command(
+        operation,
+        serde_json::json!({"id":"food","expectedVersion":1,"reason":"Customer cancellation"}),
+    );
+    sqlx::test_block_on(execute_pos_command(
+        &a,
+        &cmd,
+        p,
+        None,
+        Some(stock),
+        f,
+        &mut Inventory::default(),
+        &mut Hospitality::default(),
+        &mut Organization,
+        NOW,
+    ))
+}
+#[test]
+fn kitchen_start_uses_its_last_reserved_stock_and_combines_duplicate_recipe_parts() {
+    let mut p = Probe::default();
+    p.kitchen = Some(food("queued"));
+    p.reservations = vec![PosFulfillmentReservation {
+        warehouse_id: "warehouse".into(),
+        product_id: "rice".into(),
+        quantity_milli: 1000,
+    }];
+    let mut f = Finance::default();
+    let result = kitchen_run(
+        &mut p,
+        &mut f,
+        PosOperation::KitchenStart,
+        &[PosStockRow {
+            warehouse_id: "warehouse".into(),
+            product_id: "rice".into(),
+            quantity_milli: 1000,
+            reserved_milli: 1000,
+            value_minor: 333,
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        result.to_wire(),
+        serde_json::json!({"id":"food","version":2,"state":"preparing"})
+    );
+    assert_eq!(p.kitchen_moves.len(), 1);
+    assert_eq!(p.kitchen_moves[0].quantity_milli, 1000);
+    assert_eq!(p.kitchen_moves[0].expected_value_minor, 333);
+    let journal = &f.requests[0];
+    assert_eq!(journal.business_date, "2026-11-06");
+    assert_eq!(journal.currency, "USD");
+    assert_eq!(journal.chart_id, "frozen-chart");
+    assert_eq!(journal.lines[0].account_id, "frozen-wip");
+    assert_eq!(journal.lines[1].account_id, "frozen-inventory");
+    assert_eq!(journal.lines[0].debit, 333);
+    assert_eq!(journal.lines[1].credit, 333);
+    assert!(!p.kitchen.as_ref().unwrap().reserved);
+}
+#[test]
+fn kitchen_start_rejects_missing_mismatched_and_other_reserved_stock() {
+    for (own, reserved) in [(0, 1000), (999, 1000), (1000, 1001)] {
+        let mut p = Probe::default();
+        p.kitchen = Some(food("queued"));
+        if own > 0 {
+            p.reservations.push(PosFulfillmentReservation {
+                warehouse_id: "warehouse".into(),
+                product_id: "rice".into(),
+                quantity_milli: own,
+            });
+        }
+        let mut f = Finance::default();
+        assert!(
+            kitchen_run(
+                &mut p,
+                &mut f,
+                PosOperation::KitchenStart,
+                &[PosStockRow {
+                    warehouse_id: "warehouse".into(),
+                    product_id: "rice".into(),
+                    quantity_milli: 1000,
+                    reserved_milli: reserved,
+                    value_minor: 333
+                }]
+            )
+            .is_err()
+        );
+        assert!(p.kitchen_moves.is_empty());
+        assert!(f.requests.is_empty());
+        assert_eq!(p.kitchen.unwrap().state, "queued");
+    }
+}
+#[test]
+fn kitchen_waste_requires_unpaid_or_fully_refunded_food_and_independent_person() {
+    for (paid, creator, starter) in [
+        (true, "cashier", "cook"),
+        (false, "manager", "cook"),
+        (false, "cashier", "manager"),
+    ] {
+        let mut p = Probe::default();
+        let mut food = food("ready");
+        food.cost_minor = 333;
+        food.paid_unreturned = paid;
+        food.creator_ids = vec![creator.into()];
+        food.starter_id = Some(starter.into());
+        p.kitchen = Some(food);
+        let mut f = Finance::default();
+        let error = kitchen_run(&mut p, &mut f, PosOperation::KitchenCancel, &[]).unwrap_err();
+        assert_eq!(
+            error.code,
+            if paid {
+                "POS_REFUND_REQUIRED"
+            } else {
+                "POS_INDEPENDENT_REVIEW"
+            }
+        );
+        assert!(f.requests.is_empty());
+    }
+    for (state, credit) in [("ready", "frozen-wip"), ("delivered", "frozen-cogs")] {
+        let mut p = Probe::default();
+        let mut food = food(state);
+        food.cost_minor = 333;
+        p.kitchen = Some(food);
+        let mut f = Finance::default();
+        kitchen_run(&mut p, &mut f, PosOperation::KitchenCancel, &[]).unwrap();
+        assert_eq!(f.requests[0].lines[0].account_id, "frozen-waste");
+        assert_eq!(f.requests[0].lines[1].account_id, credit);
+        assert_eq!(p.kitchen.unwrap().state, "cancelled");
+    }
+}
+#[test]
+fn kitchen_receipts_require_original_state_id_and_next_version() {
+    use erpx_pos_server::public::commands::parse_receipt_result;
+    let cmd = command(
+        PosOperation::KitchenStart,
+        serde_json::json!({"id":"food","expectedVersion":3}),
+    );
+    for (wire, valid) in [
+        (r#"{"id":"food","version":4,"state":"preparing"}"#, true),
+        (r#"{"id":"food","version":4}"#, false),
+        (r#"{"id":"other","version":4,"state":"preparing"}"#, false),
+        (r#"{"id":"food","version":5,"state":"preparing"}"#, false),
+        (r#"{"id":"food","version":4,"state":"ready"}"#, false),
+    ] {
+        assert_eq!(
+            parse_receipt_result(wire)
+                .map(|r| r.acknowledges(&cmd))
+                .unwrap_or(false),
+            valid
+        );
+    }
+}
+#[test]
+fn kitchen_cancel_rejects_reasonless_unknown_fields_and_invalid_versions() {
+    for value in [
+        serde_json::json!({"id":"food","expectedVersion":1}),
+        serde_json::json!({"id":"food","expectedVersion":1,"reason":"ok","guests":6}),
+        serde_json::json!({"id":"food","expectedVersion":9007199254740991_i64,"reason":"Cancel"}),
+    ] {
+        assert!(
+            PosCommand::parse(
+                PosOperation::KitchenCancel,
+                CommandKey::new("kitchen-invalid").unwrap(),
+                &value
+            )
+            .is_err()
+        );
+    }
 }

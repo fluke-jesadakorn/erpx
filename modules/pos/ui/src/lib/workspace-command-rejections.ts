@@ -24,10 +24,11 @@ export function isFirstPosWorkspaceRollback(operation:string,status:number,code:
   'shift.close':['POS_SHIFT_INVALID','POS_CASH_COUNT'],
   'customer.create':['POS_CUSTOMER_DUPLICATE'],
  };
- if(status===422&&invalid[operation]?.includes(code))return true;
+ if(status===422&&(['kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel'].includes(operation)&&['POS_KITCHEN_ITEM','POS_REASON_REQUIRED','POS_PRODUCT_INVALID'].includes(code)||invalid[operation]?.includes(code)))return true;
  if(status!==409)return false;
  // Native old-receipt lookup precedes perform. Each selected version failure
  // below aborts that same transaction before the new receipt can be committed.
+ if(operation.startsWith('kitchen.')&&['POS_KITCHEN_ITEM','POS_KITCHEN_TRANSITION','POS_STOCK_CHANGED','POS_REFUND_REQUIRED','POS_INDEPENDENT_REVIEW','POS_REASON_REQUIRED','POS_STOCK_UNAVAILABLE','POS_BACKDATED_STOCK'].includes(String(code)))return true;
  if(code==='POS_VERSION_CONFLICT'&&['accounting.prepare','accounting.approve','settings.save','settings.operations','settings.schedules','settings.service_policy','register.save','catalog.image','catalog.save','shift.close','shift.review','cash.create','cash.approve','sale.add','sale.remove','sale.update_line','sale.customer','sale.guests','sale.discount','sale.move_table','sale.cancel','sale.hold','sale.resume','sale.merge','sale.split','sale.approve_discount','sale.complete','sale.charge_to_room','payment.create','payment.verify_transfer','payment.cancel_transfer','payment.retry','payment.cancel','kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel','refund.request','refund.approve','refund.reject','day.confirm','settlement.refresh','settlement.map_external','settlement.match'].includes(operation))return true;
  if(['sale.add','sale.update_line','catalog.save'].includes(operation)&&code==='POS_CATALOG_CHANGED')return true;
  if(operation==='sale.update_line'&&code==='POS_ITEM_IN_KITCHEN')return true;

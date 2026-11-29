@@ -82,7 +82,10 @@ pub async fn consume_pos_parts(
             value
         } else {
             scaled(value, part.quantity_milli, quantity).ok_or_else(|| {
-                conflict("POS_STOCK_CHANGED", "Stock changed. Review it before closing the bill.")
+                conflict(
+                    "POS_STOCK_CHANGED",
+                    "Stock changed. Review it before closing the bill.",
+                )
             })?
         };
         if consumed != part.expected_value_minor || consumed > value {
@@ -100,9 +103,9 @@ pub async fn consume_pos_parts(
         .bind(&part.product_id)
         .execute(&mut *c)
         .await?;
-        total = total.checked_add(consumed).ok_or_else(|| {
-            conflict("POS_STOCK_CHANGED", "Review the stock value.")
-        })?;
+        total = total
+            .checked_add(consumed)
+            .ok_or_else(|| conflict("POS_STOCK_CHANGED", "Review the stock value."))?;
     }
     Ok(total)
 }
@@ -143,6 +146,44 @@ pub async fn return_pos_parts(
                 "POS_STOCK_UNAVAILABLE",
                 "The returned stock row is unavailable.",
             ));
+        }
+    }
+    Ok(())
+}
+
+/// Verify the actual Inventory ledger before consuming a frozen POS recipe.
+/// The caller holds the same serializable unit used for POS and Finance effects.
+pub async fn require_pos_consumption_date(
+    c: &mut PgConnection,
+    company: &str,
+    parts: &[PosConsumptionPart],
+    date: &str,
+) -> Result<(), Error> {
+    if !c.is_in_transaction()
+        || sqlx::query_scalar::<_, String>("SHOW transaction_isolation")
+            .fetch_one(&mut *c)
+            .await?
+            != "serializable"
+    {
+        return Err(PersistenceError::new("POS_INVENTORY_TRANSACTION_REQUIRED").into());
+    }
+    for part in parts {
+        let current:Option<bool>=sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM inventory_ledger m WHERE m.warehouse_id=s.warehouse_id AND m.product_id=s.product_id AND m.movement_date>($3::text::date)::text) FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE s.warehouse_id=$1 AND s.product_id=$2 AND w.company_id=$4 FOR UPDATE OF s")
+            .bind(&part.warehouse_id).bind(&part.product_id).bind(date).bind(company).fetch_optional(&mut *c).await?;
+        match current {
+            Some(true) => {}
+            Some(false) => {
+                return Err(conflict(
+                    "POS_BACKDATED_STOCK",
+                    "A stock movement exists after this food item's business date.",
+                ));
+            }
+            None => {
+                return Err(conflict(
+                    "POS_STOCK_UNAVAILABLE",
+                    "The Company ingredient stock is unavailable.",
+                ));
+            }
         }
     }
     Ok(())

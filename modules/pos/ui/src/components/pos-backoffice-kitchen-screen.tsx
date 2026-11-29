@@ -195,7 +195,7 @@ export function BackofficePosConsoleKitchenScreen({context}: {context: Backoffic
                               </Button>
                             )}
                           </div>
-                          {can("pos.approve") && (
+                          {can("pos.approve") && can("pos.kitchen") && (
                             <details className={styles.spaced}>
                               <summary>Cancel / record waste</summary>
                               <form
@@ -211,7 +211,7 @@ export function BackofficePosConsoleKitchenScreen({context}: {context: Backoffic
                               >
                                 <Field>
                                   Reason
-                                  <TextInput name="reason" minLength={3} required />
+                                  <TextInput name="reason" minLength={3} maxLength={500} required />
                                 </Field>
                                 <Button type="submit" disabled={busy || !online}>
                                   Confirm cancellation

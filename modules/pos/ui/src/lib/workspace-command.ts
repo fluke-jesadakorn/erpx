@@ -35,7 +35,7 @@ export function decodePosWorkspacePending(value:unknown):PosWorkspacePending|nul
  * source sale/shift/product. No result fields are synthesized here. */
 export function validPosWorkspaceReceipt(op:string,input:Record<string,unknown>,companyId:string,value:unknown,links:{saleId?:string}={}):value is Record<string,unknown>{
  if(!row(value)||!text(value.id)||op!=='connection.oauth'&&'url' in value)return false;
- const captured:Record<string,string[]>={'settings.save':['id','version','state'],'accounting.prepare':['id','version','state'],'settings.service_policy':['id','version','state'],'accounting.approve':['id','version','state'],'payment.create':['id','version','saleId'],'sale.complete':['id','version','state','invoiceId'],'payment.verify_transfer':['id','version','saleId','state','bankTransactionId'],'payment.cancel_transfer':['id','version','saleId','state']};
+ const captured:Record<string,string[]>={...Object.fromEntries(['kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel'].map(op=>[op,['id','version','state']])),'settings.save':['id','version','state'],'accounting.prepare':['id','version','state'],'settings.service_policy':['id','version','state'],'accounting.approve':['id','version','state'],'payment.create':['id','version','saleId'],'sale.complete':['id','version','state','invoiceId'],'payment.verify_transfer':['id','version','saleId','state','bankTransactionId'],'payment.cancel_transfer':['id','version','saleId','state']};
  const keys=captured[op];if(keys&&(keys.some(key=>!(key in value))||Object.keys(value).some(key=>!keys.includes(key))||!int(value.version,1)))return false;
  const id=value.id,existing=()=>id===input.id,generated=()=>uuid(id),version=()=>int(input.expectedVersion,1)&&value.version===input.expectedVersion+1;
  if(op==='sale.create')return generated();
@@ -52,7 +52,7 @@ export function validPosWorkspaceReceipt(op:string,input:Record<string,unknown>,
  if(op==='payment.cancel_transfer')return existing()&&text(value.saleId)&&(!links.saleId||value.saleId===links.saleId)&&value.state==='cancelled';
  if(op==='payment.retry'||op==='payment.cancel')return existing();
  const kitchen:Record<string,string>={'kitchen.send':'queued','kitchen.start':'preparing','kitchen.ready':'ready','kitchen.deliver':'delivered','kitchen.cancel':'cancelled'};
- if(op in kitchen)return existing()&&value.state===kitchen[op];
+ if(op in kitchen)return existing()&&int(input.expectedVersion)&&value.version===input.expectedVersion+1&&value.state===kitchen[op];
  if(op==='shift.open'||op==='cash.create')return generated();
  if(['shift.close','shift.review','cash.approve'].includes(op))return existing();
  if(op==='day.prepare')return generated()&&value.state==='prepared';
