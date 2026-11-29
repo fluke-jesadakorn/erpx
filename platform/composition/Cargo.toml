@@ -513,6 +513,11 @@ path = "../../tests/integration/shared.records/rust-request-ai-queue-status-post
 required-features = ["existing-business"]
 
 [[test]]
+name = "native_handover_ack_postgres"
+path = "../../tests/integration/operations/rust-native-handover-ack-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "support_sla_command_postgres"
 path = "../../tests/integration/support/rust-support-sla-command-postgres.test.rs"
 required-features = ["existing-business"]

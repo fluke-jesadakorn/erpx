@@ -50,14 +50,18 @@ pub trait AckWriteStore: Send + Sync {
 pub struct AckCommit<'a> {
     pub key: &'a str,
     pub company: &'a str,
+    pub holding_slug: &'a str,
     pub user: &'a str,
     pub post_id: &'a str,
     pub post_version: i64,
+    pub now: i64,
 }
 
-/// Workflow command ledger. Composition must bind this port and `AckWriteStore`
-/// to the same transaction so the receipt, audit, outbox and acknowledgement
-/// insert commit atomically.
+/// Workflow command ledger. The binding stages the acknowledgement insert in
+/// the owner effects of the same ledger unit, so receipt, audit, outbox and
+/// acknowledgement row commit or roll back together. The handler never writes
+/// through `AckWriteStore` after this command: a second pool would break that
+/// guarantee.
 pub trait AckCommandLedger: Send + Sync {
     fn commit<'a>(&'a self, command: AckCommit<'a>) -> AckFuture<'a, ()>;
 }
@@ -92,6 +96,7 @@ impl AckWriteHandler {
     pub fn acknowledge<'a>(
         &'a self,
         company: &'a str,
+        holding_slug: &'a str,
         user: &'a str,
         post_id: &'a str,
         key: &'a str,
@@ -99,6 +104,7 @@ impl AckWriteHandler {
         now: i64,
     ) -> AckFuture<'a, Value> {
         let company = company.to_owned();
+        let holding_slug = holding_slug.to_owned();
         let user = user.to_owned();
         let post_id = post_id.to_owned();
         let key = key.to_owned();
@@ -143,13 +149,12 @@ impl AckWriteHandler {
                 .commit(AckCommit {
                     key: &key,
                     company: &company,
+                    holding_slug: &holding_slug,
                     user: &user,
                     post_id: &post_id,
                     post_version: post.version,
+                    now,
                 })
-                .await?;
-            self.store
-                .insert(&post_id, &user, post.version, now, &key)
                 .await?;
             Ok(json!(
                 self.view.read(&company, &user, &post_id).await?
@@ -218,9 +223,7 @@ mod tests {
     }
 
     #[derive(Clone, Default)]
-    struct Store {
-        seen: Arc<Mutex<Vec<String>>>,
-    }
+    struct Store;
 
     impl AckWriteStore for Store {
         fn receipt<'a>(&'a self, _key: &'a str) -> AckFuture<'a, Option<AckReceipt>> {
@@ -243,73 +246,89 @@ mod tests {
             _user: &'a str,
             _version: i64,
             _now: i64,
-            key: &'a str,
+            _key: &'a str,
         ) -> AckFuture<'a, ()> {
-            self.seen.lock().unwrap().push(key.to_owned());
             Box::pin(async { Ok(()) })
         }
     }
 
     #[derive(Clone)]
-    struct Ledger;
+    struct Ledger {
+        seen: Arc<Mutex<Vec<String>>>,
+    }
 
     impl AckCommandLedger for Ledger {
-        fn commit<'a>(&'a self, _command: AckCommit<'a>) -> AckFuture<'a, ()> {
-            Box::pin(async { Ok(()) })
+        fn commit<'a>(&'a self, command: AckCommit<'a>) -> AckFuture<'a, ()> {
+            assert_eq!(command.company, "acme");
+            assert_eq!(command.holding_slug, "acme");
+            assert_eq!(command.user, "u-2");
+            assert_eq!(command.post_id, "post-1");
+            assert_eq!(command.post_version, 3);
+            assert_eq!(command.now, 1);
+            let seen = self.seen.clone();
+            let key = command.key.to_owned();
+            Box::pin(async move {
+                seen.lock().unwrap().push(key);
+                Ok(())
+            })
         }
     }
 
-    fn handler(store: Store) -> AckWriteHandler {
-        let seen = store.seen.clone();
-        AckWriteHandler::new(
+    fn handler() -> (AckWriteHandler, Arc<Mutex<Vec<String>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let handler = AckWriteHandler::new(
             Arc::new(Source),
-            Arc::new(Read { seen }),
+            Arc::new(Read { seen: seen.clone() }),
             Arc::new(Source),
-            Arc::new(store),
-            Arc::new(Ledger),
-        )
+            Arc::new(Store),
+            Arc::new(Ledger { seen: seen.clone() }),
+        );
+        (handler, seen)
     }
 
     const KEY: &str = "01234567-89ab-cdef-0123-456789abcdef";
 
     #[tokio::test]
-    async fn acknowledge_runs_owner_commands_and_returns_the_view() {
-        let store = Store::default();
-        let view = handler(store.clone())
-            .acknowledge("acme", "u-2", "post-1", KEY, Some("3"), 1)
+    async fn acknowledge_stages_the_insert_in_the_ledger_and_returns_the_view() {
+        let (handler, seen) = handler();
+        let view = handler
+            .acknowledge("acme", "acme", "u-2", "post-1", KEY, Some("3"), 1)
             .await
             .expect("acknowledged");
         assert_eq!(view["postId"], "post-1");
         assert_eq!(view["postVersion"], 3);
         assert_eq!(view["acknowledged"], true);
         assert_eq!(view["recipientCount"], 2);
-        assert_eq!(store.seen.lock().unwrap().as_slice(), [KEY]);
+        assert_eq!(seen.lock().unwrap().as_slice(), [KEY]);
     }
 
     #[tokio::test]
-    async fn stale_version_and_missing_recipient_fail_before_the_write() {
-        let store = Store::default();
-        let error = handler(store.clone())
-            .acknowledge("acme", "u-2", "post-1", KEY, Some("4"), 1)
+    async fn stale_version_and_missing_recipient_fail_before_the_commit() {
+        let (stale_handler, stale_seen) = handler();
+        let error = stale_handler
+            .acknowledge("acme", "acme", "u-2", "post-1", KEY, Some("4"), 1)
             .await
             .unwrap_err();
         assert_eq!(error.code, "HANDOVER_SOURCE_CHANGED");
-        assert!(store.seen.lock().unwrap().is_empty());
+        assert!(stale_seen.lock().unwrap().is_empty());
 
-        let error = handler(store.clone())
-            .acknowledge("acme", "u-9", "post-1", KEY, None, 1)
+        let (fresh_handler, fresh_seen) = handler();
+        let error = fresh_handler
+            .acknowledge("acme", "acme", "u-9", "post-1", KEY, None, 1)
             .await
             .unwrap_err();
         assert_eq!(error.code, "HANDOVER_RECIPIENT_REQUIRED");
-        assert!(store.seen.lock().unwrap().is_empty());
+        assert!(fresh_seen.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
     async fn invalid_command_key_fails_before_any_owner_read() {
-        let error = handler(Store::default())
-            .acknowledge("acme", "u-2", "post-1", "bad", None, 1)
+        let (handler, seen) = handler();
+        let error = handler
+            .acknowledge("acme", "acme", "u-2", "post-1", "bad", None, 1)
             .await
             .unwrap_err();
         assert_eq!(error.code, "COMMAND_KEY_REQUIRED");
+        assert!(seen.lock().unwrap().is_empty());
     }
 }

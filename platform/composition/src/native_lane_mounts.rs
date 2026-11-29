@@ -1849,6 +1849,32 @@ pub fn mount(
         ).map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_INVALID")?,
     );
 
+    // Operations: handover acknowledgement POST. The same registered Holding
+    // writer pool backs both the owner reader/writer and the workflow ledger,
+    // so the insert and its receipt/audit/outbox commit in one unit.
+    router = router.merge(
+        erpx_operations_server::public::native_r3_handover_ack_write::router_for_holdings(
+            config.holdings.iter().enumerate().filter_map(|(i, holding)| {
+                let company_id = config.holding_company(&holding.registration.holding_id)?;
+                Some((
+                    erpx_operations_server::public::native_r3_handover_ack_write::AckWriteTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        company_id: company_id.clone(),
+                        origin: format!("https://{}", holding.host),
+                    },
+                    pools[i + 1].clone(),
+                ))
+            }).collect(),
+            Arc::new(crate::operations::native_handover_ack::PgAckCommandLedger::new(
+                config.holdings.iter().enumerate().filter_map(|(i, holding)| {
+                    config.holding_company(&holding.registration.holding_id)
+                        .map(|company| ((company, holding.registration.slug.clone()), pools[i + 1].clone()))
+                }),
+            )),
+        ).map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_WRITE_INVALID")?,
+    );
+
     // PMS: hospitality setup properties read.
     router = router.merge(
         erpx_pms_server::public::native_r3_hospitality_setup_properties::router_for_holdings(

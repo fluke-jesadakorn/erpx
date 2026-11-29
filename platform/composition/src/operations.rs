@@ -1,3 +1,6 @@
+#[path = "native_handover_ack.rs"]
+pub mod native_handover_ack;
+
 use crate::business_http::BusinessScopeSlugs;
 use erpx_assets_server::public::record_source as asset_source;
 use erpx_collaboration_server::public::social_source_policy::{

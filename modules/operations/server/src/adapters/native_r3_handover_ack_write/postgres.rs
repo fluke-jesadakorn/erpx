@@ -50,7 +50,9 @@ impl AckWriteStore for PgAckWriteStore {
         let pool = self.pool.clone();
         let key = key.to_owned();
         Box::pin(async move {
-            let row = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(RECEIPT_SQL))
+            let row = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(
+                render_placeholders(RECEIPT_SQL),
+            ))
                 .bind(key.as_str())
                 .fetch_optional(pool.raw())
                 .await
@@ -72,9 +74,10 @@ impl AckWriteStore for PgAckWriteStore {
         let post_id = post_id.to_owned();
         let user = user.to_owned();
         Box::pin(async move {
-            let held: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(render_placeholders(
-                RECIPIENT_GUARD_SQL,
-            )))
+            // The owner guard literal is the body of the TS `SELECT`; render
+            // its placeholders and restore that SELECT for PostgreSQL.
+            let guard = format!("SELECT {}", render_placeholders(RECIPIENT_GUARD_SQL));
+            let held: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(guard))
             .bind(post_id.as_str())
             .bind(user.as_str())
             .bind(post_id.as_str())

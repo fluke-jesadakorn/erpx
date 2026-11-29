@@ -173,6 +173,7 @@ async fn acknowledge(
             .handler
             .acknowledge(
                 &company,
+                &slug,
                 &user,
                 &post_id,
                 &key,
