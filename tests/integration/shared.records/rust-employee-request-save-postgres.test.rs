@@ -404,3 +404,62 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn submits_equipment_to_a_seated_department_head() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) \
+             VALUES('company','company','company','Company',NULL,'company',NULL,'active'),\
+                   ('branch','branch','branch','Branch','company','company','branch','active'),\
+                   ('dept','department','dept','Department','branch','company','branch','active') ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) \
+             VALUES('person-a','fixture-a','company','Fixture A','TH','active',1,'fixture-a',0,0),\
+                   ('person-head','head-user','company','Head Person','TH','active',1,'fixture-a',0,0) ON CONFLICT DO NOTHING;\
+             DELETE FROM hr_engagements WHERE id IN ('engagement-a','engagement-head');\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,version,created_by,created_at,updated_at) \
+             SELECT 'engagement-a',id,'company','branch','dept','employee','salaried','active','2020-01-01','Staff','THB',1,'fixture-a',0,0 FROM hr_people WHERE user_id='fixture-a' AND company_id='company';\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,version,created_by,created_at,updated_at) \
+             SELECT 'engagement-head',id,'company','branch','dept','employee','salaried','active','2020-01-01','Head','THB',1,'fixture-a',0,0 FROM hr_people WHERE user_id='head-user' AND company_id='company';\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) \
+             VALUES('assignment-head','head-user','custom_records_writer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL) ON CONFLICT DO NOTHING;\
+             INSERT INTO authority_seats(company_id,kind,scope_id,version,person_id,effective_at) \
+             VALUES('company','head','dept',1,'person-head',0) ON CONFLICT DO NOTHING;",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,branch_id,department_id,needed_date,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('request-equipment-head','company','equipment','operations','Monitor arm','Need a monitor arm','Office','normal','[{\"description\":\"Arm\",\"quantity\":\"1\",\"unit\":\"each\",\"estimatedCost\":\"\"}]','','draft','branch','dept','2026-12-01','fixture-a','fixture-a',1,1,0,0)").execute(pool.raw()).await.unwrap();
+        let submitted = service
+            .submit_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                {
+                    let selection = p.maker_selection.clone();
+                    move || Ok(selection)
+                },
+                "request-equipment-head".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "submit".into(),
+                    expected_version: 1,
+                    note: String::new(),
+                    asset_reference: String::new(),
+                },
+                key("act:submit-equipment-head"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(submitted.0.as_str(), json!({"id": "request-equipment-head", "version": 2, "state": "awaiting_approval"}).to_string());
+        let approval: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-equipment-head'").fetch_one(pool.raw()).await.unwrap();
+        let approval: serde_json::Value = serde_json::from_str(&approval).unwrap();
+        assert_eq!(approval["currentStep"], 0);
+        assert!(approval["pool"].as_array().unwrap().iter().any(|value| value == "head-user"));
+        assert_eq!(approval["route"]["steps"][0]["userId"], "head-user");
+        assert_eq!(approval["route"]["steps"][0]["snapshot"]["departmentId"], "dept");
+        let notice: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-equipment-head' AND user_id='head-user'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(notice, 1);
+    })
+    .await;
+}
