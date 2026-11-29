@@ -3,7 +3,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
 import {employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
-import {nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
+import {nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-server/public/native-employee-request-http';
 import {nativeEmployeeRequestDetail,nativeEmployeeRequestList} from '@erpx/records-ui/adapters/server/native-employee-request-read';
 import {nativeQueueRequestAi,nativeRequestAiStatus} from '@erpx/records-ui/adapters/server/native-employee-request-ai';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
