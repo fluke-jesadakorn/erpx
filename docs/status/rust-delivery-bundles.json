@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16837,
+    "revision": 16838,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T20:51:30.933Z",
-      "expiresAt": "2026-11-29T21:21:30.933Z",
+      "heartbeatAt": "2026-11-29T21:01:44.718Z",
+      "expiresAt": "2026-11-29T21:31:44.718Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -231097,8 +231097,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-guided-intake-cutover",
           "claimedAt": "2026-11-29T21:01:14.837Z",
-          "heartbeatAt": "2026-11-29T21:01:14.837Z",
-          "expiresAt": "2026-11-29T21:31:14.837Z",
+          "heartbeatAt": "2026-11-29T21:01:44.718Z",
+          "expiresAt": "2026-11-29T21:31:44.718Z",
           "generation": 238
         },
         "baseSha": null,
@@ -231139,8 +231139,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-migrate.organization.department-override-native",
           "claimedAt": "2026-11-29T21:00:53.359Z",
-          "heartbeatAt": "2026-11-29T21:00:53.359Z",
-          "expiresAt": "2026-11-29T21:30:53.359Z",
+          "heartbeatAt": "2026-11-29T21:01:44.718Z",
+          "expiresAt": "2026-11-29T21:31:44.718Z",
           "generation": 238
         },
         "baseSha": null,
@@ -231173,7 +231173,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T21:01:14.841Z",
+    "updatedAt": "2026-11-29T21:01:44.722Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
