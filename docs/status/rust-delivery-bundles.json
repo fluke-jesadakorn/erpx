@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16903,
+    "revision": 16906,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231758,8 +231758,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "807da0fc39e92da9782ebb0082a8a7d4883c8df4",
-        "lastPushedSha": "807da0fc39e92da9782ebb0082a8a7d4883c8df4",
+        "implementedCommit": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+        "lastPushedSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -231848,6 +231848,41 @@
             "result": "passed",
             "before": 95,
             "after": 93
+          },
+          {
+            "sourceSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+            "command": "cargo check -p erpx-finance-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+            "command": "cargo test -p erpx-collaboration-server --lib notification_statement",
+            "result": "passed",
+            "detail": "19/19"
+          },
+          {
+            "sourceSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+            "command": "bun run test:unit -- tests/unit/finance/finance-withholding-month.test.ts tests/unit/finance/finance-core-services.test.ts",
+            "result": "passed",
+            "detail": "85/85"
+          },
+          {
+            "sourceSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+            "command": "retirement:ts-writes finance.compound-owner",
+            "result": "passed",
+            "before": 95,
+            "after": 89
           }
         ],
         "retainedLegacy": [],
@@ -231855,12 +231890,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-29T23:36:22.865Z",
+          "at": "2026-11-29T23:43:51.612Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Envelope + company money + company tools/profiles + hospitality tax docs. Finance 101->93. Next N3 families need their own fixed Collaboration statement kinds."
+          "nextAction": "Compound owner kinds land (tax identities, withholding). Finance 95->89. Next: reuse the compound layout for tax-register/asset/intercompany families, then people-payroll."
         },
-        "nextAction": "Envelope + company money + company tools/profiles + hospitality tax docs. Finance 101->93. Next N3 families need their own fixed Collaboration statement kinds."
+        "nextAction": "Compound owner kinds land (tax identities, withholding). Finance 95->89. Next: reuse the compound layout for tax-register/asset/intercompany families, then people-payroll."
       }
     ],
     "migrationProgress": {
@@ -231883,7 +231918,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T23:36:22.869Z",
+    "updatedAt": "2026-11-29T23:43:51.615Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
