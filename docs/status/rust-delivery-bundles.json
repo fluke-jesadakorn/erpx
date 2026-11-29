@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16673,
+    "revision": 16677,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Native save, comment/start/ask/reply/cancel and resolve (service/equipment/purchase receipt guards) are live at 40c55f4d3. Remaining TypeScript: submit routing, approve/return/reject, assign, confirm/reopen, repair, link-order, list/detail and request-AI. Request-AI still needs a real native provider transport."
+        "nextAction": "Native save, simple actions, resolve (all kinds) and service submit are live at 164e3a01c; the action HTTP path is now mounted. Remaining TypeScript: equipment/purchase submit (department/expense route planning), approve/return/reject, assign, confirm/reopen, repair, link-order, list/detail and request-AI."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229004,6 +229004,61 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Submit/approve/return/reject/assign/confirm/reopen/repair/link-order and list/detail/request-AI remain TypeScript."
+      },
+      {
+        "id": "migrate.records.employee-request-submit-service",
+        "owner": "records",
+        "title": "Native service employee-request submit and action HTTP route",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/requests/[[...path]]/route.ts",
+          "tests/integration/shared.records",
+          "tests/unit/records"
+        ],
+        "resources": [
+          "owner:records",
+          "owner:support",
+          "owner:collaboration"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "7a1a1ab329a16e6f08a784539f8e61d1a9e1570d",
+        "implementedCommit": "164e3a01c46776420a383522ae2ca87c00575929",
+        "lastPushedSha": "164e3a01c46776420a383522ae2ca87c00575929",
+        "checks": [
+          {
+            "sourceSha": "164e3a01c46776420a383522ae2ca87c00575929",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "3/3 incl. service submit routed to a lead team and blocked with a coverage reason"
+          },
+          {
+            "sourceSha": "164e3a01c46776420a383522ae2ca87c00575929",
+            "command": "bun scripts/testing/test.ts tests/unit/records/native-employee-request-transport.test.ts",
+            "result": "passed",
+            "detail": "5/5 suite incl. both request transports"
+          },
+          {
+            "sourceSha": "164e3a01c46776420a383522ae2ca87c00575929",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "164e3a01c46776420a383522ae2ca87c00575929",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Equipment/purchase submit, approve/return/reject, assign, confirm/reopen, repair, link-order, list/detail and request-AI remain TypeScript."
       }
     ],
     "migrationProgress": {
@@ -229026,7 +229081,7 @@
       }
     },
     "lastCoordinatorGeneration": 233,
-    "updatedAt": "2026-11-29T14:47:09.968Z",
+    "updatedAt": "2026-11-29T14:55:57.893Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
