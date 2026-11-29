@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16778,
+    "revision": 16783,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal6",
+      "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-29T18:10:51.470Z",
-      "heartbeatAt": "2026-11-29T18:38:34.586Z",
-      "expiresAt": "2026-11-29T19:08:34.586Z",
-      "generation": 237,
-      "tokenHash": "76bab75c4bb83c233dfe70633ef643c0a8e13bdd9421594c81eb3a1f105a278f"
+      "startedAt": "2026-11-29T19:15:28.942Z",
+      "heartbeatAt": "2026-11-29T19:15:28.942Z",
+      "expiresAt": "2026-11-29T19:45:28.942Z",
+      "generation": 238,
+      "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -230178,12 +230178,12 @@
         ],
         "status": "in_progress",
         "claim": {
-          "runId": "run-20261129-leadfinal6",
-          "agentId": "opencode-worker-staff-settings",
-          "claimedAt": "2026-11-29T18:12:04.880Z",
-          "heartbeatAt": "2026-11-29T18:38:34.586Z",
-          "expiresAt": "2026-11-29T19:08:34.586Z",
-          "generation": 237
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-29T19:15:36.140Z",
+          "heartbeatAt": "2026-11-29T19:15:36.140Z",
+          "expiresAt": "2026-11-29T19:45:36.140Z",
+          "generation": 238
         },
         "baseSha": null,
         "implementedCommit": null,
@@ -230214,8 +230214,15 @@
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "nextAction": "Native level create/update/assign/head and authority are implemented and tested, but the route is retained until integrate.runtime.private-api-r3-modules makes the private API rebuildable; then switch the route and wire Organization ports for assign/head."
+        "handoff": {
+          "runId": "run-20261129-leadfinal6",
+          "agentId": "opencode-worker-staff-settings",
+          "at": "2026-11-29T19:15:28.941Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed fcee54bb9 (r3 private API builds/runs, staff level route live); expired generation 237 lease, WIP preserved",
+          "nextAction": "Native level create/update/assign/head and authority are implemented and tested, but the route is retained until integrate.runtime.private-api-r3-modules makes the private API rebuildable; then switch the route and wire Organization ports for assign/head."
+        },
+        "nextAction": "Level create/update are live at 1c646d3ae with the 3197 listener on fcee54bb9. Remaining: expose Organization staff-organization/recommendation ports for assign/head, switch those branches, then delete the TS writer."
       },
       {
         "id": "audit.records.employee-request-importers",
@@ -230230,22 +230237,22 @@
         "resources": [
           "lane:records-importer-audit"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal6",
-          "agentId": "opencode-worker-records-audit",
-          "claimedAt": "2026-11-29T18:12:12.408Z",
-          "heartbeatAt": "2026-11-29T18:38:34.586Z",
-          "expiresAt": "2026-11-29T19:08:34.586Z",
-          "generation": 237
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "Recovery: Recovered after verifying pushed fcee54bb9 (r3 private API builds/runs, staff level route live); expired generation 237 lease, WIP preserved",
+        "handoff": {
+          "runId": "run-20261129-leadfinal6",
+          "agentId": "opencode-worker-records-audit",
+          "at": "2026-11-29T19:15:28.941Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed fcee54bb9 (r3 private API builds/runs, staff level route live); expired generation 237 lease, WIP preserved",
+          "nextAction": "Read-only map of 49 employee-request importers into removal slices."
+        },
         "nextAction": "Read-only map of 49 employee-request importers into removal slices."
       },
       {
@@ -230420,16 +230427,41 @@
         "resources": [
           "lane:private-api-r3"
         ],
-        "status": "pending",
+        "status": "done",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "1c646d3aecb27b8e57505d9eff4f5f61b9b8c536",
+        "implementedCommit": "fcee54bb9e169ae85b2b8f54ab32539fdfa095b2",
+        "lastPushedSha": "fcee54bb9e169ae85b2b8f54ab32539fdfa095b2",
+        "checks": [
+          {
+            "sourceSha": "fcee54bb9e169ae85b2b8f54ab32539fdfa095b2",
+            "command": "git worktree add --detach <tmp> fcee54bb9 && cargo check -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "detail": "clean committed tree"
+          },
+          {
+            "sourceSha": "fcee54bb9e169ae85b2b8f54ab32539fdfa095b2",
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed",
+            "detail": "clean worktree binary"
+          },
+          {
+            "sourceSha": "fcee54bb9e169ae85b2b8f54ab32539fdfa095b2",
+            "command": "private-api --development-config holding-address-3196.json",
+            "result": "passed",
+            "detail": "health 200; POST /staff-settings/levels 422 not 404"
+          },
+          {
+            "sourceSha": "fcee54bb9e169ae85b2b8f54ab32539fdfa095b2",
+            "command": "restart 3197 listener with the same binary",
+            "result": "passed",
+            "detail": "health 200; staff route 422"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "HEAD private_development_api references finance_root_r3/platform_layouts_r3/media_r3/attestation_r3, but their files and dependent owner modules are untracked WIP. A clean private-development-api build fails, so the dev private API cannot be rebuilt to serve new native routes.",
+        "blocker": null,
         "handoff": null,
-        "nextAction": "Review and commit the r3 lane modules with their owner dependencies, then rebuild the private API and restart the 3198 listener; switch the staff level route after that."
+        "nextAction": "Private API builds from the committed tree; staff level create/update route is live. Assign/head still need Organization ports."
       }
     ],
     "migrationProgress": {
@@ -230451,8 +230483,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 237,
-    "updatedAt": "2026-11-29T18:58:04.301Z",
+    "lastCoordinatorGeneration": 238,
+    "updatedAt": "2026-11-29T19:15:36.451Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -230460,10 +230492,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal5",
-      "runId": "run-20261129-leadfinal6",
-      "at": "2026-11-29T18:10:51.472Z",
-      "reason": "Recovered after verifying pushed 6bcc0679b (PMS native handover ACK); expired generation 236 lease, WIP preserved",
+      "previousRunId": "run-20261129-leadfinal6",
+      "runId": "run-20261129-leadfinal7",
+      "at": "2026-11-29T19:15:28.942Z",
+      "reason": "Recovered after verifying pushed fcee54bb9 (r3 private API builds/runs, staff level route live); expired generation 237 lease, WIP preserved",
       "wipReviewed": true,
       "previousRunStopped": true
     },
