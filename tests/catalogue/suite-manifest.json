@@ -145469,6 +145469,33 @@
       }
     },
     {
+      "id": "shared.testing.ts-reachability.unit",
+      "lane": "unit",
+      "owner": "shared.testing",
+      "modules": [
+        "manage_erpx"
+      ],
+      "files": [
+        "tests/unit/shared.testing/ts-reachability.test.ts"
+      ],
+      "verificationInputs": [
+        "scripts/testing/ts-reachability.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "apps": [
+        "admin"
+      ],
+      "packages": [],
+      "ci": {
+        "critical": true,
+        "reason": "The production-entry reachability oracle must resolve relative and workspace edges, exclude test roots and separate value edges from type-only edges so G5 retirement gates are not over-approximated."
+      }
+    },
+    {
       "id": "shared.testing.workspace-graph.unit",
       "lane": "unit",
       "owner": "shared.testing",
