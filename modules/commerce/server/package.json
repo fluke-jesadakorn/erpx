@@ -64,7 +64,6 @@
     "./adapters/native-ecommerce-sources": "./src/adapters/native-ecommerce-sources.ts",
     "./adapters/native-owner-write": "./src/adapters/native-owner-write.ts",
     "./adapters/native-quality-product": "./src/adapters/native-quality-product.ts",
-    "./adapters/native-quality-receipt-origin": "./src/adapters/native-quality-receipt-origin.ts",
     "./adapters/native-records-request-page-owned-facts": "./src/adapters/native-records-request-page-owned-facts.ts",
     "./adapters/native-wave2": "./src/adapters/native-wave2.ts",
     "./adapters/owner-source-locks": "./src/adapters/owner-source-locks.ts",

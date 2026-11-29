@@ -29,7 +29,6 @@
     "./adapters/business-evidence": "./src/adapters/business-evidence.ts",
     "./adapters/records": "./src/adapters/records.ts",
     "./adapters/employee-requests": "./src/adapters/employee-requests.ts",
-    "./adapters/record-owner-pages": "./src/adapters/record-owner-pages.ts",
     "./adapters/attachments-service-facts": "./src/adapters/attachments-service-facts.ts",
     "./adapters/workflow-final-owner-projections": "./src/adapters/workflow-final-owner-projections.ts",
     "./adapters/identity-access-verified-context-projections": "./src/adapters/identity-access-verified-context-projections.ts",

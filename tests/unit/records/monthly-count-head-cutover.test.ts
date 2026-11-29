@@ -44,7 +44,7 @@ describe('Records request_ai_usage monthly count head cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(6);
+    expect(total).toBe(4);
     expect(total).toBeLessThan(10);
   });
 });

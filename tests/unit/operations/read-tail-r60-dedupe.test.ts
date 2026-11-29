@@ -63,8 +63,8 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
         captured.push(sql);
         return { bind: () => ({ first: async () => ({ id: 'tid' }) }) };
       },
-    } as any;
-    const actor = { companyId: 'c', branchId: 'b', departmentId: 'd', userId: 'u' } as any;
+    } as never;
+    const actor = { companyId: 'c', branchId: 'b', departmentId: 'd', userId: 'u' } as never;
     await requireWorkRoutineRead(database, actor, 'tid');
     expect(captured).toHaveLength(1);
     expect(captured[0]).toBe(retired.routineRead);
@@ -117,7 +117,7 @@ describe('operations read-tail r60 routine point-read head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(58);
+    expect(total).toBe(42);
     expect(total).toBeLessThan(64);
   });
 });

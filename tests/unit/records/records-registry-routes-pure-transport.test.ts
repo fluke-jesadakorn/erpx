@@ -29,7 +29,7 @@ describe('search route is retired native transport', () => {
   });
 });
 
-describe('axum mount and method-surface parity for the seven delegated families', () => {
+describe('axum mount and method-surface parity for the eight delegated families', () => {
   const axumRouter = () => {
     const source = read('modules/records/server/src/adapters/record_registry_http.rs');
     const start = source.indexOf('pub fn records_registry_http_router');
@@ -37,10 +37,11 @@ describe('axum mount and method-surface parity for the seven delegated families'
     return source.slice(start, end).replace(/\s+/g, ' ').replace(/\s+\./g, '.');
   };
 
-  it('registers exactly the seven axum path families with the delegated methods', () => {
+  it('registers exactly the eight axum path families with the delegated methods', () => {
     const axum = axumRouter();
-    expect(axum.match(/\.route\(/g)).toHaveLength(7);
+    expect(axum.match(/\.route\(/g)).toHaveLength(8);
     for (const [path, methods] of [
+      ['/api/v1/holdings/{holding_slug}/records/command-plan', 'post(plan_read)'],
       ['/api/v1/holdings/{holding_slug}/records/{module_id}', 'get(read_registry).post(create_record).options(collection_options)'],
       ['/api/v1/holdings/{holding_slug}/records/{module_id}/{record_id}', 'patch(update_record).delete(delete_record).options(record_options)'],
       ['/api/v1/holdings/{holding_slug}/records/{module_id}/{record_id}/references', 'post(add_reference).options(command_options)'],
@@ -82,17 +83,17 @@ describe('exact literal module selector preserves /records/search', () => {
   const exact = {
     NODE_ENV: 'test' as const,
     ERPX_DEV_NATIVE_PATHS: modules
-      .flatMap((module) => [
-        `${host}|GET|/api/v1/holdings/acme/records/${module}`,
-        `${host}|POST|/api/v1/holdings/acme/records/${module}`,
-        `${host}|GET|/api/v1/holdings/acme/records/${module}/{id}`,
-        `${host}|PATCH|/api/v1/holdings/acme/records/${module}/{id}`,
-        `${host}|DELETE|/api/v1/holdings/acme/records/${module}/{id}`,
-        `${host}|POST|/api/v1/holdings/acme/records/${module}/{id}/references`,
-        `${host}|POST|/api/v1/holdings/acme/records/${module}/{id}/mentions`,
-        `${host}|POST|/api/v1/holdings/acme/records/${module}/{id}/suggestions`,
-        `${host}|POST|/api/v1/holdings/acme/records/${module}/{id}/suggestions/{suggestionId}`,
-        `${host}|POST|/api/v1/holdings/acme/records/${module}/{id}/transition`,
+      .flatMap((moduleId) => [
+        `${host}|GET|/api/v1/holdings/acme/records/${moduleId}`,
+        `${host}|POST|/api/v1/holdings/acme/records/${moduleId}`,
+        `${host}|GET|/api/v1/holdings/acme/records/${moduleId}/{id}`,
+        `${host}|PATCH|/api/v1/holdings/acme/records/${moduleId}/{id}`,
+        `${host}|DELETE|/api/v1/holdings/acme/records/${moduleId}/{id}`,
+        `${host}|POST|/api/v1/holdings/acme/records/${moduleId}/{id}/references`,
+        `${host}|POST|/api/v1/holdings/acme/records/${moduleId}/{id}/mentions`,
+        `${host}|POST|/api/v1/holdings/acme/records/${moduleId}/{id}/suggestions`,
+        `${host}|POST|/api/v1/holdings/acme/records/${moduleId}/{id}/suggestions/{suggestionId}`,
+        `${host}|POST|/api/v1/holdings/acme/records/${moduleId}/{id}/transition`,
       ])
       .join(','),
   };
@@ -103,7 +104,7 @@ describe('exact literal module selector preserves /records/search', () => {
   });
 
   it('keeps all seven delegated families per exact module and excludes search', () => {
-    for (const module of modules)
+    for (const moduleId of modules)
       for (const [suffix, method] of [
         ['', 'GET'],
         ['', 'POST'],
@@ -117,8 +118,8 @@ describe('exact literal module selector preserves /records/search', () => {
         ['/rec-1/transition', 'POST'],
       ] as const)
         expect(
-          nativeApiPath(exact, `/api/v1/holdings/acme/records/${module}${suffix}?section=overview`, host, method),
-          `${method} /records/${module}${suffix}`,
+          nativeApiPath(exact, `/api/v1/holdings/acme/records/${moduleId}${suffix}?section=overview`, host, method),
+          `${method} /records/${moduleId}${suffix}`,
         ).toBe(true);
     for (const path of reserved)
       expect(nativeApiPath(exact, path, host, 'GET'), `${path} must stay off the exact module template`).toBe(false);

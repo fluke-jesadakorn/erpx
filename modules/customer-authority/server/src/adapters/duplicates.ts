@@ -14,8 +14,8 @@ import {managerEligibilitySql} from './manager-eligibility';
 import {reviewEligibilityRows} from './customer-authority-read-tail-r29-sources';
 /**
  * Retained duplicate review read projections only. The review/merge commands
- * are native-owned (`CustomerDuplicateHttpCommand::Change`) and are consumed by
- * the duplicate route through `nativeCustomerDuplicateCommand`.
+ * are native-owned (`CustomerDuplicateHttpCommand::Change`) and reached through
+ * the mounted duplicate router; no TypeScript command transport remains.
  */
 const managerEligible=managerEligibilitySql('r');
 function ports(a:WorkContext) { return {actorId:a.userId,companyScope:!a.branchId&&!a.departmentId,require:(permission:"commerce.read"|"commerce.sales"|"commerce.approve")=>requirePermission(a,permission),canApprove:()=>hasPermission(a,'commerce.approve'),canSales:()=>hasPermission(a,'commerce.sales'),canRead:()=>hasPermission(a,'commerce.read'),clock:{now:()=>Date.now()},error:(status:number,code:string,message:string)=>new ApiError(status,code,message)}; }

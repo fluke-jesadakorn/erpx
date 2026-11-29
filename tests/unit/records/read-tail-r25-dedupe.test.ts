@@ -72,7 +72,7 @@ describe('Records read-tail r25 projectionSourceGuardSql family', () => {
     expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-select-all.ts'), 'utf8')).toContain('export const selectAllWhereSql ='); // r20
     expect(readFileSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'), 'utf8')).toContain('export const employeeRequestColumnsSql ='); // r21
     const legal = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
-    expect(legal).toContain('export const childRowAgg ='); // r24
+    expect(legal).toContain('nativeRecordsReadFirst<string>'); // native image plan
     expect(legal).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
     expect(legal).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
   });
@@ -96,7 +96,7 @@ describe('Records read-tail r25 retirement check', () => {
     // family into that generator (24 -> 23); r29 folds the request-events
     // aggregate into childRowAgg (23 -> 22); r30 folds three shared heads
     // (22 -> 19). No other family, lock or native seam changed.
-    expect(total).toBe(6);
+    expect(total).toBe(4);
     expect(total).toBeLessThan(27);
   });
 });

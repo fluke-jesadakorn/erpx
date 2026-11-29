@@ -205,8 +205,7 @@
     "./domain/work-cards": "./src/domain/work-cards.ts",
     "./domain/front-path": "./src/domain/front-path.ts",
     "./domain/work-cache": "./src/domain/work-cache.ts",
-    "./adapters/read-tail-sql": "./src/adapters/read-tail-sql.ts",
-    "./adapters/native-navigation": "./src/adapters/native-navigation.ts"
+    "./adapters/read-tail-sql": "./src/adapters/read-tail-sql.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

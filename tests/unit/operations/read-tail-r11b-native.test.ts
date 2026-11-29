@@ -66,9 +66,9 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
     }
   });
 
-  it('grows the native allow-list from 23 to 25 kinds with no duplicate entry', async () => {
+  it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(25);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(26);
     for (const v of variants) {
       expect(native.match(new RegExp(`\\bRD_${v.kind}\\b`, 'g')) ?? []).toHaveLength(4);
     }
@@ -152,7 +152,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(58);
+    expect(total).toBe(42);
     expect(total).toBeLessThan(59);
   });
 });

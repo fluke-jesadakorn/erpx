@@ -137,6 +137,7 @@ struct RecordsRegistryHttpState {
 }
 
 const QUERY_LIMIT: usize = 4_096;
+const PLAN_BODY_LIMIT: usize = 64 * 1024;
 
 fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
@@ -210,6 +211,58 @@ fn bounded(body: Value) -> Response {
     }
     response
 }
+/// Plan an allow-listed caller-unit read. No SQL is accepted from the wire:
+/// the kind resolves to the exact owner statement, which the TypeScript caller
+/// prepares and executes on its own already-open unit.
+async fn plan_read(
+    State(state): State<Arc<RecordsRegistryHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let _target = target(&state, request.headers(), &slug)?;
+        if request.uri().query().is_some() {
+            return Err(malformed());
+        }
+        let headers = request.headers().clone();
+        if !unique_header(&headers, header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(malformed());
+        }
+        let bytes = to_bytes(request.into_body(), PLAN_BODY_LIMIT)
+            .await
+            .map_err(|_| malformed())?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        let object = value.as_object().ok_or_else(malformed)?;
+        let kind = object
+            .get("kind")
+            .and_then(|value| value.as_str())
+            .ok_or_else(malformed)?;
+        let values = object
+            .get("values")
+            .and_then(|value| value.as_array())
+            .cloned()
+            .ok_or_else(malformed)?;
+        let statement = crate::adapters::native_records_read_sql::read_statement(kind)
+            .ok_or_else(malformed)?;
+        if values.len() != statement.bind_count {
+            return Err(malformed());
+        }
+        Ok(serde_json::json!({
+            "statements": [{ "sql": statement.sql, "values": values }]
+        }))
+    }
+    .await;
+    match result {
+        Ok(data) => bounded(serde_json::json!({ "data": data })),
+        Err(error) => error_response(error),
+    }
+}
+
 fn target<'a>(
     state: &'a RecordsRegistryHttpState,
     headers: &HeaderMap,
@@ -386,6 +439,10 @@ pub fn records_registry_http_router(
         }
     }
     Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/records/command-plan",
+            post(plan_read),
+        )
         .route(
             "/api/v1/holdings/{holding_slug}/records/{module_id}",
             get(read_registry)

@@ -2,6 +2,7 @@ import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-regist
 import { parseGuestAccountJson } from "@erpx/identity-access-ui/lib/guest-account-compat";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { pmsPresentationQueries } from "@erpx/pms-server/public/presentation-queries";
+import { pmsNativeDocumentQueries } from "@erpx/pms-ui/adapters/server/native-pms-documents";
 import {recordCanonicalHref} from "@erpx/records-ui/lib/record-drawer";
 import {ActionLink,Card,Table,TableFrame} from "@erpx/platform-ui/components/foundation";
 import {PageHeader} from "@erpx/platform-ui/components/primitives";
@@ -27,7 +28,11 @@ export default async function StandardPmsDocument({
     presentation = await pmsPresentationQueries(actor.holdingId);
   requirePermission(actor, hasPermission(actor,"pms.read") ? "pms.read" : "finance.read");
   if (!hasPermission(actor, "pms.cashier") && !hasPermission(actor, "pms.reports")) notFound();
-  const queries = presentation.pmsDocumentQueries();
+  const queries = pmsNativeDocumentQueries({
+    holdingSlug,
+    holdingId: actor.holdingId,
+    companyId: actor.companyId,
+  });
   const doc = await queries.document(id);
   if (!doc) notFound();
   const s = await presentation.loadPms(actor, doc.property_id);

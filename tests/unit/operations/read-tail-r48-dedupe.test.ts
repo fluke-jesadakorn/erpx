@@ -4,7 +4,6 @@ vi.mock('server-only', () => ({}));
 import { finalRootOwnerProjectionSources as collaborationProjectionSources } from '@erpx/collaboration-server/public/final-root-owner-projection-sources';
 import { projectHandoverSourceSql } from '@erpx/projects-server/public/project-read-projections';
 import { operationsTableExists, operationsOwnerVersionExists } from '../../../modules/operations/server/src/adapters/identity-policy-version-guard';
-import { obligationSourceHead } from '../../../modules/operations/server/src/adapters/work-package-obligations';
 import { operationsStaffTaskExists } from '../../../modules/operations/server/src/adapters/operations-staff-task-exists';
 import { operationsSocialTaskOriginExists } from '../../../modules/operations/server/src/adapters/social-task-origin-exists';
 import { handoverTaskAccessSql, handoverSourcesReadableSql } from '../../../modules/operations/server/src/adapters/handover-policy';
@@ -23,15 +22,6 @@ describe('operations read-tail r48 thin-alias retirement', () => {
     // Zero new definition: the alias delegates straight to the existing guard.
     expect(operationsTableExists('handbook_articles a', predicate))
       .toBe(operationsOwnerVersionExists('handbook_articles a', '', predicate));
-  });
-
-  it('obligationSourceHead preserves the )t / ) t / s.* CTE head bytes', () => {
-    expect(obligationSourceHead('§tasks', 't', 't.*'))
-      .toBe('SELECT t.* FROM (§tasks)t');
-    expect(obligationSourceHead('§templates', 't', 't.*', ' '))
-      .toBe('SELECT t.* FROM (§templates) t');
-    expect(obligationSourceHead('§schedules', 's', 's.*'))
-      .toBe('SELECT s.* FROM (§schedules)s');
   });
 
   it('widened operationsStaffTaskExists keeps every r44 caller byte-identical', () => {
@@ -69,15 +59,15 @@ describe('operations read-tail r48 thin-alias retirement', () => {
     ]);
     expect(purchases.match(/operationsTableExists\(/g)).toHaveLength(3); // r49 added the embedded handbook_editors probe
     expect(purchases).not.toContain('EXISTS(SELECT 1 FROM handbook_articles');
-    expect(obligations.match(/obligationSourceHead\(/g)).toHaveLength(3);
     expect(obligations).not.toContain('MATERIALIZED(SELECT t.* FROM (${operations.tasks})t');
     expect(obligations).not.toContain('MATERIALIZED(SELECT t.* FROM (${operations.templates}) t');
     expect(obligations).not.toContain('MATERIALIZED(SELECT s.* FROM (${operations.schedules})s');
+    expect(obligations).not.toContain('obligationSourceHead');
     expect(handover.match(/operationsStaffTaskExists\(/g)).toHaveLength(1);
     expect(handover).not.toContain('SELECT 1 FROM staff_tasks ht WHERE');
     expect(staff.match(/export const operationsStaffTaskExists/g)).toHaveLength(1);
     expect(guard.match(/export const operationsOwnerVersionExists/g)).toHaveLength(1);
     expect(obligations).toContain('LOCK TABLE command_receipts IN SHARE MODE');
-    expect(obligations).toContain('operationsReceiptVersionExists(');
+    expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
   });
 });

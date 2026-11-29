@@ -166,7 +166,7 @@ describe('operations read-tail r55 EXISTS-head consolidation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(58);
+    expect(total).toBe(42);
     expect(total).toBeLessThan(71);
   });
 });

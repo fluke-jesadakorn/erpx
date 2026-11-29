@@ -42,6 +42,7 @@ export const OPERATIONS_RD_ATTACHMENT_OWNER_SCOPE = 'operations_rd_attachment_ow
 export const OPERATIONS_RD_TASK_DETAIL_ATTACHMENTS = 'operations_rd_task_detail_attachments';
 export const OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS = 'operations_rd_task_attachment_purchase_witness';
 export const OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED = 'operations_rd_task_attachment_purchase_witness_owned';
+export const OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS = 'operations_rd_work_operations_package_obligations';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');

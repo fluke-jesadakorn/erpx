@@ -1,83 +1,44 @@
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+vi.mock('../../../modules/records/server/src/adapters/native-records-read', () => ({
+  RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE: 'records_rd_legal_request_source_image',
+  nativeRecordsReadFirst: vi.fn(async () => null),
+}));
 
-import { childRowAgg, legalRequestAttachmentSourceImage } from '../../../modules/records/server/src/adapters/legal-attachment-read-sources';
+import { nativeRecordsReadFirst } from '../../../modules/records/server/src/adapters/native-records-read';
+import {
+  legalRequestAttachmentSourceImage,
+} from '../../../modules/records/server/src/adapters/legal-attachment-read-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const shared = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const readOnly = (sql: string) => {
-  expect(sql).toContain('SELECT ');
-  expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-};
 
-// Pre-dedupe rendered SQL copied from the working tree at claim. Whole-string
-// byte identity is the oracle: no table, predicate, quote or token may drift.
-const pre = {
-  approvalSteps: {
-    args: ['approval_steps', 's', 'instance_id', 'i'] as const,
-    sql: '(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id)',
-    sha: 'a903b47988996c66fc676e89b01febe5c055c9455df68a56807eed3d091a76c1',
-  },
-  approvalDecisions: {
-    args: ['approval_decisions', 'd', 'instance_id', 'i'] as const,
-    sql: '(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)',
-    sha: 'd37fbe33fc25cfb6014b6a6dd704847370aed6c51e07f8bb48c041e10248987c',
-  },
-  children: {
-    args: ['employee_requests', 'child', 'parent_request_id', 'r', 'company_id'] as const,
-    sql: '(SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM employee_requests child WHERE child.parent_request_id=r.id AND child.company_id=r.company_id)',
-    sha: '21f738daccdd0950b12ab3ae1d1a9e0b53de4f9688e41f5a9c307d0cf505bd28',
-  },
-} as const;
-
-// Whole source-image read at claim; the children aggregate was formerly inlined
-// and the two approval aggregates came from the narrower approvalChildAgg.
-const imageOracle = '563da7850c2613ca153973a90f28dc92bd5473e87e1f07c55a7d6a0220fdeb98';
-
-describe('Records read-tail r24 childRowAgg family', () => {
-  test.each([
-    ['approvalSteps', pre.approvalSteps],
-    ['approvalDecisions', pre.approvalDecisions],
-    ['children', pre.children],
-  ] as const)('%s renders byte-identically and stays read-only', (_name, member) => {
-    const [t, a, fk, parent, company] = member.args as readonly [string, string, string, string, string?];
-    const actual = childRowAgg(t, a, fk, parent, company);
-    expect(actual).toBe(member.sql);
-    expect(sha(actual)).toBe(member.sha);
-    expect(sha(member.sql)).toBe(member.sha);
-    readOnly(actual);
-  });
-
-  test('the whole request attachment image SQL is unchanged', async () => {
-    let captured = '';
-    const db = {
-      prepare(sql: string) {
-        captured = sql;
-        return { bind() { return this; }, first() { return Promise.resolve(null); } };
-      },
-    };
+describe('Records request attachment source image native cutover', () => {
+  test('routes the whole request image through the allow-listed native plan', async () => {
+    const db = {};
     await legalRequestAttachmentSourceImage(db as never, 'c1', 'r1');
-    expect(sha(captured)).toBe(imageOracle);
-    expect((captured.match(/SELECT /g) ?? []).length).toBe(6);
+    expect(nativeRecordsReadFirst).toHaveBeenCalledWith(
+      'records_rd_legal_request_source_image',
+      ['r1', 'c1'],
+      'c1',
+      db,
+      'image',
+    );
   });
 
-  test('the family is one generator literal with three call sites and no inlined children read', () => {
-    expect(shared.match(/export const childRowAgg\s*=/g) ?? []).toHaveLength(1);
-    expect((shared.match(/SELECT jsonb_agg\(to_jsonb\(\$\{alias\}/g) ?? []).length).toBe(1);
-    expect(shared.match(/childRowAgg\(/g) ?? []).toHaveLength(4); // four call sites (r29 adds the events aggregate)
-    expect(shared).not.toContain(pre.children.sql);
-    expect(shared).not.toMatch(/approvalChildAgg/);
+  test('keeps source leases and removes the TypeScript child aggregate SQL', () => {
     expect(shared).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
     expect(shared).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
+    expect(shared).not.toContain('childRowAgg');
+    expect(shared).not.toContain('SELECT ');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
+    expect(shared).toContain('nativeRecordsReadFirst<string>');
   });
 
-  test('r11-r21 families and all Records source locks stay independent', () => {
+  test('r11-r23 families and all Records source locks stay independent', () => {
     const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
     expect(records).toContain('const recordVersionExistsSql ='); // r11
     expect(records).toContain('const recordRowSelectSql ='); // r12
@@ -94,7 +55,7 @@ describe('Records read-tail r24 childRowAgg family', () => {
 });
 
 describe('Records read-tail r24 retirement check', () => {
-  test('retirement:ts-statements stays strictly below the r24 BEFORE=28 baseline', () => {
+  test('retirement:ts-statements drops the child aggregate and image SQL (6 -> 4)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -104,15 +65,9 @@ describe('Records read-tail r24 retirement check', () => {
       }
     };
     walk(srcRoot);
-    // r24 folds the request children aggregate into the approval child-row
-    // generator (28 -> 27); r25 folds the two projection-source single-row
-    // guards into one generator (27 -> 26); r26 folds the workspace version
-    // fence into the exists guard family (26 -> 25); r27 folds the search
-    // references SELECT into the record context detail generator (25 -> 24);
-    // r28 folds the reference-edge family into that generator (24 -> 23);
-    // r29 folds the request-events aggregate into childRowAgg (23 -> 22);
-    // r30 folds three shared heads (22 -> 19). No other family changed.
-    expect(total).toBe(6);
-    expect(total).toBeLessThan(28);
+    // The legal request source-image and its child aggregate moved to the
+    // native Records command-plan registry: 6 -> 4.
+    expect(total).toBe(4);
+    expect(total).toBeLessThan(6);
   });
 });

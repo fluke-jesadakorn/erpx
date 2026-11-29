@@ -491,7 +491,6 @@ import {projectSourceProbe} from '../../../modules/operations/server/src/adapter
 import {operationsOverdueAlertSql} from '../../../modules/operations/server/src/adapters/executive-task-cohort';
 import {workCacheOperationsDeadlines} from '../../../modules/operations/server/src/adapters/work-cache-deadlines';
 import {operationsSocialTaskOriginExists} from '../../../modules/operations/server/src/adapters/social-task-origin-exists';
-import {operationsReceiptVersionExists} from '../../../modules/operations/server/src/adapters/operations-receipt-version-exists';
 import {operationsStaffTaskExists} from '../../../modules/operations/server/src/adapters/operations-staff-task-exists';
 import {operationsProjectSourceExists} from '../../../modules/operations/server/src/adapters/project-source-exists';
 import {operationsAliasSelectAll} from '../../../modules/operations/server/src/adapters/operations-alias-select-all';
@@ -888,7 +887,7 @@ describe('Operations read-tail r41 retirement',()=>{
     walk(root);
     // r42 deduped the social task-origin EXISTS family and r43 deduped the
     // command-receipt version guard; the r41 BEFORE=110 baseline is unchanged.
-    expect(space).toBe(58);
+    expect(space).toBe(42);
     expect(space).toBeLessThan(110);
   });
 });
@@ -928,31 +927,22 @@ describe('Operations read-tail r42 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(58);
+    expect(space).toBe(42);
     expect(space).toBeLessThan(110);
   });
 });
 
 describe('Operations read-tail r43 retirement',()=>{
   const source=(name:string)=>readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
-  const guard=(prefix:string,company:string,idClause:string,state:string,version:string)=>`EXISTS(SELECT 1 FROM command_receipts receipt WHERE ${prefix} AND receipt.authority_json::jsonb->>'companyId'=${company}${idClause} AND receipt.result_json::jsonb->>'state'=${state} AND (receipt.result_json::jsonb->>'version')::bigint<=${version})`;
-  const taskPrefix="receipt.record_id=t.id AND receipt.operation IN ('task.complete','task.approve','task.cancel')";
-  const schedulePrefix="receipt.operation='routine.schedule.end' AND receipt.record_id=s.id";
-  const taskIdClause=" AND receipt.result_json::jsonb->>'id'=t.id";
-  test('the task and schedule receipt guards render byte-identically',()=>{
-    expect(operationsReceiptVersionExists(taskPrefix,'t.company_id',taskIdClause,'t.state','t.version')).toBe(guard(taskPrefix,'t.company_id',taskIdClause,'t.state','t.version'));
-    expect(operationsReceiptVersionExists(schedulePrefix,'s.company_id','',"'ended'",'s.version')).toBe(guard(schedulePrefix,'s.company_id','',"'ended'",'s.version'));
-    expect(operationsReceiptVersionExists(taskPrefix,'t.company_id',taskIdClause,'t.state','t.version')).toBe("EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=t.id AND receipt.operation IN ('task.complete','task.approve','task.cancel') AND receipt.authority_json::jsonb->>'companyId'=t.company_id AND receipt.result_json::jsonb->>'id'=t.id AND receipt.result_json::jsonb->>'state'=t.state AND (receipt.result_json::jsonb->>'version')::bigint<=t.version)");
-    expect(operationsReceiptVersionExists(schedulePrefix,'s.company_id','',"'ended'",'s.version')).toBe("EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.operation='routine.schedule.end' AND receipt.record_id=s.id AND receipt.authority_json::jsonb->>'companyId'=s.company_id AND receipt.result_json::jsonb->>'state'='ended' AND (receipt.result_json::jsonb->>'version')::bigint<=s.version)");
-  });
   test('the family keeps one canonical literal and no local SELECT at its call sites',()=>{
-    const obligations=source('work-package-obligations.ts');
-    expect(obligations).toContain(`operationsReceiptVersionExists("${taskPrefix}"`);
-    expect(obligations).toContain(`operationsReceiptVersionExists("${schedulePrefix}"`);
-    expect(obligations.match(/operationsReceiptVersionExists\(/g)).toHaveLength(2);
-    expect(obligations).not.toContain("SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=t.id");
+    const obligations=source('work-package-obligations.ts'),native=source('native_operations_read_sql.rs');
+    expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
+    expect(obligations).not.toContain('operationsReceiptVersionExists(');
+    expect(obligations).not.toContain('SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=t.id');
     expect(obligations).not.toContain("SELECT 1 FROM command_receipts receipt WHERE receipt.operation='routine.schedule.end'");
-    expect(source('operations-receipt-version-exists.ts').match(/SELECT /g)).toHaveLength(1);
+    expect(native).toContain(`receipt.record_id=t.id AND receipt.operation IN ('task.complete','task.approve','task.cancel')`);
+    expect(native).toContain("receipt.operation='routine.schedule.end' AND receipt.record_id=s.id");
+    expect(readdirSync(resolve(__dirname,'../../../modules/operations/server/src/adapters'))).not.toContain('operations-receipt-version-exists.ts');
   });
   test('LOCK TABLE and the r29-r42 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
@@ -973,7 +963,7 @@ describe('Operations read-tail r43 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(58);
+    expect(space).toBe(42);
     expect(space).toBeLessThan(109);
   });
 });
@@ -1004,7 +994,6 @@ describe('Operations read-tail r44 retirement',()=>{
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
-    expect(source('operations-receipt-version-exists.ts')).toContain('operationsReceiptVersionExists');
     expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
   });
   test('retirement:ts-statements stays strictly below the r44 BEFORE=108 baseline',()=>{
@@ -1018,7 +1007,7 @@ describe('Operations read-tail r44 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(58);
+    expect(space).toBe(42);
     expect(space).toBeLessThan(108);
   });
 });
@@ -1052,7 +1041,6 @@ describe('Operations read-tail r45 retirement',()=>{
     expect(source('task-delegation-source.ts')).toContain('operationsActiveDelegationSql');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
-    expect(source('operations-receipt-version-exists.ts')).toContain('operationsReceiptVersionExists');
     expect(source('work-cache-deadlines.ts')).toContain('activeDelegationDeadline');
     expect(source('operations-staff-task-exists.ts')).toContain('operationsStaffTaskExists');
   });
@@ -1067,7 +1055,7 @@ describe('Operations read-tail r45 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(58);
+    expect(space).toBe(42);
     expect(space).toBeLessThan(107);
   });
 });
@@ -1098,7 +1086,6 @@ describe('Operations read-tail r46 retirement',()=>{
     expect(source('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
     expect(source('work-package-obligations.ts')).toContain('LOCK TABLE command_receipts IN SHARE MODE');
     expect(source('social-task-origin-exists.ts')).toContain('operationsSocialTaskOriginExists');
-    expect(source('operations-receipt-version-exists.ts')).toContain('operationsReceiptVersionExists');
     expect(source('operations-staff-task-exists.ts')).toContain('operationsStaffTaskExists');
     expect(source('project-source-exists.ts')).toContain('operationsProjectSourceExists');
     expect(source('executive-task-cohort.ts')).toContain('operationsOverdueAlertSql');
@@ -1115,7 +1102,7 @@ describe('Operations read-tail r46 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(58);
+    expect(space).toBe(42);
     expect(space).toBeLessThan(106);
   });
 });

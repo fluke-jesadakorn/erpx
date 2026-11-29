@@ -32,14 +32,14 @@ async function evidenceSql() {
       sqls.push(sql);
       return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return null; } };
     },
-  } as any;
-  const actor = { companyId: 'c', branchId: 'b', departmentId: 'd', userId: 'u' } as any;
+  } as never;
+  const actor = { companyId: 'c', branchId: 'b', departmentId: 'd', userId: 'u' } as never;
   const filters = { from: '2026-01-01', to: '2026-01-02', currency: 'USD' };
   const evidence = executiveMainEvidenceSources(db);
   await evidence.factsSearchOperationsEvidence(actor, 1, 'operations-escalations', { filters, query: '', limit: 10, metric: 'operations-escalations' }, null);
   await evidence.factsReadOperationsEvidence(actor, 1, 'open-operations-exceptions', filters, 'tid');
   const structureSqls: string[] = [];
-  const structureDb = { prepare(sql: string) { structureSqls.push(sql); return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return null; } }; } } as any;
+  const structureDb = { prepare(sql: string) { structureSqls.push(sql); return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return null; } }; } } as never;
   await projectStructureSources(structureDb).graphTasks('pid', 'c');
   return { search: sqls[0] ?? '', read: sqls[1] ?? '', structure: structureSqls[0] ?? '' };
 }
@@ -129,7 +129,7 @@ describe('operations read-tail r53 task/routine head consolidation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(58);
+    expect(total).toBe(42);
     expect(total).toBeLessThan(75);
   });
 });

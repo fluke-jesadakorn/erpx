@@ -92,7 +92,8 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       src('handover-policy.ts'), src('social-task-origin-exists.ts'),
       src('executive-task-cohort.ts'), src('work-task-alert-purchases.ts'),
     ]);
-    expect(obligations.match(/operationsProjectSourceExists\(/g)).toHaveLength(4);
+    expect(obligations.match(/operationsProjectSourceExists\(/g) ?? []).toHaveLength(0);
+    expect(obligations).toContain('OPERATIONS_RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS');
     expect(policy.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
     expect(routine.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
     expect(handover.match(/operationsProjectSourceExists\(/g)).toHaveLength(1);
@@ -116,7 +117,6 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
     expect(await src('work-package-obligations.ts')).toContain('LOCK TABLE command_receipts IN SHARE MODE');
     expect(await src('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
     expect(await src('project-package-obligation-sources.ts')).toContain('LOCK TABLE');
-    expect(await src('operations-receipt-version-exists.ts')).toContain('command_receipts');
     expect(await src('work-task-alert-purchases.ts')).toContain('OPERATIONS_RD_WORK_TASK_ALERT_IMAGE');
   });
 
@@ -142,7 +142,7 @@ describe('operations read-tail r47 EXISTS-family dedupe', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(58);
+    expect(total).toBe(42);
     expect(total).toBeLessThan(105);
   });
 });

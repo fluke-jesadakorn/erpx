@@ -49,7 +49,7 @@ describe('Records selectAllWhereSql r20 cutover', () => {
       }
     };
     walk(resolve(root, 'modules/records/server/src'));
-    expect(total).toBe(6);
+    expect(total).toBe(4);
     expect(total).toBeLessThan(9);
   });
 });
