@@ -23,6 +23,7 @@ utoipa = { workspace = true, optional = true }
 time.workspace = true
 futures-util.workspace = true
 erpx-workflow-server.workspace = true
+erpx-collaboration-server.workspace = true
 tokio.workspace = true
 erpx-platform-shared-server.workspace = true
 erpx-platform-runtime-server.workspace = true

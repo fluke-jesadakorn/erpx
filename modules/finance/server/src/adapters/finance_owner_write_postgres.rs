@@ -9,7 +9,12 @@
 use crate::adapters::finance_owner_write::statement_sql;
 use crate::application::finance_owner_write::{OwnerWriteFuture, OwnerWriteRepository};
 use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, validate};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_collaboration_server::public::notification_statement::{
+    NotificationStatement, NotificationStatementInput,
+    finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
+    finance_company_tool_set_statement,
+};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 
@@ -68,6 +73,47 @@ fn interpolate(sql: &str, values: Vec<Value>) -> Result<String, BusinessError> {
     Ok(rendered)
 }
 
+/// Collaboration-owned Finance statements executed in-process on the caller's
+/// serializable Finance unit. Only the fixed allow-listed kinds are admitted;
+/// the SQL and positional values come from the Collaboration owner crate.
+async fn collaboration_statement(
+    connection: &mut PgConnection,
+    kind: &str,
+    values: &[Value],
+) -> Result<Option<NotificationStatement>, BusinessError> {
+    let company = match kind {
+        "collab_finance_company_tool_set" => {
+            values.first().and_then(Value::as_str).ok_or_else(unavailable)?
+        }
+        "collab_finance_accounting_profile_create" => {
+            values.get(1).and_then(Value::as_str).ok_or_else(unavailable)?
+        }
+        "collab_finance_accounting_profile_decide" => {
+            values.get(5).and_then(Value::as_str).ok_or_else(unavailable)?
+        }
+        _ => return Ok(None),
+    };
+    let company = CompanyId::new(company).map_err(|_| unavailable())?;
+    let input = NotificationStatementInput {
+        values_json: Some(serde_json::to_string(values).map_err(|_| unavailable())?),
+        ..Default::default()
+    };
+    let statement = match kind {
+        "collab_finance_company_tool_set" => {
+            finance_company_tool_set_statement(connection, &company, &input).await
+        }
+        "collab_finance_accounting_profile_create" => {
+            finance_accounting_profile_create_statement(connection, &company, &input).await
+        }
+        "collab_finance_accounting_profile_decide" => {
+            finance_accounting_profile_decide_statement(connection, &company, &input).await
+        }
+        _ => unreachable!(),
+    }
+    .map_err(|_| unavailable())?;
+    Ok(Some(statement))
+}
+
 impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
     fn connection(&mut self) -> Option<&mut PgConnection> {
         Some(&mut *self.connection)
@@ -93,13 +139,20 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
                 ));
             }
             validate(kind, &values)?;
-            let sql = statement_sql(kind, values.len()).ok_or_else(|| {
-                BusinessError::new(
-                    erpx_platform_shared_server::public::FailureKind::InvalidInput,
-                    "FINANCE_OWNER_WRITE_KIND_UNSUPPORTED",
-                    "The finance owner write kind is not supported.",
-                )
-            })?;
+            let collaboration = collaboration_statement(&mut *self.connection, kind, &values).await?;
+            let (sql, values) = match collaboration {
+                Some(statement) => (statement.sql, statement.values),
+                None => {
+                    let sql = statement_sql(kind, values.len()).ok_or_else(|| {
+                        BusinessError::new(
+                            erpx_platform_shared_server::public::FailureKind::InvalidInput,
+                            "FINANCE_OWNER_WRITE_KIND_UNSUPPORTED",
+                            "The finance owner write kind is not supported.",
+                        )
+                    })?;
+                    (sql, values)
+                }
+            };
             if sql.matches('?').count() != values.len() {
                 return Err(unavailable());
             }

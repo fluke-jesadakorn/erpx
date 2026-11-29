@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn every_supported_kind_has_canonical_sql() {
         for kind in crate::domain::finance_owner_write::SUPPORTED_KINDS {
-            if *kind == MONEY_SNAPSHOT_BATCH_KIND {
+            if *kind == MONEY_SNAPSHOT_BATCH_KIND || kind.starts_with("collab_") {
                 continue;
             }
             let sql = statement_sql(kind, 1).unwrap_or_else(|| panic!("missing SQL for {kind}"));
