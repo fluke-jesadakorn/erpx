@@ -18,7 +18,7 @@ use erpx_finance_server::public::finance_owner_write_http::{
 };
 use erpx_finance_server::public::finance_owner_write_postgres::PgFinanceOwnerWriteRepository;
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName, Router};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
 use sqlx::PgConnection;
 use std::sync::Arc;
@@ -28,6 +28,14 @@ fn invalid() -> BusinessError {
         FailureKind::InvalidInput,
         "FINANCE_OWNER_WRITE_INVALID",
         "Review the finance owner write request.",
+    )
+}
+
+fn unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "FINANCE_OWNER_WRITE_UNAVAILABLE",
+        "The native Finance owner write is unavailable.",
     )
 }
 
@@ -81,13 +89,17 @@ impl FinanceOwnerWriteExecutor for PostgresOwnerWriteExecutor {
     fn execute<'a>(
         &'a self,
         connection: &'a mut PgConnection,
-        _company_id: &'a str,
+        company_id: &'a str,
         kind: &'a str,
         values: &'a [Value],
         now: i64,
         key: &'a str,
     ) -> OwnerWriteFuture<'a, OwnerWriteOutcome> {
-        let mut repository = PgFinanceOwnerWriteRepository::new(connection);
+        let company = match CompanyId::new(company_id) {
+            Ok(company) => company,
+            Err(_) => return Box::pin(async { Err(unavailable()) }),
+        };
+        let mut repository = PgFinanceOwnerWriteRepository::new(connection, company);
         Box::pin(
             async move { execute_command(kind, values.to_vec(), key, now, &mut repository).await },
         )

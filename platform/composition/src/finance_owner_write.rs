@@ -17,7 +17,7 @@ use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName, 
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use std::{collections::BTreeMap, sync::Arc};
 
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
@@ -93,14 +93,16 @@ impl FinanceOwnerWriteBackend for FinanceOwnerWriteBackendImpl {
             let key = request.key.to_owned();
             let envelope = request.command.envelope();
             let pool = self.pool(&company);
+            let company = CompanyId::new(&company).map_err(|_| invalid())?;
             let outcome = PgUnitOfWork::new(pool)
                 .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                     let kind = kind.clone();
                     let values = values.clone();
                     let key = key.clone();
                     let envelope = envelope.clone();
+                    let company = company.clone();
                     Box::pin(async move {
-                        let mut repository = PgFinanceOwnerWriteRepository::new(connection);
+                        let mut repository = PgFinanceOwnerWriteRepository::new(connection, company);
                         {
                             // Composition only transports the caller's bounded
                             // receipt facts into the owner unit; the owner crate

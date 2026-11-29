@@ -12,23 +12,29 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
-    finance_company_tool_set_statement, hospitality_tax_doc_decide_statement,
-    hospitality_tax_doc_record_statement,
+    finance_company_tool_set_statement, finance_tax_identity_decide_statement,
+    finance_tax_identity_supersede_statement, finance_tax_identity_upsert_statement,
+    hospitality_tax_doc_decide_statement, hospitality_tax_doc_record_statement,
+    wh_assessment_decision_statement, wh_assessment_insert_statement,
+    wh_income_line_insert_statement, wh_payment_withholding_statement,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 
-/// Adapter bound to one caller-owned connection for the lifetime of a command.
+/// Adapter bound to one caller-owned connection and resolved Company for the
+/// lifetime of a command.
 pub struct PgFinanceOwnerWriteRepository<'a> {
     connection: &'a mut PgConnection,
+    company: CompanyId,
     envelope: OwnerWriteEnvelope,
 }
 
 impl<'a> PgFinanceOwnerWriteRepository<'a> {
-    pub fn new(connection: &'a mut PgConnection) -> Self {
+    pub fn new(connection: &'a mut PgConnection, company: CompanyId) -> Self {
         Self {
             connection,
+            company,
             envelope: OwnerWriteEnvelope::default(),
         }
     }
@@ -77,61 +83,172 @@ fn interpolate(sql: &str, values: Vec<Value>) -> Result<String, BusinessError> {
 /// Collaboration-owned Finance statements executed in-process on the caller's
 /// serializable Finance unit. Only the fixed allow-listed kinds are admitted;
 /// the SQL and positional values come from the Collaboration owner crate.
-async fn collaboration_statement(
+/// Compound kinds carry a documented fixed layout and run their statements in
+/// order; the receipt ledger is written once after the whole family succeeds.
+async fn collaboration_statements(
     connection: &mut PgConnection,
+    company: &CompanyId,
     kind: &str,
     values: &[Value],
-) -> Result<Option<NotificationStatement>, BusinessError> {
-    let company = match kind {
-        "collab_finance_company_tool_set" => {
-            values.first().and_then(Value::as_str).ok_or_else(unavailable)?
-        }
-        "collab_finance_accounting_profile_create" => {
-            values.get(1).and_then(Value::as_str).ok_or_else(unavailable)?
-        }
-        "collab_finance_accounting_profile_decide" => {
-            values.get(5).and_then(Value::as_str).ok_or_else(unavailable)?
-        }
-        "collab_hospitality_tax_doc_record" => {
-            values.get(1).and_then(Value::as_str).ok_or_else(unavailable)?
-        }
-        "collab_hospitality_tax_doc_decide_verified"
-        | "collab_hospitality_tax_doc_decide_voided" => {
-            values.get(6).and_then(Value::as_str).ok_or_else(unavailable)?
-        }
-        _ => return Ok(None),
-    };
-    let company = CompanyId::new(company).map_err(|_| unavailable())?;
-    let input = NotificationStatementInput {
-        values_json: Some(serde_json::to_string(values).map_err(|_| unavailable())?),
-        table_name: match kind {
-            "collab_hospitality_tax_doc_decide_verified" => Some("verified_by".to_owned()),
-            "collab_hospitality_tax_doc_decide_voided" => Some("voided_by".to_owned()),
-            _ => None,
-        },
-        ..Default::default()
-    };
-    let statement = match kind {
-        "collab_finance_company_tool_set" => {
-            finance_company_tool_set_statement(connection, &company, &input).await
-        }
-        "collab_finance_accounting_profile_create" => {
-            finance_accounting_profile_create_statement(connection, &company, &input).await
-        }
-        "collab_finance_accounting_profile_decide" => {
-            finance_accounting_profile_decide_statement(connection, &company, &input).await
-        }
-        "collab_hospitality_tax_doc_record" => {
-            hospitality_tax_doc_record_statement(connection, &company, &input).await
-        }
-        "collab_hospitality_tax_doc_decide_verified"
-        | "collab_hospitality_tax_doc_decide_voided" => {
-            hospitality_tax_doc_decide_statement(connection, &company, &input).await
-        }
-        _ => unreachable!(),
+) -> Result<Option<Vec<NotificationStatement>>, BusinessError> {
+    if !kind.starts_with("collab_") {
+        return Ok(None);
     }
-    .map_err(|_| unavailable())?;
-    Ok(Some(statement))
+    let statement = |values: &[Value], kind: Option<&str>, table_name: Option<&str>| {
+        Ok::<_, BusinessError>(NotificationStatementInput {
+            kind: kind.map(str::to_owned),
+            table_name: table_name.map(str::to_owned),
+            values_json: Some(serde_json::to_string(values).map_err(|_| unavailable())?),
+            ..Default::default()
+        })
+    };
+    let count = values.len();
+    let mut built = Vec::new();
+    match kind {
+        "collab_finance_company_tool_set" => built.push(
+            finance_company_tool_set_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_finance_accounting_profile_create" => built.push(
+            finance_accounting_profile_create_statement(
+                connection,
+                company,
+                &statement(values, None, None)?,
+            )
+            .await,
+        ),
+        "collab_finance_accounting_profile_decide" => built.push(
+            finance_accounting_profile_decide_statement(
+                connection,
+                company,
+                &statement(values, None, None)?,
+            )
+            .await,
+        ),
+        "collab_hospitality_tax_doc_record" => built.push(
+            hospitality_tax_doc_record_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_hospitality_tax_doc_decide_verified" => built.push(
+            hospitality_tax_doc_decide_statement(
+                connection,
+                company,
+                &statement(values, None, Some("verified_by"))?,
+            )
+            .await,
+        ),
+        "collab_hospitality_tax_doc_decide_voided" => built.push(
+            hospitality_tax_doc_decide_statement(
+                connection,
+                company,
+                &statement(values, None, Some("voided_by"))?,
+            )
+            .await,
+        ),
+        "collab_finance_tax_identity_insert" | "collab_finance_tax_identity_update" => {
+            let kind = if kind.ends_with("_insert") {
+                "finance_tax_identity_insert"
+            } else {
+                "finance_tax_identity_update"
+            };
+            built.push(
+                finance_tax_identity_upsert_statement(
+                    connection,
+                    company,
+                    &statement(values, Some(kind), None)?,
+                )
+                .await,
+            )
+        }
+        "collab_finance_tax_identity_decide" => built.push(
+            finance_tax_identity_decide_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_finance_tax_identity_approve" => {
+            if count != 12 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_tax_identity_supersede_statement(
+                    connection,
+                    company,
+                    &statement(&values[..2], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_tax_identity_decide_statement(
+                    connection,
+                    company,
+                    &statement(&values[2..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_wh_assessment_insert" => {
+            if count < 24 {
+                return Err(unavailable());
+            }
+            let lines = values[23].as_u64().ok_or_else(unavailable)? as usize;
+            if lines > 1000 || count != 24 + lines * 21 {
+                return Err(unavailable());
+            }
+            built.push(
+                wh_assessment_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..23], None, None)?,
+                )
+                .await,
+            );
+            for ordinal in 0..lines {
+                let start = 24 + ordinal * 21;
+                built.push(
+                    wh_income_line_insert_statement(
+                        connection,
+                        company,
+                        &statement(&values[start..start + 21], None, None)?,
+                    )
+                    .await,
+                );
+            }
+        }
+        "collab_wh_assessment_decision" => built.push(
+            wh_assessment_decision_statement(
+                connection,
+                company,
+                &statement(values, None, None)?,
+            )
+            .await,
+        ),
+        "collab_wh_assessment_approve" => {
+            if count != 10 {
+                return Err(unavailable());
+            }
+            built.push(
+                wh_payment_withholding_statement(
+                    connection,
+                    company,
+                    &statement(&values[..4], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                wh_assessment_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[4..], None, None)?,
+                )
+                .await,
+            );
+        }
+        _ => return Err(unavailable()),
+    }
+    built
+        .into_iter()
+        .map(|statement| statement.map_err(|_| unavailable()))
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
 }
 
 impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
@@ -159,9 +276,11 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
                 ));
             }
             validate(kind, &values)?;
-            let collaboration = collaboration_statement(&mut *self.connection, kind, &values).await?;
-            let (sql, values) = match collaboration {
-                Some(statement) => (statement.sql, statement.values),
+            let collaboration =
+                collaboration_statements(&mut *self.connection, &self.company, kind, &values)
+                    .await?;
+            let statements = match collaboration {
+                Some(statements) => statements,
                 None => {
                     let sql = statement_sql(kind, values.len()).ok_or_else(|| {
                         BusinessError::new(
@@ -170,18 +289,21 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
                             "The finance owner write kind is not supported.",
                         )
                     })?;
-                    (sql, values)
+                    vec![NotificationStatement { sql, values }]
                 }
             };
-            if sql.matches('?').count() != values.len() {
-                return Err(unavailable());
+            let mut rows = 0u64;
+            for statement in statements {
+                if statement.sql.matches('?').count() != statement.values.len() {
+                    return Err(unavailable());
+                }
+                let statement = interpolate(&statement.sql, statement.values)?;
+                let result = sqlx::query(AssertSqlSafe(statement))
+                    .execute(&mut *self.connection)
+                    .await
+                    .map_err(|_| unavailable())?;
+                rows += result.rows_affected();
             }
-            let statement = interpolate(&sql, values)?;
-            let result = sqlx::query(AssertSqlSafe(statement))
-                .execute(&mut *self.connection)
-                .await
-                .map_err(|_| unavailable())?;
-            let rows = result.rows_affected();
 
             // Receipt/audit/outbox share the caller's unit with the DML. The
             // owner command key is the transport Idempotency-Key. When the
