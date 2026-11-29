@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16772,
+    "revision": 16773,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230334,23 +230334,34 @@
         "resources": [
           "lane:records-type-importers"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal6",
-          "agentId": "opencode-worker-types",
-          "claimedAt": "2026-11-29T18:16:01.496Z",
-          "heartbeatAt": "2026-11-29T18:16:01.496Z",
-          "expiresAt": "2026-11-29T18:46:01.496Z",
-          "generation": 237
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "done",
+        "claim": null,
+        "baseSha": "339df3465b962b27ca6cf3b04c9722d0455f902f",
+        "implementedCommit": "0c879cb6f0be46ced4b6c6431af7d0e041385562",
+        "lastPushedSha": "0c879cb6f0be46ced4b6c6431af7d0e041385562",
+        "checks": [
+          {
+            "sourceSha": "0c879cb6f0be46ced4b6c6431af7d0e041385562",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "0c879cb6f0be46ced4b6c6431af7d0e041385562",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "0c879cb6f0be46ced4b6c6431af7d0e041385562",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "records 1, TOTAL 197 unchanged (type-only)"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Worker replaces 11 type-only imports with native structural types."
+        "nextAction": "work-review remains deferred; preview and cross-owner production importers are the next removal blockers."
       }
     ],
     "migrationProgress": {
@@ -230373,7 +230384,7 @@
       }
     },
     "lastCoordinatorGeneration": 237,
-    "updatedAt": "2026-11-29T18:16:01.500Z",
+    "updatedAt": "2026-11-29T18:26:13.521Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
