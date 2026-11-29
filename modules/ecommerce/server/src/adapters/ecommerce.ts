@@ -89,9 +89,9 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   };
   },
   async createChannel(command, now) {
-   // The INSERT is executed by the native owner axum command route; no TS SQL.
+   // The native owner route executes and ledgers this write atomically in Rust.
    await nativeWrite('channel.create', [command.id, a.companyId, command.input.name, command.input.channelType, JSON.stringify(command.input.configuration), a.userId, now, now], command.id, a.userId, command.key);
-   return executeCommand(write, a, command.key, command.operation, command.input, command.id, 1, { id: command.id, status: "draft", version: 1 }, []);
+   return { id: command.id, status: "draft", version: 1 };
   },
   functionalCurrency: () => ecommerceCurrencyConfiguration(write, a.companyId),
   async prepareMoney(input) { money = await snapshotMoney(write, a, input); },
