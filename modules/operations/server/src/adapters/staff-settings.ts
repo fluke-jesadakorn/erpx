@@ -7,6 +7,12 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { StaffSettingsOrganizationFacts } from '@erpx/organization-server/public/operations-staff-settings-facts';
 import { StaffSettingsPeoplePayrollFacts } from '@erpx/people-payroll-server/public/operations-staff-settings-facts';
+/**
+ * Reads-only surface. Every staff-settings write is now a native Operations
+ * command; this module only lists levels/settings and stages the same
+ * level-change statements used by People directory. It intentionally has no
+ * command-ledger dependency, so no TypeScript writer can execute from here.
+ */
 export { levelSchema } from '@erpx/operations-server/domain/staff-settings';
 export { levelAssignmentSchema } from '@erpx/operations-server/domain/staff-settings';
 export { headSchema } from '@erpx/operations-server/domain/staff-settings';
