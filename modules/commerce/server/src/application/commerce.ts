@@ -5,7 +5,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
 import type { FunctionalFxEvidence } from "@erpx/finance-server/public/commerce-journal-contracts";
-import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests';
+export type EmployeeRequest = {branch_id: string | null; department_id: string | null};
 import type { SalesPricingRow } from "@erpx/sales-server/public/commerce-pricing-contracts";
 import type { BillRow } from "@erpx/procurement-server/public/commerce-bill-contracts";
 import type { ListPage } from "@erpx/work-projection-server/public/list-page";

@@ -10,7 +10,12 @@ import type {AiProviderSnapshot,AiProviderOverview} from '@erpx/agent-server/dom
 import type {AssistantGovernance} from '@erpx/agent-server/domain/governance';
 import {agentSourceAllowed} from '@erpx/agent-server/domain/source-policy';
 import {page,scopeKey,conversation,pick,sourceReference,type Row} from '@erpx/agent-server/domain/assistant';
-import type {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
+type EmployeeRequestDetailPort = (actor: WorkContext, id: string, includeEvidence?: boolean, override?: boolean) => Promise<{
+  request: {id:string;version:number;title:string;description:string;category:string;state:string;location:string};
+  nextAction: string;
+  responsibleQueue: string;
+  actions: string[];
+}>;
 import type {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import type {getTask} from '@erpx/operations-server/public/staff-task-read';
 import type {HandbookArticleRead} from '@erpx/collaboration-ui/lib/native-handbook-page';
@@ -25,7 +30,7 @@ import type {homePosts,postView} from '@erpx/collaboration-server/public/social-
 import type {getLeave} from '@erpx/people-payroll-server/public/leave-read';
 type WithoutDatabase<F> = F extends (db:unknown,...args:infer Args)=>infer Result ? (...args:Args)=>Result : F extends (...args:infer Args)=>infer Result ? Args extends [unknown,...infer Rest] ? (...args:Rest)=>Result : never : never;
 type AssistantHomePost = Pick<Awaited<ReturnType<typeof homePosts>>[number], 'id'|'version'> & Partial<Pick<Awaited<ReturnType<typeof homePosts>>[number], 'body'|'purpose'|'kind'|'created_at'|'author_name'|'linkedSources'>>;
-export interface AssistantSourcePorts {employeeRequestDetail: WithoutDatabase<typeof employeeRequestDetail>;
+export interface AssistantSourcePorts {employeeRequestDetail: EmployeeRequestDetailPort;
 getExpense: typeof getExpense;
 getTask: WithoutDatabase<typeof getTask>;
 handbookArticle: (actor: WorkContext, id: string) => Promise<HandbookArticleRead>;

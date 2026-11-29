@@ -1,13 +1,13 @@
-import type {EmployeeRequest,listEmployeeRequests} from '@erpx/records-server/public/employee-requests';
-import type {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
 import type { resourceRequestRoute } from "@erpx/people-payroll-server/public/expense-routing";
+type RequestRow = {id:string;state:string;kind:string;requester_user_id:string;created_by:string};
+type RequestDetail = {request:RequestRow;blockedReason:string|null};
 
 export interface RequestAdministrationPorts {
   prepare(): Promise<void>;
   owner(): Promise<boolean>;
-  list(): ReturnType<typeof listEmployeeRequests>;
-  detail(id: string): ReturnType<typeof employeeRequestDetail>;
-  route(request: EmployeeRequest): ReturnType<typeof resourceRequestRoute>;
+  list(): Promise<readonly RequestRow[]>;
+  detail(id: string): Promise<RequestDetail>;
+  route(request: RequestRow): ReturnType<typeof resourceRequestRoute>;
 }
 export function createRequestAdministrationQuery(ports: RequestAdministrationPorts) {
   return async (record?: string) => {

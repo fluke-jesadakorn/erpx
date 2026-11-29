@@ -25,10 +25,37 @@ import {
   type RequestKind,
   type RequestItem,
 } from "@erpx/people-payroll-ui/lib/employee-services";
-import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests';
-import type {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
 import styles from "@erpx/platform-workplace/components/services.module.css";
 import { Card } from "@erpx/platform-ui/components/foundation";
+type EmployeeRequest = {
+  id: string;
+  version: number;
+  state: string;
+  kind: string;
+  purchase_order_id: string | null;
+  title: string;
+  description: string;
+  category: string;
+  location: string;
+  impact: string;
+  branch_id: string | null;
+  department_id: string | null;
+  needed_date: string | null;
+  currency: string;
+  items_json: string;
+  parent_request_id: string | null;
+  requester_user_id: string;
+  approval_json: string;
+};
+type Detail = {
+  request: EmployeeRequest;
+  actions: string[];
+  nextAction: string;
+  handlers: {user_id: string; name: string}[];
+  attachments: {id: string; original_name: string; purpose: string}[];
+  events: {id: string; action: string; created_at: number; note: string; request_version: number; actor_name: string}[];
+  relationship: {assigned: boolean; own: boolean};
+};
 export type RequestOptions = {
   nodes: {
     id: string;
@@ -638,7 +665,6 @@ export function RequestEditor({
     </Card>
   );
 }
-type Detail = Awaited<ReturnType<typeof employeeRequestDetail>>;
 export function RequestActions({
   base,
   detail,

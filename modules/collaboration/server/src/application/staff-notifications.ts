@@ -70,7 +70,7 @@ export interface StaffNotificationPorts {
     getOvertime(...args: Parameters<typeof import("@erpx/people-payroll-server/public/overtime-read").getOvertime>): ReturnType<typeof import("@erpx/people-payroll-server/public/overtime-read").getOvertime>;
     getLeave(...args: Parameters<typeof import("@erpx/people-payroll-server/public/leave-read").getLeave>): ReturnType<typeof import("@erpx/people-payroll-server/public/leave-read").getLeave>;
     getExpense(...args: Parameters<typeof import("@erpx/people-payroll-server/public/expense-read").getExpense>): ReturnType<typeof import("@erpx/people-payroll-server/public/expense-read").getExpense>;
-    getEmployeeRequest(...args: Tail<Parameters<typeof import("@erpx/records-server/public/employee-requests-read").getEmployeeRequest>>): ReturnType<typeof import("@erpx/records-server/public/employee-requests-read").getEmployeeRequest>;
+    getEmployeeRequest(actor: WorkContext, id: string): Promise<{kind: string; version: number}>;
     readablePost(...args: Tail<Parameters<typeof import("@erpx/collaboration-server/public/social-source").readablePost>>): ReturnType<typeof import("@erpx/collaboration-server/public/social-source").readablePost>;
 }
 export function createStaffNotificationApplication(ports: StaffNotificationPorts) {

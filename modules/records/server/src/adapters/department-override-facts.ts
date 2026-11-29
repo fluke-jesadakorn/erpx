@@ -1,6 +1,36 @@
 import "server-only";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests';
+import type {RecordScope} from '@erpx/operations-server/public/staff-policy';
+import type {RequestKind} from '@erpx/people-payroll-ui/lib/employee-services';
+export type EmployeeRequest = RecordScope & {
+    engagement_id?: string | null;
+    id: string;
+    kind: RequestKind;
+    category: string;
+    title: string;
+    description: string;
+    location: string;
+    impact: string;
+    needed_date: string | null;
+    items_json: string;
+    currency: string;
+    requester_user_id: string;
+    created_by: string;
+    parent_request_id: string | null;
+    state: string;
+    team_id: string | null;
+    assignee_user_id: string | null;
+    routing_json: string;
+    approval_json: string;
+    blocked_reason: string | null;
+    resolution: string;
+    purchase_order_id: string | null;
+    handover_json: string;
+    version: number;
+    evidence_version: number;
+    created_at: number;
+    updated_at: number;
+};
 import {nativeEmployeeRequestReadRepository} from './employee-requests-read';
 import {employeeRequestsProjectionSql} from './platform-owner-projection-sources';
 /** Switch to the owner's canonical native read repository; no local TS SQL. */

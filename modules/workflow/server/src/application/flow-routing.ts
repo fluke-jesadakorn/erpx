@@ -1,7 +1,27 @@
 import type { FlowKind, FlowPerson, FlowStep, FlowView } from "@erpx/platform-shared-ui/lib/flow";
-import type { StaffActor } from "@erpx/operations-server/public/staff-policy";
+import type { StaffActor, ApprovalRoute } from "@erpx/operations-server/public/staff-policy";
 import type {ApprovalInstance,ApprovalStep} from '@erpx/workflow-server/public/approvals';
-import type {SavedApproval} from '@erpx/records-server/public/employee-requests';
+type SavedApproval = {
+    currentStep?: number;
+    decisions?: {
+        stage: string;
+        userId: string;
+        note: string;
+        at: number;
+        version: number;
+        override?: boolean;
+        originalApproverUserId?: string;
+        actualApproverUserId?: string;
+    }[];
+    pool?: string[];
+    decision?: string;
+    decidedBy?: string;
+    version?: number;
+    reviewedVersion?: number;
+    evidenceVersion?: number;
+    route?: ApprovalRoute;
+    repairedBy?: string;
+};
 import type {approvalView} from '@erpx/workflow-server/public/approval-planning';
 import type {canOverrideEmployeeRequest} from '@erpx/records-server/public/request-override-read';
 import type {readRequestForOverride} from '@erpx/records-server/public/request-override-read';
