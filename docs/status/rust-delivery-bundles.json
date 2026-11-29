@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16821,
+    "revision": 16824,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T20:18:41.069Z",
-      "expiresAt": "2026-11-29T20:48:41.069Z",
+      "heartbeatAt": "2026-11-29T20:35:39.161Z",
+      "expiresAt": "2026-11-29T21:05:39.161Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230745,8 +230745,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-legal-finance",
           "claimedAt": "2026-11-29T20:13:53.811Z",
-          "heartbeatAt": "2026-11-29T20:18:41.069Z",
-          "expiresAt": "2026-11-29T20:48:41.069Z",
+          "heartbeatAt": "2026-11-29T20:35:39.161Z",
+          "expiresAt": "2026-11-29T21:05:39.161Z",
           "generation": 238
         },
         "baseSha": null,
@@ -230777,23 +230777,58 @@
           "lane:guided-intake-agent-ports",
           "owner:agent"
         ],
-        "status": "in_progress",
-        "claim": {
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "0c66a0e79532e02c2b063896c6d264fa057be034",
+        "implementedCommit": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+        "lastPushedSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+        "checks": [
+          {
+            "sourceSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+            "command": "cargo check -p erpx-agent-server -p erpx-collaboration-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "detail": "51/51"
+          },
+          {
+            "sourceSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "detail": "265/265"
+          },
+          {
+            "sourceSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+            "command": "cargo test -p erpx-agent-server --test agent_governance",
+            "result": "passed",
+            "detail": "12/12 incl. 4 guided-intake port tests"
+          },
+          {
+            "sourceSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+            "command": "cargo test -p erpx-agent-server --test agent_governance_postgres guided_intake_ports_pg",
+            "result": "passed",
+            "detail": "2/2 leased PG"
+          },
+          {
+            "sourceSha": "f9b0adf62fd8a4f2596fc2776321be1a8b1932ed",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-ports.guided-intake.agent",
-          "claimedAt": "2026-11-29T20:18:10.696Z",
-          "heartbeatAt": "2026-11-29T20:18:41.069Z",
-          "expiresAt": "2026-11-29T20:48:41.069Z",
-          "generation": 238
+          "at": "2026-11-29T20:39:57.955Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Lead binds the Agent/Collaboration ports into the guided-intake runtime; full guard4 still needs the executive/finance/expense/request quota predicates and a real provider credential/endpoint capability."
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "nextAction": "Expose native Agent governance context/session, DB-backed validation/guards, invocation recording, rate/quota and provider resolve/snapshot/usage ports; expose the Collaboration monthly quota predicate."
+        "nextAction": "Lead binds the Agent/Collaboration ports into the guided-intake runtime; full guard4 still needs the executive/finance/expense/request quota predicates and a real provider credential/endpoint capability."
       },
       {
         "id": "ports.guided-intake.identity-workflow",
@@ -230931,8 +230966,8 @@
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 2,
-        "ready_for_integration": 163,
+        "in_progress": 1,
+        "ready_for_integration": 164,
         "integrating": 0,
         "migrated": 381,
         "blocked": 1933,
@@ -230941,7 +230976,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:35:28.725Z",
+    "updatedAt": "2026-11-29T20:39:57.959Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
