@@ -1230,3 +1230,114 @@ mod actual_owners {
         .await;
     }
 }
+
+/// Native counterpart of the retired TypeScript counsel-spending integration:
+/// one Legal unit owns the Records draft, the counsel link and the outer
+/// receipt. A late outer outbox failure must roll back all three effects.
+#[tokio::test]
+async fn finance_prepare_rolls_back_every_effect_and_replays_from_one_legal_unit() {
+    use erpx_platform_composition::legal::{LegalConfiguration, LegalService};
+    use serde_json::json;
+
+    citation_review::account::with_system(|system| async move {
+        let p = citation_review::setup(system).await;
+        let db = p.system.holdings[0].raw();
+        sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','custom_legal_finance','Synthetic Legal finance actor',false,1,'active'); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_legal_finance',1,'[\"legal.read\",\"legal.edit\",\"module.legal.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0); UPDATE assignments SET role='custom_legal_finance',modules_json='[\"legal\"]',valid_from=0,valid_until=4102444800000,revoked_at=NULL WHERE user_id='fixture-a' AND company_id='company'; INSERT INTO legal_settings(company_id,enabled) VALUES('company',true); INSERT INTO legal_items(id,company_id,kind,title,description,classification,country,jurisdiction,language,currency,timezone,priority,owner_id,created_by,state,version,created_at,updated_at) VALUES('counsel-finance-item','company','counsel','Outside counsel','','internal','TH','TH','en','THB','Asia/Bangkok','normal','fixture-a','fixture-a','draft',1,0,0); INSERT INTO legal_counsel(item_id,data) VALUES('counsel-finance-item','{\"firm\":\"Fixture firm\"}'); INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('finance-person','fixture-a','company','Fixture Person','TH','fixture-a',0,0); INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at) VALUES('finance-engagement','finance-person','company','employee','salaried','active','2000-01-01','Counsel','THB','fixture-a',0,0);")
+            .execute(db)
+            .await
+            .unwrap();
+        let service = LegalService::new(
+            p.authorizer.clone(),
+            LegalConfiguration::new(
+                HoldingId::new("h001").unwrap(),
+                "acme".into(),
+                CompanyId::new("company").unwrap(),
+            ),
+            p.system.scenario.clock.clone(),
+        );
+        let body = json!({
+            "action": "finance.prepare",
+            "id": "counsel-finance-item",
+            "expectedVersion": 1,
+            "summary": "Fictional legal research",
+            "estimatedCost": "10.00",
+        });
+        let k = "legal-finance-prepare-0001";
+        let request_id = format!("request-{k}:purchase");
+        let call = |body: serde_json::Value, key: String| {
+            let selection = p.maker_selection.clone();
+            let proof = p.maker.clone();
+            let service = &service;
+            async move {
+                service
+                    .command(
+                        "acme.example.test",
+                        proof,
+                        move || Ok(selection),
+                        body,
+                        key,
+                        "synthetic-request-hash".into(),
+                    )
+                    .await
+            }
+        };
+        sqlx::raw_sql("CREATE FUNCTION legal_finance_late_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'LEGAL_FINANCE_LATE_OUTBOX' USING ERRCODE='23514'; END $$; CREATE TRIGGER legal_finance_late_outbox AFTER INSERT ON outbox_events FOR EACH ROW WHEN (NEW.event_type='legal.finance.prepare') EXECUTE FUNCTION legal_finance_late_outbox();")
+            .execute(db)
+            .await
+            .unwrap();
+        assert!(call(body.clone(), k.into()).await.is_err());
+        sqlx::raw_sql("DROP TRIGGER legal_finance_late_outbox ON outbox_events; DROP FUNCTION legal_finance_late_outbox();")
+            .execute(db)
+            .await
+            .unwrap();
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM employee_requests WHERE id=$1)")
+            .bind(&request_id)
+            .fetch_one(db)
+            .await
+            .unwrap();
+        assert!(!exists, "the Records draft must roll back with the Legal unit");
+        let (version, data): (i32, serde_json::Value) = sqlx::query_as(
+            "SELECT i.version,c.data FROM legal_items i JOIN legal_counsel c ON c.item_id=i.id WHERE i.id='counsel-finance-item'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(version, 1);
+        assert!(data.get("financeReference").is_none());
+        for id in [k.to_owned(), format!("{k}:purchase"), format!("{k}:link")] {
+            for table in ["command_receipts", "audit_events", "outbox_events"] {
+                let sql = sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table} WHERE command_id=$1"));
+                let count: i64 = sqlx::query_scalar(sql).bind(&id).fetch_one(db).await.unwrap();
+                assert_eq!(count, 0, "{table}/{id}");
+            }
+        }
+        let first = call(body.clone(), k.into()).await.unwrap();
+        assert_eq!(first.data["id"], json!("counsel-finance-item"));
+        assert_eq!(first.data["version"], json!(2));
+        assert_eq!(first.data["requestId"], json!(request_id));
+        assert_eq!(call(body, k.into()).await.unwrap().data, first.data);
+        let (version, data): (i32, serde_json::Value) = sqlx::query_as(
+            "SELECT i.version,c.data FROM legal_items i JOIN legal_counsel c ON c.item_id=i.id WHERE i.id='counsel-finance-item'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(version, 2);
+        assert_eq!(data["financeReference"], json!(request_id));
+        let updates: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM legal_events WHERE item_id='counsel-finance-item' AND action='update'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(updates, 1);
+        for id in [k.to_owned(), format!("{k}:purchase"), format!("{k}:link")] {
+            for table in ["command_receipts", "audit_events", "outbox_events"] {
+                let sql = sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table} WHERE command_id=$1"));
+                let count: i64 = sqlx::query_scalar(sql).bind(&id).fetch_one(db).await.unwrap();
+                assert_eq!(count, 1, "{table}/{id}");
+            }
+        }
+    })
+    .await;
+}

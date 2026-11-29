@@ -217,10 +217,22 @@ impl<C: Clock + Sync> PgCommandAuthority for Authority<'_, C> {
 /// Authority for the employee-request draft save: the retained TypeScript path
 /// required company membership, not `records.write`, so this variant keeps the
 /// Account/context/expiry checks without adding the Record-writer permission.
-struct RequestAuthority<'a, C> {
+pub(crate) struct RequestAuthority<'a, C> {
     current: &'a AuthorizedWorkContext,
     request: &'a WorkflowRequest,
     clock: &'a C,
+}
+
+pub(crate) fn request_authority<'a, C: Clock + Sync>(
+    current: &'a AuthorizedWorkContext,
+    request: &'a WorkflowRequest,
+    clock: &'a C,
+) -> RequestAuthority<'a, C> {
+    RequestAuthority {
+        current,
+        request,
+        clock,
+    }
 }
 
 impl<C: Clock + Sync> PgCommandAuthority for RequestAuthority<'_, C> {
@@ -1307,7 +1319,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for TransitionEffects<'_, C> {
     }
 }
 
-struct Ids;
+pub(crate) struct Ids;
 
 impl IdentifierSource for Ids {
     fn next(&mut self) -> RecordId {
@@ -2296,6 +2308,19 @@ impl erpx_identity_access_server::public::effective_authority::HoldingWorkSource
     }
 }
 
+/// Fence the employee-request sources in a caller-owned serializable unit.
+/// Cross-owner commands that write a draft in their own transaction must hold
+/// the same pre-snapshot locks the standalone Records writer holds.
+pub(crate) async fn lock_employee_request_sources(
+    connection: &mut PgConnection,
+) -> Result<(), Error> {
+    <EmployeeRequestSources as erpx_identity_access_server::public::effective_authority::HoldingWorkSourcePreparation>::prepare(
+        &EmployeeRequestSources,
+        connection,
+    )
+    .await
+}
+
 struct CurrentRequest {
     id: String,
     kind: String,
@@ -2673,6 +2698,74 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SaveEffects<'_, C> {
     }
 }
 
+/// Persisted employee-request draft returned to a cross-owner caller.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+pub(crate) struct EmployeeRequestDraft {
+    pub id: String,
+    pub version: i64,
+    pub state: String,
+}
+
+/// Save one employee-request draft on a caller-owned `&mut PgConnection`.
+/// `request_id` is `None` for create and `Some` for edit. The caller owns the
+/// Account authority, source fences, Idempotency-Key and serializable unit;
+/// this function never checks out a pool or opens a transaction. Receipt,
+/// audit and outbox come from the shared `PgCommandLedger` on that connection.
+pub(crate) async fn create_employee_request_draft_in_unit<C: Clock + Sync, I: IdentifierSource>(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    clock: &C,
+    identifiers: &mut I,
+    request_id: Option<&str>,
+    body: SaveEmployeeRequestInput,
+    key: &CommandKey,
+) -> Result<EmployeeRequestDraft, Error> {
+    let validated = validate(body.clone())?;
+    if let Some(id) = request_id
+        && !valid_record_id(id)
+    {
+        return Err(BusinessError::invalid(
+            "REQUEST_INVALID",
+            "Provide a valid request id.",
+        )
+        .into());
+    }
+    let operation = if request_id.is_some() {
+        "employee.request.update"
+    } else {
+        "employee.request.create"
+    };
+    let record_id = request_id
+        .map(str::to_owned)
+        .unwrap_or_else(|| request_record_id(key.as_str()));
+    let wire = CommandJson::from_serializable(&validated.wire())?;
+    let request = WorkflowRequest {
+        key: key.as_str().to_owned(),
+        operation: operation.into(),
+        record_id,
+        input: wire,
+    };
+    let mut authority = request_authority(current, &request, clock);
+    let mut effects = SaveEffects {
+        current,
+        clock,
+        request_id,
+        key: request.key.as_str(),
+        input: &body,
+        validated,
+        plan: None,
+    };
+    let mut ledger = PgCommandLedger::new(
+        company_of(current),
+        connection,
+        &mut authority,
+        clock,
+        identifiers,
+    );
+    let outcome = ledger.execute(&request, &mut effects).await?;
+    serde_json::from_str(outcome.result.as_str()).map_err(|_| unavailable().into())
+}
+
 impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
     fn request_access() -> WorkAuthorizationRequest {
         WorkAuthorizationRequest {
@@ -2698,31 +2791,6 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
-        let validated = validate(body.clone())?;
-        if let Some(id) = request_id.as_deref()
-            && !valid_record_id(id)
-        {
-            return Err(BusinessError::invalid(
-                "REQUEST_INVALID",
-                "Provide a valid request id.",
-            )
-            .into());
-        }
-        let operation = if request_id.is_some() {
-            "employee.request.update"
-        } else {
-            "employee.request.create"
-        };
-        let record_id = request_id
-            .clone()
-            .unwrap_or_else(|| request_record_id(key.as_str()));
-        let wire = CommandJson::from_serializable(&validated.wire())?;
-        let request = WorkflowRequest {
-            key: key.as_str().to_owned(),
-            operation: operation.into(),
-            record_id,
-            input: wire,
-        };
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
@@ -2733,35 +2801,30 @@ impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
                 EmployeeRequestSources,
                 move |connection, current| {
                     let clock = clock.clone();
-                    let request = request.clone();
                     let request_id = request_id.clone();
                     let body = body.clone();
-                    let validated = validated.clone();
+                    let key = key.clone();
                     Box::pin(async move {
-                        let mut authority = RequestAuthority {
-                            current,
-                            request: &request,
-                            clock: clock.as_ref(),
-                        };
                         let mut ids = Ids;
-                        let mut effects = SaveEffects {
-                            current,
-                            clock: clock.as_ref(),
-                            request_id: request_id.as_deref(),
-                            key: request.key.as_str(),
-                            input: &body,
-                            validated,
-                            plan: None,
-                        };
-                        let mut ledger = PgCommandLedger::new(
-                            company_of(current),
+                        let draft = create_employee_request_draft_in_unit(
                             connection,
-                            &mut authority,
+                            current,
                             clock.as_ref(),
                             &mut ids,
-                        );
-                        let outcome = ledger.execute(&request, &mut effects).await?;
-                        Ok((outcome.result, crate::records::context_value(current), serde_json::json!({})))
+                            request_id.as_deref(),
+                            body,
+                            &key,
+                        )
+                        .await?;
+                        Ok((
+                            CommandJson::from_serializable(&serde_json::json!({
+                                "id": draft.id,
+                                "version": draft.version,
+                                "state": draft.state,
+                            }))?,
+                            crate::records::context_value(current),
+                            serde_json::json!({}),
+                        ))
                     })
                 },
             )

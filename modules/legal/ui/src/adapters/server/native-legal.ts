@@ -179,7 +179,8 @@ export type NativeLegalDetail = {
 export type NativeLegalCommandResult = {
   id: string;
   version: number;
-  state: string;
+  state?: string;
+  requestId?: string;
   documentId?: string;
   holdId?: string;
   executedCopyId?: string;
@@ -652,13 +653,15 @@ function commandResult(value: unknown, actor: NativeLegalPageContext): NativeLeg
   }
   const data = value.data;
   if (!object(data)) return fail('NATIVE_LEGAL_RESPONSE_INVALID');
-  const allowed = ['id', 'version', 'state', 'documentId', 'holdId', 'executedCopyId', 'executedCopyState', 'jobId'];
+  const allowed = ['id', 'version', 'state', 'requestId', 'documentId', 'holdId', 'executedCopyId', 'executedCopyState', 'jobId'];
   if (Object.keys(data).some((key) => !allowed.includes(key)))
     return fail('NATIVE_LEGAL_RESPONSE_INVALID');
   if (
     !identifier(data.id) ||
     !integer(data.version, 1) ||
-    !state(data.state) ||
+    (data.state !== undefined && !state(data.state)) ||
+    (data.state === undefined && data.requestId === undefined) ||
+    (data.requestId !== undefined && !identifier(data.requestId)) ||
     (data.documentId !== undefined && !identifier(data.documentId)) ||
     (data.holdId !== undefined && !identifier(data.holdId)) ||
     (data.executedCopyId !== undefined && !identifier(data.executedCopyId)) ||

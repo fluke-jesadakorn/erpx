@@ -1,7 +1,7 @@
 import {z} from "zod";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/application/ports";
-import {kinds,parseItem,type LegalItem,type ItemInput} from "@erpx/legal-server/domain/model";
+import {kinds,parseItem,type LegalItem} from "@erpx/legal-server/domain/model";
 import {previewLegalImport} from "@erpx/legal-server/domain/operations";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 export type LegalRows<Row>={results:Row[]};
@@ -26,7 +26,6 @@ acceptProposal(facts:{fact0:string;proposalId:string;}):Promise<LegalWrite>;
 advanceItem(facts:{now:number;id:string;}):Promise<LegalWrite>;
 access(id:string,permission?:string):Promise<LegalItem>;
 command(raw:unknown,key:string):Promise<{id:string;version:number}>;
-purchase(raw:unknown,key:string):Promise<{id:string}>;
 executedCopies(id:string):ReturnType<ReturnType<typeof import("@erpx/legal-server/application/executed-copies").createExecutedCopyApplication>["executedCopies"]>;
 batch(writes:LegalWrite[]):Promise<unknown>;
 guardChanges(id:string,version:number,key:string,edit?:boolean,allowFrozen?:boolean,preparation?:boolean):LegalWrite[];
@@ -290,64 +289,6 @@ async function applyAiDraft(
   );
 }
 
-async function prepareCounselPurchase(
-  raw: unknown,
-  key: string,
-) {
-  const x = z
-    .object({
-      id: z.string(),
-      expectedVersion: z.number().int(),
-      summary: z.string().trim().min(3).max(500),
-      estimatedCost: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/),
-    })
-    .parse(raw);
-  return ports.repository.transaction(async (tx) => {
-    const r = await tx.access(x.id,"legal.edit");
-    const prior = await tx.replay(key, "legal.finance.prepare", r.id, raw);
-    if (prior) return prior;
-    if (r.kind !== "counsel" || r.version !== x.expectedVersion)
-      fail("Choose the current counsel record.");
-    if (r.data.financeReference)
-      fail("This counsel record already has a spending request.");
-    const input = {
-      kind: "purchase",
-      category: "finance",
-      title: "Outside counsel services",
-      description: x.summary,
-      currency: r.currency,
-      branchId: r.branch_id,
-      departmentId: r.department_id,
-      items: [
-        {
-          description: x.summary,
-          quantity: "1",
-          estimatedCost: x.estimatedCost,
-        },
-      ],
-    };
-    const purchase = await tx.purchase(input,`${key}:purchase`);
-    const item: ItemInput = {
-      kind: r.kind,
-      title: r.title,
-      description: r.description,
-      classification: r.classification,
-      country: r.country,
-      jurisdiction: r.jurisdiction,
-      language: r.language,
-      currency: r.currency,
-      timezone: r.timezone,
-      priority: r.priority as ItemInput["priority"],
-      dueDate: r.due_date,
-      ownerId: r.owner_id,
-      data: { ...r.data, financeReference: purchase.id },
-    };
-    await tx.command({ action: "update", id: r.id, expectedVersion: r.version, item },`${key}:link`);
-    return tx.commit(key, "legal.finance.prepare", raw, r.id,
-      r.version + 1, { id: r.id, version: r.version + 1, requestId: purchase.id }, []);
-  });
-}
-
 async function startRevision(
   raw: unknown,
   key: string,
@@ -406,4 +347,4 @@ async function startRevision(
     );
   });
 }
-return {importPreview,importCommit,exportRegister,savedViews,saveView,applyTemplate,convertRequest,evidenceBundle,holdPreview,applyAiDraft,prepareCounselPurchase,startRevision};}
+return {importPreview,importCommit,exportRegister,savedViews,saveView,applyTemplate,convertRequest,evidenceBundle,holdPreview,applyAiDraft,startRevision};}

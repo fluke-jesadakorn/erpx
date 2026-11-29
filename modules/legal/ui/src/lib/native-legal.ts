@@ -182,6 +182,7 @@ const COMMANDS = new Set([
   'link',
   'hold.acknowledge',
   'approve',
+  'finance.prepare',
 ]);
 
 export function nativeLegalCommandSelected(body: unknown): boolean {

@@ -116,8 +116,8 @@ it("a requester cannot change a submitted question despite current edit permissi
   const application = createLegalRegisterApplication({ actor: { ...actor, role: "legal_requester" }, repository: repository<import("@erpx/legal-server/application/service").LegalRegisterRepository>({ replay: async () => null }), require: () => {}, can: () => true, samePerson: () => false, permissionCatalog: [], clock: { now: () => { throw new Error("unexpected clock"); } }, identifiers: { next: () => "identifier" }, error, hash: () => "digest", utf8Length: () => 0, access: async () => ({ ...item, kind: "request", version: 1, state: "review" }), eligible: async () => {}, people: async () => [] });
   await expect(application.legalCommand({ action: "update", id: "item", expectedVersion: 1 }, "key")).rejects.toThrow("LEGAL_REQUESTER_SCOPE");
 });
-it("the native Legal command set owns assignment, discussion, linking and contract approval", () => {
-  for (const action of ["assign", "comment", "link", "hold.acknowledge", "approve"])
+it("the native Legal command set owns assignment, discussion, linking, counsel spending and contract approval", () => {
+  for (const action of ["assign", "comment", "link", "hold.acknowledge", "approve", "finance.prepare"])
     expect(nativeLegalCommandSelected({ action })).toBe(true);
 });
 
@@ -263,11 +263,7 @@ it("a changed Legal import digest cannot open its unit of work",async()=>{
  const application=await operationsApplication();
  await expect(application.importCommit({rows:[{kind:"contract",title:"Isolated agreement",data:{contractType:"Supply",parties:"Company and Supplier"}}],digest:"changed"},portalKey)).rejects.toThrow("LEGAL_INVALID");
 });
-it("a counsel purchase replay requires current Legal edit access before returning the retained result",async()=>{
- const steps:string[]=[];const retained={id:"item",version:2,requestId:"request"};const unit=repository<import("@erpx/legal-server/application/operations").LegalOperationUnit>({access:async(id,permission)=>{steps.push(String(permission));return {...item,version:99};},replay:async<Result extends object=Record<string,unknown>>():Promise<Result|null>=>retained as Result});
- const application=await operationsApplication({repository:repository<OperationsPorts["repository"]>({transaction:async work=>work(unit)})});
- expect(await application.prepareCounselPurchase({id:"item",expectedVersion:1,summary:"Fictional counsel",estimatedCost:"10.00"},portalKey)).toEqual(retained);expect(steps).toEqual(["legal.edit"]);
-});
+
 
 it('sends configured development document and central enrollment links separately while keeping the invitation token only in its fragment',async()=>{
  const sent:string[]=[],source=repository<LegalInvitationRepository>({recover:async()=>{},claim:async()=>job,share:async()=>({email:'invited@example.test',expires_at:1000}),sent:async()=>{}});await invitation(source,{publicOrigin:'https://legal-portal-dev-erpx.jesadakorn.com',enrollmentOrigin:'https://account-dev-erpx.jesadakorn.com',shareSpecificLink:true,enrollmentEnabled:true,enrollmentToken:async()=> 'signed.actual.invitation',send:async(_email,_subject,body)=>{sent.push(body);}})();expect(sent).toEqual(['https://legal-portal-dev-erpx.jesadakorn.com/legal-portal/holding?share=share\n\nNew invited account: https://account-dev-erpx.jesadakorn.com/legal-portal/enroll#token=signed.actual.invitation']);expect(sent[0]).not.toContain('?token=');
@@ -450,6 +446,11 @@ it("native Legal command requires the exact origin and key and returns the persi
   expect(call.headers.get("origin")).toBe("https://acme.example.test");
   expect(call.headers.get("idempotency-key")).toBe("legal-command-key-0001");
   expect(call.headers.get("content-type")).toBe("application/json");
+  const purchase = nativeTransport(() => nativeResponse({id: "item", version: 2, requestId: "request-finance-0001"}));
+  const purchaseClient = createNativeLegalClient(nativeConfig, purchase.transport);
+  expect(await purchaseClient.command(nativeHeaders, nativeActor, {action: "finance.prepare", id: "item", expectedVersion: 1, summary: "Fictional legal research", estimatedCost: "10.00"}, "legal-purchase-key-0001")).toEqual({id: "item", version: 2, requestId: "request-finance-0001"});
+  const invalid = createNativeLegalClient(nativeConfig, nativeTransport(() => nativeResponse({id: "item", version: 2})).transport);
+  await expect(invalid.command(nativeHeaders, nativeActor, {action: "finance.prepare"}, "legal-purchase-key-0002")).rejects.toMatchObject({code: "NATIVE_LEGAL_RESPONSE_INVALID"});
 });
 
 it("native Legal selection covers the bounded record commands", () => {
@@ -462,6 +463,7 @@ it("native Legal selection covers the bounded record commands", () => {
   expect(nativeLegalCommandSelected({action: "comment"})).toBe(true);
   expect(nativeLegalCommandSelected({action: "link"})).toBe(true);
   expect(nativeLegalCommandSelected({action: "hold.acknowledge"})).toBe(true);
+  expect(nativeLegalCommandSelected({action: "finance.prepare"})).toBe(true);
   expect(nativeLegalCommandSelected({action: "settings"})).toBe(false);
   expect(nativeLegalCommandSelected(null)).toBe(false);
 });

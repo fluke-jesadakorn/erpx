@@ -23,7 +23,6 @@ import { findInspectionSource, queueInspection } from "@erpx/legal-server/public
 import { trustView, trustCommand } from "@erpx/legal-server/public/legal/trust";
 import {
   startRevision,
-  prepareCounselPurchase,
   importPreview,
   importCommit,
   exportRegister,
@@ -419,6 +418,8 @@ export async function POST(request: Request, ctx: Context) {
     } catch {
       throw new ApiError(422, "INVALID_JSON", "Invalid JSON.");
     }
+    if (raw?.action === "finance.prepare" && !nativeLegalAvailable())
+      throw new ApiError(503, "LEGAL_FINANCE_NATIVE_REQUIRED", "The native Legal spending handoff is unavailable.");
     if (path.length === 0 && nativeLegalAvailable() && nativeLegalCommandSelected(raw)) {
       const data = await nativeLegalCommand(a, holdingSlug, raw, key, request.headers).catch(nativeFailure);
       if (data) return Response.json(canonicalDestinationLinks({ data }), { headers: { "Cache-Control": "private, no-store" } });
@@ -465,14 +466,7 @@ export async function POST(request: Request, ctx: Context) {
                     ? await retentionCommand(write, a, raw, key)
                     : raw?.action?.startsWith("feature.")
                       ? await featureCommand(write, a, raw, key)
-                      : raw?.action === "finance.prepare"
-                        ? await prepareCounselPurchase(
-                            write as PostgresDatabase,
-                            a,
-                            raw,
-                            key,
-                          )
-                        : raw?.action === "import.preview"
+                      : raw?.action === "import.preview"
                           ? await importPreview(a, raw.rows)
                           : raw?.action === "import.commit"
                             ? await importCommit(

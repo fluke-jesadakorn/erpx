@@ -25,9 +25,9 @@ use erpx_legal_server::public::auxiliary::{
 use erpx_legal_server::public::legal_records::{
     LegalCommandReply, LegalDetailReply, LegalExportReply, LegalHoldNotice, LegalHoldNotifier,
     LegalHttpBackend, LegalHttpCommandRequest, LegalHttpFuture, LegalHttpRead, LegalHttpReadReply,
-    LegalHttpReadRequest, LegalIdentity, LegalRecordsActor, LegalRegisterQuery, LegalRegisterReply,
-    LegalRenderedContext, PgLegalFuture, PgLegalRecords, legal_command, legal_detail, legal_export,
-    legal_register,
+    LegalHttpReadRequest, LegalIdentity, LegalRecordsActor, LegalRecordsPorts, LegalRegisterQuery,
+    LegalRegisterReply, LegalRenderedContext, PgLegalFuture, PgLegalRecords, legal_command,
+    legal_detail, legal_export, legal_register, parse_detail_id,
 };
 use erpx_legal_server::public::trust_http::{
     LegalTrustCommandReply, LegalTrustHttpBackend, LegalTrustHttpCommandRequest,
@@ -37,11 +37,21 @@ use erpx_legal_server::public::trust_http::{
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
-    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, UserId,
+    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId,
+    IdentifierSource, UserId,
 };
-use serde_json::Value;
-use sqlx::PgConnection;
+use erpx_records_server::public::employee_request_save::{SaveEmployeeRequestInput, SaveItem};
+use erpx_workflow_server::public::commands::{
+    CommandActor, CommandJson, PgCommandLedger, PgOwnerCommandEffects, WorkflowOutput,
+    WorkflowRequest,
+};
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection};
 use std::sync::Arc;
+
+use crate::records_command::{
+    Ids, create_employee_request_draft_in_unit, lock_employee_request_sources, request_authority,
+};
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -81,11 +91,20 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
 }
 
 #[derive(Clone, Copy)]
-struct LegalSources;
+struct LegalSources {
+    /// `finance.prepare` writes an employee-request draft in the Legal unit, so
+    /// the Records source fences must be taken before the Account snapshot.
+    records: bool,
+}
 
 impl HoldingWorkSourcePreparation for LegalSources {
-    fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
-        Box::pin(async { Ok(()) })
+    fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            if self.records {
+                lock_employee_request_sources(c).await?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -339,7 +358,7 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
                 proof,
                 self.input(input),
                 Self::access(),
-                LegalSources,
+                LegalSources { records: false },
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -384,7 +403,7 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
                 proof,
                 self.input(input),
                 Self::access(),
-                LegalSources,
+                LegalSources { records: false },
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -430,7 +449,7 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
                 proof,
                 self.input(input),
                 Self::access(),
-                LegalSources,
+                LegalSources { records: false },
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -472,13 +491,15 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let holding_slug = self.configuration.holding_slug.clone();
+        let clock = self.clock.clone();
+        let finance = is_finance_prepare(&body);
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
                 self.input(input),
                 Self::access(),
-                LegalSources,
+                LegalSources { records: finance },
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -486,6 +507,7 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
                     let body = body.clone();
                     let key = key.clone();
                     let request_hash = request_hash.clone();
+                    let clock = clock.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
                             || current.selection().workspace().company_id != company
@@ -496,14 +518,25 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
                         let actor = legal_actor(current, &holding_slug)?;
                         let command_key =
                             CommandKey::new(key).map_err(PgTransactionError::Business)?;
-                        let mut ports = PgLegalRecords::new(
-                            connection,
-                            Some(Arc::new(LegalSamePerson)),
-                            Some(Arc::new(LegalHoldNotifierImpl)),
-                        );
-                        let data =
+                        let data = if is_finance_prepare(&body) {
+                            prepare_finance_in_unit(
+                                connection,
+                                current,
+                                &holding_slug,
+                                &body,
+                                &command_key,
+                                clock.as_ref(),
+                            )
+                            .await?
+                        } else {
+                            let mut ports = PgLegalRecords::new(
+                                connection,
+                                Some(Arc::new(LegalSamePerson)),
+                                Some(Arc::new(LegalHoldNotifierImpl)),
+                            );
                             legal_command(&mut ports, &actor, &command_key, &request_hash, &body)
-                                .await?;
+                                .await?
+                        };
                         Ok(LegalCommandReply {
                             data,
                             context: rendered_context(current),
@@ -620,6 +653,465 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
             )
             .await
     }
+}
+
+// ---------------------------------------------------------------------------
+// Native `finance.prepare` use case
+// ---------------------------------------------------------------------------
+
+fn invalid_finance(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::InvalidInput, code, message)
+}
+
+fn is_finance_prepare(body: &Value) -> bool {
+    body.get("action").and_then(Value::as_str) == Some("finance.prepare")
+}
+
+struct FinancePrepareInput {
+    id: String,
+    expected_version: i64,
+    summary: String,
+    estimated_cost: String,
+}
+
+fn valid_estimated_cost(value: &str) -> bool {
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    !whole.is_empty()
+        && whole.len() <= 12
+        && whole.bytes().all(|byte| byte.is_ascii_digit())
+        && fraction.is_none_or(|digits| {
+            (1..=2).contains(&digits.len()) && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+fn parse_finance_prepare(body: &Value) -> Result<FinancePrepareInput, BusinessError> {
+    let object = body
+        .as_object()
+        .ok_or_else(|| invalid_finance("LEGAL_ACTION_REQUIRED", "Choose a current Legal action."))?;
+    let id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid_finance("LEGAL_RECORD_REQUIRED", "Choose a current Legal record."))?;
+    parse_detail_id(id)?;
+    let expected_version = object
+        .get("expectedVersion")
+        .and_then(Value::as_i64)
+        .filter(|version| *version > 0)
+        .ok_or_else(|| {
+            invalid_finance(
+                "LEGAL_VERSION_REQUIRED",
+                "Refresh the Legal record before saving.",
+            )
+        })?;
+    let summary = object
+        .get("summary")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| (3..=500).contains(&value.chars().count()))
+        .ok_or_else(|| {
+            invalid_finance(
+                "LEGAL_FINANCE_SUMMARY",
+                "Describe the permitted spending summary (3 to 500 characters).",
+            )
+        })?
+        .to_owned();
+    let estimated_cost = object
+        .get("estimatedCost")
+        .and_then(Value::as_str)
+        .filter(|value| valid_estimated_cost(value))
+        .ok_or_else(|| {
+            invalid_finance(
+                "LEGAL_FINANCE_COST",
+                "Enter a bounded estimated cost.",
+            )
+        })?
+        .to_owned();
+    Ok(FinancePrepareInput {
+        id: id.to_owned(),
+        expected_version,
+        summary,
+        estimated_cost,
+    })
+}
+
+fn finance_version(value: i64) -> Result<i32, BusinessError> {
+    i32::try_from(value).map_err(|_| {
+        invalid_finance(
+            "LEGAL_VERSION_INVALID",
+            "Refresh the Legal record before saving.",
+        )
+    })
+}
+
+fn transaction_required() -> Error {
+    erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+        "LEGAL_FINANCE_TRANSACTION_REQUIRED",
+    )
+    .into()
+}
+
+fn membership_required() -> Error {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "MEMBERSHIP_REQUIRED",
+        "Current company membership is required.",
+    )
+    .into()
+}
+
+/// Outer `legal.finance.prepare` ledger: the typed result is prepared by the
+/// use case; the ledger supplies its receipt, audit, outbox and replay.
+struct FinancePrepareEffects {
+    result: Value,
+    next_version: i64,
+}
+
+impl PgOwnerCommandEffects for FinancePrepareEffects {
+    async fn lock_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        if !connection.is_in_transaction() {
+            return Err(transaction_required());
+        }
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        _: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        Ok(WorkflowOutput {
+            version: self.next_version,
+            result: CommandJson::from_serializable(&self.result)?,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        _: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        _: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// `${key}:link` owner ledger: advance the counsel item and bind the Records
+/// draft in the same connection as the outer command and the Records draft.
+struct FinanceLinkEffects<'a> {
+    item_id: &'a str,
+    company: &'a str,
+    actor_id: &'a str,
+    expected_version: i64,
+    next_version: i64,
+    now: i64,
+    request_id: &'a str,
+    event_id: &'a str,
+}
+
+impl PgOwnerCommandEffects for FinanceLinkEffects<'_> {
+    async fn lock_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        if !connection.is_in_transaction() {
+            return Err(transaction_required());
+        }
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        _: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        Ok(WorkflowOutput {
+            version: self.next_version,
+            result: CommandJson::from_serializable(&json!({
+                "id": self.item_id,
+                "version": self.next_version,
+            }))?,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let changed = sqlx::query(
+            "UPDATE legal_items SET version=$1,updated_at=$2 \
+             WHERE id=$3 AND company_id=$4 AND version=$5",
+        )
+        .bind(finance_version(self.next_version)?)
+        .bind(self.now)
+        .bind(self.item_id)
+        .bind(self.company)
+        .bind(finance_version(self.expected_version)?)
+        .execute(&mut *connection)
+        .await?
+        .rows_affected();
+        if changed != 1 {
+            return Err(invalid_finance(
+                "LEGAL_VERSION_CONFLICT",
+                "This record changed. Refresh before saving.",
+            )
+            .into());
+        }
+        let linked = sqlx::query(
+            "UPDATE legal_counsel \
+             SET data=jsonb_set(data,'{financeReference}',to_jsonb($2::text)) \
+             WHERE item_id=$1",
+        )
+        .bind(self.item_id)
+        .bind(self.request_id)
+        .execute(&mut *connection)
+        .await?
+        .rows_affected();
+        if linked != 1 {
+            return Err(invalid_finance(
+                "LEGAL_SOURCE_INVALID",
+                "The counsel source is unavailable.",
+            )
+            .into());
+        }
+        sqlx::query(
+            "INSERT INTO legal_events(id,item_id,action,actor_id,note,version,created_at) \
+             VALUES($1,$2,'update',$3,'Prepared outside counsel spending',$4,$5)",
+        )
+        .bind(self.event_id)
+        .bind(self.item_id)
+        .bind(self.actor_id)
+        .bind(finance_version(self.next_version)?)
+        .bind(self.now)
+        .execute(&mut *connection)
+        .await?;
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let row: Option<(i32, Value)> = sqlx::query_as(
+            "SELECT i.version,c.data FROM legal_items i \
+             JOIN legal_counsel c ON c.item_id=i.id \
+             WHERE i.id=$1 AND i.company_id=$2",
+        )
+        .bind(self.item_id)
+        .bind(self.company)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((version, data)) = row else {
+            return Err(invalid_finance("LEGAL_NOT_FOUND", "Legal record is unavailable.").into());
+        };
+        if version != finance_version(self.next_version)?
+            || data.get("financeReference").and_then(Value::as_str) != Some(self.request_id)
+        {
+            return Err(invalid_finance(
+                "LEGAL_SOURCE_CHANGED",
+                "The Legal source changed during this command.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+/// One serializable Legal unit: IAM item access, outer replay, the Records
+/// draft, the counsel link and the outer receipt all share this connection.
+async fn prepare_finance_in_unit<C: Clock + Sync>(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    holding_slug: &str,
+    body: &Value,
+    key: &CommandKey,
+    clock: &C,
+) -> Result<Value, Error> {
+    let x = parse_finance_prepare(body)?;
+    current.require_permission("legal.edit")?;
+    let actor = legal_actor(current, holding_slug)?;
+    let company = current.selection().workspace().company_id.clone();
+    let source = {
+        let mut ports = PgLegalRecords::new(connection, None, None);
+        ports.source(&actor, &x.id).await?
+    };
+    // The retained Records writer required company membership before replay.
+    if !erpx_support_server::public::service_teams::company_member(
+        connection,
+        company.as_str(),
+        current.user_id().as_str(),
+    )
+    .await?
+    {
+        return Err(membership_required());
+    }
+    let outer = WorkflowRequest {
+        key: key.as_str().to_owned(),
+        operation: "legal.finance.prepare".into(),
+        record_id: x.id.clone(),
+        input: CommandJson::from_serializable(body)?,
+    };
+    {
+        let mut ids = Ids;
+        let mut authority = request_authority(current, &outer, clock);
+        let mut noop = FinancePrepareEffects {
+            result: json!({}),
+            next_version: x.expected_version + 1,
+        };
+        let mut ledger = PgCommandLedger::new(
+            company.clone(),
+            connection,
+            &mut authority,
+            clock,
+            &mut ids,
+        );
+        if let Some(prior) = ledger.replay(&outer, &mut noop).await? {
+            return serde_json::from_str(prior.result.as_str()).map_err(|_| unavailable().into());
+        }
+    }
+    if source.item.kind != "counsel" || source.item.version != x.expected_version {
+        return Err(invalid_finance(
+            "LEGAL_FINANCE_STALE",
+            "Choose the current counsel record.",
+        )
+        .into());
+    }
+    if source.data.get("financeReference").is_some() {
+        return Err(invalid_finance(
+            "LEGAL_FINANCE_LINKED",
+            "This counsel record already has a spending request.",
+        )
+        .into());
+    }
+    let input = SaveEmployeeRequestInput {
+        kind: "purchase".into(),
+        category: "finance".into(),
+        title: "Outside counsel services".into(),
+        description: x.summary.clone(),
+        location: String::new(),
+        impact: "normal".into(),
+        branch_id: source.item.branch_id.clone(),
+        department_id: source.item.department_id.clone(),
+        needed_date: String::new(),
+        currency: source.item.currency.clone(),
+        items: vec![SaveItem {
+            description: x.summary.clone(),
+            quantity: "1".into(),
+            unit: "each".into(),
+            estimated_cost: x.estimated_cost.clone(),
+        }],
+        parent_request_id: None,
+        expected_version: 1,
+    };
+    let purchase_key = CommandKey::new(format!("{}:purchase", key.as_str()))
+        .map_err(PgTransactionError::Business)?;
+    let mut draft_ids = Ids;
+    let draft = create_employee_request_draft_in_unit(
+        connection,
+        current,
+        clock,
+        &mut draft_ids,
+        None,
+        input,
+        &purchase_key,
+    )
+    .await?;
+    let next_version = x.expected_version + 1;
+    let now = clock.now().get();
+    let event_id = Ids.next().as_str().to_owned();
+    let mut data = source.data.clone();
+    let object = data
+        .as_object_mut()
+        .ok_or_else(|| invalid_finance("LEGAL_SOURCE_INVALID", "The Legal source is invalid."))?;
+    object.insert("financeReference".into(), json!(draft.id));
+    let link_input = json!({
+        "action": "update",
+        "id": x.id,
+        "expectedVersion": x.expected_version,
+        "item": {
+            "kind": source.item.kind,
+            "title": source.item.title,
+            "description": source.item.description,
+            "classification": source.item.classification,
+            "country": source.item.country,
+            "jurisdiction": source.item.jurisdiction,
+            "language": source.item.language,
+            "currency": source.item.currency,
+            "timezone": source.item.timezone,
+            "priority": source.item.priority,
+            "dueDate": source.item.due_date,
+            "ownerId": source.item.owner_id,
+            "data": data,
+        },
+    });
+    let link_key =
+        CommandKey::new(format!("{}:link", key.as_str())).map_err(PgTransactionError::Business)?;
+    let link = WorkflowRequest {
+        key: link_key.as_str().to_owned(),
+        operation: "legal.update".into(),
+        record_id: x.id.clone(),
+        input: CommandJson::from_serializable(&link_input)?,
+    };
+    {
+        let mut ids = Ids;
+        let mut authority = request_authority(current, &link, clock);
+        let mut effects = FinanceLinkEffects {
+            item_id: &x.id,
+            company: company.as_str(),
+            actor_id: current.user_id().as_str(),
+            expected_version: x.expected_version,
+            next_version,
+            now,
+            request_id: &draft.id,
+            event_id: &event_id,
+        };
+        let mut ledger = PgCommandLedger::new(
+            company.clone(),
+            connection,
+            &mut authority,
+            clock,
+            &mut ids,
+        );
+        ledger.execute(&link, &mut effects).await?;
+    }
+    let result = json!({
+        "id": x.id,
+        "version": next_version,
+        "requestId": draft.id,
+    });
+    let mut ids = Ids;
+    let mut authority = request_authority(current, &outer, clock);
+    let mut effects = FinancePrepareEffects {
+        result: result.clone(),
+        next_version,
+    };
+    let mut ledger = PgCommandLedger::new(company, connection, &mut authority, clock, &mut ids);
+    let outcome = ledger.execute(&outer, &mut effects).await?;
+    serde_json::from_str(outcome.result.as_str()).map_err(|_| unavailable().into())
 }
 
 struct LegalTrustIdentity {
@@ -742,7 +1234,7 @@ impl<C: Clock + Send + Sync + 'static> LegalService<C> {
                 proof,
                 self.mutation_input(input),
                 Self::trust_access(),
-                LegalSources,
+                LegalSources { records: false },
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
@@ -876,7 +1368,7 @@ impl<C: Clock + Send + Sync + 'static> LegalRetentionHttpBackend for LegalRetent
                         destination: "legal".into(),
                         api: true,
                     },
-                    LegalSources,
+                    LegalSources { records: false },
                     move |_, current| {
                         let holding = holding.clone();
                         let company = company.clone();

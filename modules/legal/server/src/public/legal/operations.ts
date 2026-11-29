@@ -1,1 +1,1 @@
-export {importPreview,importCommit,exportRegister,savedViews,saveView,applyTemplate,convertRequest,evidenceBundle,holdPreview,applyAiDraft,prepareCounselPurchase,startRevision} from "@erpx/legal-server/adapters/legal/operations";
+export {importPreview,importCommit,exportRegister,savedViews,saveView,applyTemplate,convertRequest,evidenceBundle,holdPreview,applyAiDraft,startRevision} from "@erpx/legal-server/adapters/legal/operations";
