@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16885,
+    "revision": 16889,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T22:40:37.822Z",
-      "expiresAt": "2026-11-29T23:10:37.822Z",
+      "heartbeatAt": "2026-11-29T22:47:20.873Z",
+      "expiresAt": "2026-11-29T23:17:20.873Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231482,8 +231482,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.legal.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-29T22:40:37.822Z",
-          "expiresAt": "2026-11-29T23:10:37.822Z",
+          "heartbeatAt": "2026-11-29T22:47:20.873Z",
+          "expiresAt": "2026-11-29T23:17:20.873Z",
           "generation": 239
         },
         "baseSha": "66f632cef0de587564985b6e42879c22af1892cf",
@@ -231546,8 +231546,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-organization-2",
           "claimedAt": "2026-11-29T22:01:56.504Z",
-          "heartbeatAt": "2026-11-29T22:40:37.822Z",
-          "expiresAt": "2026-11-29T23:10:37.822Z",
+          "heartbeatAt": "2026-11-29T22:47:20.873Z",
+          "expiresAt": "2026-11-29T23:17:20.873Z",
           "generation": 239
         },
         "baseSha": "7c114301e7246d4aa5fcb5e5753916c8ca93048f",
@@ -231610,23 +231610,56 @@
         "resources": [
           "lane:commerce-execute-command"
         ],
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "claim": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-commerce-cut",
           "claimedAt": "2026-11-29T22:40:21.973Z",
-          "heartbeatAt": "2026-11-29T22:40:37.822Z",
-          "expiresAt": "2026-11-29T23:10:37.822Z",
+          "heartbeatAt": "2026-11-29T22:47:20.873Z",
+          "expiresAt": "2026-11-29T23:17:20.873Z",
           "generation": 239
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "1825e2b4c9f5bb83fba05b4c46c633a8aa6a825b",
+        "implementedCommit": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
+        "lastPushedSha": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
+        "checks": [
+          {
+            "sourceSha": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
+            "command": "cargo check -p erpx-commerce-server && cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "detail": "114/114"
+          },
+          {
+            "sourceSha": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
+            "command": "bun run test:unit -- tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "detail": "19 files / 163 tests"
+          },
+          {
+            "sourceSha": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
+            "command": "retirement:ts-writes commerce.posting-setup",
+            "result": "passed",
+            "before": 7,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/commerce.ts",
+                "writes": 1,
+                "removalTaskId": "migrate.commerce.compound-commands",
+                "removalCondition": "Native compound commands for stock reserve, returns, invoice create/settle, purchase order save, employee-request handoff and party/warehouse masters."
+              }
+            ]
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Inventory the 7 executeCommand sites, switch native-ready purchase/sales families to the mounted Commerce commands, delete TS writers and report the exact KPI drop."
+        "nextAction": "Six posting setups cut; last site needs native compound commands."
       },
       {
         "id": "migrate.finance.native-ready-writer-retirement",
@@ -231648,23 +231681,54 @@
         "resources": [
           "lane:finance-native-ready-retirement"
         ],
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "claim": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-finance-ready",
           "claimedAt": "2026-11-29T22:41:10.380Z",
-          "heartbeatAt": "2026-11-29T22:41:10.380Z",
-          "expiresAt": "2026-11-29T23:11:10.380Z",
+          "heartbeatAt": "2026-11-29T22:47:20.873Z",
+          "expiresAt": "2026-11-29T23:17:20.873Z",
           "generation": 239
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "1ac178ff9a7b422b0676894f180074843563ce8f",
+        "implementedCommit": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+        "lastPushedSha": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+        "checks": [
+          {
+            "sourceSha": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "detail": "213/213"
+          },
+          {
+            "sourceSha": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+            "command": "cargo test -p erpx-finance-server --test journal_batch --test journal_wire --test journal_review",
+            "result": "passed",
+            "detail": "7/9/5"
+          },
+          {
+            "sourceSha": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+            "command": "bun run test:unit -- tests/unit/finance/finance-core-services.test.ts tests/unit/finance/finance-due-draft-services.test.ts",
+            "result": "passed",
+            "detail": "90/90"
+          },
+          {
+            "sourceSha": "8533ec84492d1fd87087e9d57d15357b84a8fd63",
+            "command": "retirement:ts-writes finance.native-ready",
+            "result": "passed",
+            "before": 109,
+            "after": 101
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Delete/redirect the 8 already-native Finance functions (journal batch, bank reconcile, due-draft schedule/decide, sales defaults/receipt/invoice), migrate tests/fixtures, and measure the real KPI drop."
+        "nextAction": "8 native-ready sites retired. Next: Finance owner-write receipt envelope, then simple N2/N3 families."
       }
     ],
     "migrationProgress": {
@@ -231677,8 +231741,8 @@
       "migratedPackets": 383,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 2,
-        "ready_for_integration": 170,
+        "in_progress": 0,
+        "ready_for_integration": 172,
         "integrating": 0,
         "migrated": 383,
         "blocked": 1933,
@@ -231687,7 +231751,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T22:41:10.384Z",
+    "updatedAt": "2026-11-29T22:58:48.886Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
