@@ -15,6 +15,11 @@ export type NativeHandoverAckInput = Readonly<{
   version?: string | undefined;
 }>;
 
+/** Owner-adapter call: authority comes from the trusted work context holding,
+ *  never from browser headers. The browser client below stays CSRF-strict. */
+export type NativeHandoverAckServerInput = NativeHandoverAckInput &
+  Readonly<{ holdingId: string }>;
+
 /** A fresh six-field view or the retained three-field replay receipt. */
 export type NativeHandoverAckView =
   | HandoverAcknowledgement
@@ -75,7 +80,10 @@ function configuration(raw: string | undefined) {
     value.holdings.length > 64
   )
     return fail('NATIVE_OPERATIONS_CONFIGURATION_INVALID', 503);
-  const holdings = new Map<string, { origin: string; holdingSlug: string }>();
+  const holdings = new Map<
+    string,
+    { origin: string; host: string; holdingSlug: string; holdingId: string }
+  >();
   for (const holding of value.holdings) {
     if (!record(holding)) return fail('NATIVE_OPERATIONS_CONFIGURATION_INVALID', 503);
     let origin: URL;
@@ -97,7 +105,9 @@ function configuration(raw: string | undefined) {
       return fail('NATIVE_OPERATIONS_CONFIGURATION_INVALID', 503);
     holdings.set(origin.host, {
       origin: holding.origin as string,
+      host: origin.host,
       holdingSlug: holding.holdingSlug as string,
+      holdingId: holding.holdingId as string,
     });
   }
   return { base, holdings, timeoutMs: value.timeoutMs };
@@ -171,6 +181,45 @@ async function errorFrom(response: Response): Promise<never> {
   return fail(code, response.status, message);
 }
 
+function acknowledgementUrl(base: URL, input: NativeHandoverAckInput): URL {
+  return new URL(
+    `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/handover/${encodeURIComponent(input.postId)}/acknowledgement`,
+    base,
+  );
+}
+
+/** POST through the private owner router. No TypeScript SQL, no silent
+ *  fallback: an invalid owner reply throws instead of merging. */
+async function post(
+  timeoutMs: number,
+  url: URL,
+  headers: Headers,
+  input: NativeHandoverAckInput,
+): Promise<NativeHandoverAckView> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers,
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return fail('NATIVE_OPERATIONS_UNAVAILABLE', 503);
+  }
+  if (!response.ok) return errorFrom(response);
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return fail('NATIVE_HANDOVER_ACK_RESPONSE_INVALID');
+  }
+  if (!record(payload) || !Object.hasOwn(payload, 'data'))
+    return fail('NATIVE_HANDOVER_ACK_RESPONSE_INVALID');
+  return view(payload.data, input);
+}
+
 /** POST the acknowledgement through the private owner router. No TypeScript
  *  SQL, no silent fallback: an invalid owner reply throws instead of merging. */
 export async function nativeAcknowledgeHandover(
@@ -204,30 +253,36 @@ export async function nativeAcknowledgeHandover(
     headers.set('cookie', cookie);
   }
   if (input.version !== undefined) headers.set('x-erpx-handover-version', input.version);
-  const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/handover/${encodeURIComponent(input.postId)}/acknowledgement`,
-    config.base,
+  return post(config.timeoutMs, acknowledgementUrl(config.base, input), headers, input);
+}
+
+/** Server-to-server acknowledgement for owner adapters. The Holding authority
+ *  is resolved from the trusted work context (`holdingId` + `holdingSlug`)
+ *  against the same registered config; Origin and Host are taken from that
+ *  entry, and no browser cookie/Origin is trusted. The browser function above
+ *  keeps its strict Host/Origin/CSRF checks untouched. */
+export async function nativeAcknowledgeHandoverServer(
+  input: NativeHandoverAckServerInput,
+): Promise<NativeHandoverAckView> {
+  validate(input);
+  if (!identifier(input.holdingId)) return fail('NATIVE_HANDOVER_ACK_REQUEST_INVALID');
+  const config = configuration(process.env.ERPX_NATIVE_OPERATIONS_CONFIG);
+  const matches = [...config.holdings.values()].filter(
+    (holding) =>
+      holding.holdingSlug === input.holdingSlug && holding.holdingId === input.holdingId,
   );
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers,
-      redirect: 'error',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(config.timeoutMs),
-    });
-  } catch {
-    return fail('NATIVE_OPERATIONS_UNAVAILABLE', 503);
-  }
-  if (!response.ok) return errorFrom(response);
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return fail('NATIVE_HANDOVER_ACK_RESPONSE_INVALID');
-  }
-  if (!record(payload) || !Object.hasOwn(payload, 'data'))
-    return fail('NATIVE_HANDOVER_ACK_RESPONSE_INVALID');
-  return view(payload.data, input);
+  if (matches.length !== 1) return fail('NATIVE_OPERATIONS_AUTHORITY_INVALID', 403);
+  const holding = matches[0]!;
+  const headers = new Headers({
+    host: holding.host,
+    origin: holding.origin,
+    accept: 'application/json',
+    'content-type': 'application/json',
+    'cache-control': 'no-cache',
+    'x-erpx-context-company': input.companyId,
+    'x-erpx-context-user': input.userId,
+    'idempotency-key': input.key,
+  });
+  if (input.version !== undefined) headers.set('x-erpx-handover-version', input.version);
+  return post(config.timeoutMs, acknowledgementUrl(config.base, input), headers, input);
 }

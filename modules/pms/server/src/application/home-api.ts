@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
+import type { HandoverAcknowledgement } from "@erpx/operations-server/public/handover";
 type DropDatabase<Fn> = Fn extends (database: infer _Database, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
+type NativeHandoverAckView = HandoverAcknowledgement | Pick<HandoverAcknowledgement, 'postId' | 'postVersion' | 'acknowledged'>;
 export type PmsHomeApiRepository = {
     readablePost: DropDatabase<typeof import("@erpx/collaboration-server/public/social-source").readablePost>;
     postView: DropDatabase<typeof import("@erpx/collaboration-server/public/social-home").postView>;
@@ -10,8 +12,7 @@ export type PmsHomeApiRepository = {
     savePostDraft: DropDatabase<typeof import("@erpx/collaboration-server/public/social-home").savePostDraft>;
     publishPost: DropDatabase<typeof import("@erpx/collaboration-server/public/social-home").publishPost>;
     publishHandover: DropDatabase<typeof import("@erpx/operations-server/public/handover").publishHandover>;
-    acknowledgeHandover: DropDatabase<typeof import("@erpx/operations-server/public/handover").acknowledgeHandover>;
-    acknowledgeHandoverVersion: DropDatabase<typeof import("@erpx/operations-server/public/handover").acknowledgeHandoverVersion>;
+    acknowledgeHandoverNative: (actor: WorkContext, postId: string, key: string, version?: number) => Promise<NativeHandoverAckView>;
     postAction: DropDatabase<typeof import("@erpx/collaboration-server/public/social-home").postAction>;
 };
 export function createPmsHomeApi(ports: {
@@ -81,7 +82,7 @@ export function createPmsHomeApi(ports: {
         if (path.length === 3 && path[0] === "handover" && path[2] === "acknowledgement") {
             await assertPostScope(actor, path[1]);
             const version=z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional().parse(expectedHandoverVersion);
-            return version===undefined?write.acknowledgeHandover(actor,path[1],key):write.acknowledgeHandoverVersion(actor,path[1],key,version);
+            return write.acknowledgeHandoverNative(actor, path[1], key, version);
         }
         if (path.length === 2 && path[0] === "posts") {
             await assertPostScope(actor, path[1]);

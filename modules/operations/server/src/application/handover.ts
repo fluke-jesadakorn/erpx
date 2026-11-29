@@ -5,14 +5,12 @@ import type { readDailyPlan } from "@erpx/work-projection-server/public/daily-pl
 import type {publishPost} from '@erpx/collaboration-server/public/social-home';
 import type {savePostDraft} from '@erpx/collaboration-server/public/social-home';
 import type {readablePost} from '@erpx/collaboration-server/public/social-source';
-import type {sourceGuard} from '@erpx/collaboration-server/public/social-source';
 import type { staffPeople } from "@erpx/operations-server/public/staff-policy";
 import type {getTask} from '@erpx/operations-server/public/staff-task-read';
 import type { readablePmsSource } from "@erpx/pms-server/public/pms/source";
 import type { pmsSourceRecipients } from "@erpx/pms-server/public/pms/source";
 import { type HandoverView, handoverPublishSchema, peopleInScope, type HandoverAcknowledgement } from '@erpx/operations-server/domain/handover';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
-import type { OperationsCommands } from '@erpx/operations-server/domain/commands';
 type Tail<Value extends unknown[]> = Value extends [
     unknown,
     ...infer Rest
@@ -50,14 +48,11 @@ export interface HandoverRepository<Effect> {
             user_id: string;
         })[];
     }>;
-    guard7(key: string, value: "handover-recipient", postId: string, userId: string, postId2: string, userId2: string, version: number): Promise<Effect> | Effect;
-    stageAcknowledgeHandoverEffect(postId: string, userId: string, version: number, now: number, key: string): Promise<Effect> | Effect;
 }
 export interface HandoverPorts<Effect> {
     repository: HandoverRepository<Effect>;
     clock: Clock;
     identifiers: IdentifierSource;
-    commands: OperationsCommands<Effect>;
     prepare(holdingId: string): Promise<void>;
     production: boolean;
     batch(effects: Effect[]): Promise<unknown>;
@@ -67,7 +62,6 @@ export interface HandoverPorts<Effect> {
     publishPost(...args: Tail<Parameters<typeof publishPost>>): PortResult<ReturnType<typeof publishPost>, Effect>;
     savePostDraft(...args: Tail<Parameters<typeof savePostDraft>>): PortResult<ReturnType<typeof savePostDraft>, Effect>;
     readablePost(...args: Tail<Parameters<typeof readablePost>>): PortResult<ReturnType<typeof readablePost>, Effect>;
-    sourceGuard(...args: Tail<Parameters<typeof sourceGuard>>): PortResult<ReturnType<typeof sourceGuard>, Effect>;
     staffPeople(...args: Tail<Parameters<typeof staffPeople>>): PortResult<ReturnType<typeof staffPeople>, Effect>;
     getTask(...args: Tail<Parameters<typeof getTask>>): PortResult<ReturnType<typeof getTask>, Effect>;
     readablePmsSource(...args: Tail<Parameters<typeof readablePmsSource>>): PortResult<ReturnType<typeof readablePmsSource>, Effect>;
@@ -178,27 +172,5 @@ export function createHandoverApplication<Effect>(ports: HandoverPorts<Effect>) 
         return { postId, postVersion: post.version, canAcknowledge, acknowledged: canAcknowledge && acknowledgements.some(item => item.user_id === actor.userId),
             recipientCount: ids.length, acknowledgedCount: acknowledgements.length };
     }
-    async function acknowledgeHandoverVersion(actor:WorkContext,postId:string,key:string,expectedVersion:number){
-        const post=await ports.readablePost(actor,postId),prior=await ports.commands.replay<{postId:string;postVersion:number;acknowledged:true}>(actor,key,"social.handover.acknowledge",postId,{postId,postVersion:expectedVersion});
-        if(prior)return prior;
-        if(post.version!==expectedVersion)throw new BusinessRuleError(409,"HANDOVER_SOURCE_CHANGED","This handover changed. Read the current version before confirming receipt.");
-        return acknowledgeHandover(actor,postId,key,expectedVersion);
-    }
-    async function acknowledgeHandover(actor: WorkContext, postId: string, key: string,expectedVersion?:number) {
-        const post = await ports.readablePost(actor, postId);
-        if(expectedVersion!==undefined&&post.version!==expectedVersion)throw new BusinessRuleError(409,"HANDOVER_SOURCE_CHANGED","This handover changed. Read its current version before confirming receipt.");
-        const state = await handoverAcknowledgement(actor, postId);
-        if (!state.canAcknowledge)
-            throw new BusinessRuleError(403, "HANDOVER_RECIPIENT_REQUIRED", "Only an intended recipient can confirm this handover.");
-        if (state.acknowledged)
-            return state;
-        const now = ports.clock.now();
-        await ports.commands.commit(actor, key, "social.handover.acknowledge", { postId, postVersion: post.version }, postId, post.version, { postId, postVersion: post.version, acknowledged: true }, [
-            await ports.sourceGuard(key, post, actor.userId, "handover-readable"),
-            await r.guard7(key, "handover-recipient", postId, actor.userId, postId, actor.userId, post.version),
-            await r.stageAcknowledgeHandoverEffect(postId, actor.userId, post.version, now, key),
-        ], { companyId: actor.companyId, branchId: post.branch_id, departmentId: post.department_id });
-        return handoverAcknowledgement(actor, postId);
-    }
-    return { handoverView, publishHandover, handoverAcknowledgement, acknowledgeHandover,acknowledgeHandoverVersion };
+    return { handoverView, publishHandover, handoverAcknowledgement };
 }

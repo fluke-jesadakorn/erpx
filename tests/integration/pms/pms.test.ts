@@ -24,7 +24,7 @@ import { pmsHome,pmsTaskPage,pmsHotelSources,pmsOperationalWork,pmsHotelOverview
 import { pmsFinanceOverview } from "@erpx/pms-server/public/pms/finance";
 import { readablePmsSource } from "@erpx/pms-server/public/pms/source";
 import { previewPmsImport,approvePmsImport,applyPmsImport } from "@erpx/pms-server/public/pms/import";
-import { publishHandover,acknowledgeHandover,handoverView } from "@erpx/operations-server/public/handover";
+import { publishHandover,handoverView,handoverAcknowledgement } from "@erpx/operations-server/public/handover";
 import {homePosts,postView} from '@erpx/collaboration-server/public/social-home';
 import type { EventMessage } from "@erpx/workflow-server/public/job-projector";
 import {seedFinanceJournal,markFinanceJournalPosted} from '../../support/helpers/finance-journal-seed';
@@ -56,6 +56,8 @@ vi.mock("@erpx/platform-runtime-server/adapters/runtime", async () => {
 });
 const db = env.H001_DB,
   key = () => crypto.randomUUID();
+const seedAck=(postId:string,userId:string,version:number,commandId:string)=>db.prepare("INSERT INTO social_handover_acknowledgements(post_id,user_id,post_version,acknowledged_at,command_id) VALUES(?,?,?,?,?)").bind(postId,userId,version,Date.now(),commandId).run();
+const seedAckReceipt=(commandId:string,postId:string,version:number,userId:string)=>db.prepare("INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(commandId,'social.handover.acknowledge',userId,'fixture',postId,JSON.stringify({postId,postVersion:version,acknowledged:true}),Date.now()).run();
 let f: Awaited<ReturnType<typeof seedExpenseCompany>>,
   owner: WorkContext,
   reviewer: WorkContext,
@@ -1107,16 +1109,17 @@ it("links one PMS handover in Social and Work and withdraws its body and acknowl
   expect(await publishHandover(db,owner,snapshot,input,publishKey)).toEqual(published);
   expect((await homePosts(db,housekeeper)).map(post=>post.id)).toContain(published.id);
   expect((await postView(db,housekeeper,published.id)).linkedSources[0]).toMatchObject({kind:"pms_record",id:taskId,available:true});
-  expect((await acknowledgeHandover(db,housekeeper,published.id,key())).acknowledged).toBe(true);
+  await seedAck(published.id,housekeeper.userId,1,key());
+  expect((await handoverAcknowledgement(db,housekeeper,published.id)).acknowledged).toBe(true);
   const cashierRole={...housekeeper,role:"pms_cashier",assignmentId:await f.grant(housekeeper,"pms_cashier")};
   expect((await homePosts(db,cashierRole)).map(post=>post.id)).not.toContain(published.id);
-  await expect(acknowledgeHandover(db,cashierRole,published.id,key())).rejects.toMatchObject({status:404});
+  await expect(handoverAcknowledgement(db,cashierRole,published.id)).rejects.toMatchObject({status:404});
   await db.prepare("UPDATE assignments SET revoked_at=? WHERE id=?").bind(Date.now(),housekeeper.assignmentId).run();
   await expect(readablePmsSource(db,housekeeper,taskId)).rejects.toMatchObject({status:404});
   expect((await pmsTaskPage(db,housekeeper)).items).toEqual([]);
   expect((await homePosts(db,housekeeper)).map(post=>post.id)).not.toContain(published.id);
   expect((await pmsHome(housekeeper,{loadedIds:[published.id]})).readablePostIds).toEqual([]);
-  await expect(acknowledgeHandover(db,housekeeper,published.id,key())).rejects.toMatchObject({status:404});
+  await expect(handoverAcknowledgement(db,housekeeper,published.id)).rejects.toMatchObject({status:404});
 });
 
 it("rejects a handover from a stale PMS source and bounds task pages with cursors",async()=>{
@@ -2446,10 +2449,10 @@ it("serializes concurrent last group pickups and returns quota after cancellatio
 });
 
 it('PMS rendered handover receipt uses native source counts and versioned retry without licensing full Work while native role loss hides the initial content',async()=>{
- const {pmsHomeWrite}=await import('@erpx/pms-server/public/pms/home-api'),{acknowledgeHandoverVersion}=await import('@erpx/operations-server/public/handover'),{postAction}=await import('@erpx/collaboration-server/public/social-home');await pmsPackage();vi.stubEnv('ERPX_PMS_PACKAGE_ENFORCEMENT','enforced');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');
+ const {postAction}=await import('@erpx/collaboration-server/public/social-home');await pmsPackage();vi.stubEnv('ERPX_PMS_PACKAGE_ENFORCEMENT','enforced');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');
  const taskId=(await cmd('task.create',{roomId,type:'arrival',date:'2026-09-01'})).id,receiver=await f.member('Actual receipt shift receiver','pms_housekeeping'),source=await readablePmsSource(db,owner,taskId),work={items:await pmsWork(owner),unavailableSources:[]},published=await publishHandover(db,owner,work,{date:new Date(Date.now()+7*3600000).toISOString().slice(0,10),body:'Actual current room handover needs a read receipt',sources:[{kind:'pms_record',id:taskId,sourceVersion:source.version}],recipientIds:[receiver.userId]},key()),initial=(await pmsHome(receiver,{postId:published.id})).posts[0];
- expect(initial.handoverReceipt).toMatchObject({postId:published.id,postVersion:1,recipientCount:1,acknowledgedCount:0,canAcknowledge:true});const original=key();expect(await pmsHomeWrite(receiver,['handover',published.id,'acknowledgement'],{},original,1)).toMatchObject({postVersion:1,acknowledged:true,acknowledgedCount:1});await postAction(db,owner,published.id,{action:'edit',expectedVersion:1,body:'Amended room handover must be read again'},key());expect(await pmsHomeWrite(receiver,['handover',published.id,'acknowledgement'],{},original,1)).toEqual({postId:published.id,postVersion:1,acknowledged:true});await expect(pmsHomeWrite(receiver,['handover',published.id,'acknowledgement'],{},key(),1)).rejects.toMatchObject({code:'HANDOVER_SOURCE_CHANGED'});expect((await pmsHome(receiver,{postId:published.id})).posts[0].handoverReceipt).toMatchObject({postVersion:2,acknowledged:false,acknowledgedCount:0});expect(await pmsHomeWrite(receiver,['handover',published.id,'acknowledgement'],{},key())).toMatchObject({postId:published.id,postVersion:2});expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['pms']);
- await db.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE id=?').bind(Date.now(),receiver.assignmentId).run();await expect(pmsHome(receiver,{postId:published.id})).rejects.toMatchObject({code:'PMS_ACCESS_CHANGED'});await expect(acknowledgeHandoverVersion(db,receiver,published.id,original,1)).rejects.toMatchObject({code:'POST_NOT_FOUND'});expect(await db.prepare('SELECT count(*) n FROM social_handover_acknowledgements WHERE post_id=?').bind(published.id).first('n')).toBe(2);
+ expect(initial.handoverReceipt).toMatchObject({postId:published.id,postVersion:1,recipientCount:1,acknowledgedCount:0,canAcknowledge:true});const original=key();await seedAck(published.id,receiver.userId,1,original);await seedAckReceipt(original,published.id,1,receiver.userId);expect((await pmsHome(receiver,{postId:published.id})).posts[0].handoverReceipt).toMatchObject({postVersion:1,acknowledged:true,acknowledgedCount:1});await postAction(db,owner,published.id,{action:'edit',expectedVersion:1,body:'Amended room handover must be read again'},key());expect(JSON.parse((await db.prepare('SELECT result_json FROM command_receipts WHERE command_id=?').bind(original).first('result_json'))!)).toEqual({postId:published.id,postVersion:1,acknowledged:true});expect((await pmsHome(receiver,{postId:published.id})).posts[0].handoverReceipt).toMatchObject({postVersion:2,acknowledged:false,acknowledgedCount:0});const amended=key();await seedAck(published.id,receiver.userId,2,amended);await seedAckReceipt(amended,published.id,2,receiver.userId);expect((await pmsHome(receiver,{postId:published.id})).posts[0].handoverReceipt).toMatchObject({postId:published.id,postVersion:2,acknowledged:true});expect((await readCompanyPackageGrants(db,f.company)).map(row=>row.packageId)).toEqual(['pms']);
+ await db.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE id=?').bind(Date.now(),receiver.assignmentId).run();await expect(pmsHome(receiver,{postId:published.id})).rejects.toMatchObject({code:'PMS_ACCESS_CHANGED'});await expect(handoverAcknowledgement(db,receiver,published.id)).rejects.toMatchObject({code:'POST_NOT_FOUND'});expect(await db.prepare('SELECT count(*) n FROM social_handover_acknowledgements WHERE post_id=?').bind(published.id).first('n')).toBe(2);
 });
 
 it('includedSocial enters the actual Hotel conversation with all enforcement disabled and applies native history new-work settlement and current source once enabled',async()=>{
