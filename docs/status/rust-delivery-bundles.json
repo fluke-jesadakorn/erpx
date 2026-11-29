@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16835,
+    "revision": 16837,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231072,9 +231072,7 @@
         "goalId": "G4",
         "kind": "migration",
         "workflowIds": [],
-        "dependsOn": [
-          "retire.operations.guided-intake-ts-writer"
-        ],
+        "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
           "platform/composition/src/guided_intake.rs",
@@ -231094,8 +231092,15 @@
         "resources": [
           "lane:guided-intake-cutover"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-guided-intake-cutover",
+          "claimedAt": "2026-11-29T21:01:14.837Z",
+          "heartbeatAt": "2026-11-29T21:01:14.837Z",
+          "expiresAt": "2026-11-29T21:31:14.837Z",
+          "generation": 238
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -231157,8 +231162,8 @@
       "totalPackets": 2499,
       "migratedPackets": 381,
       "statusCounts": {
-        "pending": 16,
-        "in_progress": 1,
+        "pending": 15,
+        "in_progress": 2,
         "ready_for_integration": 166,
         "integrating": 0,
         "migrated": 381,
@@ -231168,7 +231173,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T21:00:53.363Z",
+    "updatedAt": "2026-11-29T21:01:14.841Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
