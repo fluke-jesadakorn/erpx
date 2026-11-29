@@ -80,7 +80,7 @@ export async function POST(request: Request, context: Context) {
       const native =
         (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action) ||
         (action.action === "submit" &&
-          (await getEmployeeRequest(write, actor, path[0])).kind === "service");
+          (await getEmployeeRequest(write, actor, path[0])).kind !== "purchase");
       data = native
         ? await nativeEmployeeRequestAct(
             actor,
