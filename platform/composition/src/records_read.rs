@@ -28,6 +28,10 @@ use erpx_platform_shared_server::public::{BusinessError, Clock};
 use erpx_support_server::public::rfq_request_access::{
     rfq_in_service_workspace, rfq_request_team_name,
 };
+use erpx_people_payroll_server::public::staff_facts::staff_people;
+use erpx_organization_server::public::staff_department_route::{
+    DepartmentPersonFact, staff_department_route,
+};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::sync::Arc;
@@ -293,11 +297,23 @@ async fn request_access(
         .and_then(|step| step.get("snapshot"))
         .and_then(|snapshot| snapshot.get("departmentPolicyVersion"))
         .is_some();
+    let step_index = saved
+        .get("currentStep")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
     let designated = department_step
         && step
             .and_then(|step| step.get("userId"))
             .and_then(Value::as_str)
-            .is_some_and(|id| current.same_person_user_raw(id));
+            .is_some_and(|id| current.same_person_user_raw(id))
+        && department_step_current(
+            &mut *connection,
+            company,
+            row,
+            current,
+            step_index,
+        )
+        .await?;
     // The retained reader treats a current pool member as an approver when the
     // saved step is a department policy step or the actor holds the workflow
     // role required by that step. Finance stages have no service-team row, so
@@ -340,6 +356,52 @@ async fn request_access(
         pool,
         saved,
     }))
+}
+
+/// Re-resolve the current department route for this request and require the
+/// saved step index to still name the actor. This is the native equivalent of
+/// the retained `departmentStepEligible` revalidation for policy steps.
+async fn department_step_current(
+    connection: &mut PgConnection,
+    company: &str,
+    row: &Value,
+    current: &AuthorizedWorkContext,
+    step_index: usize,
+) -> Result<bool, Error> {
+    let requester = row
+        .get("requester_user_id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if requester.is_empty() {
+        return Ok(false);
+    }
+    let people = staff_people(&mut *connection, company)
+        .await
+        .map_err(PgTransactionError::Business)?;
+    if people.iter().filter(|person| person.user_id == requester).count() != 1 {
+        return Ok(false);
+    }
+    let facts: Vec<DepartmentPersonFact> = people
+        .into_iter()
+        .map(|person| DepartmentPersonFact {
+            user_id: person.user_id,
+            person_id: person.person_id,
+            department_id: person.department_id,
+            position_id: person.position_id,
+            level_number: person.level_number,
+            manager_person_id: person.manager_person_id,
+            engagement_id: person.engagement_id,
+            engagement_version: person.engagement_version,
+        })
+        .collect();
+    let route = staff_department_route(connection, company, requester, &facts)
+        .await
+        .map_err(PgTransactionError::Business)?;
+    Ok(route.blocked_reason.is_none()
+        && route
+            .steps
+            .get(step_index)
+            .is_some_and(|step| step.user_id == current.user_id().as_str()))
 }
 
 async fn read_detail(
