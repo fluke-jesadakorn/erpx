@@ -158,8 +158,8 @@ export function usePosController({initial,base,initialTab,frontMode=false,comman
   const genericProtocol = useRef<{key:string;commands:ReturnType<typeof import("@erpx/pos-ui/lib/workspace-command").createPosWorkspaceCommands>}|null>(null);
   useLayoutEffect(() => {
     genericSource.current={api,scope:commandScopeKey,userId:data.userId,companyId:data.companyId,branchId:data.branchId,registerId,selection:selected,tab,cursor,q:historyQuery,finance:financeMode,frontMode,recordOnly,data};
-    return()=>{genericSource.current=null;};
   },[api,commandScopeKey,data,registerId,selected,tab,cursor,historyQuery,financeMode,frontMode,recordOnly]);
+  useEffect(() => () => { genericSource.current = null; }, []);
   const [deviceOwner] = useState(() => {
     let readSource:()=>PosDeviceSource|null=()=>null;
     return {commands:createPosDeviceDraftCommands(()=>readSource()),bind(next:()=>PosDeviceSource|null){readSource=next;}};
@@ -369,7 +369,7 @@ export function usePosController({initial,base,initialTab,frontMode=false,comman
     } finally {
       window.removeEventListener('erpx:context-switch-started',contextChange);
       window.removeEventListener('erpx:work-context-changed',contextChange);
-      busyRef.current=false;if(genericSource.current)setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
     // A completed customer constructor may have an original dependent action.
     // Its first receipt stays acknowledged; the next normal send owns a new
