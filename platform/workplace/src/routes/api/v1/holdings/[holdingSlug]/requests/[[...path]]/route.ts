@@ -1,34 +1,20 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
-import {
-  requestAiStatus,
-  queueRequestAi,
-  runRequestAi,
-  requestAiInput,
-} from "@erpx/records-server/public/request-ai";
-import { isThaiHotelAiMockEnabled } from "@erpx/platform-runtime-server/public/simulation-only-adapters";
-import { runtimeEnv } from "../../../../../../../../../runtime/server/src/public/runtime";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
 import {employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
 import {nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
 import {nativeEmployeeRequestDetail,nativeEmployeeRequestList} from '@erpx/records-ui/adapters/server/native-employee-request-read';
+import {nativeQueueRequestAi,nativeRequestAiStatus} from '@erpx/records-ui/adapters/server/native-employee-request-ai';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(_request: Request, context: Context) {
   try {
     const { holdingSlug, path = [] } = await context.params,
-      actor = await requireWorkContext(holdingSlug),
-      { write } = await holdingResources(actor.holdingId);
+      actor = await requireWorkContext(holdingSlug);
     if (path.length === 2 && path[1] === "ai")
       return Response.json(
         canonicalDestinationLinks({
-          data: await requestAiStatus(
-            write,
-            actor,
-            await runtimeEnv(),
-            path[0],
-          ),
+          data: await nativeRequestAiStatus(actor, path[0], _request.headers.get("cookie")),
         }),
         { headers: { "Cache-Control": "private, no-store" } },
       );
@@ -50,7 +36,6 @@ export async function POST(request: Request, context: Context) {
   try {
     const { holdingSlug, path = [] } = await context.params,
       actor = await requireWorkContext(holdingSlug),
-      { write } = await holdingResources(actor.holdingId),
       { key, input } = await serviceCommandBody(request);
     let data;
     if (path.length <= 1)
@@ -61,21 +46,15 @@ export async function POST(request: Request, context: Context) {
         key,
         request.headers.get("cookie"),
       );
-    else if (path.length === 2 && path[1] === "ai") {
-      const env = await runtimeEnv();
-      data = await queueRequestAi(
-        write,
+    else if (path.length === 2 && path[1] === "ai")
+      data = await nativeQueueRequestAi(
         actor,
-        env,
         path[0],
-        requestAiInput.parse(input),
+        input,
         key,
+        request.headers.get("cookie"),
       );
-      // The simulation runs the same committed worker handler inline so browser
-      // acceptance does not depend on a separately running jobs process.
-      if (isThaiHotelAiMockEnabled(holdingSlug))
-        await runRequestAi(write, env, data.proposalId);
-    } else if (path.length === 2 && path[1] === "actions") {
+    else if (path.length === 2 && path[1] === "actions") {
       const action = requestActionSchema.parse(input);
       data = await nativeEmployeeRequestAct(
         actor,

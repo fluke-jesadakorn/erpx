@@ -12,9 +12,17 @@ use erpx_platform_composition::records_request_ai::{
     QueueRequestAiInput, RequestAiConfiguration, RequestAiService,
 };
 use erpx_platform_composition::records_request_ai_provider::RequestAiProviderConfig;
+use erpx_platform_composition::records_requests_http::{
+    RecordsRequestsBackend, RecordsRequestsFuture, RecordsRequestsTarget, records_requests_router,
+};
+use erpx_platform_runtime_server::public::http_support::{Body, Request, body::to_bytes};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
+use erpx_platform_shared_server::public::{
+    BusinessError, CommandKey, CompanyId, FailureKind, HoldingId,
+};
 use serde_json::json;
+use std::sync::Arc;
+use tower::ServiceExt;
 
 fn business(error: PgTransactionError<erpx_platform_shared_server::public::BusinessError>) -> erpx_platform_shared_server::public::BusinessError {
     match error {
@@ -231,4 +239,301 @@ async fn a_stale_version_and_a_short_description_are_business_errors() {
         );
     })
     .await;
+}
+
+#[tokio::test]
+async fn simulation_drain_prepares_a_ready_result_for_a_queued_proposal() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_without_finance_references(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::query("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','custom_records_writer','Synthetic Records writer',false,1,'active') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_records_writer',1,'[\"records.read\"]','[]','[\"holding\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("UPDATE assignments SET role='custom_records_writer',modules_json='[\"support\"]',valid_from=0,valid_until=4102444800000,revoked_at=NULL WHERE user_id='fixture-a' AND company_id='company'").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('request-ai-drain','company','service','it','Shared drive','Need access to the shared drive','Office','normal','[]','','draft','fixture-a','fixture-a',1,1,0,0)").execute(pool.raw()).await.unwrap();
+        let service = RequestAiService::new(
+            p.authorizer.clone(),
+            RequestAiConfiguration::new(
+                HoldingId::new("h001").unwrap(),
+                CompanyId::new("company").unwrap(),
+                "riverside-lantern".into(),
+            ),
+            p.system.scenario.clock.clone(),
+        )
+        .with_provider_config(simulation_config())
+        .with_holding_pool(pool.clone());
+        service
+            .queue_request_ai_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                {
+                    let selection = p.maker_selection.clone();
+                    move || Ok(selection)
+                },
+                "request-ai-drain".into(),
+                QueueRequestAiInput {
+                    expected_version: 1,
+                    retry: false,
+                },
+                CommandKey::new("ai:drain-1").unwrap(),
+            )
+            .await
+            .unwrap();
+        let outcome = service.drain_request_ai_for("request-ai-drain").await.unwrap();
+        assert_eq!(outcome.processed, 1);
+        assert_eq!(outcome.succeeded, 1);
+        let (status, _) = service
+            .request_ai_status_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                {
+                    let selection = p.maker_selection.clone();
+                    move || Ok(selection)
+                },
+                "request-ai-drain".into(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(status["state"], "ready");
+        assert_eq!(status["result"]["sources"], json!(["request"]));
+        assert!(status["result"]["summary"].as_str().unwrap().contains("Simulation-only"));
+    })
+    .await;
+}
+
+/// Transport-level double: only the AI envelope is exercised here, while the
+/// owner use cases are covered by the PostgreSQL tests above.
+struct RouteBackend;
+
+impl RouteBackend {
+    fn deny(&self, headers: &erpx_platform_runtime_server::public::http_support::HeaderMap) -> Result<(), BusinessError> {
+        if headers.contains_key("x-test-deny") {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "AI_STAGE_FORBIDDEN",
+                "Only a person preparing or handling this step can request AI suggestions.",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl RecordsRequestsBackend for RouteBackend {
+    fn save<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        _: Option<String>,
+        _: erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(BusinessError::invalid("REQUEST_INVALID", "not used")) })
+    }
+
+    fn detail<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        _: String,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(BusinessError::invalid("REQUEST_INVALID", "not used")) })
+    }
+
+    fn list<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(BusinessError::invalid("REQUEST_INVALID", "not used")) })
+    }
+
+    fn act<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        _: String,
+        _: erpx_platform_composition::records_command::ActEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(BusinessError::invalid("REQUEST_INVALID", "not used")) })
+    }
+
+    fn ai_status<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        _request_id: String,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.deny(headers)?;
+            if host != "acme.example.test" {
+                return Err(BusinessError::invalid("REQUEST_INVALID", "wrong host"));
+            }
+            Ok((
+                json!({
+                    "allowed": true,
+                    "unavailable": null,
+                    "state": "queued",
+                    "proposalId": "request-ai-ai:route-1",
+                    "sourceVersion": 1,
+                    "error": null,
+                    "result": null,
+                }),
+                json!({"userId": "fixture-a"}),
+            ))
+        })
+    }
+
+    fn ai_queue<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        request_id: String,
+        input: QueueRequestAiInput,
+        key: String,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.deny(headers)?;
+            if host != "acme.example.test"
+                || input.expected_version != 1
+                || input.retry
+                || key != "ai:route-1"
+            {
+                return Err(BusinessError::invalid("REQUEST_INVALID", "bad queue input"));
+            }
+            Ok((
+                json!({"id": request_id, "proposalId": format!("request-ai-{key}"), "state": "queued"}),
+                json!({"userId": "fixture-a"}),
+            ))
+        })
+    }
+}
+
+fn ai_router() -> axum::Router {
+    records_requests_router(vec![RecordsRequestsTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.jesadakorn.com".into(),
+        backend: Arc::new(RouteBackend),
+    }])
+    .unwrap()
+}
+
+fn ai_request(method: &str, extra: &[(&str, &str)], body: &'static str) -> Request {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri("/api/v1/holdings/acme/requests/request-ai-parity/ai")
+        .header("host", "acme.example.test");
+    if !extra.iter().any(|(name, _)| *name == "origin") {
+        builder = builder.header("origin", "https://acme.jesadakorn.com");
+    }
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
+    }
+    builder.body(Body::from(body)).unwrap()
+}
+
+async fn json_body(response: axum::response::Response) -> (u16, serde_json::Value) {
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+async fn native_ai_route_returns_the_retained_envelopes() {
+    let router = ai_router();
+    let (status, body) = json_body(
+        router
+            .clone()
+            .oneshot(ai_request("GET", &[], ""))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["context"]["userId"], "fixture-a");
+    assert_eq!(
+        body["data"],
+        json!({
+            "allowed": true,
+            "unavailable": null,
+            "state": "queued",
+            "proposalId": "request-ai-ai:route-1",
+            "sourceVersion": 1,
+            "error": null,
+            "result": null,
+        })
+    );
+
+    let (status, body) = json_body(
+        router
+            .oneshot(ai_request(
+                "POST",
+                &[
+                    ("content-type", "application/json"),
+                    ("idempotency-key", "ai:route-1"),
+                ],
+                r#"{"expectedVersion":1,"retry":false}"#,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["context"]["userId"], "fixture-a");
+    assert_eq!(
+        body["data"],
+        json!({"id": "request-ai-parity", "proposalId": "request-ai-ai:route-1", "state": "queued"})
+    );
+}
+
+#[tokio::test]
+async fn native_ai_route_fails_closed_on_transport_and_authorization() {
+    let router = ai_router();
+    // Wrong application origin: rejected before the backend is consulted.
+    let (status, body) = json_body(
+        router
+            .clone()
+            .oneshot(ai_request("GET", &[("origin", "https://evil.test")], ""))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 403);
+    assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+
+    // Unregistered host: no target, so no fallback reader is reachable.
+    let mut request = ai_request("GET", &[], "");
+    request.headers_mut().insert(
+        "host",
+        erpx_platform_runtime_server::public::http_support::HeaderValue::from_static("evil.test"),
+    );
+    let (status, body) = json_body(router.clone().oneshot(request).await.unwrap()).await;
+    assert_eq!(status, 404);
+    assert_eq!(body["error"]["code"], "NOT_FOUND");
+
+    // POST without an Idempotency-Key is refused before any queue write.
+    let (status, body) = json_body(
+        router
+            .clone()
+            .oneshot(ai_request(
+                "POST",
+                &[("content-type", "application/json")],
+                r#"{"expectedVersion":1}"#,
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 422);
+    assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+
+    // A backend authorization denial is surfaced as a typed error, not a
+    // synthetic success status.
+    let (status, body) = json_body(
+        router
+            .oneshot(ai_request("GET", &[("x-test-deny", "1")], ""))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 403);
+    assert_eq!(body["error"]["code"], "AI_STAGE_FORBIDDEN");
 }

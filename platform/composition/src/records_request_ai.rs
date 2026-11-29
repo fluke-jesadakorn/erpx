@@ -17,7 +17,9 @@
 //! Fail-closed rules: a provider/config that is unavailable returns a business
 //! error; no TS path is consulted and no fake result is written.
 use crate::records::{RecordsSources, context_value};
-use crate::records_request_ai_provider::RequestAiProviderConfig;
+use crate::records_request_ai_provider::{
+    CompositionRequestAiProvider, RequestAiProviderConfig, RequestAiProviderMode,
+};
 use erpx_identity_access_server::public::{
     DeviceProof,
     command_metadata::project_command_iam,
@@ -27,11 +29,12 @@ use erpx_identity_access_server::public::{
     },
     work_context::{HoldingWorkspaceRequest, WorkScopeKind},
 };
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
 use erpx_platform_shared_server::public::{
     BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, IdentifierSource,
     RecordId, TimestampMillis,
 };
+use erpx_records_server::public::request_ai_drain::{DrainOutcome, run_drain_job};
 use erpx_workflow_server::public::commands::{
     CommandActor, CommandDisposition, CommandField, CommandJson, PgCommandAuthority,
     PgCommandLedger, PgOwnerCommandEffects, WorkAuthority, WorkflowOutput, WorkflowRequest,
@@ -95,6 +98,14 @@ fn unavailable() -> BusinessError {
     )
 }
 
+fn transport_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "AI_TRANSPORT_UNAVAILABLE",
+        "No native AI HTTP transport is mounted. Add reqwest to platform/composition/Cargo.toml and mount a real transport here.",
+    )
+}
+
 fn valid_id(value: &str) -> bool {
     !value.is_empty()
         && value.encode_utf16().count() <= 180
@@ -102,9 +113,11 @@ fn valid_id(value: &str) -> bool {
 }
 
 /// Body of `POST /requests/{id}/ai`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct QueueRequestAiInput {
     pub expected_version: i64,
+    #[serde(default)]
     pub retry: bool,
 }
 
@@ -501,6 +514,9 @@ pub struct RequestAiService<C> {
     configuration: RequestAiConfiguration,
     clock: Arc<C>,
     provider_config: Option<RequestAiProviderConfig>,
+    /// Holding writer pool used only by the development simulation drain.
+    /// Composition injects it; focused use-case tests leave it unset.
+    holding: Option<DatabasePool>,
 }
 
 impl<C: Clock + Send + Sync + 'static> RequestAiService<C> {
@@ -514,6 +530,7 @@ impl<C: Clock + Send + Sync + 'static> RequestAiService<C> {
             configuration,
             clock,
             provider_config: None,
+            holding: None,
         }
     }
 
@@ -525,12 +542,48 @@ impl<C: Clock + Send + Sync + 'static> RequestAiService<C> {
         self
     }
 
+    /// Bind the Holding writer pool used by the inline simulation drain. The
+    /// queue/status use cases never touch this pool: they run on the caller's
+    /// authorized Holding unit via the work authorizer.
+    pub fn with_holding_pool(mut self, holding: DatabasePool) -> Self {
+        self.holding = Some(holding);
+        self
+    }
+
+    fn provider_config(&self) -> Result<RequestAiProviderConfig, BusinessError> {
+        match &self.provider_config {
+            Some(config) => Ok(config.clone()),
+            None => RequestAiProviderConfig::from_env(&self.configuration.holding_slug),
+        }
+    }
+
     fn provider_json(&self) -> Result<String, BusinessError> {
-        let config = match &self.provider_config {
-            Some(config) => config.clone(),
-            None => RequestAiProviderConfig::from_env(&self.configuration.holding_slug)?,
-        };
-        config.snapshot_json(self.configuration.company().as_str())
+        self.provider_config()?
+            .snapshot_json(self.configuration.company().as_str())
+    }
+
+    /// Run one native `request.ai.prepare` drain unit for a queued proposal on
+    /// the Holding writer. This is the native counterpart of the retained
+    /// inline `runRequestAi` simulation. It is strictly gated to the resolved
+    /// deterministic provider: a real provider has no mounted HTTP transport
+    /// here and fails closed rather than fabricating a result. A failed drain
+    /// is recorded on the proposal by the Records owner; it never turns an
+    /// accepted queue command into a failed HTTP response.
+    pub async fn drain_request_ai_for(&self, request_id: &str) -> Result<DrainOutcome, BusinessError> {
+        let config = self.provider_config()?;
+        if !matches!(config.mode, RequestAiProviderMode::Simulation) {
+            return Err(transport_unavailable());
+        }
+        let pool = self.holding.as_ref().ok_or_else(unavailable)?;
+        let provider = CompositionRequestAiProvider::new(config);
+        let mut connection = pool.raw().acquire().await.map_err(|_| unavailable())?;
+        run_drain_job(
+            &mut connection,
+            self.clock.now().get(),
+            Some(request_id),
+            &provider,
+        )
+        .await
     }
 
     /// `POST /requests/{id}/ai`. Current IAM authority and the command ledger

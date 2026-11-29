@@ -1,5 +1,6 @@
 use crate::business_http::BusinessScopeSlugs;
 use crate::records_command::SuggestionOperation;
+use crate::records_request_ai::{QueueRequestAiInput, RequestAiService};
 
 #[path = "records_read.rs"]
 pub mod records_read;
@@ -514,6 +515,7 @@ pub struct RecordsBackend<C> {
     service: Arc<RecordsService<C>>,
     command: Arc<crate::records_command::RecordsCommandService<C>>,
     read: Arc<records_read::RecordsReadService<C>>,
+    ai: Arc<RequestAiService<C>>,
 }
 
 impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
@@ -523,6 +525,7 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
         control: DatabasePool,
         service: Arc<RecordsService<C>>,
         command: Arc<crate::records_command::RecordsCommandService<C>>,
+        ai: Arc<RequestAiService<C>>,
     ) -> Self {
         let read = Arc::new(records_read::RecordsReadService::new(
             service.authorizer.clone(),
@@ -536,6 +539,7 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
             service,
             command,
             read,
+            ai,
         }
     }
 
@@ -684,6 +688,59 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
             .await
             .map_err(business)
             .map(|response| (response.data, response.context))
+    }
+
+    /// `POST /requests/{id}/ai`. The Account session and current workspace are
+    /// verified by the same mutating selector as draft save/act; the owner
+    /// use case owns validation, IAM recheck and the command ledger.
+    pub async fn queue_request_ai(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: String,
+        input: QueueRequestAiInput,
+        key: String,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.write_request(headers)?;
+        let key = CommandKey::new(key).map_err(|_| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Use a valid Idempotency-Key for this action.",
+            )
+        })?;
+        let (data, context, _) = self
+            .ai
+            .queue_request_ai_with_context(
+                host,
+                proof,
+                move || Ok(selection),
+                request_id.clone(),
+                input,
+                key,
+            )
+            .await
+            .map_err(business)?;
+        // The retained route ran runRequestAi inline for the Thai-hotel
+        // simulation. The native drain is gated to the same resolved
+        // deterministic provider; a failed drain is recorded on the proposal
+        // by Records and never fails the already-accepted queue command.
+        let _ = self.ai.drain_request_ai_for(&request_id).await;
+        Ok((data, context))
+    }
+
+    /// `GET /requests/{id}/ai`. Read-only authority on the caller's Holding
+    /// unit; the owner projection keeps the retained status response shape.
+    pub async fn request_ai_status(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: String,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.context_request(headers)?;
+        self.ai
+            .request_ai_status_with_context(host, proof, move || Ok(selection), request_id)
+            .await
+            .map_err(business)
     }
 
     fn write_request(
@@ -1177,5 +1234,28 @@ impl<C: Clock + Send + Sync + 'static> crate::records_requests_http::RecordsRequ
         headers: &'a HeaderMap,
     ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
         Box::pin(async move { self.list_employee_requests(headers, host).await })
+    }
+
+    fn ai_status<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move { self.request_ai_status(headers, host, request_id).await })
+    }
+
+    fn ai_queue<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+        input: QueueRequestAiInput,
+        key: String,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.queue_request_ai(headers, host, request_id, input, key)
+                .await
+        })
     }
 }

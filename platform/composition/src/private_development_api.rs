@@ -6565,6 +6565,18 @@ async fn assemble_checked(
                     records_configuration.clone(),
                     Arc::new(SharedClock(clock.clone())),
                 ));
+                let request_ai = Arc::new(
+                    crate::records_request_ai::RequestAiService::new(
+                        authorizer.clone(),
+                        crate::records_request_ai::RequestAiConfiguration::new(
+                            holding.registration.holding_id.clone(),
+                            company.clone(),
+                            holding.registration.slug.clone(),
+                        ),
+                        Arc::new(SharedClock(clock.clone())),
+                    )
+                    .with_holding_pool(pools[i + 1].clone()),
+                );
                 let records_backend = Arc::new(crate::records::RecordsBackend::new(
                     config.policy.clone(),
                     Arc::new(FinanceJournalReadScopeHeaders),
@@ -6575,6 +6587,7 @@ async fn assemble_checked(
                         Arc::new(SharedClock(clock.clone())),
                     )),
                     records_command,
+                    request_ai,
                 ));
                 records_context_targets.push(
                     erpx_records_server::public::record_context_http::RecordsContextHttpTarget {

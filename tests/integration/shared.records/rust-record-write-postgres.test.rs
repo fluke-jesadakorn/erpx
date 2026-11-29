@@ -17,6 +17,7 @@ use erpx_workflow_server::public::commands::CommandJson;
 use erpx_platform_composition::finance_journal_detail_http::FinanceJournalReadScopeHeaders;
 use erpx_platform_composition::records::{RecordsBackend, RecordsConfiguration, RecordsService};
 use erpx_platform_composition::records_command::RecordsCommandService;
+use erpx_platform_composition::records_request_ai::{RequestAiConfiguration, RequestAiService};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -77,6 +78,15 @@ async fn records_setup(
     );
     let command =
         RecordsCommandService::new(p.authorizer.clone(), configuration.clone(), clock.clone());
+    let ai = Arc::new(RequestAiService::new(
+        p.authorizer.clone(),
+        RequestAiConfiguration::new(
+            HoldingId::new("h001").unwrap(),
+            CompanyId::new("company").unwrap(),
+            "riverside-lantern".into(),
+        ),
+        clock.clone(),
+    ));
     let backend = Arc::new(RecordsBackend::new(
         Arc::new(review::account::fixture::account::policy()),
         Arc::new(FinanceJournalReadScopeHeaders),
@@ -87,6 +97,7 @@ async fn records_setup(
             clock,
         )),
         Arc::new(command),
+        ai,
     ));
     let service = RecordsCommandService::new(
         p.authorizer.clone(),

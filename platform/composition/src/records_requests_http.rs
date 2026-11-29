@@ -8,6 +8,7 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, get, header, post, serde_json,
 };
+use crate::records_request_ai::QueueRequestAiInput;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput;
 use serde_json::Value;
@@ -51,6 +52,24 @@ pub trait RecordsRequestsBackend: Send + Sync {
         headers: &'a HeaderMap,
         request_id: String,
         input: crate::records_command::ActEmployeeRequestInput,
+    ) -> RecordsRequestsFuture<'a>;
+
+    /// Read the retained request-AI status projection.
+    fn ai_status<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+    ) -> RecordsRequestsFuture<'a>;
+
+    /// Queue one request-AI preparation under an Idempotency-Key.
+    fn ai_queue<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+        input: QueueRequestAiInput,
+        key: String,
     ) -> RecordsRequestsFuture<'a>;
 }
 
@@ -226,6 +245,91 @@ async fn action(
     }
 }
 
+async fn ai_status(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        if !valid_request_id(&request_id) {
+            return Err(invalid());
+        }
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let (data, context) = target.backend.ai_status(&host, &headers, request_id).await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
+async fn ai_queue(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async {
+        if !valid_request_id(&request_id) {
+            return Err(invalid());
+        }
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let key = unique(&headers, KEY_HEADER)?.ok_or_else(|| {
+            BusinessError::invalid(
+                "COMMAND_KEY_REQUIRED",
+                "Idempotency-Key is required.",
+            )
+        })?;
+        if key.is_empty() || key.len() > 180 || key.contains('\0') {
+            return Err(invalid());
+        }
+        if headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err(invalid());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let input: QueueRequestAiInput =
+            serde_json::from_slice(&body).map_err(|_| invalid())?;
+        let (data, context) = target
+            .backend
+            .ai_queue(&host, &headers, request_id, input, key.to_owned())
+            .await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 async fn save_inner(
     state: Arc<AppState>,
     holding_slug: String,
@@ -374,6 +478,10 @@ pub fn records_requests_router(
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}/actions",
             post(action),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests/{request_id}/ai",
+            get(ai_status).post(ai_queue),
         )
         .with_state(Arc::new(AppState {
             targets: configured,
