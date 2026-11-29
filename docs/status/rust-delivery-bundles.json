@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16702,
+    "revision": 16706,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Native save, simple actions, resolve, service/equipment submit, non-override decisions, assign/confirm/reopen, service repair and equipment repair are live at 75b3ae3c9. Remaining TypeScript: purchase submit, override decisions, purchase repair, link-order, list/detail and request-AI."
+        "nextAction": "Native save, simple actions, resolve, service/equipment submit, non-override decisions, assign/confirm/reopen, service/equipment repair and link-order are live at 65b07705f. Remaining TypeScript: purchase submit (expense route), override decisions, purchase repair, list/detail and request-AI."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229378,6 +229378,62 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Purchase repair, purchase submit, override decisions, link-order, list/detail and request-AI remain TypeScript."
+      },
+      {
+        "id": "migrate.records.employee-request-link-order",
+        "owner": "records",
+        "title": "Native purchase-order link",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src",
+          "modules/records/ui/src",
+          "tests/integration/shared.records",
+          "tests/unit/records"
+        ],
+        "resources": [
+          "owner:records",
+          "owner:procurement",
+          "owner:commerce",
+          "owner:identity_access"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "6385dd82e31ade5612fdf867618ecb2a860ad73d",
+        "implementedCommit": "65b07705fb20ffaf3f64668c1be876f0af76a477",
+        "lastPushedSha": "65b07705fb20ffaf3f64668c1be876f0af76a477",
+        "checks": [
+          {
+            "sourceSha": "65b07705fb20ffaf3f64668c1be876f0af76a477",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "7/7 incl. first link, missing/invalid order, RFQ-required and non-handler denial"
+          },
+          {
+            "sourceSha": "65b07705fb20ffaf3f64668c1be876f0af76a477",
+            "command": "bun scripts/testing/test.ts tests/unit/records/native-employee-request-transport.test.ts",
+            "result": "passed",
+            "detail": "5/5"
+          },
+          {
+            "sourceSha": "65b07705fb20ffaf3f64668c1be876f0af76a477",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "65b07705fb20ffaf3f64668c1be876f0af76a477",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Purchase submit (expense route), override decisions, purchase repair, list/detail and request-AI remain TypeScript."
       }
     ],
     "migrationProgress": {
@@ -229400,7 +229456,7 @@
       }
     },
     "lastCoordinatorGeneration": 234,
-    "updatedAt": "2026-11-29T15:23:23.683Z",
+    "updatedAt": "2026-11-29T15:30:27.014Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
