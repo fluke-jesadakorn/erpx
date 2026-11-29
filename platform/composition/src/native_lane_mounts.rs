@@ -1875,6 +1875,56 @@ pub fn mount(
         ).map_err(|_| "PRIVATE_API_OPERATIONS_HANDOVER_ACK_WRITE_INVALID")?,
     );
 
+    // Operations: staff-settings level writes. The authority is minted per
+    // registered Holding from the current Account/IAM unit; the owner router
+    // opens the same Holding writer for the command ledger.
+    let mut staff_settings_targets = Vec::new();
+    let mut staff_settings_authorities = Vec::new();
+    for (i, holding) in config.holdings.iter().enumerate() {
+        let Some(company) = config.holding_company(&holding.registration.holding_id) else {
+            continue;
+        };
+        let company = CompanyId::new(company)
+            .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?;
+        let policy = config.account_policy();
+        let authorizer = Arc::new(
+            HoldingWorkAuthorizer::new(
+                pools[0].clone(),
+                pools[i + 1].clone(),
+                holding.registration.holding_id.clone(),
+                (*policy).clone(),
+                Arc::new(SystemAccountClock),
+                config.configured_holdings(),
+            )
+            .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
+        );
+        let key = (holding.host.clone(), holding.registration.slug.clone());
+        staff_settings_targets.push((
+            erpx_operations_server::public::native_staff_settings::StaffSettingsTarget {
+                host: holding.host.clone(),
+                holding_slug: holding.registration.slug.clone(),
+                origin: format!("https://{}", holding.host),
+            },
+            pools[i + 1].clone(),
+        ));
+        staff_settings_authorities.push((
+            key,
+            authorizer,
+            policy,
+            holding.registration.holding_id.clone(),
+            company,
+        ));
+    }
+    router = router.merge(
+        erpx_operations_server::public::native_staff_settings::router_for_holdings(
+            staff_settings_targets,
+            Arc::new(crate::staff_settings::StaffSettingsAuthorityImpl::new(
+                staff_settings_authorities,
+            )),
+        )
+        .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
+    );
+
     // PMS: hospitality setup properties read.
     router = router.merge(
         erpx_pms_server::public::native_r3_hospitality_setup_properties::router_for_holdings(

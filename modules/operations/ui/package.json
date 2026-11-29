@@ -7,6 +7,7 @@
     "./public/native-operations": "./src/public/native-operations.ts",
     "./adapters/server/native-operations": "./src/adapters/server/native-operations.ts",
     "./adapters/server/native-handover-ack": "./src/adapters/server/native-handover-ack.ts",
+    "./adapters/server/native-staff-settings": "./src/adapters/server/native-staff-settings.ts",
     "./components/routine-editor": "./src/components/routine-editor.tsx",
     "./components/routine-schedule-controls": "./src/components/routine-schedule-controls.tsx",
     "./components/operations-console": "./src/components/operations-console.tsx",

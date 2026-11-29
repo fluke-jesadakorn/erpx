@@ -4,7 +4,7 @@ import type {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-o
 import type {listStaffNotifications} from "@erpx/collaboration-server/public/staff-notifications";
 import type {} from "@erpx/identity-access-server/public/authorization";
 import type {staffPeople,activeStaff,companyAuthority} from "@erpx/operations-server/public/staff-policy";
-import type {assignLevel,headSchema,levelAssignmentSchema,levelSchema,saveLevel,staffSettings} from "@erpx/operations-server/public/staff-settings";
+import type {assignLevel,headSchema,levelAssignmentSchema,staffSettings} from "@erpx/operations-server/public/staff-settings";
 import type {listTasks} from '@erpx/operations-server/public/staff-tasks';
 import type {listProjectMilestones,projectMilestoneSchema,projectMilestoneTransitionSchema} from "@erpx/projects-server/public/project-milestones";
 import type {listProjectWorkLogs,projectWorkLogDecisionSchema,projectWorkLogSchema} from "@erpx/projects-server/public/project-actuals";
@@ -20,7 +20,6 @@ staffPeople:WithoutDatabase<typeof staffPeople>;
 activeStaff:WithoutDatabase<typeof activeStaff>;
 companyAuthority:WithoutDatabase<typeof companyAuthority>;
 assignLevel:WithoutDatabase<typeof assignLevel>;
-saveLevel:WithoutDatabase<typeof saveLevel>;
 staffSettings:WithoutDatabase<typeof staffSettings>;
 getProject:WithoutDatabase<typeof getProject>;
 listProjects:WithoutDatabase<typeof listProjects>;
@@ -31,7 +30,6 @@ projectCommand(command:ProjectCommandPort):Promise<unknown>;
 rerouteApproval:WithoutDatabase<typeof rerouteApproval>;
 changeAppointment:WithoutDatabase<typeof changeAppointment>;headSchema:typeof headSchema.parse;
 levelAssignmentSchema:typeof levelAssignmentSchema.parse;
-levelSchema:typeof levelSchema.parse;
 projectSchema:typeof projectSchema.parse;
 projectMilestoneSchema:typeof projectMilestoneSchema.parse;
 projectMilestoneTransitionSchema:typeof projectMilestoneTransitionSchema.parse;
@@ -101,14 +99,7 @@ const {holdingSlug,path:p=[]}=await context.params;const actor=await ports.requi
         ) {
           await ports.markNotificationRead(actor,p[1],key,ports.now());
           data = { id: p[1] };
-        } else if (resource === "staff" && p[0] === "levels")
-          data = await ports.saveLevel(
-            actor,
-            p[1] ?? null,
-            ports.levelSchema(input),
-            key,
-          );
-        else if (
+        } else if (
           resource === "staff" &&
           p[0] === "engagements" &&
           p[2] === "level"

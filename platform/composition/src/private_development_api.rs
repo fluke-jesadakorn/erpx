@@ -557,6 +557,14 @@ impl DevelopmentApiConfiguration {
 
     /// First registered Company for a Holding across the explicit owner scopes.
     /// Used by lane mounts that need a Company identity for a per-Holding reader.
+    pub(crate) fn account_policy(&self) -> Arc<AccountPolicy> {
+        self.policy.clone()
+    }
+
+    pub(crate) fn configured_holdings(&self) -> Arc<ConfiguredHoldingRegistry> {
+        self.holdings_registry.clone()
+    }
+
     pub(crate) fn holding_company(&self, holding: &HoldingId) -> Option<String> {
         let maps = [
             &self.finance_journal_reads,

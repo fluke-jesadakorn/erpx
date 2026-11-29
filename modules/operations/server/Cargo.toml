@@ -97,3 +97,8 @@ path = "../../../tests/unit/operations/rust-routine-occurrences.test.rs"
 [[test]]
 name = "routine_occurrences_postgres"
 path = "../../../tests/integration/operations/rust-routine-occurrences-postgres.test.rs"
+
+[[test]]
+name = "native_staff_settings_postgres"
+path = "../../../tests/integration/operations/rust-native-staff-settings-postgres.test.rs"
+
