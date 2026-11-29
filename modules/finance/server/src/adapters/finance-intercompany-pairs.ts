@@ -15,12 +15,12 @@ import { financeTransaction } from "@erpx/finance-server/public/finance-transact
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {createIntercompanyPairService,type IntercompanyPairRepository} from '@erpx/finance-server/application/intercompany-pairs';
 import type {PairFactRow as Row,intercompanyPairSchema,intercompanyPairDecisionSchema} from '@erpx/finance-server/domain/intercompany-pairs';
-import { financeIntercompanyPairs } from '@erpx/collaboration-server/adapters/native-finance-intercompany-pairs';
 export {intercompanyPairSchema,intercompanyPairDecisionSchema} from '@erpx/finance-server/domain/intercompany-pairs';
 function nativePairRepository(db:SqlDatabase,historySql:(company:string)=>string=()=>"TRUE"):IntercompanyPairRepository{return {moneyScale:(companyId,currency)=>requireFinanceMoneyScale(db,companyId,currency),tool:companyId=>requireFinanceTool(db,companyId,'group_reporting'),replay:(actor,key,op,id,input)=>replayCommand(db,actor,key,op,id,input),entity:async(holdingId,companyId)=>db
         .prepare(
@@ -40,59 +40,20 @@ lines:async(journalId,accountId,companyId)=>(await db
         )
         .bind(journalId, accountId, companyId)
         .all<Row>()).results,
-prepareCommit:async(facts)=>{const {actor,key,op,input,id,e,now}=facts;return executeCommand(
-      db,
-      actor,
-      key,
-      op,
-      input,
-      id,
-      1,
-      { id, status: "draft", version: 1 },
-      [
-        await financeIntercompanyPairs(db, actor.companyId).createPair({ id, holdingId: actor.holdingId, companyId: actor.companyId, reference: input.reference, sourceCompanyId: input.source.companyId, sourceJournalId: input.source.journalId, sourceAccountId: input.source.accountId, targetCompanyId: input.target.companyId, targetJournalId: input.target.journalId, targetAccountId: input.target.accountId, currency: input.currency, amountMinor: String(decimalToUnits(input.amount)), sourceJson: JSON.stringify({ input, evidence: e.evidence }), sourceHash: e.hash, userId: actor.userId, reason: input.reason, now }),
-        ...await Promise.all([input.source, input.target].map(async (s) =>
-          await financeIntercompanyPairs(db, actor.companyId).claim({ pairId: id, journalId: s.journalId, accountId: s.accountId }),
-        )),
-      ],
-    );},
+prepareCommit:async(facts)=>{const {actor,key,op,input,id,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, 1, { id, status: "draft", version: 1 }, 'collab_intercompany_pair_create', [
+      id, actor.holdingId, actor.companyId, input.reference, input.source.companyId, input.source.journalId, input.source.accountId,
+      input.target.companyId, input.target.journalId, input.target.accountId, input.currency, String(decimalToUnits(input.amount)), JSON.stringify({ input, evidence: e.evidence }), e.hash, actor.userId, input.reason, now, now,
+      id, input.source.journalId, input.source.accountId, id, input.target.journalId, input.target.accountId,
+    ]);},
 pair:async(actor,id)=>db
       .prepare(
         groupSourceSql(intercompanyPairPointSql(' AND company_id=?'),[groupRecordHistorySql("pair","finance_intercompany_document_pairs",historySql)]),
       )
       .bind(id, actor.holdingId, actor.companyId)
       .first<Row>(),
-decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,expected,status,now}=facts;    const steps = [
-        assertion(
-          db,
-          key,
-          "intercompany-pair-version",
-          "EXISTS(SELECT 1 FROM finance_intercompany_document_pairs WHERE id=? AND holding_id=? AND company_id=? AND status=? AND version=?)",
-          [
-            id,
-            actor.holdingId,
-            actor.companyId,
-            expected,
-            input.expectedVersion,
-          ],
-        ),
-          await financeIntercompanyPairs(db, actor.companyId).decide({ status, userId: actor.userId, now, id }),
-      ];
-    if (action !== "confirm")
-      steps.push(
-          await financeIntercompanyPairs(db, actor.companyId).clearClaims({ pairId: id }),
-      );
-    return executeCommand(
-      db,
-      actor,
-      key,
-      op,
-      input,
-      id,
-      input.expectedVersion + 1,
-      { id, status, version: input.expectedVersion + 1 },
-      steps,
-    );}};}
+decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,expected,status,now}=facts;
+    const guards = [assertion(db, key, "intercompany-pair-version", "EXISTS(SELECT 1 FROM finance_intercompany_document_pairs WHERE id=? AND holding_id=? AND company_id=? AND status=? AND version=?)", [id, actor.holdingId, actor.companyId, expected, input.expectedVersion])];
+    return nativeFinanceCommit(db, actor, key, op, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1 }, action === "confirm" ? 'collab_intercompany_pair_confirm' : 'collab_intercompany_pair_void', [status, actor.userId, now, id, ...(action === "confirm" ? [] : [id])], guards);}};}
 function nativePairs(provided?:SqlDatabase,owned=false){return createIntercompanyPairService({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,hash:sha256,now:Date.now,transaction:async(actor,run)=>{const historySql=await groupHistoryPredicate();return provided&&owned?run(nativePairRepository(provided,historySql)):financeTransaction(provided??(await holdingResources(actor.holdingId)).write,db=>run(nativePairRepository(db,historySql)))},workspace:async actor=>{const historySql=await groupHistoryPredicate();const write=provided??(await holdingResources(actor.holdingId)).write;  return (
     await write
       .prepare(

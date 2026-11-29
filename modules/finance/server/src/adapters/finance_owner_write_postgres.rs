@@ -12,9 +12,12 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
-    finance_company_tool_set_statement, finance_tax_identity_decide_statement,
+    finance_company_tool_set_statement, finance_intercompany_claim_statement,
+    finance_intercompany_claims_clear_statement, finance_intercompany_pair_create_statement,
+    finance_intercompany_pair_decide_statement, finance_tax_identity_decide_statement,
     finance_tax_identity_supersede_statement, finance_tax_identity_upsert_statement,
     hospitality_tax_doc_decide_statement, hospitality_tax_doc_record_statement,
+    tax_entry_decision_statement, tax_entry_insert_statement,
     wh_assessment_decision_statement, wh_assessment_insert_statement,
     wh_income_line_insert_statement, wh_payment_withholding_statement,
 };
@@ -185,6 +188,66 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_intercompany_pair_create" => {
+            if count != 24 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_intercompany_pair_create_statement(
+                    connection,
+                    company,
+                    &statement(&values[..18], None, None)?,
+                )
+                .await,
+            );
+            for start in [18, 21] {
+                built.push(
+                    finance_intercompany_claim_statement(
+                        connection,
+                        company,
+                        &statement(&values[start..start + 3], None, None)?,
+                    )
+                    .await,
+                );
+            }
+        }
+        "collab_intercompany_pair_confirm" => built.push(
+            finance_intercompany_pair_decide_statement(
+                connection,
+                company,
+                &statement(values, None, None)?,
+            )
+            .await,
+        ),
+        "collab_intercompany_pair_void" => {
+            if count != 5 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_intercompany_pair_decide_statement(
+                    connection,
+                    company,
+                    &statement(&values[..4], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_intercompany_claims_clear_statement(
+                    connection,
+                    company,
+                    &statement(&values[4..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_tax_entry_insert" => built.push(
+            tax_entry_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_tax_entry_decision" => built.push(
+            tax_entry_decision_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
         "collab_wh_assessment_insert" => {
             if count < 24 {
                 return Err(unavailable());
