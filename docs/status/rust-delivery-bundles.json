@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16838,
+    "revision": 16842,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal7",
+      "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T21:01:44.718Z",
-      "expiresAt": "2026-11-29T21:31:44.718Z",
-      "generation": 238,
-      "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
+      "startedAt": "2026-11-29T21:35:02.607Z",
+      "heartbeatAt": "2026-11-29T21:35:02.607Z",
+      "expiresAt": "2026-11-29T22:05:02.608Z",
+      "generation": 239,
+      "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -231092,22 +231092,22 @@
         "resources": [
           "lane:guided-intake-cutover"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-worker-guided-intake-cutover",
-          "claimedAt": "2026-11-29T21:01:14.837Z",
-          "heartbeatAt": "2026-11-29T21:01:44.718Z",
-          "expiresAt": "2026-11-29T21:31:44.718Z",
-          "generation": 238
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "Recovery: Recovered after verifying pushed 03b472fc1 (organization override native) and the guided-cutover worker WIP; generation 238 lease expired after 21:31Z",
+        "handoff": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-guided-intake-cutover",
+          "at": "2026-11-29T21:35:02.607Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed 03b472fc1 (organization override native) and the guided-cutover worker WIP; generation 238 lease expired after 21:31Z",
+          "nextAction": "Bind the guided-intake runtime to the native owner ports, add the HTTP router and authority, mount it, switch the assistant route, delete the TS writer and add PG/authority tests."
+        },
         "nextAction": "Bind the guided-intake runtime to the native owner ports, add the HTTP router and authority, mount it, switch the assistant route, delete the TS writer and add PG/authority tests."
       },
       {
@@ -231134,23 +231134,58 @@
         "resources": [
           "lane:organization-override-native"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-worker-migrate.organization.department-override-native",
-          "claimedAt": "2026-11-29T21:00:53.359Z",
-          "heartbeatAt": "2026-11-29T21:01:44.718Z",
-          "expiresAt": "2026-11-29T21:31:44.718Z",
-          "generation": 238
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "cee6425b1ea6dfeec7fca2ea32cc1b7b6096d750",
+        "implementedCommit": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+        "lastPushedSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+        "checks": [
+          {
+            "sourceSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+            "command": "cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+            "command": "cargo test -p erpx-platform-composition --features existing-business --test records_employee_request_save_postgres",
+            "result": "passed",
+            "detail": "9/9 incl. attachment evidence and authority-change rollback"
+          },
+          {
+            "sourceSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "detail": "108/108"
+          },
+          {
+            "sourceSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+            "command": "cargo test -p erpx-people-payroll-server --lib assistant_quota",
+            "result": "passed",
+            "detail": "2/2"
+          },
+          {
+            "sourceSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "6e2a6373fbc435ad4b347b5634e7cc3653f45ae1",
+            "command": "rg actOnEmployeeRequest production callers",
+            "result": "passed",
+            "detail": "none after the switch"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "nextAction": "Route request-kind department overrides to the native Records action with attachment evidence and the purchase-approval-authority guard, then remove actOnEmployeeRequest from Organization."
+        "blocker": "released with work preserved",
+        "handoff": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-29T21:35:08.616Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Delete the now-unused TS actOnEmployeeRequest/saveEmployeeRequest writer after test/fixture migration; records KPI then 0."
+        },
+        "nextAction": "Delete the now-unused TS actOnEmployeeRequest/saveEmployeeRequest writer after test/fixture migration; records KPI then 0."
       }
     ],
     "migrationProgress": {
@@ -231163,17 +231198,17 @@
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 2,
-        "ready_for_integration": 166,
+        "in_progress": 0,
+        "ready_for_integration": 167,
         "integrating": 0,
         "migrated": 381,
-        "blocked": 1933,
+        "blocked": 1934,
         "deferred": 2,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T21:01:44.722Z",
+    "lastCoordinatorGeneration": 239,
+    "updatedAt": "2026-11-29T21:35:08.620Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -231181,10 +231216,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal6",
-      "runId": "run-20261129-leadfinal7",
-      "at": "2026-11-29T19:15:28.942Z",
-      "reason": "Recovered after verifying pushed fcee54bb9 (r3 private API builds/runs, staff level route live); expired generation 237 lease, WIP preserved",
+      "previousRunId": "run-20261129-leadfinal7",
+      "runId": "run-20261129-leadfinal8",
+      "at": "2026-11-29T21:35:02.608Z",
+      "reason": "Recovered after verifying pushed 03b472fc1 (organization override native) and the guided-cutover worker WIP; generation 238 lease expired after 21:31Z",
       "wipReviewed": true,
       "previousRunStopped": true
     },
