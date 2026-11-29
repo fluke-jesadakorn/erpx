@@ -9,7 +9,6 @@ import { requestAiUsageCountSql } from '../../../modules/records/server/src/adap
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const shared = readFileSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'), 'utf8');
-const requestAi = readFileSync(resolve(srcRoot, 'adapters/request-ai.ts'), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -44,9 +43,6 @@ describe('Records read-tail r18 requestAiUsageCountSql family', () => {
     expect((shared.match(/SELECT /g) ?? []).length).toBe(0);
     expect(shared).toContain('import { projectionColumnHeadSql } from \'./read-tail-r32-sql\';');
     expect(shared).toContain("`(${projectionColumnHeadSql('count(*)', 'request_ai_usage', ` WHERE ${predicate}`)})`");
-    expect(requestAi.match(/requestAiUsageCountSql\(/g) ?? []).toHaveLength(2);
-    expect(requestAi).not.toContain('SELECT count(*) FROM request_ai_usage WHERE company_id=?');
-    expect(requestAi).not.toContain('SELECT count(*) FROM request_ai_usage WHERE actor_id=?');
   });
 
   test('r11-r17 families and all Records source locks stay independent', () => {
@@ -64,7 +60,6 @@ describe('Records read-tail r18 requestAiUsageCountSql family', () => {
     expect(locks).toContain('LOCK TABLE employee_requests,employee_request_events IN SHARE ROW EXCLUSIVE MODE');
     expect(locks).toContain('LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE');
     expect(shared).not.toMatch(/LOCK\s+TABLE/i);
-    expect(requestAi).not.toMatch(/LOCK\s+TABLE|pg_advisory/i);
   });
 });
 

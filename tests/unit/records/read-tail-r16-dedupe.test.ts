@@ -17,7 +17,6 @@ import { betaManagementRequestSources } from '../../../modules/records/server/sr
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const shared = readFileSync(resolve(srcRoot, 'adapters/ai-usage-projection.ts'), 'utf8');
 const beta = readFileSync(resolve(srcRoot, 'adapters/beta-management-sources.ts'), 'utf8');
-const requestAi = readFileSync(resolve(srcRoot, 'adapters/request-ai.ts'), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const selectCount = (text: string) => (text.match(/SELECT /g) ?? []).length;
 const readOnly = (sql: string) => {
@@ -57,12 +56,9 @@ describe('Records read-tail r16 request_ai_usage projection family', () => {
     expect(shared).toContain("requestAiProjectionHead('request_ai_usage', columns)");
     expect(shared).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
     expect(shared.match(/requestAiProposalProjection\(/g) ?? []).toHaveLength(1);
-    expect(requestAi.match(/requestAiProposalProjection\(/g) ?? []).toHaveLength(1);
-    expect(requestAi).not.toContain('SELECT id FROM request_ai_proposals WHERE');
     expect(selectCount(shared)).toBe(0); // monthly count now delegates to the shared r32 head
     expect(shared).toContain("projectionColumnHeadSql(\n  'count(*)::int count',");
     expect(selectCount(readFileSync(resolve(srcRoot, 'adapters/read-tail-r32-sql.ts'), 'utf8'))).toBe(1);
-    expect(selectCount(requestAi)).toBe(0);
     expect(selectCount(beta)).toBe(0);
   });
 

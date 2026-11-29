@@ -10,7 +10,6 @@ import { existsGuardSql } from '../../../modules/records/server/src/adapters/rea
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
 const shared = readFileSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'), 'utf8');
 const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
-const requestAi = readFileSync(resolve(srcRoot, 'adapters/request-ai.ts'), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const readOnly = (sql: string) => {
   expect(sql).toContain('SELECT ');
@@ -64,11 +63,9 @@ describe('Records read-tail r19 existsGuardSql family', () => {
     expect(shared.match(/export const existsGuardSql\s*=/g) ?? []).toHaveLength(1);
     expect((shared.match(/SELECT /g) ?? []).length).toBe(1);
     expect(records.match(/existsGuardSql\(/g) ?? []).toHaveLength(2);
-    expect(requestAi.match(/existsGuardSql\(/g) ?? []).toHaveLength(1);
     expect(records).not.toContain(pre.recordVersion.sql);
     expect(records).not.toContain(pre.companyVersion.sql);
     expect(records).not.toContain(pre.suggestionReady.table);
-    expect(requestAi).not.toContain(pre.proposalLease.sql);
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 

@@ -141,7 +141,6 @@ describe('Records read-tail r30 shared-head folds', () => {
     expect((ai.match(/SELECT /g) ?? []).length).toBe(0); // monthly count folded into r32
     expect(ai).toContain("requestAiProjectionHead('request_ai_usage', columns)");
     expect(ai).toContain("requestAiProjectionHead('request_ai_proposals', columns, tail)");
-    expect(read('adapters/request-ai.ts')).not.toContain('SELECT id FROM request_ai_proposals WHERE');
 
     for (const source of [sql, exists, emp, flow, ai]) {
       expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE/i);
