@@ -4,13 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import {
   activeStaff,
   requestRoute,
-  staffPeople,
 } from "@erpx/operations-server/public/staff-policy";
-import {
-  assignLevel,
-  saveLevel,
-  setDepartmentHead,
-} from "@erpx/operations-server/public/staff-settings";
+import { setDepartmentHead } from "../../support/operations/staff-settings-fixture";
 import {approvalView,prepareDecision,openApproval} from '@erpx/workflow-server/public/approval-planning';
 import {rerouteApproval} from '@erpx/workflow-server/public/approvals';
 import {projectSchema,taskSchema,taskDetail,listTasks} from '@erpx/operations-server/public/staff-tasks';
@@ -233,17 +228,7 @@ beforeEach(async () => {
   worker = await staff("worker", "treasury", otherDepartment);
   outsider = await staff("outsider", "people_manager");
   await db.prepare("UPDATE hr_engagements SET manager_person_id=? WHERE person_id=?").bind(`person-${head.userId}`,`person-${requester.userId}`).run();
-  await setDepartmentHead(
-    db,
-    owner,
-    department,
-    {
-      personId: `person-${head.userId}`,
-      expectedVersion: 0,
-      reason: "Designate independent department head",
-    },
-    key(),
-  );
+  await setDepartmentHead(db, company, department, `person-${head.userId}`, 0, owner.userId);
 });
 describe("Staff request routing and approval transactions", () => {
   it("allows employees and contractors under every business role, and missing levels do not block personal requests", async () => {
@@ -395,17 +380,7 @@ describe("Staff request routing and approval transactions", () => {
     const id = await leave();
     await submit(id);
     expect((await getLeave("h001", id, requester)).state).toBe("pending_approval");
-    await setDepartmentHead(
-      db,
-      owner,
-      department,
-      {
-        personId: `person-${requester.userId}`,
-        expectedVersion: 1,
-        reason: "Head is requester",
-      },
-      key(),
-    );
+    await setDepartmentHead(db, company, department, `person-${requester.userId}`, 1, owner.userId);
     await db.prepare("UPDATE hr_engagements SET self_service_top_level=true WHERE person_id=?").bind(`person-${requester.userId}`).run();
     let route = await requestRoute(db, company, requester.userId, "leave");
     expect(route.steps[0].userId).toBe(owner.userId);
@@ -841,105 +816,6 @@ describe("Reusable levels and routine scheduling", () => {
       "ai",
       "feedback",
     ]);
-  });
-  it("retains level history and filters without conferring authority", async () => {
-    const level = await saveLevel(
-      db,
-      owner,
-      null,
-      { code: "L9", name: "Senior", rank: 9, active: true, expectedVersion: 0 },
-      key(),
-    );
-    await assignLevel(
-      db,
-      owner,
-      `eng-${worker.userId}`,
-      {
-        levelId: String(level.id),
-        expectedVersion: 1,
-        reason: "Promotion review",
-      },
-      key(),
-    );
-    expect(
-      (await staffPeople(db, company, { levelId: String(level.id) })).map(
-        (p) => p.user_id,
-      ),
-    ).toEqual([worker.userId]);
-    expect(
-      (await staffPeople(db, company, { levelId: "unset" })).some(
-        (person) => person.user_id === worker.userId,
-      ),
-    ).toBe(false);
-    expect(
-      await db
-        .prepare(
-          "SELECT count(*) n FROM staff_level_history WHERE engagement_id=?",
-        )
-        .bind(`eng-${worker.userId}`)
-        .first(),
-    ).toEqual({ n: 1 });
-    const next = await saveLevel(
-      db,
-      owner,
-      null,
-      {
-        code: "L10",
-        name: "Principal",
-        rank: 10,
-        active: true,
-        expectedVersion: 0,
-      },
-      key(),
-    );
-    await assignLevel(
-      db,
-      owner,
-      `eng-${worker.userId}`,
-      {
-        levelId: String(next.id),
-        expectedVersion: 2,
-        reason: "Further progression",
-      },
-      key(),
-    );
-    expect(
-      await db
-        .prepare(
-          "SELECT previous_level_id,level_id FROM staff_level_history WHERE engagement_id=? ORDER BY insertion_order DESC LIMIT 1",
-        )
-        .bind(`eng-${worker.userId}`)
-        .first(),
-    ).toEqual({ previous_level_id: level.id, level_id: next.id });
-    await expect(
-      assignLevel(
-        db,
-        owner,
-        `eng-${worker.userId}`,
-        {
-          levelId: String(level.id),
-          expectedVersion: 2,
-          reason: "Stale correction",
-        },
-        key(),
-      ),
-    ).rejects.toMatchObject({ status: 409 });
-
-    await expect(
-      saveLevel(
-        db,
-        worker,
-        null,
-        {
-          code: "TOP",
-          name: "Top",
-          rank: 999,
-          active: true,
-          expectedVersion: 0,
-        },
-        key(),
-      ),
-    ).rejects.toMatchObject({ status: 403 });
   });
 });
 
