@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16777,
+    "revision": 16778,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230395,6 +230395,41 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "work-review remains deferred; preview and cross-owner production importers are the next removal blockers."
+      },
+      {
+        "id": "integrate.runtime.private-api-r3-modules",
+        "owner": "platform",
+        "title": "Integrate the r3 private-API modules",
+        "goalId": "G3",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/finance_root_r3.rs",
+          "platform/composition/src/platform_layouts_r3.rs",
+          "platform/composition/src/attestation_r3.rs",
+          "platform/composition/src/media_r3.rs",
+          "platform/composition/src/account_r3.rs",
+          "platform/composition/src/leave_r3.rs",
+          "modules/agent/server/src",
+          "modules/files/server/src",
+          "modules/work-projection/server/src"
+        ],
+        "resources": [
+          "lane:private-api-r3"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "HEAD private_development_api references finance_root_r3/platform_layouts_r3/media_r3/attestation_r3, but their files and dependent owner modules are untracked WIP. A clean private-development-api build fails, so the dev private API cannot be rebuilt to serve new native routes.",
+        "handoff": null,
+        "nextAction": "Review and commit the r3 lane modules with their owner dependencies, then rebuild the private API and restart the 3198 listener; switch the staff level route after that."
       }
     ],
     "migrationProgress": {
@@ -230417,7 +230452,7 @@
       }
     },
     "lastCoordinatorGeneration": 237,
-    "updatedAt": "2026-11-29T18:57:57.127Z",
+    "updatedAt": "2026-11-29T18:58:04.301Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
