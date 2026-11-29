@@ -1,5 +1,4 @@
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {nativeLearningAssignmentNotice} from "./native-learning-notification";
 import {learningTalentSnapshotSources as identityaccessSnapshotSources} from '@erpx/identity-access-server/public/learning-talent-snapshot-sources';
 import {learningTalentSnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/learning-talent-snapshot-sources';
 import {learningWorkerReferenceWitness} from '@erpx/people-payroll-server/public/learning-worker-references';
@@ -12,14 +11,11 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
-import { createChangeLearningCourse, createChangeLearningAssignment, createLearningExecutiveEvidence, createLearningWork, type LearningCommandPorts, type LearningCommand, type LearningMutation, type LearningExecutiveEvidenceMetric } from "@erpx/learning-server/application/learning";
+import { createLearningExecutiveEvidence, createLearningWork, type LearningExecutiveEvidenceMetric } from "@erpx/learning-server/application/learning";
 import type { LearningAssignment as Assignment } from "@erpx/learning-server/domain/learning";
-import {courseActionSchema,learningActionSchema} from "@erpx/learning-server/domain/learning";
-import {withLearningPurchasedCommand,withLearningPurchasedRead,requireLearningPurchasedRead,type LearningCapability} from "@erpx/learning-server/adapters/purchases";
+import {learningActionSchema} from "@erpx/learning-server/domain/learning";
+import {withLearningPurchasedCommand,requireLearningPurchasedRead,type LearningCapability} from "@erpx/learning-server/adapters/purchases";
 import {assignmentCourseReadHead,existsRowProbe,identitySourceRead,imageChildFrame,jsonbAggImageHead,learningCourseProjection} from "./learning-read-sql";
 import {nativeLearningEvidenceRow,type NativeLearningEvidenceRow} from "./native-lane-31/client";
 export type { LearningExecutiveEvidenceMetric } from "@erpx/learning-server/application/learning";
@@ -36,12 +32,6 @@ function access(a: WorkContext, write = false) {
 type DatabaseSource = SqlDatabase | (() => Promise<SqlDatabase>);
 const databaseSource = (source: DatabaseSource) => typeof source === "function" ? source : async () => source;
 function lazyDatabase(a: WorkContext) { let resource: Promise<SqlDatabase> | null = null; return () => resource ??= holdingResources(a.holdingId).then(resources => resources.write); }
-function commandPorts(database: () => Promise<SqlDatabase>): LearningCommandPorts {
- return { authorize: access, reviewer: a => { requirePermission(a, "records.review"); }, error: violation => new ApiError(violation.status, violation.code, violation.message), now: Date.now, today: () => new Date().toISOString().slice(0, 10),
- replay: async (a, key, op, id, input) => replayCommand(await database(), a, key, op, id, input),
- commit: async (command: LearningCommand, mutation: LearningMutation) => executeCommand(await database(), command.actor, command.key, command.operation, command.input, command.id, command.version, command.result, mutation.native as Parameters<typeof executeCommand>[8]),
- };
-}
 /* Native learning workspace/detail reads are owned by the mounted axum port
  * (@erpx/learning-server/public/native-learning). The TypeScript workspace and
  * detail readers were read-only and are retired; no TS fallback remains. */

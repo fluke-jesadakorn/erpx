@@ -13,13 +13,9 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
-import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { createTalentWorkspace, createTalentOffer as createTalentOfferApplication, createChangeTalentRecord, type createTalentDetail, createTalentWork, type TalentCommandPorts, type TalentCommand, type TalentMutation } from "@erpx/talent-server/application/talent";
+import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import { createTalentWorkspace, type createTalentDetail, createTalentWork } from "@erpx/talent-server/application/talent";
 import type { TalentKind } from "@erpx/talent-server/domain/talent";
 function access(a: WorkContext, write = false) {
   requirePermission(a, write ? "records.write" : "records.read");
@@ -47,7 +43,6 @@ const ownedApps=applicationProjection('c.legal_name candidate_name','a.company_i
 type DatabaseSource=SqlDatabase|(()=>Promise<SqlDatabase>);
 const databaseSource=(source:DatabaseSource)=>typeof source==="function"?source:async()=>source;
 function lazyDatabase(a:WorkContext){let resource:Promise<SqlDatabase>|null=null;return()=>resource??=holdingResources(a.holdingId).then(resources=>resources.write);}
-function commandPorts(database:()=>Promise<SqlDatabase>):TalentCommandPorts{return{authorize:access,error:violation=>new ApiError(violation.status,violation.code,violation.message),now:Date.now,today:()=>new Date().toISOString().slice(0,10),replay:async(a,key,op,id,input)=>replayCommand(await database(),a,key,op,id,input),commit:async(command:TalentCommand,mutation:TalentMutation)=>executeCommand(await database(),command.actor,command.key,command.operation,command.input,command.id,command.version,command.result,mutation.native as SqlStatement[])};}
 function recordSource(kind:TalentKind){const table=kind === "requisition"
         ? "talent_requisitions"
         : kind === "application"
