@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16869,
+    "revision": 16872,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T22:11:04.054Z",
-      "expiresAt": "2026-11-29T22:41:04.054Z",
+      "heartbeatAt": "2026-11-29T22:17:34.898Z",
+      "expiresAt": "2026-11-29T22:47:34.898Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231358,23 +231358,53 @@
         "resources": [
           "lane:people-payroll-execute-command"
         ],
-        "status": "in_progress",
-        "claim": {
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "0960db6b0d5f35d1d7da1b005d4c6bd287142a10",
+        "implementedCommit": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+        "lastPushedSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+        "checks": [
+          {
+            "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+            "command": "cargo check -p erpx-people-payroll-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+            "command": "cargo test -p erpx-people-payroll-server --lib native_command",
+            "result": "passed",
+            "detail": "11/11"
+          },
+          {
+            "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+            "command": "bun run test:unit -- tests/unit/people_payroll/native-submit-review-command.test.ts",
+            "result": "passed",
+            "detail": "4/4 new envelope/guard tests"
+          },
+          {
+            "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
+            "command": "retirement:ts-writes people-payroll.submit-review",
+            "result": "passed",
+            "before": 20,
+            "after": 19
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.people-payroll.execute-command-cut",
-          "claimedAt": "2026-11-29T21:54:59.192Z",
-          "heartbeatAt": "2026-11-29T22:11:04.054Z",
-          "expiresAt": "2026-11-29T22:41:04.054Z",
-          "generation": 239
+          "at": "2026-11-29T22:30:20.873Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Submit-review cut. Remaining 19 families each need a one-statement or multi-effect envelope slice or have only one native guard statement."
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "nextAction": "Inventory the 20 executeCommand call sites, switch reachable routes to native owner commands, delete the TS writers family by family and report the exact KPI drop."
+        "nextAction": "Submit-review cut. Remaining 19 families each need a one-statement or multi-effect envelope slice or have only one native guard statement."
       },
       {
         "id": "migrate.legal.execute-command-cut",
@@ -231400,8 +231430,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.legal.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-29T22:11:04.054Z",
-          "expiresAt": "2026-11-29T22:41:04.054Z",
+          "heartbeatAt": "2026-11-29T22:17:34.898Z",
+          "expiresAt": "2026-11-29T22:47:34.898Z",
           "generation": 239
         },
         "baseSha": "66f632cef0de587564985b6e42879c22af1892cf",
@@ -231464,8 +231494,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-organization-2",
           "claimedAt": "2026-11-29T22:01:56.504Z",
-          "heartbeatAt": "2026-11-29T22:11:04.054Z",
-          "expiresAt": "2026-11-29T22:41:04.054Z",
+          "heartbeatAt": "2026-11-29T22:17:34.898Z",
+          "expiresAt": "2026-11-29T22:47:34.898Z",
           "generation": 239
         },
         "baseSha": "7c114301e7246d4aa5fcb5e5753916c8ca93048f",
@@ -231520,8 +231550,8 @@
       "migratedPackets": 383,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 1,
-        "ready_for_integration": 169,
+        "in_progress": 0,
+        "ready_for_integration": 170,
         "integrating": 0,
         "migrated": 383,
         "blocked": 1933,
@@ -231530,7 +231560,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T22:17:19.023Z",
+    "updatedAt": "2026-11-29T22:30:20.877Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
