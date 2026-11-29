@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16889,
+    "revision": 16890,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231729,6 +231729,42 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "8 native-ready sites retired. Next: Finance owner-write receipt envelope, then simple N2/N3 families."
+      },
+      {
+        "id": "migrate.finance.owner-write-envelope",
+        "owner": "finance",
+        "title": "Finance owner-write receipt envelope and simple cuts",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/finance/server/src/domain/finance_owner_write.rs",
+          "modules/finance/server/src/application/finance_owner_write.rs",
+          "modules/finance/server/src/adapters/finance_owner_write_http.rs",
+          "modules/finance/server/src/adapters/finance_owner_write_postgres.rs",
+          "modules/finance/server/src/adapters/finance-company-tools.ts",
+          "modules/finance/server/src/adapters/accounting-profiles.ts",
+          "modules/finance/server/src/adapters/company-money.ts",
+          "modules/finance/ui/src/adapters/server",
+          "platform/composition/src/finance_owner_write.rs",
+          "tests/unit/finance",
+          "tests/integration/finance"
+        ],
+        "resources": [
+          "lane:finance-owner-envelope"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Add the workflow receipt envelope to finance owner-write and cut the six simple company-tools/accounting-profile/company-money sites with the exact result/authority/replay semantics."
       }
     ],
     "migrationProgress": {
@@ -231737,10 +231773,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2505,
+      "totalPackets": 2506,
       "migratedPackets": 383,
       "statusCounts": {
-        "pending": 15,
+        "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 172,
         "integrating": 0,
@@ -231751,7 +231787,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T22:58:48.886Z",
+    "updatedAt": "2026-11-29T22:59:13.185Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
