@@ -2,12 +2,12 @@ import { companyIdRowsSql } from './finance-read-tail-r56-sql';
 import{companyRates}from '@erpx/finance-server/public/company-money-rates';
 import { withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
+import { nativeFinanceCommit } from '../../../ui/src/adapters/server/native-finance-owner-envelope';
 import { createCompanyMoney } from '@erpx/finance-server/application/company-money';
 import type { CarrySource, SnapshotSource, SnapshotInput } from '@erpx/finance-server/domain/company-money';
 import "server-only";
 import { z } from "zod";
 
-import { executeCommand } from "@erpx/workflow-server/public/commands";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -132,14 +132,12 @@ function moneyService(provided?: SqlDatabase,boundRequest?:unknown) {
             display_currency: string;
         }>(), carrySource: async (actor, original) => (await db(actor)).prepare(`SELECT currency,currency_scale,amount_units::text,usd_units::text,fx_rate_id,used_latest_fallback,original_source_type FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?`).bind(actor.companyId, original.sourceType, original.sourceId, original.amountKind).first<CarrySource>(), reversalSource: async (actor, original) => (await db(actor)).prepare(`SELECT currency,currency_scale,amount_units::text,usd_units::text,fx_rate_id,used_latest_fallback FROM money_transaction_snapshots WHERE company_id=? AND source_type=? AND source_id=? AND amount_kind=?`).bind(actor.companyId, original.sourceType, original.sourceId, original.amountKind).first<SnapshotSource>(), commitPreference: async ({ actor, input, key, now }) => {
             const write = await db(actor);
-            return executeCommand(write, actor, key, "money.preference.set", input, `${actor.companyId}:${actor.userId}`, 1, { currency: input.currency }, [await nativeFinanceOwnerWriteSystem(write, actor.companyId, 'currency_preference_insert', [actor.companyId, actor.userId, input.currency, now])]);
+            return nativeFinanceCommit(write, actor, key, "money.preference.set", input, `${actor.companyId}:${actor.userId}`, 1, { currency: input.currency }, 'currency_preference_insert', [actor.companyId, actor.userId, input.currency, now]);
         }, commitRate: async ({ actor, input, key, id, now }) => {
             const write = await db(actor);
-            return executeCommand(write, actor, key, "money.rate.confirm", boundRequest??input, id, 1, { id, currency: input.currency, effectiveDate: input.effectiveDate, currencyPerUsd: input.currencyPerUsd, confirmedAt: now }, [
-                await nativeFinanceOwnerWriteSystem(write, actor.companyId, 'fx_rate_insert', [id, actor.companyId, input.currency, input.effectiveDate, input.currencyPerUsd, actor.userId, now, input.note]),
-            ]);
+            return nativeFinanceCommit(write, actor, key, "money.rate.confirm", boundRequest??input, id, 1, { id, currency: input.currency, effectiveDate: input.effectiveDate, currencyPerUsd: input.currencyPerUsd, confirmedAt: now }, 'fx_rate_insert', [id, actor.companyId, input.currency, input.effectiveDate, input.currencyPerUsd, actor.userId, now, input.note]);
         }, commitScale: async ({ actor, input, key, now }) => {
             const write = await db(actor);
-            return executeCommand(write, actor, key, "money.scale.configure", input, `${actor.companyId}:${input.currency}`, 1, { currency: input.currency, scale: input.scale }, [await nativeFinanceOwnerWriteSystem(write, actor.companyId, 'currency_scale_insert', [actor.companyId, input.currency, input.scale, actor.userId, now])]);
+            return nativeFinanceCommit(write, actor, key, "money.scale.configure", input, `${actor.companyId}:${input.currency}`, 1, { currency: input.currency, scale: input.scale }, 'currency_scale_insert', [actor.companyId, input.currency, input.scale, actor.userId, now]);
         } });
 }

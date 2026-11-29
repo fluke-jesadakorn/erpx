@@ -6,7 +6,7 @@
 //! receipt/audit/outbox effects. The owner crate owns the typed kind allow-list
 //! and SQL; this module only owns the pool and unit.
 use erpx_finance_server::public::finance_owner_write_application::{
-    OwnerWriteOutcome, execute_command,
+    OwnerWriteOutcome, OwnerWriteRepository, execute_command,
 };
 use erpx_finance_server::public::finance_owner_write_http::{
     FinanceOwnerWriteBackend, FinanceOwnerWriteFuture, FinanceOwnerWriteRequest,
@@ -91,14 +91,27 @@ impl FinanceOwnerWriteBackend for FinanceOwnerWriteBackendImpl {
             let values = request.command.values.clone();
             let now = request.command.now;
             let key = request.key.to_owned();
+            let envelope = request.command.envelope();
             let pool = self.pool(&company);
             let outcome = PgUnitOfWork::new(pool)
                 .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                     let kind = kind.clone();
                     let values = values.clone();
                     let key = key.clone();
+                    let envelope = envelope.clone();
                     Box::pin(async move {
                         let mut repository = PgFinanceOwnerWriteRepository::new(connection);
+                        {
+                            // Composition only transports the caller's bounded
+                            // receipt facts into the owner unit; the owner crate
+                            // owns validation, SQL and the ledger rows.
+                            let target = repository.envelope_mut();
+                            target.operation = envelope.operation;
+                            target.record_id = envelope.record_id;
+                            target.request_hash = envelope.request_hash;
+                            target.result = envelope.result;
+                            target.authority = envelope.authority;
+                        }
                         execute_command(&kind, values, &key, now, &mut repository)
                             .await
                             .map_err(PgTransactionError::Business)
@@ -109,6 +122,7 @@ impl FinanceOwnerWriteBackend for FinanceOwnerWriteBackendImpl {
             Ok(OwnerWriteOutcome {
                 kind: outcome.kind,
                 rows: outcome.rows,
+                result: outcome.result,
             })
         })
     }

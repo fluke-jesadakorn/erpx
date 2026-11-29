@@ -8,7 +8,7 @@
 //! owner-authored statements.
 use crate::adapters::finance_owner_write::statement_sql;
 use crate::application::finance_owner_write::{OwnerWriteFuture, OwnerWriteRepository};
-use crate::domain::finance_owner_write::{unavailable, validate};
+use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, validate};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
@@ -16,11 +16,15 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection};
 /// Adapter bound to one caller-owned connection for the lifetime of a command.
 pub struct PgFinanceOwnerWriteRepository<'a> {
     connection: &'a mut PgConnection,
+    envelope: OwnerWriteEnvelope,
 }
 
 impl<'a> PgFinanceOwnerWriteRepository<'a> {
     pub fn new(connection: &'a mut PgConnection) -> Self {
-        Self { connection }
+        Self {
+            connection,
+            envelope: OwnerWriteEnvelope::default(),
+        }
     }
 }
 
@@ -69,6 +73,10 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
         Some(&mut *self.connection)
     }
 
+    fn envelope_mut(&mut self) -> &mut OwnerWriteEnvelope {
+        &mut self.envelope
+    }
+
     fn execute<'a>(
         &'a mut self,
         kind: &'a str,
@@ -103,21 +111,39 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
             let rows = result.rows_affected();
 
             // Receipt/audit/outbox share the caller's unit with the DML. The
-            // owner command key is the transport Idempotency-Key; the retained
-            // Finance command receipt remains the business key written by the
-            // caller's saveCommand/executeCommand in the same transaction.
-            // JSON columns are typed explicitly and every value is escaped, so
-            // the ledger executes through the same literal path as the DML and
-            // never sends a text bind where PostgreSQL expects jsonb.
-            let operation = quote(&format!("finance.owner.{kind}"))?;
-            let request_hash = quote(&format!("{kind}:{key}:{now}"))?;
+            // owner command key is the transport Idempotency-Key. When the
+            // caller supplies a workflow envelope, that key is the business
+            // command id and every ledger fact comes from the caller; retained
+            // callers keep the generic `finance.owner.{kind}` identity and the
+            // `{kind,rows}` result. JSON columns are typed explicitly and every
+            // value is escaped, so the ledger executes through the same literal
+            // path as the DML and never sends a text bind where jsonb is expected.
+            let envelope = self.envelope.clone();
+            envelope.validate()?;
+            let operation_text = envelope
+                .operation
+                .unwrap_or_else(|| format!("finance.owner.{kind}"));
+            let hash_text = envelope
+                .request_hash
+                .unwrap_or_else(|| format!("{kind}:{key}:{now}"));
+            let record_text = envelope.record_id.unwrap_or_else(|| key.to_owned());
+            let result_text = envelope
+                .result
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| serde_json::json!({"ok":true,"kind":kind,"rows":rows}).to_string());
+            let authority_text = envelope
+                .authority
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "{}".to_owned());
+            let operation = quote(&operation_text)?;
+            let request_hash = quote(&hash_text)?;
             let key_literal = quote(key)?;
-            let attribution = serde_json::json!({"ok":true,"kind":kind,"rows":rows}).to_string();
-            let attribution = format!("{}::jsonb", quote(&attribution)?);
-            let empty = "'{}'::jsonb";
+            let record_literal = quote(&record_text)?;
+            let attribution = format!("{}::jsonb", quote(&result_text)?);
+            let authority = format!("{}::jsonb", quote(&authority_text)?);
             sqlx::query(AssertSqlSafe(format!(
                 "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
-                 VALUES({key_literal},{operation},'system',{request_hash},{key_literal},{attribution},{now},{empty}) \
+                 VALUES({key_literal},{operation},'system',{request_hash},{record_literal},{attribution},{now},{authority}) \
                  ON CONFLICT(command_id) DO NOTHING"
             )))
             .execute(&mut *self.connection)
@@ -126,7 +152,7 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
 
             sqlx::query(AssertSqlSafe(format!(
                 "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
-                 VALUES(gen_random_uuid()::text,{key_literal},'system','system',{operation},'finance_owner_write',{key_literal},1,{operation},{now},{empty})"
+                 VALUES(gen_random_uuid()::text,{key_literal},'system','system',{operation},'finance_owner_write',{record_literal},1,{operation},{now},{authority})"
             )))
             .execute(&mut *self.connection)
             .await
@@ -134,7 +160,7 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
 
             sqlx::query(AssertSqlSafe(format!(
                 "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
-                 VALUES(gen_random_uuid()::text,{key_literal},{operation},'finance_owner_write',{key_literal},1,{attribution},{now})"
+                 VALUES(gen_random_uuid()::text,{key_literal},{operation},'finance_owner_write',{record_literal},1,{attribution},{now})"
             )))
             .execute(&mut *self.connection)
             .await

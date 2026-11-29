@@ -1,0 +1,378 @@
+import 'server-only';
+import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
+import { BusinessRuleError } from '@erpx/platform-shared-server/index';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
+import {
+  createWorkflowCommandGuards,
+  workflowActiveContext,
+  workflowActiveGrant,
+} from '@erpx/identity-access-server/public/workflow-command-authority';
+import { assertion } from '@erpx/workflow-server/public/command-assertions';
+import { clearWorkflowCommandAssertions } from '@erpx/workflow-server/public/command-assertion-effects';
+import { workContextGuards, financialConstraintError } from '@erpx/workflow-server/public/command-guards';
+import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
+import { replayCommand } from '@erpx/workflow-server/public/commands';
+import { resolveNativeEffects } from '@erpx/workflow-server/public/native-workflow-evidence';
+
+/**
+ * Ledger-preserving native Finance owner-write transport. The kind still
+ * selects the owner SQL; the envelope carries the caller's replay identity so
+ * the owner writes the same command_receipts/audit/outbox proof as the retired
+ * TypeScript executeCommand. No SQL and no fallback exist here.
+ */
+type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string }>;
+type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
+
+export type FinanceReceiptEnvelope = Readonly<{
+  operation: string;
+  recordId: string;
+  requestHash: string;
+  result: Record<string, unknown>;
+  authority: Record<string, unknown>;
+}>;
+
+const CONFIG_KEY = 'ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG';
+const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
+
+const fail = (status?: number): never => {
+  throw new ApiError(
+    status ?? 503,
+    'NATIVE_FINANCE_OWNER_WRITE_UNAVAILABLE',
+    'The native Finance owner write is unavailable.',
+  );
+};
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const identifier = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= 200;
+
+const byteLength = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+function config(): Settings {
+  const raw = process.env[CONFIG_KEY];
+  if (raw === undefined) return fail();
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return fail();
+  }
+  if (!record(value) || typeof value.privateBaseUrl !== 'string' || !Array.isArray(value.holdings))
+    return fail();
+  const timeoutMs = value.timeoutMs;
+  if (
+    typeof timeoutMs !== 'number' ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 250 ||
+    timeoutMs > 30000
+  )
+    return fail();
+  let base: URL;
+  try {
+    base = new URL(value.privateBaseUrl);
+  } catch {
+    return fail();
+  }
+  const port = Number(base.port);
+  if (
+    base.protocol !== 'http:' ||
+    !['127.0.0.1', '[::1]'].includes(base.hostname) ||
+    !base.port ||
+    RESERVED_PORTS.has(port) ||
+    (port >= 3200 && port <= 3299) ||
+    base.username ||
+    base.password ||
+    value.privateBaseUrl !== base.origin
+  )
+    return fail();
+  const holdings = value.holdings.map((item: unknown): Holding => {
+    if (
+      !record(item) ||
+      typeof item.origin !== 'string' ||
+      typeof item.holdingSlug !== 'string' ||
+      typeof item.holdingId !== 'string'
+    )
+      return fail();
+    let origin: URL;
+    try {
+      origin = new URL(item.origin);
+    } catch {
+      return fail();
+    }
+    if (
+      origin.protocol !== 'https:' ||
+      item.origin !== origin.origin ||
+      origin.username ||
+      origin.password ||
+      !identifier(item.holdingId) ||
+      !/^[a-z0-9_-]+$/.test(item.holdingSlug)
+    )
+      return fail();
+    return { origin: item.origin, holdingSlug: item.holdingSlug, holdingId: item.holdingId };
+  });
+  if (holdings.length < 1 || holdings.length > 64) return fail();
+  return { privateBaseUrl: value.privateBaseUrl, holdings, timeoutMs };
+}
+
+/** Strict bounds mirroring the Rust owner-write envelope parser. */
+function envelope(value: FinanceReceiptEnvelope): Record<string, unknown> {
+  if (
+    !/^[A-Za-z0-9_.-]{1,180}$/.test(value.operation) ||
+    typeof value.recordId !== 'string' ||
+    value.recordId.length < 1 ||
+    value.recordId.length > 200 ||
+    /[\x00-\x1f]/.test(value.recordId) ||
+    !/^[0-9a-f]{64}$/.test(value.requestHash) ||
+    !record(value.result) ||
+    byteLength(value.result) > 64 * 1024 ||
+    !record(value.authority) ||
+    byteLength(value.authority) > 16 * 1024
+  )
+    return fail();
+  return {
+    operation: value.operation,
+    recordId: value.recordId,
+    requestHash: value.requestHash,
+    result: value.result,
+    authority: value.authority,
+  };
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right))
+    return left.length === right.length && left.every((value, index) => sameJson(value, right[index]));
+  if (record(left) && record(right)) {
+    const keys = Object.keys(left);
+    return (
+      keys.length === Object.keys(right).length &&
+      keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
+    );
+  }
+  return false;
+}
+
+function readStatement(db: SqlDatabase, payload: unknown): SqlStatement {
+  if (!record(payload) || !record(payload.data)) return fail();
+  const data = payload.data;
+  if (
+    data.ok !== true ||
+    typeof data.kind !== 'string' ||
+    !/^[a-z0-9_]{1,96}$/.test(data.kind) ||
+    typeof data.rows !== 'number' ||
+    !Number.isSafeInteger(data.rows) ||
+    data.rows < 0 ||
+    !record(data.sequencing) ||
+    typeof data.sequencing.sql !== 'string' ||
+    data.sequencing.sql.length === 0 ||
+    data.sequencing.sql.length > 64 ||
+    /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE)\b/i.test(data.sequencing.sql) ||
+    !Array.isArray(data.sequencing.values) ||
+    data.sequencing.values.length !== 0
+  )
+    return fail();
+  return db.prepare(data.sequencing.sql).bind();
+}
+
+/** Execute one admitted owner write carrying the caller's receipt envelope. */
+export async function nativeFinanceCommand(
+  db: SqlDatabase,
+  actor: WorkContext,
+  kind: string,
+  values: readonly unknown[],
+  key: string,
+  receipt: FinanceReceiptEnvelope,
+  now = Date.now(),
+): Promise<{ statement: SqlStatement; result: Record<string, unknown> }> {
+  const settings = config();
+  const holding = settings.holdings.find((item) => item.holdingId === actor.holdingId);
+  if (
+    !holding ||
+    !/^[a-z0-9_]{1,96}$/.test(kind) ||
+    values.length > 8192 ||
+    !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) ||
+    !Number.isSafeInteger(now)
+  )
+    return fail();
+  const portable = Array.from(values, (value) => (typeof value === 'bigint' ? value.toString() : value));
+  const body = JSON.stringify({ kind, values: portable, now, ...envelope(receipt) });
+  if (new TextEncoder().encode(body).length > 512 * 1024) return fail();
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/finance/owner-write`,
+    settings.privateBaseUrl,
+  );
+  const headers: Record<string, string> = {
+    host: new URL(holding.origin).host,
+    origin: holding.origin,
+    'content-type': 'application/json',
+    'idempotency-key': key,
+    'x-erpx-context-company': actor.companyId,
+  };
+  if (actor.assignmentId) headers['x-erpx-context-assignment'] = actor.assignmentId;
+  if (actor.authority) {
+    headers['x-erpx-context-revision'] = String(actor.authority.revision);
+    headers['x-erpx-context-assignment-version'] = String(actor.authority.assignmentVersion);
+  }
+  if (actor.branchId) headers['x-erpx-workspace-branch'] = actor.branchId;
+  if (actor.departmentId) headers['x-erpx-workspace-department'] = actor.departmentId;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), settings.timeoutMs);
+  let response: Response;
+  try {
+    response = await nativeRequest(
+      url,
+      { method: 'POST', headers, body, signal: controller.signal },
+      settings.timeoutMs,
+    );
+  } catch {
+    return fail();
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.redirected || response.status !== 200 || !response.body) {
+    void response.body?.cancel().catch(() => undefined);
+    return fail(response.status);
+  }
+  if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
+    void response.body.cancel().catch(() => undefined);
+    return fail(response.status);
+  }
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return fail();
+  }
+  const statement = readStatement(db, payload);
+  if (!record(payload) || !record(payload.data) || !sameJson(payload.data.result, receipt.result))
+    throw new ApiError(503, 'FINANCE_OWNER_WRITE_RECEIPT_INVALID', 'The native Finance receipt did not match the requested command.');
+  return { statement, result: receipt.result };
+}
+
+const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
+
+/** Byte-identical to the workflow command application's replay fingerprint. */
+async function commandFingerprint(actor: WorkContext, operation: string, recordId: string, input: unknown) {
+  return sha256(JSON.stringify({
+    actor: actor.userId,
+    assignment: actor.assignmentId,
+    role: actor.role,
+    authority: actor.authority,
+    company: actor.companyId,
+    branch: actor.branchId,
+    department: actor.departmentId,
+    operation,
+    recordId,
+    input,
+  }));
+}
+
+/**
+ * Native commit for the single-write Finance setup families. The owner write
+ * and the workflow receipt share one native ledger unit; every caller-unit
+ * guard asserted by the retired executeCommand stays on the caller unit. No TS
+ * receipt writer and no fallback remain at the call site.
+ */
+export async function nativeFinanceCommit<Result extends Record<string, unknown>>(
+  database: SqlDatabase,
+  actor: WorkContext,
+  key: string,
+  operation: string,
+  input: unknown,
+  recordId: string,
+  version: number,
+  result: Result,
+  kind: string,
+  values: readonly unknown[],
+  effects: SqlStatement[] = [],
+): Promise<Result> {
+  if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
+    throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
+  const prior = await replayCommand<Result>(database, actor, key, operation, recordId, input);
+  if (prior) return prior;
+  const prepared = await prepareOwnerCommandStatements(
+    database,
+    actor,
+    key,
+    operation,
+    input,
+    recordId,
+    version,
+    effects,
+  );
+  const requestHash = await commandFingerprint(actor, operation, recordId, input);
+  const receipt: FinanceReceiptEnvelope = {
+    operation,
+    recordId,
+    requestHash,
+    result,
+    authority: {
+      role: actor.role,
+      assignmentId: actor.assignmentId,
+      iam: actor.iam,
+      ...actor.authority,
+      companyId: actor.companyId,
+      branchId: actor.branchId,
+      departmentId: actor.departmentId,
+    },
+  };
+  try {
+    const guards = [
+      ...workContextGuards(database, actor, key),
+      ...iamMutationGuards(database, actor, key),
+      workflowAssignmentGuard(database, actor, key),
+      ...prepared,
+    ];
+    const resolved = await resolveNativeEffects(guards, {
+      now: Date.now(),
+      db: database,
+      companyId: actor.companyId,
+      key,
+    });
+    await database.batch(resolved.statements);
+  } catch (error) {
+    throw financialConstraintError(error) ?? error;
+  }
+  try {
+    const { statement } = await nativeFinanceCommand(
+      database,
+      actor,
+      kind,
+      values,
+      key,
+      receipt,
+      Date.now(),
+    );
+    await statement.run();
+  } catch (error) {
+    if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;
+    try {
+      if (actor.authority) {
+        const active = await workflowActiveContext(database, actor);
+        if (
+          !active ||
+          active.revision !== actor.authority.revision ||
+          active.assignment_id !== actor.assignmentId ||
+          active.assignment_version !== actor.authority.assignmentVersion
+        )
+          throw new BusinessRuleError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
+        if (!(await workflowActiveGrant(database, actor, Date.now())))
+          throw new BusinessRuleError(409, 'WORK_ROLE_UNAVAILABLE', 'Your selected assignment is no longer valid. Choose a work role again.');
+      }
+      const committed = await replayCommand<Result>(database, actor, key, operation, recordId, input);
+      if (committed) return committed;
+    } catch (inspection) {
+      if ((inspection as { code?: unknown }).code !== '25P02') throw inspection;
+    }
+    throw financialConstraintError(error) ?? error;
+  }
+  await clearWorkflowCommandAssertions(database, key).run();
+  return result;
+}

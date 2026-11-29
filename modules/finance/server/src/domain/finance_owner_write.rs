@@ -22,6 +22,66 @@ pub struct OwnerStatement {
     pub values: Vec<Value>,
 }
 
+/// Optional workflow-compatible receipt envelope. The statement kind still
+/// selects the owner SQL; these fields carry the caller's replay identity so
+/// one native command can write the same receipt shape as `executeCommand`.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct OwnerWriteEnvelope {
+    pub operation: Option<String>,
+    pub record_id: Option<String>,
+    pub request_hash: Option<String>,
+    pub result: Option<Value>,
+    pub authority: Option<Value>,
+}
+
+impl OwnerWriteEnvelope {
+    /// Whether any caller receipt fact is present.
+    pub fn present(&self) -> bool {
+        self.operation.is_some()
+            || self.record_id.is_some()
+            || self.request_hash.is_some()
+            || self.result.is_some()
+            || self.authority.is_some()
+    }
+
+    /// Enforce the same bounds the Commerce/People-Payroll envelope parsers use.
+    /// Unknown or oversized identity facts fail closed before any I/O.
+    pub fn validate(&self) -> Result<(), BusinessError> {
+        if let Some(operation) = self.operation.as_deref()
+            && (operation.is_empty()
+                || operation.len() > 180
+                || !operation
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')))
+        {
+            return Err(invalid());
+        }
+        if let Some(record_id) = self.record_id.as_deref()
+            && (record_id.is_empty()
+                || record_id.len() > 200
+                || record_id.bytes().any(|b| b.is_ascii_control()))
+        {
+            return Err(invalid());
+        }
+        if let Some(hash) = self.request_hash.as_deref()
+            && (hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err(invalid());
+        }
+        if let Some(result) = self.result.as_ref()
+            && result.to_string().len() > 64 * 1024
+        {
+            return Err(invalid());
+        }
+        if let Some(authority) = self.authority.as_ref()
+            && (!authority.is_object() || authority.to_string().len() > 16 * 1024)
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
 pub fn invalid() -> BusinessError {
     BusinessError::new(
         FailureKind::InvalidInput,
@@ -271,5 +331,46 @@ mod tests {
         assert!(validate("finance_stmt_1", &[json!(1)]).is_ok());
         assert!(validate("finance_stmt_1", &[json!({"sql": "DROP TABLE x"})]).is_err());
         assert!(validate("bad kind", &[]).is_err());
+    }
+
+    fn envelope() -> OwnerWriteEnvelope {
+        OwnerWriteEnvelope {
+            operation: Some("money.preference.set".into()),
+            record_id: Some("company:user".into()),
+            request_hash: Some("a".repeat(64)),
+            result: Some(json!({"currency": "THB"})),
+            authority: Some(json!({"companyId": "company"})),
+        }
+    }
+
+    #[test]
+    fn bounded_envelope_is_accepted() {
+        let envelope = envelope();
+        assert!(envelope.present());
+        assert!(envelope.validate().is_ok());
+        assert!(!OwnerWriteEnvelope::default().present());
+        assert!(OwnerWriteEnvelope::default().validate().is_ok());
+    }
+
+    #[test]
+    fn unbounded_envelope_is_rejected() {
+        let mut bad = envelope();
+        bad.operation = Some("bad operation".into());
+        assert!(bad.validate().is_err());
+        bad = envelope();
+        bad.record_id = Some("a\0b".into());
+        assert!(bad.validate().is_err());
+        bad = envelope();
+        bad.request_hash = Some("short".into());
+        assert!(bad.validate().is_err());
+        bad = envelope();
+        bad.result = Some(json!("x".repeat(64 * 1024 + 1)));
+        assert!(bad.validate().is_err());
+        bad = envelope();
+        bad.authority = Some(json!([]));
+        assert!(bad.validate().is_err());
+        bad = envelope();
+        bad.authority = Some(json!({"blob": "x".repeat(16 * 1024 + 1)}));
+        assert!(bad.validate().is_err());
     }
 }

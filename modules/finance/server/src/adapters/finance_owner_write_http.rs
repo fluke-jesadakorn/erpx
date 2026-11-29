@@ -10,7 +10,7 @@
 //! the caller's existing batch order; no business SQL is returned or authored
 //! in TypeScript.
 use crate::application::finance_owner_write::{OwnerWriteFuture, OwnerWriteOutcome};
-use crate::domain::finance_owner_write::{invalid, supported, validate};
+use crate::domain::finance_owner_write::{OwnerWriteEnvelope, invalid, supported, validate};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, json, post,
@@ -31,6 +31,30 @@ pub struct OwnerWriteCommand {
     pub values: Vec<Value>,
     #[serde(default)]
     pub now: i64,
+    /// Optional workflow receipt identity. When present the owner writes the
+    /// caller's operation/fingerprint/result/authority in the same unit.
+    #[serde(default)]
+    pub operation: Option<String>,
+    #[serde(default)]
+    pub record_id: Option<String>,
+    #[serde(default)]
+    pub request_hash: Option<String>,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub authority: Option<Value>,
+}
+
+impl OwnerWriteCommand {
+    pub fn envelope(&self) -> OwnerWriteEnvelope {
+        OwnerWriteEnvelope {
+            operation: self.operation.clone(),
+            record_id: self.record_id.clone(),
+            request_hash: self.request_hash.clone(),
+            result: self.result.clone(),
+            authority: self.authority.clone(),
+        }
+    }
 }
 
 pub type FinanceOwnerWriteFuture<'a> = OwnerWriteFuture<'a, OwnerWriteOutcome>;
@@ -57,6 +81,15 @@ pub trait FinanceOwnerWriteBackend: Send + Sync {
 #[derive(Clone, Debug, Serialize)]
 pub struct FinanceOwnerWriteResponse {
     pub data: OwnerWriteOutcome,
+}
+
+fn outcome_json(outcome: OwnerWriteOutcome) -> Value {
+    let mut data = json!({"ok": true, "kind": outcome.kind, "rows": outcome.rows,
+        "sequencing": {"sql": SEQUENCING_STATEMENT, "values": []}});
+    if let Some(result) = outcome.result {
+        data["result"] = result;
+    }
+    json!({"data": data})
 }
 
 #[derive(Clone)]
@@ -180,6 +213,7 @@ async fn decode(request: Request) -> Result<OwnerWriteCommand, BusinessError> {
         return Err(invalid());
     }
     validate(&command.kind, &command.values)?;
+    command.envelope().validate()?;
     Ok(command)
 }
 
@@ -241,11 +275,7 @@ async fn write(
     }
     .await;
     match result {
-        Ok(outcome) => json_response(
-            StatusCode::OK,
-            json!({"data": {"ok": true, "kind": outcome.kind, "rows": outcome.rows,
-                    "sequencing": {"sql": SEQUENCING_STATEMENT, "values": []}}}),
-        ),
+        Ok(outcome) => json_response(StatusCode::OK, outcome_json(outcome)),
         Err(error) => error_response(error),
     }
 }
@@ -278,11 +308,7 @@ async fn company_write(
     }
     .await;
     match result {
-        Ok(outcome) => json_response(
-            StatusCode::OK,
-            json!({"data": {"ok": true, "kind": outcome.kind, "rows": outcome.rows,
-                    "sequencing": {"sql": SEQUENCING_STATEMENT, "values": []}}}),
-        ),
+        Ok(outcome) => json_response(StatusCode::OK, outcome_json(outcome)),
         Err(error) => error_response(error),
     }
 }
@@ -427,6 +453,7 @@ mod tests {
     #[derive(Default)]
     struct FakeBackend {
         seen: Mutex<Vec<(String, String)>>,
+        envelopes: Mutex<Vec<OwnerWriteEnvelope>>,
     }
 
     impl FinanceOwnerWriteBackend for FakeBackend {
@@ -438,8 +465,16 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push((request.command.kind.clone(), request.key.to_owned()));
+            let envelope = request.command.envelope();
+            self.envelopes.lock().unwrap().push(envelope.clone());
             let kind = request.command.kind.clone();
-            Box::pin(async { Ok(OwnerWriteOutcome { kind, rows: 1 }) })
+            Box::pin(async move {
+                Ok(OwnerWriteOutcome {
+                    kind,
+                    rows: 1,
+                    result: envelope.result,
+                })
+            })
         }
     }
 
@@ -656,6 +691,67 @@ mod tests {
         )
         .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(backend.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn write_forwards_the_envelope_and_returns_the_caller_result() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(FinanceOwnerWriteTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: backend.clone(),
+        });
+        let body = r#"{"kind":"currency_preference_insert","values":["company","user","THB",1],"now":1,"operation":"money.preference.set","recordId":"company:user","requestHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","result":{"currency":"THB"},"authority":{"companyId":"company"}}"#;
+        let response = write(
+            State(state),
+            Path("acme".into()),
+            post(
+                Some("https://acme.example.test"),
+                Some("owner-key-envelope"),
+                body,
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let payload: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(payload["data"]["result"], json!({"currency": "THB"}));
+        assert_eq!(payload["data"]["sequencing"]["sql"], SEQUENCING_STATEMENT);
+        let envelopes = backend.envelopes.lock().unwrap();
+        assert_eq!(envelopes.len(), 1);
+        assert_eq!(envelopes[0].operation.as_deref(), Some("money.preference.set"));
+        assert_eq!(envelopes[0].record_id.as_deref(), Some("company:user"));
+        assert_eq!(envelopes[0].request_hash.as_deref(), Some("a".repeat(64).as_str()));
+    }
+
+    #[tokio::test]
+    async fn write_rejects_unbounded_envelope_before_the_backend() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = state(FinanceOwnerWriteTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: backend.clone(),
+        });
+        for body in [
+            r#"{"kind":"currency_preference_insert","values":["a"],"operation":"bad operation"}"#,
+            r#"{"kind":"currency_preference_insert","values":["a"],"requestHash":"short"}"#,
+            r#"{"kind":"currency_preference_insert","values":["a"],"authority":[]}"#,
+        ] {
+            let response = write(
+                State(state.clone()),
+                Path("acme".into()),
+                post(
+                    Some("https://acme.example.test"),
+                    Some("owner-key-invalid-env"),
+                    body,
+                ),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
         assert!(backend.seen.lock().unwrap().is_empty());
     }
 }
