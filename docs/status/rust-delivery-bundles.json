@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16861,
+    "revision": 16865,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T21:47:36.276Z",
-      "expiresAt": "2026-11-29T22:17:36.276Z",
+      "heartbeatAt": "2026-11-29T21:55:26.696Z",
+      "expiresAt": "2026-11-29T22:25:26.696Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231363,8 +231363,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.people-payroll.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.192Z",
-          "heartbeatAt": "2026-11-29T21:54:59.192Z",
-          "expiresAt": "2026-11-29T22:24:59.192Z",
+          "heartbeatAt": "2026-11-29T21:55:26.696Z",
+          "expiresAt": "2026-11-29T22:25:26.696Z",
           "generation": 239
         },
         "baseSha": null,
@@ -231400,8 +231400,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.legal.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-29T21:54:59.795Z",
-          "expiresAt": "2026-11-29T22:24:59.795Z",
+          "heartbeatAt": "2026-11-29T21:55:26.696Z",
+          "expiresAt": "2026-11-29T22:25:26.696Z",
           "generation": 239
         },
         "baseSha": null,
@@ -231426,6 +231426,8 @@
           "modules/organization/server/src",
           "modules/organization/ui/src",
           "products/admin/ui/src",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people/[...path]/route.ts",
+          "platform/composition/src/organization_nodes_http.rs",
           "tests/unit/organization",
           "tests/integration/organization"
         ],
@@ -231435,10 +231437,10 @@
         "status": "in_progress",
         "claim": {
           "runId": "run-20261129-leadfinal8",
-          "agentId": "opencode-worker-migrate.organization.execute-command-cut",
-          "claimedAt": "2026-11-29T21:55:00.451Z",
-          "heartbeatAt": "2026-11-29T21:55:00.451Z",
-          "expiresAt": "2026-11-29T22:25:00.451Z",
+          "agentId": "opencode-worker-organization-2",
+          "claimedAt": "2026-11-29T22:01:56.504Z",
+          "heartbeatAt": "2026-11-29T22:01:56.504Z",
+          "expiresAt": "2026-11-29T22:31:56.504Z",
           "generation": 239
         },
         "baseSha": null,
@@ -231447,8 +231449,15 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "nextAction": "Inventory the 11 executeCommand call sites, switch reachable routes to native organization commands, delete the TS writers and report the exact KPI drop."
+        "handoff": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-migrate.organization.execute-command-cut",
+          "at": "2026-11-29T22:01:55.858Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory the 11 executeCommand call sites, switch reachable routes to native organization commands, delete the TS writers and report the exact KPI drop."
+        },
+        "nextAction": "Cut the three mounted native node-change commands: switch the People catch-all route and the draft-submit internal caller to native, delete the TS writers, keep the five absent-command families retained."
       }
     ],
     "migrationProgress": {
@@ -231471,7 +231480,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T21:55:00.455Z",
+    "updatedAt": "2026-11-29T22:01:56.508Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
