@@ -3000,6 +3000,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         let assignee = row.assignee_user_id.as_deref() == Some(actor.user_id.as_str());
         let editable_state = editable(&row.state);
         let terminal_state = records_command_terminal(&row.state);
+        let owner = self.current.has_permission("company.owner");
         let note = self.input.note.trim();
         if ["ask", "reply", "resolve", "comment"].contains(&action) && note.chars().count() < 2 {
             return Err(reason_required().into());
@@ -3007,7 +3008,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         let allowed = match action {
             "cancel" => own && (editable_state || row.state == "blocked"),
             "comment" => {
-                (own || member || approval_allows(&row.approval_json, actor.user_id.as_str()))
+                (own || member || owner || approval_allows(&row.approval_json, actor.user_id.as_str()))
                     && !terminal_state
                     && !editable_state
             }
