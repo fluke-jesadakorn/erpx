@@ -249,6 +249,8 @@ pub mod records;
 #[cfg(any(feature = "existing-business", feature = "records-command"))]
 pub mod records_command;
 pub mod records_requests_http;
+pub mod records_request_ai;
+pub mod records_request_ai_provider;
 pub mod routine_commands;
 pub mod routine_editor_staff;
 #[cfg(feature = "existing-business")]

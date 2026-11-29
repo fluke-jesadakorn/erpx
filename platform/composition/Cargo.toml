@@ -508,6 +508,11 @@ path = "../../tests/integration/shared.records/rust-employee-request-read-postgr
 required-features = ["existing-business"]
 
 [[test]]
+name = "records_request_ai_queue_status_postgres"
+path = "../../tests/integration/shared.records/rust-request-ai-queue-status-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "support_sla_command_postgres"
 path = "../../tests/integration/support/rust-support-sla-command-postgres.test.rs"
 required-features = ["existing-business"]
