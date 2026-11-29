@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16661,
+    "revision": 16664,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228858,6 +228858,51 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Act, request-AI and employee-request list/detail remain TypeScript under migrate.records.employee-requests-and-ai."
+      },
+      {
+        "id": "fix.records.request-save-authority",
+        "owner": "records",
+        "title": "Preserve membership-level authority for employee-request save",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_command.rs",
+          "tests/integration/shared.records"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "333210daeb735407ef8f34cf4ee3e21d760e073f",
+        "implementedCommit": "061be8920af5639adc1928d43a3824a3baaebf71",
+        "lastPushedSha": "061be8920af5639adc1928d43a3824a3baaebf71",
+        "checks": [
+          {
+            "sourceSha": "061be8920af5639adc1928d43a3824a3baaebf71",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "2/2 with a read-only role (records.read, no module, no records.write)"
+          },
+          {
+            "sourceSha": "061be8920af5639adc1928d43a3824a3baaebf71",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "061be8920af5639adc1928d43a3824a3baaebf71",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Continue migrate.records.employee-requests-and-ai with act, request-AI and list/detail."
       }
     ],
     "migrationProgress": {
@@ -228880,7 +228925,7 @@
       }
     },
     "lastCoordinatorGeneration": 232,
-    "updatedAt": "2026-11-29T14:20:04.156Z",
+    "updatedAt": "2026-11-29T14:26:51.403Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
