@@ -1198,9 +1198,10 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_TALENT_DETAIL_INVALID")?,
     );
 
-    // Finance: owner read planner for the browser Finance route.
+    // Finance: browser owner-write envelope. The same registered Holding
+    // targets as the command-plan read, with the ledger-preserving backend.
     router = router.merge(
-        erpx_finance_server::public::finance_owner_write_http::command_plan_router(
+        erpx_finance_server::public::finance_owner_write_http::owner_write_router(
             config
                 .holdings
                 .iter()
@@ -1219,7 +1220,7 @@ pub fn mount(
                 })
                 .collect(),
         )
-        .map_err(|_| "PRIVATE_API_FINANCE_COMMAND_PLAN_INVALID")?,
+        .map_err(|_| "PRIVATE_API_FINANCE_OWNER_WRITE_INVALID")?,
     );
 
     // Finance lane 6: chart-list read.
