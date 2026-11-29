@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16796,
+    "revision": 16797,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230571,18 +230571,11 @@
         "resources": [
           "lane:operations-staff-ts-writer"
         ],
-        "status": "integrating",
-        "claim": {
-          "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-29T19:53:38.014Z",
-          "heartbeatAt": "2026-11-29T19:53:38.014Z",
-          "expiresAt": "2026-11-29T20:23:38.014Z",
-          "generation": 238
-        },
+        "status": "migrated",
+        "claim": null,
         "baseSha": "26ccfaa429aad13d9b9744e7462ab733b9e89996",
-        "implementedCommit": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
-        "lastPushedSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
+        "implementedCommit": "ceb5c799dc67f599b7f90ef072d10dae33454ebe",
+        "lastPushedSha": "ceb5c799dc67f599b7f90ef072d10dae33454ebe",
         "checks": [
           {
             "sourceSha": "7224a6a0cd9191dbfeeb672d7099fd078f730498",
@@ -230611,6 +230604,37 @@
             "command": "bun scripts/testing/test.ts integration tests/integration/operations/staff-work.test.ts tests/integration/commercial/provider-legacy-grants.test.ts",
             "result": "blocked",
             "detail": "environment: INVALID_SSO_TRANSACTION, NATIVE_WORKFLOW_READ_UNAVAILABLE, NativeCommercialOwnerReadError, native People Payroll clock unavailable; 3197 returns 404 for /api/v1/companies/.../workflow/wave3-command. The new fixture case passed."
+          },
+          {
+            "sourceSha": "ceb5c799dc67f599b7f90ef072d10dae33454ebe",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "Types generated successfully"
+          },
+          {
+            "sourceSha": "ceb5c799dc67f599b7f90ef072d10dae33454ebe",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "ceb5c799dc67f599b7f90ef072d10dae33454ebe",
+            "command": "cargo check -p erpx-operations-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "ceb5c799dc67f599b7f90ef072d10dae33454ebe",
+            "command": "retirement:ts-writes operations.staff-settings",
+            "result": "passed",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/guided-intake.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.guided-intake-ts-writer",
+                "removalCondition": "Native guided intake options/prepare and route/client cutover, then delete the TS adapter and its executeCommand wiring."
+              }
+            ]
           }
         ],
         "retainedLegacy": [],
@@ -230623,7 +230647,7 @@
           "reason": "released with work preserved",
           "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
         },
-        "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
+        "nextAction": "Guided intake is the only operations TS executeCommand site; retire.operations.guided-intake-ts-writer owns it. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
       },
       {
         "id": "retire.operations.guided-intake-ts-writer",
@@ -230666,20 +230690,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2492,
-      "migratedPackets": 380,
+      "migratedPackets": 381,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 161,
-        "integrating": 1,
-        "migrated": 380,
+        "integrating": 0,
+        "migrated": 381,
         "blocked": 1932,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:53:59.593Z",
+    "updatedAt": "2026-11-29T19:54:38.828Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
