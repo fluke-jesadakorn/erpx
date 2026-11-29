@@ -366,8 +366,6 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
         assert!(routed.2.contains("\"teamId\":\"team-1\""));
         let submitted_notice: i64 = sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE record_id='request-submit' AND user_id='other-user'").fetch_one(pool.raw()).await.unwrap();
         assert_eq!(submitted_notice, 1);
-        let roster_probe: Result<Vec<(String,)>, _> = sqlx::query_as("SELECT p.id FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE p.company_id=$1 LIMIT 1").bind("company").fetch_all(pool.raw()).await;
-        eprintln!("DBG roster={:?}", roster_probe.map(|r| r.len()).map_err(|e| e.to_string()));
         sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,needed_date,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES('request-equipment','company','equipment','operations','Monitor arm','Need a monitor arm','Office','normal','[{\"description\":\"Arm\",\"quantity\":\"1\",\"unit\":\"each\",\"estimatedCost\":\"\"}]','','draft','2026-12-01','fixture-a','fixture-a',1,1,0,0)").execute(pool.raw()).await.unwrap();
         let equipment = submit("request-equipment", 1, "act:submit-equipment").await;
         match equipment {
