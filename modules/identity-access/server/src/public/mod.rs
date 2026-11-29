@@ -119,6 +119,7 @@ pub mod quality_same_person;
 pub mod staff_notifications;
 
 pub mod directory_runtime;
+pub mod iam_mutation_guards;
 pub mod iam_roles;
 pub mod iam_roles_http;
 

@@ -146,6 +146,7 @@ pub(crate) mod operations_recipients;
 pub(crate) mod quality_same_person;
 pub(crate) mod staff_notifications;
 
+pub(crate) mod iam_mutation_guards;
 pub(crate) mod iam_roles_http;
 pub(crate) mod iam_roles_postgres;
 

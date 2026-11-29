@@ -1,4 +1,6 @@
+pub mod agent_bootstrap_assertions;
 pub mod approval_planning;
+pub mod command_guards;
 pub mod commands;
 pub mod job_projector;
 pub mod record_origin;
