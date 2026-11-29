@@ -2776,3 +2776,538 @@ fn company_of(current: &AuthorizedWorkContext) -> CompanyId {
 fn records_command_terminal(state: &str) -> bool {
     erpx_records_server::public::employee_request_save::terminal(state)
 }
+
+// ---------------------------------------------------------------------------
+// Native employee-request simple actions (comment/start/ask/reply/cancel/resolve)
+// ---------------------------------------------------------------------------
+
+/// Actions owned by this slice. Approval/routing, assignment, submit, repair and
+/// purchase fulfillment stay on the retained TypeScript path for now.
+pub const EMPLOYEE_REQUEST_SIMPLE_ACTIONS: &[&str] = &[
+    "comment", "start", "ask", "reply", "cancel",
+];
+
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActEmployeeRequestInput {
+    pub action: String,
+    pub expected_version: i64,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub asset_reference: String,
+}
+
+#[derive(Clone)]
+struct ActPlan {
+    id: String,
+    version: i64,
+    from: String,
+    to: String,
+    title: String,
+    requester: String,
+    created_by: String,
+    team_id: Option<String>,
+    assignee: Option<String>,
+    routing_json: String,
+    kind: String,
+    items_json: String,
+    scope: RecordScope,
+}
+
+struct ActEffects<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    clock: &'a C,
+    id: &'a str,
+    key: &'a str,
+    input: &'a ActEmployeeRequestInput,
+    plan: Option<ActPlan>,
+}
+
+fn action_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "REQUEST_ACTION_FORBIDDEN",
+        "This action is not available to you at the current step.",
+    )
+}
+
+fn reason_required() -> BusinessError {
+    BusinessError::invalid(
+        "REASON_REQUIRED",
+        "Record a short reason or evidence for this action.",
+    )
+}
+
+fn request_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "VERSION_CONFLICT",
+        "The request changed. Refresh and review before continuing.",
+    )
+}
+
+#[derive(Clone)]
+struct ActRequestRow {
+    id: String,
+    kind: String,
+    state: String,
+    version: i64,
+    title: String,
+    branch_id: Option<String>,
+    department_id: Option<String>,
+    items_json: String,
+    routing_json: String,
+    approval_json: String,
+    requester_user_id: String,
+    created_by: String,
+    team_id: Option<String>,
+    assignee_user_id: Option<String>,
+}
+
+async fn act_row(
+    connection: &mut PgConnection,
+    id: &str,
+    company: &str,
+) -> Result<Option<ActRequestRow>, Error> {
+    let row: Option<(String, String, String, i64, String, Option<String>, Option<String>, String, String, String, String, String, Option<String>, Option<String>)> =
+        sqlx::query_as(
+            "SELECT id,kind,state,version,title,branch_id,department_id,items_json,\
+             routing_json,approval_json,requester_user_id,created_by,team_id,\
+             assignee_user_id \
+             FROM employee_requests WHERE id=$1 AND company_id=$2 FOR UPDATE",
+        )
+        .bind(id)
+        .bind(company)
+        .fetch_optional(&mut *connection)
+        .await?;
+    Ok(row.map(
+        |(
+            id,
+            kind,
+            state,
+            version,
+            title,
+            branch_id,
+            department_id,
+            items_json,
+            routing_json,
+            approval_json,
+            requester_user_id,
+            created_by,
+            team_id,
+            assignee_user_id,
+        )| ActRequestRow {
+            id,
+            kind,
+            state,
+            version,
+            title,
+            branch_id,
+            department_id,
+            items_json,
+            routing_json,
+            approval_json,
+            requester_user_id,
+            created_by,
+            team_id,
+            assignee_user_id,
+        },
+    ))
+}
+
+fn approval_allows(approval_json: &str, user: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(approval_json) else {
+        return false;
+    };
+    let same = |value: Option<&serde_json::Value>| value.and_then(|value| value.as_str()) == Some(user);
+    if same(value.get("decidedBy")) {
+        return true;
+    }
+    if value
+        .get("decisions")
+        .and_then(|value| value.as_array())
+        .is_some_and(|rows| {
+            rows.iter()
+                .any(|row| same(row.get("userId")))
+        })
+    {
+        return true;
+    }
+    let step = value
+        .get("currentStep")
+        .and_then(|value| value.as_u64())
+        .unwrap_or(0) as usize;
+    let route = value.get("route");
+    if route
+        .and_then(|route| route.get("steps"))
+        .and_then(|steps| steps.as_array())
+        .and_then(|steps| steps.get(step))
+        .and_then(|step| step.get("userId"))
+        .and_then(|value| value.as_str())
+        == Some(user)
+    {
+        return true;
+    }
+    value
+        .get("pool")
+        .and_then(|value| value.as_array())
+        .is_some_and(|pool| pool.iter().any(|id| id.as_str() == Some(user)))
+}
+
+impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        if !connection.is_in_transaction() {
+            return Err(
+                erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                    "RECORDS_WRITE_TRANSACTION_REQUIRED",
+                )
+                .into(),
+            );
+        }
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        let action = self.input.action.as_str();
+        if !EMPLOYEE_REQUEST_SIMPLE_ACTIONS.contains(&action) {
+            return Err(action_forbidden().into());
+        }
+        let company = actor.company_id.as_str();
+        let row = act_row(connection, self.id, company)
+            .await?
+            .ok_or_else(request_not_found)?;
+        if row.version != self.input.expected_version {
+            return Err(request_changed().into());
+        }
+        let own = row.requester_user_id == actor.user_id.as_str()
+            || row.created_by == actor.user_id.as_str();
+        let member = match row.team_id.as_deref() {
+            Some(team) => {
+                request_team_member(connection, company, team, actor.user_id.as_str()).await?
+            }
+            None => false,
+        };
+        let assignee = row.assignee_user_id.as_deref() == Some(actor.user_id.as_str());
+        let editable_state = editable(&row.state);
+        let terminal_state = records_command_terminal(&row.state);
+        let note = self.input.note.trim();
+        if ["ask", "reply", "resolve", "comment"].contains(&action) && note.chars().count() < 2 {
+            return Err(reason_required().into());
+        }
+        let allowed = match action {
+            "cancel" => own && (editable_state || row.state == "blocked"),
+            "comment" => {
+                (own || member || approval_allows(&row.approval_json, actor.user_id.as_str()))
+                    && !terminal_state
+                    && !editable_state
+            }
+            "start" => member && assignee && row.state == "queued",
+            "ask" => member && assignee && row.state == "in_progress",
+            "reply" => own && row.state == "waiting_requester",
+            "resolve" => {
+                member
+                    && assignee
+                    && row.state == "in_progress"
+                    && row.kind != "purchase"
+            }
+            _ => false,
+        };
+        if !allowed {
+            return Err(action_forbidden().into());
+        }
+        let to = match action {
+            "cancel" => "cancelled".to_owned(),
+            "comment" => row.state.clone(),
+            "start" => "in_progress".to_owned(),
+            "ask" => "waiting_requester".to_owned(),
+            "reply" => "in_progress".to_owned(),
+            "resolve" if row.kind == "service" => "resolved".to_owned(),
+            "resolve" => "fulfilled".to_owned(),
+            _ => row.state.clone(),
+        };
+        let version = row.version + 1;
+        let result = CommandJson::from_serializable(&serde_json::json!({
+            "id": row.id,
+            "version": version,
+            "state": to,
+        }))?;
+        self.plan = Some(ActPlan {
+            id: row.id,
+            version,
+            from: row.state,
+            to,
+            title: row.title,
+            requester: row.requester_user_id,
+            created_by: row.created_by,
+            team_id: row.team_id,
+            assignee: row.assignee_user_id,
+            routing_json: row.routing_json,
+            kind: row.kind,
+            items_json: row.items_json,
+            scope: RecordScope {
+                company_id: company.to_owned(),
+                branch_id: row.branch_id,
+                department_id: row.department_id,
+            },
+        });
+        Ok(WorkflowOutput {
+            version,
+            result,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let plan = self.plan.as_ref().ok_or_else(unavailable)?;
+        let now = self.clock.now().get();
+        let note = self.input.note.trim();
+        let (resolution, handover_json) = if self.input.action == "resolve" {
+            let handover = if plan.kind == "equipment" {
+                serde_json::json!({
+                    "handedBy": actor.user_id.as_str(),
+                    "receivedBy": plan.requester,
+                    "assetReference": self.input.asset_reference.trim(),
+                    "items": serde_json::from_str::<serde_json::Value>(&plan.items_json).unwrap_or(serde_json::Value::Null),
+                    "note": note,
+                    "at": now,
+                })
+                .to_string()
+            } else {
+                "{}".to_owned()
+            };
+            (note, handover)
+        } else {
+            ("", "{}".to_owned())
+        };
+        let changed = sqlx::query(
+            "UPDATE employee_requests SET state=$1,resolution=$2,handover_json=$3,\
+             blocked_reason=CASE WHEN $1='cancelled' THEN NULL ELSE blocked_reason END,\
+             version=$4,updated_at=$5 WHERE id=$6 AND company_id=$7",
+        )
+        .bind(&plan.to)
+        .bind(resolution)
+        .bind(&handover_json)
+        .bind(plan.version)
+        .bind(now)
+        .bind(&plan.id)
+        .bind(actor.company_id.as_str())
+        .execute(&mut *connection)
+        .await?
+        .rows_affected();
+        if changed != 1 {
+            return Err(request_changed().into());
+        }
+        let mut evidence = serde_json::json!({
+            "routing": serde_json::from_str::<serde_json::Value>(&plan.routing_json).unwrap_or(serde_json::Value::Null),
+            "from": plan.from,
+            "to": plan.to,
+        });
+        if self.input.action == "resolve" && plan.kind == "equipment" {
+            evidence["handover"] = serde_json::from_str(&handover_json)
+                .unwrap_or(serde_json::Value::Null);
+        }
+        sqlx::query(
+            "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\
+             action,actor_id,note,evidence_json,created_at) \
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(actor.company_id.as_str())
+        .bind(&plan.id)
+        .bind(plan.version)
+        .bind(&self.input.action)
+        .bind(actor.user_id.as_str())
+        .bind(note)
+        .bind(evidence.to_string())
+        .bind(now)
+        .execute(&mut *connection)
+        .await?;
+        let mut recipients = vec![plan.requester.clone(), plan.created_by.clone()];
+        match self.input.action.as_str() {
+            "comment" => {
+                if let Some(assignee) = plan.assignee.as_ref() {
+                    recipients.push(assignee.clone());
+                }
+            }
+            "reply" => {
+                if let Some(assignee) = plan.assignee.as_ref() {
+                    recipients.push(assignee.clone());
+                }
+            }
+            _ => {}
+        }
+        recipients.sort();
+        recipients.dedup();
+        let message = if self.input.action == "ask" {
+            format!("{} · Your reply is needed", plan.title)
+        } else {
+            format!("{} · {}", plan.title, plan.to.replace('_', " "))
+        };
+        for user in recipients {
+            if user == actor.user_id.as_str()
+                || !service_member(connection, &plan.scope, &user).await?
+            {
+                continue;
+            }
+            let notice = erpx_collaboration_server::public::notification_statement::explicit_notification_statement(
+                connection,
+                &actor.company_id,
+                &erpx_collaboration_server::public::notification_statement::NotificationStatementInput {
+                    company_id: actor.company_id.as_str().to_owned(),
+                    user_id: user.clone(),
+                    record_type: "request".into(),
+                    record_id: plan.id.clone(),
+                    record_version: plan.version,
+                    message: message.clone(),
+                    now,
+                    idempotency_key: format!("{}:notice:{user}", self.key),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            let mut index = 0usize;
+            let sql = notice
+                .sql
+                .chars()
+                .map(|character| {
+                    if character == '?' {
+                        index += 1;
+                        format!("${index}")
+                    } else {
+                        character.to_string()
+                    }
+                })
+                .collect::<String>();
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+            for value in notice.values {
+                query = match value {
+                    serde_json::Value::String(value) => query.bind(value),
+                    serde_json::Value::Number(value) => {
+                        query.bind(value.as_i64().unwrap_or_default())
+                    }
+                    serde_json::Value::Null => query.bind(Option::<String>::None),
+                    other => query.bind(other.to_string()),
+                };
+            }
+            query.execute(&mut *connection).await?;
+        }
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let plan = self.plan.as_ref().ok_or_else(unavailable)?;
+        let row: Option<(String, i64, String)> = sqlx::query_as(
+            "SELECT company_id,version,state FROM employee_requests WHERE id=$1",
+        )
+        .bind(&plan.id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((company, version, state)) = row else {
+            return Err(request_changed().into());
+        };
+        if company != actor.company_id.as_str()
+            || version != plan.version
+            || state != plan.to
+        {
+            return Err(request_changed().into());
+        }
+        Ok(())
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> RecordsCommandService<C> {
+    /// Apply one simple employee-request action on the shared ledger. Actions
+    /// outside [`EMPLOYEE_REQUEST_SIMPLE_ACTIONS`] stay on the retained path.
+    pub async fn act_employee_request_with_context<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        request_id: String,
+        body: ActEmployeeRequestInput,
+        key: CommandKey,
+    ) -> Result<(CommandJson, serde_json::Value, serde_json::Value), Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        if !valid_record_id(&request_id)
+            || !EMPLOYEE_REQUEST_SIMPLE_ACTIONS.contains(&body.action.as_str())
+            || body.expected_version < 1
+        {
+            return Err(BusinessError::invalid(
+                "REQUEST_ACTION_INVALID",
+                "Choose an available request action.",
+            )
+            .into());
+        }
+        let operation = format!("employee.request.{}", body.action);
+        let wire = CommandJson::from_serializable(&body)?;
+        let request = WorkflowRequest {
+            key: key.as_str().to_owned(),
+            operation,
+            record_id: request_id.clone(),
+            input: wire,
+        };
+        let clock = self.clock.clone();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                self.input(input),
+                Self::request_access(),
+                EmployeeRequestSources,
+                move |connection, current| {
+                    let clock = clock.clone();
+                    let request = request.clone();
+                    let request_id = request_id.clone();
+                    let body = body.clone();
+                    Box::pin(async move {
+                        let mut authority = RequestAuthority {
+                            current,
+                            request: &request,
+                            clock: clock.as_ref(),
+                        };
+                        let mut ids = Ids;
+                        let mut effects = ActEffects {
+                            current,
+                            clock: clock.as_ref(),
+                            id: &request_id,
+                            key: request.key.as_str(),
+                            input: &body,
+                            plan: None,
+                        };
+                        let mut ledger = PgCommandLedger::new(
+                            company_of(current),
+                            connection,
+                            &mut authority,
+                            clock.as_ref(),
+                            &mut ids,
+                        );
+                        let outcome = ledger.execute(&request, &mut effects).await?;
+                        Ok((outcome.result, crate::records::context_value(current), serde_json::json!({})))
+                    })
+                },
+            )
+            .await
+    }
+}

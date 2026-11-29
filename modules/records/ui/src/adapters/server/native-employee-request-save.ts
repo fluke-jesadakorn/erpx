@@ -142,3 +142,81 @@ export async function nativeEmployeeRequestSave(
   }
   return receipt(await response.json().catch(() => null));
 }
+
+/** Actions the Rust Records slice owns; approval/routing actions stay retained. */
+export const NATIVE_EMPLOYEE_REQUEST_ACTIONS = [
+  'comment',
+  'start',
+  'ask',
+  'reply',
+  'cancel',
+] as const;
+
+type ActInput = Readonly<{
+  action: string;
+  expectedVersion: number;
+  note?: string;
+  assetReference?: string;
+}>;
+
+/** Apply one simple employee-request action in its owner Axum route. */
+export async function nativeEmployeeRequestAct(
+  actor: WorkContext,
+  id: string,
+  input: ActInput,
+  key: string,
+  cookie: string | null,
+): Promise<Receipt> {
+  const config = configuration();
+  const holding = config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId);
+  if (!holding || !actor.authority || !actor.iam || !identifier(id)) return unavailable();
+  if (!/^[A-Za-z0-9:_.-]{8,180}$/.test(key)) return unavailable();
+  const headers: Record<string, string> = {
+    host: new URL(holding.origin).host,
+    origin: holding.origin,
+    accept: 'application/json',
+    'content-type': 'application/json',
+    'cache-control': 'no-cache',
+    'idempotency-key': key,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(actor.authority.revision),
+    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
+  };
+  if (cookie) headers.cookie = cookie;
+  if (actor.scope.kind === 'branch') headers['x-erpx-workspace-branch'] = actor.scope.branchSlug;
+  if (actor.scope.kind === 'department') {
+    if (actor.scope.branchSlug) headers['x-erpx-workspace-branch'] = actor.scope.branchSlug;
+    headers['x-erpx-workspace-department'] = actor.scope.departmentSlug;
+  }
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/requests/${encodeURIComponent(id)}/actions`,
+    config.privateBaseUrl,
+  );
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(input),
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch {
+    return unavailable();
+  }
+  if (response.status !== 200 || response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
+    if (response.status >= 400 && response.status < 500) {
+      const payload: unknown = await response.json().catch(() => null);
+      const error = record(payload) && record(payload.error) ? payload.error : undefined;
+      throw new ApiError(
+        response.status,
+        typeof error?.code === 'string' ? error.code : 'REQUEST_ACTION_INVALID',
+        typeof error?.message === 'string' ? error.message : 'The request action was rejected.',
+      );
+    }
+    return unavailable();
+  }
+  return receipt(await response.json().catch(() => null));
+}

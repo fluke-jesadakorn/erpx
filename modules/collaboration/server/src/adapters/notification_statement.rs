@@ -12,7 +12,7 @@ type Error = PgTransactionError<BusinessError>;
 const INSERT: &str = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,\
  record_id,record_version,message,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING";
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotificationStatementInput {
     #[serde(default)]

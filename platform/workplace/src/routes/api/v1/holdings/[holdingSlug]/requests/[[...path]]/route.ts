@@ -13,7 +13,7 @@ import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/ht
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
 import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
 import {listEmployeeRequests,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
-import {nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
+import {NATIVE_EMPLOYEE_REQUEST_ACTIONS,nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 export async function GET(_request: Request, context: Context) {
   try {
@@ -75,14 +75,18 @@ export async function POST(request: Request, context: Context) {
       // acceptance does not depend on a separately running jobs process.
       if (isThaiHotelAiMockEnabled(holdingSlug))
         await runRequestAi(write, env, data.proposalId);
-    } else if (path.length === 2 && path[1] === "actions")
-      data = await actOnEmployeeRequest(
-        write,
-        actor,
-        path[0],
-        requestActionSchema.parse(input),
-        key,
-      );
+    } else if (path.length === 2 && path[1] === "actions") {
+      const action = requestActionSchema.parse(input);
+      data = (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action)
+        ? await nativeEmployeeRequestAct(
+            actor,
+            path[0],
+            action,
+            key,
+            request.headers.get("cookie"),
+          )
+        : await actOnEmployeeRequest(write, actor, path[0], action, key);
+    }
     else throw new ApiError(404, "NOT_FOUND", "Request action not found.");
     return Response.json(canonicalDestinationLinks({ data }));
   } catch (e) {
