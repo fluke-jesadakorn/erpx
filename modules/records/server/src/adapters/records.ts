@@ -35,31 +35,20 @@ import type { RecordScopeSelection } from "@erpx/records-server/domain/records";
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { existsGuardSql } from './read-tail-exists-sql';
 import "server-only";
-import { z } from "zod";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { policyRead as nativePolicyRead, policyNow as nativePolicyNow } from '@erpx/identity-access-server/public/iam-read-snapshot';
-import { replayCommand as nativeReplayCommand, executeCommand as nativeExecuteCommand } from '@erpx/workflow-server/public/commands';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { createNativeRecordContextClient, nativeRecordContextConfiguration, nativeRecordContextFailure } from '../public/native-record-context';
 import { projectionColumnHeadSql } from './read-tail-r32-sql';
-import { nativeRecordsStatement } from '@erpx/records-ui/adapters/server/native-records-command';
-import { type RecordRow, updateRecordSchema, createRecordSchema, transitionSchema, addReferenceSchema } from '@erpx/records-server/domain/records';
+import { type RecordRow } from '@erpx/records-server/domain/records';
 import { createRecordsApplication, type RecordsRepository } from '@erpx/records-server/application/records';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { RecordsIdentityAccessFacts } from '@erpx/identity-access-server/public/records-records-facts';
 export type { RecordField } from '@erpx/records-server/domain/records';
 export type { WorkspaceRecord } from '@erpx/records-server/domain/records';
-export { updateRecordSchema } from '@erpx/records-server/domain/records';
-export { createRecordSchema } from '@erpx/records-server/domain/records';
-export { transitionSchema } from '@erpx/records-server/domain/records';
-export { addReferenceSchema } from '@erpx/records-server/domain/records';
-// The remaining generic record version guard.
-const recordVersionExistsSql = existsGuardSql('workspace_records', 'module_id=? AND id=? AND version=? AND archived_at IS NULL');
 // Shared owner-local workspace-record projection for list/get/page reads. The
 // spaced read head now renders through the r32 renderer; the columns argument
 // carries the original newline/indent so all three callers keep byte-identical SQL.
@@ -71,7 +60,7 @@ export const recordRowPageSql = (suffix: string) =>
 function application(provided?: SqlDatabase,actor?:WorkContext) {
     let database = provided!;
     let control: SqlDatabase;
-    const repository: RecordsRepository<SqlStatement> = { async readListRecordsResult(moduleId: string, sectionId: string, args: string[], selection: RecordScopeSelection) {
+    const repository: RecordsRepository = { async readListRecordsResult(moduleId: string, sectionId: string, args: string[], selection: RecordScopeSelection) {
             return withExpenseWorkspaceRecordRead(database,actor,async database=>{
             if(moduleId==="finance"&&actor)await requireFinanceWorkspaceHistory(database,actor);
             const scope = scopeSql(selection),basePeople=actor?await peopleSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},commerce=actor?await commerceSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},payroll=actor?await payrollSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},count=actor?await countSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},procurement=actor?await procurementSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},transfer=actor?await transferSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},projects=actor?await projectSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},quality=actor?await qualitySourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},learning=actor?await learningSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},assets=actor?await assetSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},landedCost=actor?await landedCostSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},manufacturing=actor?await manufacturingSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},talent=actor?await talentSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},legal=actor?await legalSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},crm=actor?await crmSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},marketing=actor?await marketingSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},followups=actor?await followupSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},workforce=actor?await workforceSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},benefits=actor?await benefitSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},service=actor?await serviceSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]},work=actor?await workSourceReadScope(database,actor,"records"):{where:"TRUE",args:[]};
@@ -86,15 +75,6 @@ function application(provided?: SqlDatabase,actor?:WorkContext) {
             const scope = scopeSql(selection);
             return database.prepare(recordRowSelectSql(` WHERE archived_at IS NULL AND module_id=? AND id=? AND ${scope.sql}`)).bind(moduleId, id, ...args).first<RecordRow>();
         },
-        guard3(key: string, value: "record-version", moduleId: string, id: string, version: number) { return assertion(database, key, value, recordVersionExistsSql, [moduleId, id, version]); },
-        /** Retired: creation, archive and update execute in the native Rust records command route. */
-        stageCreateRecordEffect() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records command is unavailable.'); },
-        stageArchiveRecordEffect() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records command is unavailable.'); },
-        stageUpdateRecordEffect() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records command is unavailable.'); },
-        /** Retired: transition state and history execute in the native Rust records command route. */
-        stageTransitionRecordUpdate() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records command is unavailable.'); },
-        stageTransitionRecordHistory() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records command is unavailable.'); },
-        guard9(key: string, value: "record-version", companyId: string, moduleId: string, id: string, version: number) { return assertion(database, key, value, existsGuardSql('workspace_records', 'company_id=? AND module_id=? AND id=? AND version=? AND archived_at IS NULL'), [companyId, moduleId, id, version]); },
         /** Retired: the context read family executes in the native Rust reader. */
         readRecordContextEdgesbacklinksmentionssuggestionshistory() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records context reader is unavailable.'); },
         /** Retired: the context read family executes in the native Rust reader. */
@@ -116,15 +96,11 @@ function application(provided?: SqlDatabase,actor?:WorkContext) {
         },
         readSearchReferencesPeople(...args) { return RecordsIdentityAccessOwnedFacts(control).readSearchReferencesPeople(...args); },
         readSearchReferencesAssignment(...args) { return RecordsIdentityAccessFacts(database).readSearchReferencesAssignment(...args); },
-        /** Retired: the reference-count guard executes in the native Rust records command route. */
-        readAddReferenceCount() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records reference reader is unavailable.'); },
-        /** Retired: record references execute in the native Rust records command route. */
-        stageAddReferenceEffect() { throw new NativeApiError(503,'NATIVE_RECORDS_UNAVAILABLE','The native Records command is unavailable.'); },
     };
-    return createRecordsApplication({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeExecuteCommand(database, ...args) }, prepare: async (holding) => {
+    return createRecordsApplication<SqlStatement>({ repository, clock: { now: Date.now }, prepare: async (holding) => {
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;
-        }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, prepareControl: async () => { control = (await runtimeEnv()).CONTROL_DB; }, pageRecords: async (actor, moduleId, sectionId, query) => {
+        }, production: process.env.NODE_ENV === 'production', batch: (effects: SqlStatement[]) => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, prepareControl: async () => { control = (await runtimeEnv()).CONTROL_DB; }, pageRecords: async (actor, moduleId, sectionId, query) => {
             return withExpenseWorkspaceRecordRead(database,actor,async database=>{
             if(moduleId==="finance")await requireFinanceWorkspaceHistory(database,actor);
             const scope = scopeSql(actor),basePeople=await peopleSourceReadScope(database,actor,"records"),commerce=await commerceSourceReadScope(database,actor,"records"),payroll=await payrollSourceReadScope(database,actor,"records"),count=await countSourceReadScope(database,actor,"records"),procurement=await procurementSourceReadScope(database,actor,"records"),transfer=await transferSourceReadScope(database,actor,"records"),projects=await projectSourceReadScope(database,actor,"records"),quality=await qualitySourceReadScope(database,actor,"records"),learning=await learningSourceReadScope(database,actor,"records"),assets=await assetSourceReadScope(database,actor,"records"),landedCost=await landedCostSourceReadScope(database,actor,"records"),manufacturing=await manufacturingSourceReadScope(database,actor,"records"),talent=await talentSourceReadScope(database,actor,"records"),legal=await legalSourceReadScope(database,actor,"records"),crm=await crmSourceReadScope(database,actor,"records"),marketing=await marketingSourceReadScope(database,actor,"records"),followups=await followupSourceReadScope(database,actor,"records"),workforce=await workforceSourceReadScope(database,actor,"records"),benefits=await benefitSourceReadScope(database,actor,"records"),service=await serviceSourceReadScope(database,actor,"records"),work=await workSourceReadScope(database,actor,"records");
@@ -157,7 +133,6 @@ async function invoke<Result>(run: () => Promise<Result>) {
 }
 export async function listRecords(actor: WorkContext, moduleId: string, sectionId: string) { return invoke(() => application(undefined,actor).listRecords(actor, moduleId, sectionId)); }
 export async function getRecord(actor: WorkContext, moduleId: string, id: string, provided?: SqlDatabase) { return invoke(() => application(provided,actor).getRecord(actor, moduleId, id)); }
-export async function transitionRecord(actor: WorkContext, moduleId: string, id: string, input: z.infer<typeof transitionSchema>, key: string = crypto.randomUUID()) { return invoke(() => application(undefined,actor).transitionRecord(actor, moduleId, id, input, key)); }
 /** Native context for a Records-owned workspace record. Never falls back to TS SQL. */
 export async function recordContext(actor: WorkContext, moduleId: string, id: string) {
     if (!actor.authority || !actor.iam)
@@ -194,7 +169,6 @@ export async function recordContext(actor: WorkContext, moduleId: string, id: st
     }
 }
 export async function searchReferences(actor: WorkContext, query: string) { return invoke(() => application(undefined,actor).searchReferences(actor, query)); }
-export async function addReference(actor: WorkContext, moduleId: string, id: string, input: z.infer<typeof addReferenceSchema>, key = crypto.randomUUID()) { return invoke(() => application(undefined,actor).addReference(actor, moduleId, id, input, key)); }
 export async function recordsPage(actor: WorkContext, moduleId: string, sectionId: string, query: {
     q?: string;
     cursor?: string;
