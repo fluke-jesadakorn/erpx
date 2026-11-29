@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16730,
+    "revision": 16733,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal4",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T15:43:37.662Z",
-      "heartbeatAt": "2026-11-29T16:05:26.210Z",
-      "expiresAt": "2026-11-29T16:35:26.210Z",
+      "heartbeatAt": "2026-11-29T16:33:04.083Z",
+      "expiresAt": "2026-11-29T17:03:04.083Z",
       "generation": 235,
       "tokenHash": "8d64053d18cb4144ea7de2bb39a793576e9fd4c2e7dbac2b67de0780a314e675"
     },
@@ -229686,8 +229686,8 @@
           "runId": "run-20261129-leadfinal4",
           "agentId": "opencode-worker-ai",
           "claimedAt": "2026-11-29T16:10:08.220Z",
-          "heartbeatAt": "2026-11-29T16:10:08.220Z",
-          "expiresAt": "2026-11-29T16:40:08.220Z",
+          "heartbeatAt": "2026-11-29T16:33:04.083Z",
+          "expiresAt": "2026-11-29T17:03:04.083Z",
           "generation": 235
         },
         "baseSha": null,
@@ -229710,12 +229710,41 @@
             "sourceSha": "ad6528440c6d5f3638f4b6a2698a6228b0f55c3c",
             "command": "bun run structure:check",
             "result": "passed"
+          },
+          {
+            "sourceSha": "86214cc023e0f46ad515f10518dd1bd50d289707",
+            "command": "cargo test -p erpx-platform-composition --test records_request_ai_queue_status_postgres --features existing-business",
+            "result": "passed",
+            "detail": "5/5 HTTP envelope, fail-closed auth, queue/status parity, simulation drain to ready"
+          },
+          {
+            "sourceSha": "86214cc023e0f46ad515f10518dd1bd50d289707",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "9/9"
+          },
+          {
+            "sourceSha": "86214cc023e0f46ad515f10518dd1bd50d289707",
+            "command": "cargo test -p erpx-platform-composition --test records_write_postgres --features existing-business",
+            "result": "passed",
+            "detail": "7/7"
+          },
+          {
+            "sourceSha": "86214cc023e0f46ad515f10518dd1bd50d289707",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "86214cc023e0f46ad515f10518dd1bd50d289707",
+            "command": "bun run structure:check",
+            "result": "passed"
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Queue/status core is at ad6528440. Mount routes and wire the native drain job, then switch the Next AI branches and delete the TS AI application. Real mode needs an HTTP client and quota/feature ports."
+        "nextAction": "Route is native at 86214cc02. Remaining: native jobs drain entrypoint, then delete the TS AI application and its tests."
       },
       {
         "id": "migrate.records.employee-request-attachments",
@@ -229778,6 +229807,37 @@
         "blocker": "TS save/act application is still imported by 49 files (fixtures, integration tests, legal/commerce/work-projection adapters). Removing it requires moving those consumers to the native harness or retiring them.",
         "handoff": null,
         "nextAction": "After attachments/list/detail/AI are native, move the 49 importers off the TS employee-request application, then delete application/adapters/public files and their source-text tests."
+      },
+      {
+        "id": "migrate.records.request-ai-drain-job",
+        "owner": "records",
+        "title": "Native request-AI drain job",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/runtime/server/src/adapters/runtime/jobs.ts",
+          "modules/workflow/server/src/adapters/job-projector.ts",
+          "platform/composition/src/records_request_ai.rs",
+          "platform/composition/src/records_request_ai_provider.rs",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:records-ai-drain",
+          "owner:workflow"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": "The durable jobs runtime still imports drainRequestAi from the TS records application; it has no native job entrypoint/service auth to call run_drain_job on the Holding writer.",
+        "handoff": null,
+        "nextAction": "Add a native drain entrypoint callable by the jobs runtime (or move the drain into the Rust worker), switch jobs.ts and job-projector.ts, then delete drainRequestAi and the TS AI files."
       }
     ],
     "migrationProgress": {
@@ -229800,7 +229860,7 @@
       }
     },
     "lastCoordinatorGeneration": 235,
-    "updatedAt": "2026-11-29T16:32:19.458Z",
+    "updatedAt": "2026-11-29T16:55:05.464Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
