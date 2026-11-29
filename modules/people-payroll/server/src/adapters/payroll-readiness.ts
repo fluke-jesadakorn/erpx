@@ -12,7 +12,7 @@ import { ppRd34ActivePayGroupProjection } from './pp-read-tail-r34-sources';
 import { PP_RD28_ADVANCE_REPAYMENTS_SQL, PP_RD28_CONTRACTOR_COUNT_SQL, PP_RD28_PENDING_TIME_COUNT_SQL } from './pp-read-tail-r28-sources';
 import { ppRd56EngagementGuard } from './pp-read-tail-r56-sources';
 import {ppRd64TimeEntryIdGuard} from './pp-read-tail-r64-sources';
-import { nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import { nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {activePayee} from './pp-read-tail-r53-native';
 import { payrollItemSourceRows } from './payroll-item-source-read';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead, withPayrollJobsPurchasedTransaction } from "@erpx/people-payroll-server/adapters/payroll-purchases";
@@ -28,7 +28,12 @@ import { isTransactionalSqlDatabase, type SqlDatabase, type SqlStatement } from 
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {workContextGuards,financialConstraintError} from "@erpx/workflow-server/public/command-guards";
+import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {prepareOwnerCommandStatements} from "@erpx/workflow-server/public/command-policies";
+import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
+import {createWorkflowCommandGuards,workflowActiveContext,workflowActiveGrant} from "@erpx/identity-access-server/public/workflow-command-authority";
 import { thaiEvidenceForEmployee, thaiEvidenceGuards } from "@erpx/people-payroll-server/adapters/payroll-statutory";
 import { payrollAdjustmentInputs, payrollAdjustmentSourceFresh, payrollAdjustmentGuards } from "@erpx/people-payroll-server/adapters/payroll-adjustments";
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
@@ -39,6 +44,63 @@ import { payrollScheduleSchema, payrollSubmitReviewSchema, type Schedule, type R
 import { createPayrollReadinessApplication, type PayrollReadinessRepository, type PayrollReadinessPorts } from '@erpx/people-payroll-server/application/payroll-readiness';
 export { payrollScheduleSchema, payrollSubmitReviewSchema, type PayrollBlocker } from '@erpx/people-payroll-server/domain/payroll-readiness';
 type Permits = (companyId: string, purpose: CapabilityPurpose) => Promise<boolean>;
+/**
+ * Native submit-review commit. The single allow-listed write executes through
+ * the mounted ledger-preserving people-payroll route; its envelope carries the
+ * workflow fingerprint, operation, record, result and authority so replay
+ * returns the exact application result. Every caller-unit guard asserted by
+ * `executeCommand` stays on the caller unit; no TS writer or fallback remains.
+ */
+async function nativeCommit<Result>(database: SqlDatabase,actor: WorkContext,key: string,operation: string,input: unknown,id: string,_version: number,result: Result,effects: SqlStatement[]): Promise<Result> {
+    if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key)) throw new BusinessRuleError(422,'COMMAND_KEY_REQUIRED','Use a valid Idempotency-Key for this action.');
+    const prior = await replayCommand<Result>(database,actor,key,operation,id,input);
+    if (prior) return prior;
+    const prepared = await prepareOwnerCommandStatements(database,actor,key,operation,input,id,_version,effects);
+    const writeIndex = prepared.findIndex(effect => nativePpWriteOf(effect) !== null);
+    if (writeIndex < 0 || prepared.filter(effect => nativePpWriteOf(effect) !== null).length !== 1)
+        throw new ApiError(503,'NATIVE_PEOPLE_PAYROLL_WRITE_REQUIRED','One native payroll write is required for this command.');
+    const write = nativePpWriteOf(prepared[writeIndex])!;
+    const before = prepared.slice(0,writeIndex);
+    const after = prepared.slice(writeIndex + 1);
+    const requestHash = await sha256(JSON.stringify({
+        actor: actor.userId, assignment: actor.assignmentId, role: actor.role, authority: actor.authority,
+        company: actor.companyId, branch: actor.branchId, department: actor.departmentId,
+        operation, recordId: id, input,
+    }));
+    const authority = { role: actor.role, assignmentId: actor.assignmentId, iam: actor.iam, ...actor.authority, companyId: actor.companyId, branchId: actor.branchId, departmentId: actor.departmentId };
+    const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
+    try {
+        await database.batch([
+            ...workContextGuards(database,actor,key),
+            ...iamMutationGuards(database,actor,key),
+            workflowAssignmentGuard(database,actor,key),
+            ...before,
+        ]);
+    } catch (error) { throw financialConstraintError(error) ?? error; }
+    try {
+        await nativePpCommand(actor,write.kind,write.values,key,Date.now(),{ operation,recordId: id,requestHash,result,authority });
+    } catch (error) {
+        if (['40001','40P01'].includes((error as {code?:unknown}).code as string)) throw error;
+        try {
+            if (actor.authority) {
+                const active = await workflowActiveContext(database,actor);
+                if (!active || active.revision !== actor.authority.revision || active.assignment_id !== actor.assignmentId || active.assignment_version !== actor.authority.assignmentVersion)
+                    throw new BusinessRuleError(409,'WORK_CONTEXT_CHANGED','Your work role changed. Reload and review before submitting.');
+                if (!await workflowActiveGrant(database,actor,Date.now()))
+                    throw new BusinessRuleError(409,'WORK_ROLE_UNAVAILABLE','Your selected assignment is no longer valid. Choose a work role again.');
+            }
+            const committed = await replayCommand<Result>(database,actor,key,operation,id,input);
+            if (committed) return committed;
+        } catch (inspection) {
+            if ((inspection as {code?:unknown}).code !== '25P02') throw inspection;
+        }
+        throw financialConstraintError(error) ?? error;
+    }
+    if (after.length) await database.batch(after);
+    await clearWorkflowCommandAssertions(database,key).run();
+    return result;
+}
+
 function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disabled", permits?: Permits, sourceChecks: (() => Promise<void>)[] = []): PayrollReadinessPorts<SqlStatement> {
     let database = provided!;
     const purchase = (company: string, purpose: CapabilityPurpose) => mode === "enforced" ? ppRd44PurchaseClockProbe(purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms"), packageClockSql, 'payroll_purchase_clock') : "TRUE";
@@ -291,7 +353,7 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
         stageDrainPayrollScheduledPreviewsEffect(value: string, value2: number, id: string) {
             return nativePpStatement('pp_payroll_readiness_stmt_6').bind(value, value2, id).run();
         } };
-    return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, thaiEvidence: (...args) => fromNative(() => thaiEvidenceForEmployee(database, ...args)), thaiGuards: (...args) => thaiEvidenceGuards(database, ...args), adjustmentInputs: (run) => fromNative(() => payrollAdjustmentInputs(database, run)), adjustmentFresh: run => fromNative(() => payrollAdjustmentSourceFresh(database, run)), adjustmentGuards: (...args) => payrollAdjustmentGuards(database, ...args), calculate: (...args) => calculatePayrollItemForSystem(database, ...args), transactional: provided ? isTransactionalSqlDatabase(provided) : false, transaction: run => {
+    return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativeCommit(database, ...args) }, thaiEvidence: (...args) => fromNative(() => thaiEvidenceForEmployee(database, ...args)), thaiGuards: (...args) => thaiEvidenceGuards(database, ...args), adjustmentInputs: (run) => fromNative(() => payrollAdjustmentInputs(database, run)), adjustmentFresh: run => fromNative(() => payrollAdjustmentSourceFresh(database, run)), adjustmentGuards: (...args) => payrollAdjustmentGuards(database, ...args), calculate: (...args) => calculatePayrollItemForSystem(database, ...args), transactional: provided ? isTransactionalSqlDatabase(provided) : false, transaction: run => {
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('PAYROLL_TRANSACTION_REQUIRED');
             if (mode === "disabled") return database.transaction(tx => run(context(tx)));

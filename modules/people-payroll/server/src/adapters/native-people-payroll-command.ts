@@ -33,6 +33,31 @@ export type NativePeoplePayrollResult = Readonly<{
   kind: string;
 }>;
 
+/** Workflow-compatible receipt envelope carried by one native write. The kind
+ * still selects the owner SQL; these fields only supply replay identity. */
+export type NativePpReceiptEnvelope = Readonly<{
+  operation: string;
+  recordId: string;
+  requestHash: string;
+  result: unknown;
+  authority: Record<string, unknown>;
+}>;
+
+const nativeWrite = Symbol("nativePpWrite");
+export type NativePpWrite = Readonly<{ kind: string; values: unknown[] }>;
+
+/** Identify the single owner-native write inside a prepared effect list. */
+export function nativePpWriteOf(value: unknown): NativePpWrite | null {
+  if (!value || typeof value !== "object") return null;
+  const marker = (value as Record<PropertyKey, unknown>)[nativeWrite];
+  if (!marker || typeof marker !== "object") return null;
+  const kind = (marker as { kind?: unknown }).kind;
+  const values = (marker as { values?: unknown }).values;
+  return typeof kind === "string" && Array.isArray(values)
+    ? { kind, values: values.slice() }
+    : null;
+}
+
 const unavailable = (): never => {
   throw new ApiError(503, 'NATIVE_PEOPLE_PAYROLL_UNAVAILABLE', 'The native people-payroll service is unavailable.');
 };
@@ -136,13 +161,35 @@ export function nativePeoplePayrollAvailable(): boolean {
   return process.env.ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG !== undefined;
 }
 
-/** Execute one command through the private axum route in a browser WorkContext. */
+function receiptFields(receipt: NativePpReceiptEnvelope): Record<string, unknown> {
+  if (
+    !/^[A-Za-z0-9_.-]{1,180}$/.test(receipt.operation) ||
+    typeof receipt.recordId !== 'string' || receipt.recordId.length < 1 || receipt.recordId.length > 200 ||
+    /\x00|[\x00-\x1f]/.test(receipt.recordId) ||
+    !/^[0-9a-f]{64}$/.test(receipt.requestHash) ||
+    !record(receipt.authority) ||
+    new TextEncoder().encode(JSON.stringify(receipt.result)).length > 64 * 1024 ||
+    new TextEncoder().encode(JSON.stringify(receipt.authority)).length > 16 * 1024
+  )
+    return unavailable();
+  return {
+    operation: receipt.operation,
+    recordId: receipt.recordId,
+    requestHash: receipt.requestHash,
+    result: receipt.result,
+    authority: receipt.authority,
+  };
+}
+
+/** Execute one command through the private axum route in a browser WorkContext.
+ * An optional workflow receipt envelope preserves replay identity and result. */
 export async function nativePpCommand(
   actor: WorkContext,
   kind: string,
   values: unknown[],
   key = keyFor(kind, values),
   now = Date.now(),
+  receipt?: NativePpReceiptEnvelope,
 ): Promise<NativePeoplePayrollResult> {
   const config = configuration();
   const holding = config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId);
@@ -156,7 +203,8 @@ export async function nativePpCommand(
     headers['x-erpx-context-assignment-version'] = String(actor.authority.assignmentVersion);
   }
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/native-command`, config.privateBaseUrl);
-  return post(url, headers, JSON.stringify({ kind, values, now }), config.timeoutMs);
+  const body = { kind, values, now, ...(receipt ? receiptFields(receipt) : {}) };
+  return post(url, headers, JSON.stringify(body), config.timeoutMs);
 }
 
 /** Company-keyed system variant for workers holding no browser WorkContext. */
@@ -242,5 +290,6 @@ export function nativePpStatement(kind: string, context: ShmContext = {}): SqlSt
       return result.results as T[];
     },
   };
+  Object.defineProperty(statement, nativeWrite, { value: { kind, values: bound } });
   return statement;
 }

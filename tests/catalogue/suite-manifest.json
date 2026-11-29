@@ -93889,6 +93889,7 @@
       "files": [
         "tests/unit/people_payroll/native-pay-group-options.test.ts",
         "tests/unit/people_payroll/native-people-list.test.ts",
+        "tests/unit/people_payroll/native-submit-review-command.test.ts",
         "tests/unit/people_payroll/payroll-accounting.test.ts"
       ],
       "fixture": "none",
