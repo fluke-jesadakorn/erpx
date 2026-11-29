@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16806,
+    "revision": 16808,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230726,6 +230726,44 @@
           "nextAction": "Foundation committed at 5afda2bcb: owner contract + real reqwest transport. Next: expose minimal Agent governance/provider/quota ports, implement native options/prepare and PG test, switch route, delete TS files."
         },
         "nextAction": "Expose the minimal Agent governance/provider/quota ports, implement native options/prepare with the reqwest transport, add PG/authority tests, switch the route, delete the TS files and the last operations executeCommand site."
+      },
+      {
+        "id": "migrate.legal.finance-prepare-native",
+        "owner": "legal",
+        "title": "Native legal finance.prepare with Records draft",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/records_command.rs",
+          "platform/composition/src/legal.rs",
+          "modules/legal/server/src",
+          "modules/legal/ui/src",
+          "tests/integration/legal",
+          "tests/unit/legal"
+        ],
+        "resources": [
+          "lane:legal-finance-prepare"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-legal-finance",
+          "claimedAt": "2026-11-29T20:13:53.811Z",
+          "heartbeatAt": "2026-11-29T20:13:53.811Z",
+          "expiresAt": "2026-11-29T20:43:53.811Z",
+          "generation": 238
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Extract the Records in-unit create_draft port, implement native Legal finance.prepare in one serializable unit with the legal item update and outer ledger, switch the native legal client/route, then remove the TS saveEmployeeRequest caller."
       }
     ],
     "migrationProgress": {
@@ -230734,11 +230772,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2492,
+      "totalPackets": 2493,
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 1,
+        "in_progress": 2,
         "ready_for_integration": 161,
         "integrating": 0,
         "migrated": 381,
@@ -230748,7 +230786,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:08:10.689Z",
+    "updatedAt": "2026-11-29T20:13:53.815Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
