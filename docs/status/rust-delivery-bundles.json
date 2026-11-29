@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16754,
+    "revision": 16757,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal5",
+      "runId": "run-20261129-leadfinal6",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-29T17:14:16.613Z",
-      "heartbeatAt": "2026-11-29T17:24:42.111Z",
-      "expiresAt": "2026-11-29T17:54:42.111Z",
-      "generation": 236,
-      "tokenHash": "a7c16947fc7bd35162008d78aadc3f8227c67551f106f57d2815a30146554c20"
+      "startedAt": "2026-11-29T18:10:51.470Z",
+      "heartbeatAt": "2026-11-29T18:10:51.470Z",
+      "expiresAt": "2026-11-29T18:40:51.472Z",
+      "generation": 237,
+      "tokenHash": "76bab75c4bb83c233dfe70633ef643c0a8e13bdd9421594c81eb3a1f105a278f"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -230107,23 +230107,53 @@
         "resources": [
           "lane:operations-handover-ack-pms"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal5",
-          "agentId": "opencode-worker-handover-pms",
-          "claimedAt": "2026-11-29T17:51:54.589Z",
-          "heartbeatAt": "2026-11-29T17:51:54.589Z",
-          "expiresAt": "2026-11-29T18:21:54.589Z",
-          "generation": 236
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "done",
+        "claim": null,
+        "baseSha": "00b1c26ae33bdce5bfcae28bbaa357942a8abc40",
+        "implementedCommit": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+        "lastPushedSha": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+        "checks": [
+          {
+            "sourceSha": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "operations 3 -> 2 sites, TOTAL 198 -> 197"
+          },
+          {
+            "sourceSha": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+            "command": "bun scripts/testing/test.ts tests/unit/pms/pms-application.test.ts",
+            "result": "passed",
+            "detail": "129/129"
+          },
+          {
+            "sourceSha": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+            "command": "cargo test -p erpx-platform-composition --test native_handover_ack_postgres --features existing-business",
+            "result": "passed",
+            "detail": "1/1"
+          },
+          {
+            "sourceSha": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "detail": "85/85"
+          },
+          {
+            "sourceSha": "6bcc0679b91af2c7bf44f952d96829b44b754996",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "nextAction": "Worker switches PMS home to the native helper and removes the TS writer after tests migrate."
+        "handoff": {
+          "runId": "run-20261129-leadfinal5",
+          "agentId": "opencode-worker-handover-pms",
+          "at": "2026-11-29T18:10:51.470Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed 6bcc0679b (PMS native handover ACK); expired generation 236 lease, WIP preserved",
+          "nextAction": "Worker switches PMS home to the native helper and removes the TS writer after tests migrate."
+        },
+        "nextAction": "Operations remaining: staff-settings writes and guided intake. Records remaining: employee-request write app + importers."
       }
     ],
     "migrationProgress": {
@@ -230145,8 +230175,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 236,
-    "updatedAt": "2026-11-29T17:51:54.593Z",
+    "lastCoordinatorGeneration": 237,
+    "updatedAt": "2026-11-29T18:10:57.729Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -230154,10 +230184,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal4",
-      "runId": "run-20261129-leadfinal5",
-      "at": "2026-11-29T17:14:16.615Z",
-      "reason": "Recovered after verifying pushed 4d930ede0 (native request-AI drain worker); expired generation 235 lease, WIP preserved",
+      "previousRunId": "run-20261129-leadfinal5",
+      "runId": "run-20261129-leadfinal6",
+      "at": "2026-11-29T18:10:51.472Z",
+      "reason": "Recovered after verifying pushed 6bcc0679b (PMS native handover ACK); expired generation 236 lease, WIP preserved",
       "wipReviewed": true,
       "previousRunStopped": true
     },
