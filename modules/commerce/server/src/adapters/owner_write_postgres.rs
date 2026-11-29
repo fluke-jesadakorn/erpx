@@ -169,13 +169,16 @@ impl<'c> PgOwnerWrite<'c> {
         Ok(())
     }
     async fn insert_ledger(&mut self, entry: &LedgerEntry<'_>) -> Result<(), Error> {
-        let authority = serde_json::json!({"companyId": &self.company});
+        let authority = entry
+            .authority
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({"companyId": &self.company}));
         let changed = sqlx::query(
             "INSERT INTO command_receipts\
              (command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
              VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO NOTHING",
         )
-        .bind(format!("owner-write:{}", entry.key)).bind(entry.operation).bind(entry.actor_id)
+        .bind(&entry.command_id).bind(entry.operation).bind(entry.actor_id)
         .bind(entry.request_hash).bind(entry.record_id).bind(entry.result).bind(entry.now).bind(&authority)
         .execute(&mut *self.connection).await?.rows_affected();
         if changed != 1 {

@@ -14,6 +14,13 @@ pub struct OwnerWrite {
     pub values: Vec<Value>,
     pub record_type: &'static str,
     pub record_id: String,
+    /// Optional workflow-compatible envelope; when present the command uses
+    /// the caller's operation/fingerprint/result/authority instead of the
+    /// generic owner-write identity.
+    pub operation: Option<String>,
+    pub request_hash: Option<String>,
+    pub result: Option<Value>,
+    pub authority: Option<Value>,
 }
 
 /// Closed owner kind -> (SQL discriminator, arity, record type).
@@ -75,12 +82,49 @@ pub fn parse_owner_write(raw: &Value) -> Result<OwnerWrite, BusinessError> {
         Some(Value::String(value)) if !value.is_empty() && value.len() <= 200 => value.clone(),
         _ => return Err(invalid()),
     };
+    let operation = match raw.get("operation") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value))
+            if !value.is_empty()
+                && value.len() <= 180
+                && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')) =>
+        {
+            Some(value.clone())
+        }
+        Some(_) => return Err(invalid()),
+    };
+    let request_hash = match raw.get("requestHash") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value))
+            if value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            Some(value.clone())
+        }
+        Some(_) => return Err(invalid()),
+    };
+    let result = match raw.get("result") {
+        None | Some(Value::Null) => None,
+        Some(value) if value.to_string().len() <= 64 * 1024 => Some(value.clone()),
+        Some(_) => return Err(invalid()),
+    };
+    let authority = match raw.get("authority") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(_)) if raw.get("authority").map(|v| v.to_string().len()).unwrap_or(0) <= 16 * 1024 =>
+        {
+            Some(raw.get("authority").cloned().unwrap_or(Value::Null))
+        }
+        Some(_) => return Err(invalid()),
+    };
     let _ = key;
     Ok(OwnerWrite {
         kind: key,
         values,
         record_type,
         record_id,
+        operation,
+        request_hash,
+        result,
+        authority,
     })
 }
 

@@ -18,12 +18,14 @@ pub struct StoredReceipt {
 #[derive(Clone, Debug)]
 pub struct LedgerEntry<'a> {
     pub key: &'a str,
+    pub command_id: String,
     pub operation: &'a str,
     pub record_type: &'static str,
     pub record_id: &'a str,
     pub actor_id: &'a str,
     pub request_hash: &'a str,
     pub result: &'a Value,
+    pub authority: Option<&'a Value>,
     pub now: i64,
 }
 
@@ -65,9 +67,11 @@ pub async fn execute_owner_write<R: OwnerWriteRepository>(
     let key = command_key(key).map_err(R::Error::from)?;
     let write = parse_owner_write(raw).map_err(R::Error::from)?;
     repository.lock_command(key.as_str()).await?;
-    let request_hash = repository
-        .request_hash(&identity(OWNER_WRITE_OPERATION, actor_id, raw))
-        .await?;
+    let operation = write.operation.as_deref().unwrap_or(OWNER_WRITE_OPERATION);
+    let request_hash = match write.request_hash.as_deref() {
+        Some(hash) => hash.to_owned(),
+        None => repository.request_hash(&identity(operation, actor_id, raw)).await?,
+    };
     if let Some(receipt) = repository.receipt(key.as_str()).await? {
         if receipt.request_hash != request_hash {
             return Err(BusinessError::new(
@@ -87,16 +91,26 @@ pub async fn execute_owner_write<R: OwnerWriteRepository>(
             .into()),
         };
     }
-    let result = serde_json::json!({ "id": write.record_id, "kind": write.kind });
+    let result = write
+        .result
+        .clone()
+        .unwrap_or_else(|| serde_json::json!({ "id": write.record_id, "kind": write.kind }));
+    let command_id = if write.operation.is_some() {
+        key.as_str().to_owned()
+    } else {
+        format!("owner-write:{}", key.as_str())
+    };
     repository
         .ledger(&LedgerEntry {
             key: key.as_str(),
-            operation: OWNER_WRITE_OPERATION,
+            command_id,
+            operation,
             record_type: write.record_type,
             record_id: &write.record_id,
             actor_id,
             request_hash: &request_hash,
             result: &result,
+            authority: write.authority.as_ref(),
             now: now.get(),
         })
         .await?;
