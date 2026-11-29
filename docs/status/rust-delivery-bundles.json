@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16816,
+    "revision": 16819,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T20:14:14.752Z",
-      "expiresAt": "2026-11-29T20:44:14.752Z",
+      "heartbeatAt": "2026-11-29T20:18:41.069Z",
+      "expiresAt": "2026-11-29T20:48:41.069Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230745,8 +230745,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-legal-finance",
           "claimedAt": "2026-11-29T20:13:53.811Z",
-          "heartbeatAt": "2026-11-29T20:14:14.752Z",
-          "expiresAt": "2026-11-29T20:44:14.752Z",
+          "heartbeatAt": "2026-11-29T20:18:41.069Z",
+          "expiresAt": "2026-11-29T20:48:41.069Z",
           "generation": 238
         },
         "baseSha": null,
@@ -230782,8 +230782,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-ports.guided-intake.agent",
           "claimedAt": "2026-11-29T20:18:10.696Z",
-          "heartbeatAt": "2026-11-29T20:18:10.696Z",
-          "expiresAt": "2026-11-29T20:48:10.696Z",
+          "heartbeatAt": "2026-11-29T20:18:41.069Z",
+          "expiresAt": "2026-11-29T20:48:41.069Z",
           "generation": 238
         },
         "baseSha": null,
@@ -230820,8 +230820,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-ports.guided-intake.identity-workflow",
           "claimedAt": "2026-11-29T20:17:55.459Z",
-          "heartbeatAt": "2026-11-29T20:17:55.459Z",
-          "expiresAt": "2026-11-29T20:47:55.459Z",
+          "heartbeatAt": "2026-11-29T20:18:41.069Z",
+          "expiresAt": "2026-11-29T20:48:41.069Z",
           "generation": 238
         },
         "baseSha": null,
@@ -230851,23 +230851,40 @@
           "lane:guided-intake-work-projection-ports",
           "owner:work_projection"
         ],
-        "status": "in_progress",
-        "claim": {
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "0c66a0e79532e02c2b063896c6d264fa057be034",
+        "implementedCommit": "5fc12dc9ed4bac995ae56450bd43a714be69a575",
+        "lastPushedSha": "5fc12dc9ed4bac995ae56450bd43a714be69a575",
+        "checks": [
+          {
+            "sourceSha": "5fc12dc9ed4bac995ae56450bd43a714be69a575",
+            "command": "cargo check -p erpx-work-projection-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "5fc12dc9ed4bac995ae56450bd43a714be69a575",
+            "command": "cargo test -p erpx-work-projection-server --lib guided_intake",
+            "result": "passed",
+            "detail": "4/4 scope, encoding, href and gate tests"
+          },
+          {
+            "sourceSha": "5fc12dc9ed4bac995ae56450bd43a714be69a575",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": "released with work preserved",
+        "handoff": {
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-ports.guided-intake.work-projection",
-          "claimedAt": "2026-11-29T20:18:11.025Z",
-          "heartbeatAt": "2026-11-29T20:18:11.025Z",
-          "expiresAt": "2026-11-29T20:48:11.025Z",
-          "generation": 238
+          "at": "2026-11-29T20:25:29.728Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Lead binds read_guided_intake_capabilities and guided_intake_hrefs into the guided-intake runtime after the Agent and Identity/Workflow ports land."
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "nextAction": "Expose native work-capability creation facts and the exact workspaceBase/self-service href derivation used by guided-intake actions."
+        "nextAction": "Lead binds read_guided_intake_capabilities and guided_intake_hrefs into the guided-intake runtime after the Agent and Identity/Workflow ports land."
       }
     ],
     "migrationProgress": {
@@ -230880,8 +230897,8 @@
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 4,
-        "ready_for_integration": 161,
+        "in_progress": 3,
+        "ready_for_integration": 162,
         "integrating": 0,
         "migrated": 381,
         "blocked": 1933,
@@ -230890,7 +230907,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:18:11.029Z",
+    "updatedAt": "2026-11-29T20:25:29.732Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
