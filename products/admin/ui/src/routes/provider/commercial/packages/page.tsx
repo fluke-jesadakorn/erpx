@@ -15,6 +15,7 @@ import { ProductNavigationBoundary } from "@erpx/platform-workplace/components/p
 import { ProductBrand } from "@erpx/brand-ui/components/product-brand";
 import { PageContent, Stack, InlineNotice } from "@erpx/platform-ui/components/foundation";
 import { CompanyPackageManager } from "@erpx/commercial-ui/components/company-package-manager";
+import type { NativeServicePackageOverview } from "@erpx/platform-contracts/commercial-service";
 import styles from "@erpx/platform-workplace/components/product-shell.module.css";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export default async function CompanyPackagesPage({searchParams}:{searchParams:P
   const overview=current?.overview,roleLabel=current?.context.choices.find(choice=>choice.id===current?.context.selectedId)?.label;
   const requestedCompany=typeof query.companyId==="string"?query.companyId:undefined,requestedHolding=typeof query.holdingId==="string"?query.holdingId:undefined;
   const selectedCompany=overview?.companies.find(company=>(!requestedCompany||company.id===requestedCompany)&&(!requestedHolding||company.holdingId===requestedHolding))??overview?.companies[0];
-  let initialSnapshot:Awaited<ReturnType<typeof providerCompanyPackageOverview>>|undefined,packagesUnavailable=false;
+  let initialSnapshot:NativeServicePackageOverview|undefined,packagesUnavailable=false;
   if(selectedCompany){try{initialSnapshot=await providerCompanyPackageOverview(selectedCompany.holdingId,selectedCompany.id);}catch(error){if(error instanceof ApiError&&error.code==="NATIVE_COMMERCIAL_UNAVAILABLE")packagesUnavailable=true;else throw error;}}
   return <ProductNavigationBoundary language={language}><div className={styles.shell}>
     <header className={styles.header}><AppsHomeLink className={styles.brand}><ProductBrand appearance="standard" variant="symbol" className={styles.mark} /><strong>ERPX Administration</strong></AppsHomeLink>
