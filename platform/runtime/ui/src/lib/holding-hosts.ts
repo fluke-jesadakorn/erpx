@@ -24,3 +24,14 @@ export function parseHoldingRoute(holdingSlug: string, pathname: string) { retur
 export function holdingUiUrl(value: string, company?: string) { return hosts.holdingUiUrl(value, company, originProfile(), companyAddressRouting(/^\/holdings\/([^/]+)/.exec(new URL(value,'https://owner.invalid').pathname)?.[1]??'')); }
 export function holdingPublicUiUrl(value: string) { return hosts.holdingPublicUiUrl(value, originProfile()); }
 export function holdingFrontUiUrl(value: string, app: 'pos'|'pms') { return hosts.holdingFrontUiUrl(value, app, originProfile(), companyAddressRouting(/^\/(?:front\/)?([^/]+)/.exec(new URL(value,'https://owner.invalid').pathname)?.[1]??'')); }
+
+/** A Holding login must return to its public app path, rather than the
+ * standalone Front address used by the internal page rewrite. */
+export function frontSignInReturnPath(next: string, app: 'pos' | 'pms', host: string | null) {
+  const holding = holdingHostForHost(host);
+  if (!holding) return next;
+  const mapped = holdingFrontUiUrl(next, app);
+  if (!mapped) return next;
+  const target = new URL(mapped);
+  return target.host === host ? target.pathname + target.search + target.hash : next;
+}
