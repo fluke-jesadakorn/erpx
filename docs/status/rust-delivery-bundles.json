@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16808,
+    "revision": 16813,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T19:56:43.403Z",
-      "expiresAt": "2026-11-29T20:26:43.403Z",
+      "heartbeatAt": "2026-11-29T20:14:14.752Z",
+      "expiresAt": "2026-11-29T20:44:14.752Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230684,8 +230684,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-guided-intake-2",
           "claimedAt": "2026-11-29T20:08:10.685Z",
-          "heartbeatAt": "2026-11-29T20:08:10.685Z",
-          "expiresAt": "2026-11-29T20:38:10.685Z",
+          "heartbeatAt": "2026-11-29T20:14:14.752Z",
+          "expiresAt": "2026-11-29T20:44:14.752Z",
           "generation": 238
         },
         "baseSha": "5afda2bcb27f768095b81604eca66edf2e857b3d",
@@ -230752,8 +230752,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-legal-finance",
           "claimedAt": "2026-11-29T20:13:53.811Z",
-          "heartbeatAt": "2026-11-29T20:13:53.811Z",
-          "expiresAt": "2026-11-29T20:43:53.811Z",
+          "heartbeatAt": "2026-11-29T20:14:14.752Z",
+          "expiresAt": "2026-11-29T20:44:14.752Z",
           "generation": 238
         },
         "baseSha": null,
@@ -230764,6 +230764,103 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Extract the Records in-unit create_draft port, implement native Legal finance.prepare in one serializable unit with the legal item update and outer ledger, switch the native legal client/route, then remove the TS saveEmployeeRequest caller."
+      },
+      {
+        "id": "ports.guided-intake.agent",
+        "owner": "agent",
+        "title": "Agent governance/provider ports for guided intake",
+        "goalId": "G3",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/agent/server/src",
+          "modules/collaboration/server/src",
+          "tests/integration/agent",
+          "tests/unit/agent"
+        ],
+        "resources": [
+          "lane:guided-intake-agent-ports",
+          "owner:agent"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Expose native Agent governance context/session, DB-backed validation/guards, invocation recording, rate/quota and provider resolve/snapshot/usage ports; expose the Collaboration monthly quota predicate."
+      },
+      {
+        "id": "ports.guided-intake.identity-workflow",
+        "owner": "identity_access",
+        "title": "Identity and Workflow guard ports for guided intake",
+        "goalId": "G3",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src",
+          "modules/workflow/server/src",
+          "tests/integration/identity_access",
+          "tests/unit/identity-access",
+          "tests/unit/workflow"
+        ],
+        "resources": [
+          "lane:guided-intake-identity-workflow-ports",
+          "owner:identity_access"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-ports.guided-intake.identity-workflow",
+          "claimedAt": "2026-11-29T20:17:55.459Z",
+          "heartbeatAt": "2026-11-29T20:17:55.459Z",
+          "expiresAt": "2026-11-29T20:47:55.459Z",
+          "generation": 238
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Expose workContextGuards, iamMutationGuards and clearAgentBootstrapAssertion as native connection-scoped guard ports with the retained SQL."
+      },
+      {
+        "id": "ports.guided-intake.work-projection",
+        "owner": "work_projection",
+        "title": "Work capability and href ports for guided intake",
+        "goalId": "G3",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/work-projection/server/src",
+          "modules/work-projection/ui/src/lib",
+          "tests/integration/work_projection"
+        ],
+        "resources": [
+          "lane:guided-intake-work-projection-ports",
+          "owner:work_projection"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Expose native work-capability creation facts and the exact workspaceBase/self-service href derivation used by guided-intake actions."
       }
     ],
     "migrationProgress": {
@@ -230772,11 +230869,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2493,
+      "totalPackets": 2496,
       "migratedPackets": 381,
       "statusCounts": {
-        "pending": 15,
-        "in_progress": 2,
+        "pending": 17,
+        "in_progress": 3,
         "ready_for_integration": 161,
         "integrating": 0,
         "migrated": 381,
@@ -230786,7 +230883,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:13:53.815Z",
+    "updatedAt": "2026-11-29T20:17:55.816Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
