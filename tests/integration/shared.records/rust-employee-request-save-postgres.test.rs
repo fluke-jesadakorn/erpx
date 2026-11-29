@@ -926,3 +926,108 @@ async fn overrides_department_steps_for_superiors() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn submits_purchase_requests_through_the_expense_route() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(
+            "INSERT INTO staff_levels(id,company_id,code,name,rank,active,version,created_at,updated_at,level_number) \
+             VALUES('level-1','company','L1','Executive',1,1,1,0,0,1),('level-2','company','L2','Manager',2,1,1,0,0,2),('level-3','company','L3','Staff',3,1,1,0,0,3) ON CONFLICT DO NOTHING;\
+             INSERT INTO organization_positions(id,company_id,branch_id,department_id,title,level_id,is_ceo,active,version,created_by,created_at,updated_at) \
+             VALUES('pos-req','company','branch','dept','Requester','level-3',0,1,1,'fixture-a',0,0),\
+                   ('pos-prep','company','branch','dept','Preparer','level-3',0,1,1,'fixture-a',0,0),\
+                   ('pos-head','company','branch','dept','Head','level-2',0,1,1,'fixture-a',0,0),\
+                   ('pos-ceo','company',NULL,NULL,'CEO','level-1',1,1,1,'fixture-a',0,0),\
+                   ('pos-payer','company','branch','dept','Treasury','level-2',0,1,1,'fixture-a',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) \
+             VALUES('person-a','fixture-a','company','Fixture A','TH','active',1,'fixture-a',0,0),\
+                   ('person-b','fixture-b','company','Fixture B','TH','active',1,'fixture-a',0,0),\
+                   ('person-head','head-user','company','Head Person','TH','active',1,'fixture-a',0,0),\
+                   ('person-rev','reviewer-user','company','Reviewer Person','TH','active',1,'fixture-a',0,0),\
+                   ('person-pay','payer-user','company','Payer Person','TH','active',1,'fixture-a',0,0) ON CONFLICT DO NOTHING;\
+             DELETE FROM hr_engagements WHERE id IN ('engagement-a','engagement-b','engagement-head','engagement-rev','engagement-pay');\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,version,created_by,created_at,updated_at,level_id,manager_person_id,position_id) \
+             VALUES('engagement-a','person-a','company','branch','dept','employee','salaried','active','2020-01-01','Staff','THB',1,'fixture-a',0,0,'level-3','person-head','pos-req'),\
+                   ('engagement-b','person-b','company','branch','dept','employee','salaried','active','2020-01-01','Preparer','THB',1,'fixture-a',0,0,'level-3','person-pay','pos-prep'),\
+                   ('engagement-head','person-head','company','branch','dept','employee','salaried','active','2020-01-01','Head','THB',1,'fixture-a',0,0,'level-2','person-rev','pos-head'),\
+                   ('engagement-rev','person-rev','company',NULL,NULL,'employee','salaried','active','2020-01-01','CEO','THB',1,'fixture-a',0,0,'level-1',NULL,'pos-ceo'),\
+                   ('engagement-pay','person-pay','company','branch','dept','employee','salaried','active','2020-01-01','Treasury','THB',1,'fixture-a',0,0,'level-2','person-rev','pos-payer');\
+             INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) \
+             VALUES('*','custom_preparer','Synthetic preparer',false,1,'active'),\
+                   ('*','custom_reviewer','Synthetic reviewer',false,1,'active'),\
+                   ('*','custom_payer','Synthetic payer',false,1,'active') ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) \
+             VALUES('*','custom_records_writer',2,'[\"records.read\",\"workflow.people_manager\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
+                   ('*','custom_preparer',1,'[\"records.read\",\"workflow.finance_preparer\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
+                   ('*','custom_reviewer',1,'[\"records.read\",\"workflow.finance_approver\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
+                   ('*','custom_payer',1,'[\"records.read\",\"workflow.treasury\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             UPDATE iam_roles SET published_revision=2 WHERE id='custom_records_writer';\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) \
+             VALUES('assignment-head','head-user','custom_records_writer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+                   ('assignment-pay','payer-user','custom_payer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+                   ('assignment-rev','reviewer-user','custom_reviewer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL) ON CONFLICT DO NOTHING;\
+             UPDATE assignments SET role='custom_preparer',valid_from=0,valid_until=4102444800000 WHERE user_id='fixture-b' AND company_id='company';\
+             INSERT INTO authority_seats(company_id,kind,scope_id,version,person_id,effective_at) \
+             VALUES('company','head','dept',1,'person-head',0) \
+             ON CONFLICT(company_id,kind,scope_id) DO UPDATE SET person_id=excluded.person_id,effective_at=excluded.effective_at;",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        for id in ["request-purchase", "request-purchase-blocked"] {
+            sqlx::query("INSERT INTO employee_requests(id,company_id,branch_id,department_id,kind,category,title,description,location,impact,items_json,currency,state,requester_user_id,created_by,version,evidence_version,created_at,updated_at) VALUES($1,'company','branch','dept','purchase','supplies','Buy supplies','Order the listed supplies','Office','normal','[{\"description\":\"Paper\",\"quantity\":\"2\"}]','','draft','fixture-a','fixture-a',1,1,0,0)")
+                .bind(id)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        let submit = |id: &str, command: &str| {
+            service.submit_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                id.to_owned(),
+                ActEmployeeRequestInput {
+                    action: "submit".into(),
+                    expected_version: 1,
+                    note: String::new(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: false,
+                },
+                key(command),
+            )
+        };
+        let submitted = submit("request-purchase", "purchase:submit-1").await.unwrap();
+        assert_eq!(submitted.0.as_str(), json!({"id": "request-purchase", "version": 2, "state": "awaiting_approval"}).to_string());
+        let saved: (String, String) = sqlx::query_as("SELECT approval_json,engagement_id FROM employee_requests WHERE id='request-purchase'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(saved.1, "engagement-a");
+        let approval: serde_json::Value = serde_json::from_str(&saved.0).unwrap();
+        assert_eq!(approval["pool"], json!(["head-user"]));
+        let steps = approval["route"]["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[0]["stage"], "department_approval");
+        assert_eq!(steps[1]["stage"], "accounts_review");
+        assert_eq!(steps[1]["requiredRole"], "finance_preparer");
+        assert_eq!(steps[1]["candidateUserIds"], json!(["fixture-b"]));
+        assert_eq!(steps[2]["stage"], "accounts_approval");
+        assert_eq!(steps[2]["requiredRole"], "finance_approver");
+        assert_eq!(steps[2]["candidateUserIds"], json!(["reviewer-user"]));
+        assert_eq!(steps[1]["snapshot"]["spendingPolicy"], 1);
+        assert_eq!(steps[1]["snapshot"]["requestKind"], "purchase");
+        sqlx::query("UPDATE authority_seats SET person_id=NULL WHERE company_id='company' AND kind='head' AND scope_id='dept'")
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        let blocked = submit("request-purchase-blocked", "purchase:submit-blocked").await.unwrap();
+        assert_eq!(blocked.0.as_str(), json!({"id": "request-purchase-blocked", "version": 2, "state": "blocked"}).to_string());
+        let blocked_approval: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-purchase-blocked'").fetch_one(pool.raw()).await.unwrap();
+        let blocked_approval: serde_json::Value = serde_json::from_str(&blocked_approval).unwrap();
+        assert_eq!(blocked_approval["route"]["blockedReason"], "Appoint a department head or publish an acting flow.");
+    })
+    .await;
+}

@@ -2922,6 +2922,7 @@ struct ActRequestRow {
     evidence_version: i64,
     branch_id: Option<String>,
     department_id: Option<String>,
+    engagement_id: Option<String>,
     items_json: String,
     resolution: String,
     handover_json: String,
@@ -2941,7 +2942,7 @@ async fn act_row(
 ) -> Result<Option<ActRequestRow>, Error> {
     let row = sqlx::query(
         "SELECT id,kind,state,version,title,description,location,category,\
-         needed_date,currency,evidence_version,branch_id,department_id,items_json,\
+         needed_date,currency,evidence_version,branch_id,department_id,engagement_id,items_json,\
          resolution,handover_json,routing_json,approval_json,requester_user_id,\
          created_by,team_id,assignee_user_id,purchase_order_id \
          FROM employee_requests WHERE id=$1 AND company_id=$2 FOR UPDATE",
@@ -2966,6 +2967,7 @@ async fn act_row(
             evidence_version: row.try_get("evidence_version")?,
             branch_id: row.try_get("branch_id")?,
             department_id: row.try_get("department_id")?,
+            engagement_id: row.try_get("engagement_id")?,
             items_json: row.try_get("items_json")?,
             resolution: row.try_get("resolution")?,
             handover_json: row.try_get("handover_json")?,
@@ -3731,6 +3733,7 @@ struct SubmitPlan {
     team_id: Option<String>,
     routing_json: String,
     approval_json: String,
+    engagement_id: Option<String>,
     blocked_reason: Option<String>,
     scope: RecordScope,
     recipients: Vec<String>,
@@ -3915,6 +3918,501 @@ async fn equipment_department_plan(
     }
 }
 
+fn independent_spending_team(preparers: &[String], reviewers: &[String], payers: &[String], excluded: &[String]) -> bool {
+    preparers.iter().any(|preparer| {
+        !excluded.iter().any(|id| id == preparer)
+            && reviewers.iter().any(|reviewer| {
+                reviewer != preparer
+                    && !excluded.iter().any(|id| id == reviewer)
+                    && payers.iter().any(|payer| {
+                        payer != preparer
+                            && payer != reviewer
+                            && !excluded.iter().any(|id| id == payer)
+                    })
+            })
+    })
+}
+
+async fn purchase_expense_plan(
+    connection: &mut PgConnection,
+    company: &str,
+    row: &ActRequestRow,
+    version: i64,
+) -> Result<(String, String, Option<String>, Vec<String>, String), Error> {
+    let scope_value = serde_json::json!({
+        "company_id": company,
+        "branch_id": row.branch_id,
+        "department_id": row.department_id,
+    });
+    let blocked = |reason: String| {
+        let approval = serde_json::json!({
+            "pool": [],
+            "route": {"scope": scope_value, "steps": [], "blockedReason": reason},
+            "currentStep": 0,
+            "decisions": [],
+            "version": version,
+            "evidenceVersion": row.evidence_version,
+        })
+        .to_string();
+        (approval, reason)
+    };
+    let items: Vec<serde_json::Value> = serde_json::from_str(&row.items_json)
+        .map_err(|_| BusinessError::invalid("REQUEST_INVALID", "The request items are invalid."))?;
+    let invalid_item = items.is_empty()
+        || items.iter().any(|item| {
+            let description = item
+                .get("description")
+                .and_then(|value| value.as_str())
+                .unwrap_or("")
+                .trim();
+            let quantity = item
+                .get("quantity")
+                .and_then(|value| value.as_str())
+                .and_then(|value| value.parse::<f64>().ok())
+                .filter(|value| value.is_finite() && *value > 0.0);
+            description.is_empty() || quantity.is_none()
+        });
+    if invalid_item {
+        return Err(BusinessError::invalid(
+            "RESOURCE_DETAILS_REQUIRED",
+            "Add the requested items and positive quantities.",
+        )
+        .into());
+    }
+    if items.iter().any(|item| {
+        item.get("estimatedCost")
+            .and_then(|value| value.as_str())
+            .is_some_and(|value| !value.trim().is_empty())
+    }) && row.currency.trim().is_empty()
+    {
+        return Err(BusinessError::invalid(
+            "CURRENCY_REQUIRED",
+            "Choose a currency for estimated costs.",
+        )
+        .into());
+    }
+    let staff = erpx_people_payroll_server::public::staff_facts::active_staff(
+        connection,
+        company,
+        &row.requester_user_id,
+    )
+    .await
+    .map_err(PgTransactionError::Business)?;
+    let Some(staff) = staff else {
+        let (approval, reason) = blocked(
+            "Link the requester to an active People profile before submitting.".to_owned(),
+        );
+        return Ok(("blocked".to_owned(), approval, Some(reason), vec![], String::new()));
+    };
+    if staff.branch_id.as_deref() != row.branch_id.as_deref()
+        || staff.department_id.as_deref() != row.department_id.as_deref()
+    {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "REQUESTER_LOCATION_REQUIRED",
+            "Use the requester’s active branch and department. Review their People profile.",
+        )
+        .into());
+    }
+    let people = expense_people(connection, company).await?;
+    let positions = expense_positions(connection, company).await?;
+    let Some(person) = people
+        .iter()
+        .find(|person| person.user_id == row.requester_user_id)
+        .cloned()
+    else {
+        let (approval, reason) = blocked(
+            "Complete the requester’s People profile.".to_owned(),
+        );
+        return Ok(("blocked".to_owned(), approval, Some(reason), vec![], String::new()));
+    };
+    if let Some(engagement) = row.engagement_id.as_deref()
+        && engagement != person.engagement_id
+    {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "ENGAGEMENT_CHANGED",
+            "Start a new purchase request for the current engagement.",
+        )
+        .into());
+    }
+    let template: Option<(i64, String)> = sqlx::query_as(
+        "SELECT version,exceptions_json FROM spending_approval_templates WHERE company_id=$1",
+    )
+    .bind(company)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let (template_version, exceptions_json) =
+        template.unwrap_or((1, "[]".to_owned()));
+    let exceptions: Vec<serde_json::Value> =
+        serde_json::from_str(&exceptions_json).unwrap_or_default();
+    let exception = exceptions
+        .into_iter()
+        .filter(|exception| {
+            exception
+                .get("positionId")
+                .and_then(|value| value.as_str())
+                .is_none_or(|value| value.is_empty() || Some(value) == person.position_id.as_deref())
+                && exception
+                    .get("requestKind")
+                    .and_then(|value| value.as_str())
+                    .is_none_or(|value| value.is_empty() || value == "purchase")
+        })
+        .max_by_key(|exception| {
+            exception
+                .get("positionId")
+                .and_then(|value| value.as_str())
+                .is_some_and(|value| !value.is_empty()) as i32
+                * 2
+                + exception
+                    .get("requestKind")
+                    .and_then(|value| value.as_str())
+                    .is_some_and(|value| !value.is_empty()) as i32
+        });
+    let issues = reporting_issues(&person, &people, &positions);
+    let remaining: Vec<String> = issues
+        .into_iter()
+        .filter(|issue| {
+            !(exception.is_some() && issue == "Assign a reporting manager.")
+        })
+        .collect();
+    if !remaining.is_empty() {
+        let (approval, reason) = blocked(remaining.join(" "));
+        return Ok(("blocked".to_owned(), approval, Some(reason), vec![], person.engagement_id));
+    }
+    let facts: Vec<erpx_organization_server::public::staff_department_route::DepartmentPersonFact> =
+        people
+            .iter()
+            .map(|person| {
+                erpx_organization_server::public::staff_department_route::DepartmentPersonFact {
+                    user_id: person.user_id.clone(),
+                    person_id: person.person_id.clone(),
+                    department_id: person.department_id.clone(),
+                    position_id: person.position_id.clone(),
+                    level_number: person.level_number,
+                    manager_person_id: person.manager_person_id.clone(),
+                    engagement_id: person.engagement_id.clone(),
+                    engagement_version: person.engagement_version,
+                }
+            })
+            .collect();
+    let department = erpx_organization_server::public::staff_department_route::staff_department_route(
+        connection,
+        company,
+        &row.requester_user_id,
+        &facts,
+    )
+    .await
+    .map_err(PgTransactionError::Business)?;
+    if let Some(reason) = department.blocked_reason.clone() {
+        let (approval, stored) = blocked(reason);
+        return Ok(("blocked".to_owned(), approval, Some(stored), vec![], person.engagement_id));
+    }
+    let branch = row.branch_id.as_deref();
+    let department_id = row.department_id.as_deref();
+    let members = role_users(connection, company, branch, department_id, None).await?;
+    if !members.iter().any(|user| user == &row.requester_user_id) {
+        let (approval, reason) = blocked(
+            "The requester’s account must cover this branch and department.".to_owned(),
+        );
+        return Ok(("blocked".to_owned(), approval, Some(reason), vec![], person.engagement_id));
+    }
+    let mut forbidden = vec![row.requester_user_id.clone(), row.created_by.clone()];
+    for step in &department.steps {
+        forbidden.push(step.user_id.clone());
+    }
+    let preparers = role_users(connection, company, branch, department_id, Some("finance_preparer")).await?;
+    let reviewers = role_users(connection, company, branch, department_id, Some("finance_approver")).await?;
+    let payers = role_users(connection, company, branch, department_id, Some("treasury")).await?;
+    let pick = |role_ids: &[String], level_limit: bool| -> Vec<String> {
+        people
+            .iter()
+            .filter(|person| {
+                person.user_id != row.requester_user_id
+                    && role_ids.iter().any(|id| id == &person.user_id)
+                    && !forbidden.iter().any(|id| id == &person.user_id)
+                    && reporting_issues(person, &people, &positions).is_empty()
+                    && (!level_limit || person.level_number.is_some_and(|level| level <= 4))
+            })
+            .map(|person| person.user_id.clone())
+            .collect()
+    };
+    let preparers = pick(&preparers, false);
+    let reviewers = pick(&reviewers, true);
+    let payers = pick(&payers, false);
+    if !independent_spending_team(&preparers, &reviewers, &payers, &[]) {
+        let (approval, reason) = blocked(
+            "Complete independent Accounting preparer, Accounting approver (Level 1–4), and Finance/Treasury payer profiles and scoped access.".to_owned(),
+        );
+        return Ok(("blocked".to_owned(), approval, Some(reason), vec![], person.engagement_id));
+    }
+    let spending_snapshot = serde_json::json!({
+        "spendingPolicy": 1,
+        "templateVersion": template_version,
+        "requestKind": "purchase",
+        "positionId": person.position_id,
+        "requesterLevel": person.level_number,
+        "exception": exception.unwrap_or(serde_json::Value::Null),
+        "excluded": [row.created_by],
+    });
+    let mut steps: Vec<serde_json::Value> = Vec::new();
+    for step in &department.steps {
+        let mut snapshot = spending_snapshot.clone();
+        if let Some(saved) = step
+            .snapshot_json
+            .as_deref()
+            .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok())
+            && let (Some(target), Some(source)) = (snapshot.as_object_mut(), saved.as_object())
+        {
+            for (key, value) in source {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+        steps.push(serde_json::json!({
+            "userId": step.user_id,
+            "authority": step.authority,
+            "candidateUserIds": step.candidate_user_ids,
+            "stage": step.stage,
+            "snapshot": snapshot,
+        }));
+    }
+    steps.push(serde_json::json!({
+        "userId": preparers[0],
+        "authority": "named",
+        "candidateUserIds": preparers,
+        "requiredRole": "finance_preparer",
+        "stage": "accounts_review",
+        "snapshot": spending_snapshot,
+    }));
+    steps.push(serde_json::json!({
+        "userId": reviewers[0],
+        "authority": "named",
+        "candidateUserIds": reviewers,
+        "requiredRole": "finance_approver",
+        "stage": "accounts_approval",
+        "snapshot": spending_snapshot,
+    }));
+    let pool: Vec<String> = steps
+        .first()
+        .and_then(|step| step.get("candidateUserIds"))
+        .and_then(|value| value.as_array())
+        .map(|ids| ids.iter().filter_map(|id| id.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    let approval = serde_json::json!({
+        "pool": pool,
+        "route": {"scope": scope_value, "steps": steps, "blockedReason": null},
+        "currentStep": 0,
+        "decisions": [],
+        "version": version,
+        "evidenceVersion": row.evidence_version,
+    })
+    .to_string();
+    Ok((
+        "awaiting_approval".to_owned(),
+        approval,
+        None,
+        pool,
+        person.engagement_id,
+    ))
+}
+
+#[derive(Clone)]
+struct PositionFact {
+    id: String,
+    company_id: String,
+    branch_id: Option<String>,
+    department_id: Option<String>,
+    is_ceo: bool,
+    active: bool,
+}
+
+#[derive(Clone)]
+struct ExpensePerson {
+    user_id: String,
+    person_id: String,
+    legal_name: String,
+    branch_id: Option<String>,
+    department_id: Option<String>,
+    position_id: Option<String>,
+    level_number: Option<i64>,
+    manager_person_id: Option<String>,
+    engagement_id: String,
+    engagement_version: i64,
+}
+
+async fn expense_people(
+    connection: &mut PgConnection,
+    company: &str,
+) -> Result<Vec<ExpensePerson>, Error> {
+    let rows: Vec<(String, String, String, Option<String>, Option<String>, Option<String>, Option<i32>, Option<String>, String, i64)> =
+        sqlx::query_as(
+            "SELECT p.user_id,p.id,p.legal_name,e.branch_id,e.department_id,e.position_id,\
+             l.level_number,e.manager_person_id,e.id,e.version \
+             FROM hr_people p \
+             JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
+             LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id \
+             LEFT JOIN organization_positions pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1 \
+             WHERE p.company_id=$1 AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL \
+               AND e.status='active' \
+               AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') \
+               AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) \
+             ORDER BY p.legal_name,e.start_date DESC,e.id",
+        )
+        .bind(company)
+        .fetch_all(&mut *connection)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                user_id,
+                person_id,
+                legal_name,
+                branch_id,
+                department_id,
+                position_id,
+                level_number,
+                manager_person_id,
+                engagement_id,
+                engagement_version,
+            )| ExpensePerson {
+                user_id,
+                person_id,
+                legal_name,
+                branch_id,
+                department_id,
+                position_id,
+                level_number: level_number.map(i64::from),
+                manager_person_id,
+                engagement_id,
+                engagement_version,
+            },
+        )
+        .collect())
+}
+
+async fn expense_positions(
+    connection: &mut PgConnection,
+    company: &str,
+) -> Result<Vec<PositionFact>, Error> {
+    let rows: Vec<(String, String, Option<String>, Option<String>, bool, bool)> = sqlx::query_as(
+        "SELECT id,company_id,branch_id,department_id,is_ceo=1,active=1 \
+         FROM organization_positions WHERE company_id=$1",
+    )
+    .bind(company)
+    .fetch_all(&mut *connection)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, company_id, branch_id, department_id, is_ceo, active)| PositionFact {
+            id,
+            company_id,
+            branch_id,
+            department_id,
+            is_ceo,
+            active,
+        })
+        .collect())
+}
+
+fn reporting_issues(
+    person: &ExpensePerson,
+    people: &[ExpensePerson],
+    positions: &[PositionFact],
+) -> Vec<String> {
+    let mut issues = Vec::new();
+    let position = person
+        .position_id
+        .as_deref()
+        .and_then(|id| positions.iter().find(|position| position.id == id && position.active));
+    if person.level_number.is_none() {
+        issues.push("Assign one of the six staff levels.".to_owned());
+    }
+    let Some(position) = position else {
+        issues.push("Assign an active position.".to_owned());
+        if person.manager_person_id.is_none() {
+            issues.push("Assign a reporting manager.".to_owned());
+        }
+        return issues;
+    };
+    if position.branch_id.is_some() && position.branch_id != person.branch_id
+        || position.department_id.is_some() && position.department_id != person.department_id
+    {
+        issues.push("Position does not match staff placement.".to_owned());
+    }
+    if position.is_ceo && person.level_number != Some(1) {
+        issues.push("The CEO must have Level 1.".to_owned());
+    }
+    if person.manager_person_id.is_none() {
+        if !position.is_ceo {
+            issues.push("Assign a reporting manager.".to_owned());
+        }
+        return issues;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    seen.insert(person.person_id.clone());
+    let mut current = person;
+    while let Some(manager_id) = current.manager_person_id.as_ref() {
+        if !seen.insert(manager_id.clone()) {
+            issues.push("Correct the circular reporting relationship.".to_owned());
+            break;
+        }
+        let managers: Vec<&ExpensePerson> = people
+            .iter()
+            .filter(|candidate| &candidate.person_id == manager_id)
+            .collect();
+        let Some(manager) = managers.first().filter(|_| managers.len() == 1) else {
+            issues.push(
+                "The reporting manager needs one active engagement in this company.".to_owned(),
+            );
+            break;
+        };
+        if manager.level_number.is_none()
+            || current.level_number.is_none()
+            || manager.level_number >= current.level_number
+        {
+            issues.push("The reporting manager must have a more senior level.".to_owned());
+        }
+        current = manager;
+    }
+    issues
+}
+
+async fn role_users(
+    connection: &mut PgConnection,
+    company: &str,
+    branch: Option<&str>,
+    department: Option<&str>,
+    role: Option<&str>,
+) -> Result<Vec<String>, Error> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT a.user_id FROM assignments a \
+         JOIN hr_people p ON p.user_id=a.user_id AND p.company_id=a.company_id \
+         JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
+         WHERE a.company_id=$1 \
+           AND ($2::text IS NULL OR iam_role_allows(a.role,a.company_id,'workflow.'||$2)) \
+           AND a.revoked_at IS NULL \
+           AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+           AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
+           AND a.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint \
+           AND a.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint \
+           AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=$3 \
+             OR a.scope_kind='department' AND a.scope_node_id=$4) \
+           AND p.status='active' AND p.merged_into_id IS NULL \
+           AND e.status='active' \
+           AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') \
+           AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) \
+         GROUP BY a.user_id ORDER BY a.user_id",
+    )
+    .bind(company)
+    .bind(role)
+    .bind(branch)
+    .bind(department)
+    .fetch_all(&mut *connection)
+    .await?;
+    Ok(rows)
+}
+
 struct SubmitEffects<'a, C> {
     current: &'a AuthorizedWorkContext,
     clock: &'a C,
@@ -3959,9 +4457,6 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
         if !own || !editable(&row.state) {
             return Err(action_forbidden().into());
         }
-        if row.kind == "purchase" {
-            return Err(submit_retained().into());
-        }
         if row.title.trim().chars().count() < 2
             || row.description.trim().chars().count() < 2
             || row.location.trim().is_empty()
@@ -3970,8 +4465,16 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
         }
         let now = self.clock.now().get();
         let version = row.version + 1;
+        let mut engagement_id = row.engagement_id.clone();
         let (state, team_id, routing_json, blocked_reason, approval_json, recipients) =
-            if row.kind == "service" {
+            if row.kind == "purchase" {
+                let (state, approval, blocked, recipients, purchase_engagement) =
+                    purchase_expense_plan(connection, company, &row, version).await?;
+                if !purchase_engagement.is_empty() {
+                    engagement_id = Some(purchase_engagement);
+                }
+                (state, None, "{}".to_owned(), blocked, approval, recipients)
+            } else if row.kind == "service" {
         let (state, team_id, routing_json, blocked_reason, leads) =
             resolve_service_team_route(
                 connection,
@@ -4005,6 +4508,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
             team_id,
             routing_json,
             approval_json,
+            engagement_id,
             blocked_reason,
             scope: RecordScope {
                 company_id: company.to_owned(),
@@ -4030,13 +4534,15 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
         let now = self.clock.now().get();
         let changed = sqlx::query(
             "UPDATE employee_requests SET state=$1,team_id=$2,assignee_user_id=NULL,\
-             routing_json=$3,approval_json=$4,blocked_reason=$5,version=$6,updated_at=$7 \
-             WHERE id=$8 AND company_id=$9",
+             routing_json=$3,approval_json=$4,engagement_id=COALESCE($5,engagement_id),\
+             blocked_reason=$6,version=$7,updated_at=$8 \
+             WHERE id=$9 AND company_id=$10",
         )
         .bind(&plan.to)
         .bind(plan.team_id.as_deref())
         .bind(&plan.routing_json)
         .bind(&plan.approval_json)
+        .bind(plan.engagement_id.as_deref())
         .bind(plan.blocked_reason.as_deref())
         .bind(plan.version)
         .bind(now)
