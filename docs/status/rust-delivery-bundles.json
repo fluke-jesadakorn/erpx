@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16787,
+    "revision": 16788,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230502,23 +230502,52 @@
           "lane:operations-staff-org-ports",
           "owner:organization"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal7",
-          "agentId": "opencode-worker-staff-org",
-          "claimedAt": "2026-11-29T19:16:06.233Z",
-          "heartbeatAt": "2026-11-29T19:16:06.233Z",
-          "expiresAt": "2026-11-29T19:46:06.233Z",
-          "generation": 238
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "done",
+        "claim": null,
+        "baseSha": "eb1537e5afa400521ad0f5bdddc68154b583b215",
+        "implementedCommit": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+        "lastPushedSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+        "checks": [
+          {
+            "sourceSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+            "command": "cargo test -p erpx-operations-server --test native_staff_settings_postgres",
+            "result": "passed",
+            "detail": "3/3 including positioned assign + leave defaults/history and head appointment evidence"
+          },
+          {
+            "sourceSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "detail": "93/93"
+          },
+          {
+            "sourceSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "detail": "108/108"
+          },
+          {
+            "sourceSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+            "command": "git worktree add --detach <tmp> b8df5b52c && cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed",
+            "detail": "clean committed tree"
+          },
+          {
+            "sourceSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+            "command": "private-api --development-config holding-address-3197.json",
+            "result": "passed",
+            "detail": "health 200; levels/assign/head endpoints 422 not 404; Next route 401 auth gate"
+          },
+          {
+            "sourceSha": "b8df5b52c8e4c6e14f3c646f36ddaa7a1e36bb4f",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Worker exposes Organization validation/recommendation/power guards, wires assign/head native commands and route, deletes TS writer wiring."
+        "nextAction": "All staff write branches are native. Delete the remaining TS staff-settings executeCommand writer and port its test oracles; then guided intake and Records employee-request importers."
       }
     ],
     "migrationProgress": {
@@ -230541,7 +230570,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:16:06.237Z",
+    "updatedAt": "2026-11-29T19:41:01.980Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
