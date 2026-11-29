@@ -5,7 +5,9 @@
 //! [`CheckoutWave2Backend::new`]. It opens one serializable Holding transaction
 //! per command and injects the owner adapter. No SQL or business rules live
 //! here; current Company/authority resolution is the lead's responsibility.
-use erpx_ecommerce_server::public::wave2::{PgOwnerWrite, execute_owner_write};
+use erpx_ecommerce_server::public::wave2::{
+    MoneySnapshotFuture, MoneySnapshotWriter, PgOwnerWrite, execute_owner_write,
+};
 use erpx_ecommerce_server::public::wave2_http::{
     CheckoutWave2HttpBackend, CheckoutWave2HttpFuture, CheckoutWave2HttpRequest,
     CheckoutWave2HttpResponse, CheckoutWave2HttpTarget, ecommerce_checkout_wave2_router,
@@ -15,6 +17,8 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
+use serde_json::Value;
+use sqlx::PgConnection;
 use std::sync::Arc;
 
 type Error = PgTransactionError<BusinessError>;
@@ -33,6 +37,26 @@ fn business(error: Error) -> BusinessError {
     match error {
         PgTransactionError::Business(error) => error,
         PgTransactionError::Persistence(_) => unavailable(),
+    }
+}
+
+#[cfg(feature = "existing-business")]
+struct FinanceMoneySnapshot;
+
+#[cfg(feature = "existing-business")]
+impl MoneySnapshotWriter for FinanceMoneySnapshot {
+    fn insert<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        values: &'a [Value],
+    ) -> MoneySnapshotFuture<'a> {
+        Box::pin(async move {
+            erpx_finance_server::public::finance_owner_write::insert_money_snapshot(
+                connection, values,
+            )
+            .await
+            .map_err(PgTransactionError::from)
+        })
     }
 }
 
@@ -97,6 +121,10 @@ impl<C: Clock + Send + Sync + 'static> CheckoutWave2HttpBackend for CheckoutWave
                     let scope = scope.clone();
                     let clock = clock.clone();
                     Box::pin(async move {
+                        #[cfg(feature = "existing-business")]
+                        let mut repository = PgOwnerWrite::new(&mut *connection, &scope)
+                            .with_money(Arc::new(FinanceMoneySnapshot));
+                        #[cfg(not(feature = "existing-business"))]
                         let mut repository = PgOwnerWrite::new(&mut *connection, &scope);
                         let receipt = execute_owner_write(
                             &actor,

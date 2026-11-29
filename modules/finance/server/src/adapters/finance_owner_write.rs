@@ -8,6 +8,57 @@
 use crate::application::finance_owner_write::OwnerStatementPort;
 use crate::domain::attachment_version::attachment_version_target;
 use crate::domain::finance_owner_write::ATTACHMENT_VERSION_STEP_PREFIX;
+use serde_json::Value;
+use sqlx::PgConnection;
+
+/// Execute the canonical money-snapshot insert on the caller-owned transaction.
+/// Composition binds this for owner commands that must commit quote evidence
+/// atomically with their own write (for example an E-commerce cart line).
+pub async fn insert_money_snapshot(
+    connection: &mut PgConnection,
+    values: &[Value],
+) -> Result<(), sqlx::Error> {
+    if values.len() != 12 {
+        return Err(sqlx::Error::Protocol("MONEY_SNAPSHOT_ARITY".into()));
+    }
+    let sql = statement_sql("money_snapshot_insert", values.len())
+        .ok_or_else(|| sqlx::Error::Protocol("MONEY_SNAPSHOT_KIND".into()))?;
+    // The statement is an owner constant; only the ordered value positions are
+    // caller data. PostgreSQL infers each literal's target type, matching the
+    // retired owner-write executor for date/numeric columns.
+    let mut rendered = String::with_capacity(sql.len() + values.len() * 8);
+    let mut values = values.iter();
+    for character in sql.chars() {
+        if character == '?' {
+            rendered.push_str(&money_literal(
+                values
+                    .next()
+                    .ok_or_else(|| sqlx::Error::Protocol("MONEY_SNAPSHOT_ARITY".into()))?,
+            )?);
+        } else {
+            rendered.push(character);
+        }
+    }
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rendered.as_str()))
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+fn money_literal(value: &Value) -> Result<String, sqlx::Error> {
+    Ok(match value {
+        Value::Null => "NULL".to_owned(),
+        Value::Bool(flag) => if *flag { "TRUE" } else { "FALSE" }.to_owned(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => {
+            if text.contains('\0') {
+                return Err(sqlx::Error::Protocol("MONEY_SNAPSHOT_VALUE".into()));
+            }
+            format!("'{}'", text.replace('\'', "''"))
+        }
+        _ => return Err(sqlx::Error::Protocol("MONEY_SNAPSHOT_VALUE".into())),
+    })
+}
 
 /// Canonical one-row money snapshot insert, repeated safely by
 /// [`statement_sql`] for the bounded batch kind. The row template is a trusted

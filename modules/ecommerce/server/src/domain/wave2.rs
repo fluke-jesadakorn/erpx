@@ -30,7 +30,7 @@ pub fn kind_spec(kind: &str) -> Option<(&'static str, usize, &'static str)> {
         "channel.create" => ("channel_create", 8, CHANNEL_RECORD_TYPE),
         "listing.create" => ("listing_create", 9, LISTING_RECORD_TYPE),
         "cart.create" => ("cart_create", 11, CART_RECORD_TYPE),
-        "cart.add-line" => ("cart_add_line", 8, CART_RECORD_TYPE),
+        "cart.add-line" => ("cart_add_line", 10, CART_RECORD_TYPE),
         "cart.version-bump" => ("cart_version_bump", 2, CART_RECORD_TYPE),
         "cart.abandon" => ("cart_abandon", 2, CART_RECORD_TYPE),
         "checkout.create" => ("checkout_create", 10, CHECKOUT_RECORD_TYPE),

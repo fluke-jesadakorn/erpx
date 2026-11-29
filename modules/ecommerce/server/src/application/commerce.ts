@@ -15,6 +15,7 @@ export type EcommerceRepository = {
   createChannel(command: ChannelCommand, now: number): Promise<Record<string, unknown>>;
   functionalCurrency(): Promise<{ currency: string; base_currency: string } | null>;
   prepareMoney(input: { sourceType: string; sourceId: string; amountKind: string; transactionDate: string; currency: string; currencyScale: number; amountUnits: string }): Promise<void>;
+  prepareQuote(input: { sourceType: string; sourceId: string; amountKind: string; transactionDate: string; currency: string; currencyScale: number; amountUnits: string }): Promise<void>;
   createListing(command: EcommerceCommand<ListingInput>, now: number): Promise<Record<string, unknown>>;
   warehouse(id: string): Promise<Row | null>;
   createCart(command: EcommerceCommand<CartInput>, warehouse: Row, now: number): Promise<Record<string, unknown>>;
@@ -78,7 +79,7 @@ export function createEcommerceApplication(ports: {
     if (!cart || !listing) return fail(404, "ECOMMERCE_SOURCE_NOT_FOUND", "Cart or listing not found.");
     if (!cartLineCurrent(cart, listing, input)) return fail(409, "ECOMMERCE_SOURCE_CHANGED", "Cart or listing changed.");
     const now = ports.clock.now(), lineId = `ecommerce-cart-line-${key}`;
-    await repository.prepareMoney({ sourceType: "ecommerce_cart_command", sourceId: key, amountKind: "added_subtotal", transactionDate: new Date(now).toISOString().slice(0, 10), currency: String(cart.currency), currencyScale: 2, amountUnits: String((BigInt(decimalToMinor(input.quantity, 3)) * BigInt(String(listing.price_minor)) + BigInt(500)) / BigInt(1000)) });
+    await repository.prepareQuote({ sourceType: "ecommerce_cart_command", sourceId: key, amountKind: "added_subtotal", transactionDate: new Date(now).toISOString().slice(0, 10), currency: String(cart.currency), currencyScale: 2, amountUnits: String((BigInt(decimalToMinor(input.quantity, 3)) * BigInt(String(listing.price_minor)) + BigInt(500)) / BigInt(1000)) });
     return repository.addCartLine(command, cart, listing, lineId, now, ports.clock.now());
   }
   async function checkoutCart(raw: unknown, key: string, current?: EcommerceRepository): Promise<Record<string, unknown>> {

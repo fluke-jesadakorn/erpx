@@ -90,6 +90,13 @@ export class NativeEcommerceWave2Error extends Error {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+export type EcommerceWriteContext = Readonly<{
+  userId: string;
+  companyId: string;
+  assignmentId?: string;
+  authority?: Readonly<{ revision: number; assignmentVersion: number }>;
+}>;
+
 export type EcommerceOwnerWriteKind =
   | 'channel.create'
   | 'listing.create'
@@ -109,7 +116,7 @@ export async function nativeEcommerceOwnerWrite(
   kind: EcommerceOwnerWriteKind,
   values: readonly unknown[],
   recordId: string,
-  actorId: string,
+  actor: EcommerceWriteContext,
   idempotencyKey: string,
 ): Promise<{ id: string; kind: string }> {
   const cfg = config();
@@ -119,8 +126,18 @@ export async function nativeEcommerceOwnerWrite(
     accept: 'application/json',
     'content-type': 'application/json',
     'idempotency-key': idempotencyKey,
-    'x-erpx-context-user': actorId,
+    'x-erpx-context-user': actor.userId,
+    'x-erpx-context-company': actor.companyId,
   });
+  if (actor.assignmentId)
+    headers.set('x-erpx-context-assignment', actor.assignmentId);
+  if (actor.authority) {
+    headers.set('x-erpx-context-revision', String(actor.authority.revision));
+    headers.set(
+      'x-erpx-context-assignment-version',
+      String(actor.authority.assignmentVersion),
+    );
+  }
   let response: Response;
   try {
     response = await fetch(

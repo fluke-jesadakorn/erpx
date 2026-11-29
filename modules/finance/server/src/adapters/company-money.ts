@@ -22,6 +22,19 @@ export async function saveCurrencyPreference(actor: WorkContext, input: z.infer<
 export async function confirmManualRate(actor: WorkContext, input: z.infer<typeof manualRateSchema>, key: string) { return withFinanceConfigurationCommand(actor,{key,operation:"money.rate.confirm",purpose:"new-work"},tx=>moneyService(tx).confirmManualRate(actor,input,key)); }
 
 export async function configureCurrencyScale(actor: WorkContext, input: z.infer<typeof currencyScaleSchema>, key: string) { return withFinanceConfigurationCommand(actor,{key,operation:"money.scale.configure",purpose:"new-work"},tx=>moneyService(tx).configureCurrencyScale(actor,input,key)); }
+/** Quote only: no money row is written; the caller commits the snapshot. */
+export async function quoteMoney(db: SqlDatabase, actor: Pick<WorkContext, "companyId">, input: {
+    sourceType: string;
+    sourceId: string;
+    amountKind: string;
+    transactionDate: string;
+    currency: string;
+    amountUnits: bigint | string;
+    currencyScale?: number;
+}) {
+    const plan = await moneyService(db).snapshotMoney(actor, input);
+    return { amountUnits: plan.amountUnits, usdUnits: plan.usdUnits, currencyScale: plan.currencyScale, rateId: plan.rateId, usedLatestFallback: plan.usedLatestFallback, capturedAt: plan.capturedAt };
+}
 export async function snapshotMoney(db: SqlDatabase, actor: Pick<WorkContext, "companyId">, input: {
     sourceType: string;
     sourceId: string;
@@ -36,6 +49,7 @@ export async function snapshotMoney(db: SqlDatabase, actor: Pick<WorkContext, "c
         amountUnits: plan.amountUnits, usdUnits: plan.usdUnits, currencyScale: plan.currencyScale,
         rateId: plan.rateId,
         usedLatestFallback: plan.usedLatestFallback,
+        capturedAt: plan.capturedAt,
         statement: await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'money_snapshot_insert', [actor.companyId, input.sourceType, input.sourceId, input.amountKind, input.transactionDate, input.currency, plan.currencyScale, plan.amountUnits, plan.usdUnits, plan.rateId, plan.usedLatestFallback, plan.capturedAt]),
     };
 }

@@ -86,7 +86,13 @@ describe('Ecommerce read-tail r22 select-one probe dedupe', () => {
     expect((po.match(/\$\{receiptAuditGuard\(/g) ?? []).length).toBe(2);
     expect((po.match(/\$\{cartHasCheckout\}/g) ?? []).length).toBe(2);
     const ecommerce = read('adapters/ecommerce.ts');
-    expect(ecommerce).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
+    // The retired cart lock now lives in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(ecommerce).toContain('FOR UPDATE OF x,c,o');
     expect(ecommerce).toContain('nativeWrite(');
   });

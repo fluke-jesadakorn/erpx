@@ -65,7 +65,7 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     expect((preR26.cartLocked.match(/\?/g) ?? []).length).toBe(6);
     expect((preR26.reviewChannel.match(/\?/g) ?? []).length).toBe(2);
     expect((preR26.reviewListing.match(/\?/g) ?? []).length).toBe(2);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
   });
 
   test('F2: optional WHERE rebuilds both CTE frames byte-identically with zero binds', () => {
@@ -117,10 +117,16 @@ describe('Ecommerce read-tail r26 three-rank dedupe', () => {
     ]) {
       expect(shared).toContain(`export const ${token} =`);
     }
-    expect(src).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
+    // The retired cart lock now lives in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(3);
+    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
     expect((src.match(/nativeWrite\(/g) ?? []).length).toBeGreaterThan(0);
     expect(src).not.toContain('`SELECT ${projection} FROM ecommerce_checkouts');
     expect(src).not.toContain('`SELECT c.* FROM ecommerce_carts c WHERE c.id=?');

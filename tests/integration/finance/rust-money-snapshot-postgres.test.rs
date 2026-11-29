@@ -417,3 +417,40 @@ async fn lock_statements_cover_the_retained_tables_in_order() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn insert_money_snapshot_commits_owner_evidence_on_the_caller_unit() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut tx = pool.raw().begin().await.unwrap();
+        erpx_finance_server::public::finance_owner_write::insert_money_snapshot(
+            &mut tx,
+            &[
+                serde_json::json!("company"),
+                serde_json::json!("ecommerce_cart_command"),
+                serde_json::json!("cart-line-key"),
+                serde_json::json!("added_subtotal"),
+                serde_json::json!("2026-01-01"),
+                serde_json::json!("THB"),
+                serde_json::json!(2),
+                serde_json::json!("12500000"),
+                serde_json::json!("416666"),
+                serde_json::json!("company-old"),
+                serde_json::json!(false),
+                serde_json::json!(NOW),
+            ],
+        )
+        .await
+        .unwrap();
+        let row: (String, String, String) = sqlx::query_as(
+            "SELECT currency_scale::text,amount_units::text,fx_rate_id \
+             FROM money_transaction_snapshots WHERE source_id='cart-line-key'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(row, ("2".into(), "12500000".into(), "company-old".into()));
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}

@@ -62,11 +62,19 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     for (const [name, count] of [['ecommerceExistsGuard', 1], ['ecommerceOrderedList', 1], ['ecommerceListingChannelRow', 1], ['ecommerceSourceIdentity', 1]] as const) {
       expect(shared.match(new RegExp(`export const ${name} = `, 'g')) ?? []).toHaveLength(count);
     }
-    // Checkout and review guards moved to the native wave2 SQL: 6 -> 4.
-    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(4);
-    // Lane 39 cut both workspace lists over and native detail links cut the
-    // two checkout link reads over to owner reads: 8 -> 4.
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
+    // Checkout, review and cart-line guards moved to the native wave2 SQL: 6 -> 2.
+    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(2);
+    // Lane 39 cut both workspace lists over, native detail links cut the two
+    // checkout link reads over and the cart lock moved to Rust: 8 -> 3.
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
+    // The retired TS guards now live in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
+    expect(rust).toContain("version=$5 AND status=$6 AND ($7='retire' OR created_by<>$2)");
     expect((src.match(/ecommerceListingChannelRow\(/g) ?? []).length).toBe(1);
     expect((ao.match(/ecommerceListingChannelRow\(/g) ?? []).length).toBe(1);
     expect((pb.match(/ecommerceSourceIdentity\(/g) ?? []).length).toBe(3);
@@ -88,7 +96,7 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
     expect((head.checkoutList.match(/\?/g) ?? []).length).toBe(5);
     for (const sql of [head.listingRow, head.attachmentRow]) expect((sql.match(/\?/g) ?? []).length).toBe(2);
     for (const sql of [head.sourceChannel, head.sourceListing]) expect((sql.match(/\?/g) ?? []).length).toBe(1);
-    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(3);
+    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(2);
     expect(pb).not.toMatch(/FOR UPDATE|LOCK TABLE|FOR SHARE/i);
     expect(ao).not.toMatch(/FOR UPDATE|LOCK TABLE|FOR SHARE/i);
     expect(shared).not.toMatch(/FOR UPDATE|LOCK TABLE|FOR SHARE/i);
@@ -96,14 +104,20 @@ describe('Ecommerce read-tail r14 four-family dedupe', () => {
 
   test('r1-r13 helpers and conditional FOR UPDATE reads are untouched', () => {
     for (const token of [
-      'activeChannelAssertion', 'openCartAssertion',
+      'activeChannelAssertion',
       'activeProjectionAssertion', 'readSource', 'checkoutRow', 'cartScope',
-      "ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')",
       'FOR UPDATE OF x,c,o',
       'lock ? " FOR UPDATE" : ""',
     ]) {
       expect(src).toContain(token);
     }
+    // The retired open-cart assertion and cart lock now live in the native owner adapter.
+    const native = read('adapters/wave2_postgres.rs');
+    expect(native).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(native).toContain("l.status='published'");
+    expect(native).toContain("ch.status='active'");
+    expect(native).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(native).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(shared.match(/export const ecommerceModuleAssignment =/g) ?? []).toHaveLength(1);
     expect(shared.match(/export const ecommerceScopeRow =/g) ?? []).toHaveLength(1);
     expect(ao.match(/attachmentVersionGuardSql\(/g) ?? []).toHaveLength(2);

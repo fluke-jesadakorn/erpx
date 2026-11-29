@@ -1,7 +1,8 @@
 //! Native Ecommerce wave2 owner-write command public facade.
 pub use crate::adapters::wave2_postgres::PgOwnerWrite;
 pub use crate::application::wave2::{
-    LedgerEntry, OwnerWriteFuture, OwnerWriteRepository, StoredReceipt, execute_owner_write,
+    LedgerEntry, MoneySnapshotFuture, MoneySnapshotWriter, OwnerWriteFuture, OwnerWriteRepository,
+    StoredReceipt, execute_owner_write,
 };
 pub use crate::domain::wave2::{
     CART_RECORD_TYPE, CHANNEL_RECORD_TYPE, CHECKOUT_RECORD_TYPE, LISTING_RECORD_TYPE, OwnerWrite,

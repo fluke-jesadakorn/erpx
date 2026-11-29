@@ -19,7 +19,7 @@ use erpx_platform_shared_server::public::{
 };
 use serde_json::json;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgConnectOptions};
-use std::{str::FromStr, time::Duration};
+use std::{str::FromStr, sync::Arc, time::Duration};
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
 
@@ -750,7 +750,48 @@ fn created_channel_with_multiline_astral_name_survives_catalog_readback() {
 // wave2 owner-write guards
 // ---------------------------------------------------------------------------
 
-use erpx_ecommerce_server::public::wave2::{PgOwnerWrite, execute_owner_write};
+use erpx_ecommerce_server::public::wave2::{
+    MoneySnapshotFuture, MoneySnapshotWriter, PgOwnerWrite, execute_owner_write,
+};
+
+struct TestMoney;
+
+impl MoneySnapshotWriter for TestMoney {
+    fn insert<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        values: &'a [serde_json::Value],
+    ) -> MoneySnapshotFuture<'a> {
+        Box::pin(async move {
+            let literal = |value: &serde_json::Value| -> String {
+                match value {
+                    serde_json::Value::Null => "NULL".into(),
+                    serde_json::Value::Bool(flag) => {
+                        if *flag { "TRUE".into() } else { "FALSE".into() }
+                    }
+                    serde_json::Value::Number(number) => number.to_string(),
+                    serde_json::Value::String(text) => format!("'{}'", text.replace('\'', "''")),
+                    other => format!("'{}'", other.to_string().replace('\'', "''")),
+                }
+            };
+            let rendered = values
+                .iter()
+                .map(literal)
+                .collect::<Vec<_>>()
+                .join(",");
+            let sql = format!(
+                "INSERT INTO money_transaction_snapshots\
+                 (company_id,source_type,source_id,amount_kind,transaction_date,currency,\
+                 currency_scale,amount_units,usd_units,fx_rate_id,used_latest_fallback,captured_at) \
+                 VALUES({rendered})"
+            );
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(connection)
+                .await?;
+            Ok(())
+        })
+    }
+}
 
 async fn setup_wave2(pool: &DatabasePool) {
     sqlx::raw_sql(
@@ -798,7 +839,8 @@ async fn run_wave2(
             Box::pin({
                 let company = company.clone();
                 async move {
-                    let mut write = PgOwnerWrite::new(connection, &company);
+                    let mut write = PgOwnerWrite::new(connection, &company)
+                        .with_money(Arc::new(TestMoney));
                     execute_owner_write("actor", &raw, Some(&key), &mut write, NOW).await
                 }
             })
@@ -995,5 +1037,131 @@ fn wave2_review_requires_version_status_and_an_independent_creator() {
                 .await
                 .unwrap();
         assert_eq!(status, "draft");
+    }));
+}
+
+#[test]
+fn wave2_cart_add_line_guards_and_commits_quote_evidence_atomically() {
+    with_database(|pool| Box::pin(async move {
+        setup(&pool).await;
+        setup_wave2(&pool).await;
+        let money = json!([
+            "company",
+            "ecommerce_cart_command",
+            "wave2-line-ok",
+            "added_subtotal",
+            "2026-01-01",
+            "THB",
+            2,
+            "12500000",
+            "380000",
+            null,
+            false,
+            NOW.get()
+        ])
+        .to_string();
+        run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "cart.add-line",
+                "recordId": "cart-open",
+                "values": [
+                    "line-1", "cart-open", "listing-active", 2, "product-1",
+                    1000, 12500, NOW.get(), 1, money
+                ],
+            }),
+            "wave2-line-ok",
+        )
+        .await
+        .unwrap();
+        let ordinal: i64 = sqlx::query_scalar(
+            "SELECT ordinal FROM ecommerce_cart_lines WHERE id='line-1'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(ordinal, 0);
+        let version: i64 =
+            sqlx::query_scalar("SELECT version FROM ecommerce_carts WHERE id='cart-open'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(version, 2);
+        assert_eq!(
+            count(
+                &pool,
+                "money_transaction_snapshots",
+                "source_id='wave2-line-ok'"
+            )
+            .await,
+            1
+        );
+
+        let stale_money = money.replace("wave2-line-ok", "wave2-line-stale");
+        let stale = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "cart.add-line",
+                "recordId": "cart-open",
+                "values": [
+                    "line-2", "cart-open", "listing-active", 2, "product-1",
+                    1000, 12500, NOW.get(), 1, stale_money
+                ],
+            }),
+            "wave2-line-stale",
+        )
+        .await;
+        assert_eq!(
+            business(stale.unwrap_err()).code,
+            "ECOMMERCE_CART_SOURCE_CHANGED"
+        );
+        assert_eq!(
+            count(&pool, "ecommerce_cart_lines", "id='line-2'").await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "money_transaction_snapshots",
+                "source_id='wave2-line-stale'"
+            )
+            .await,
+            0
+        );
+
+        let draft_money = money.replace("wave2-line-ok", "wave2-line-draft");
+        let draft = run_wave2(
+            &pool,
+            "company",
+            json!({
+                "kind": "cart.add-line",
+                "recordId": "cart-open",
+                "values": [
+                    "line-3", "cart-open", "listing-draft", 1, "product-1",
+                    1000, 12500, NOW.get(), 2, draft_money
+                ],
+            }),
+            "wave2-line-draft",
+        )
+        .await;
+        assert_eq!(
+            business(draft.unwrap_err()).code,
+            "ECOMMERCE_CART_SOURCE_CHANGED"
+        );
+        assert_eq!(
+            count(&pool, "ecommerce_cart_lines", "id='line-3'").await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "money_transaction_snapshots",
+                "source_id='wave2-line-draft'"
+            )
+            .await,
+            0
+        );
     }));
 }

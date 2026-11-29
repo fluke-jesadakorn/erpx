@@ -106,13 +106,19 @@ describe('Ecommerce read-tail r20 C5-C9 dedupe', () => {
     }
     expect(read('adapters/attachment-purchases.ts')).toContain('LOCK TABLE commerce_products IN SHARE MODE');
     expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
-    expect(ecommerce).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
     expect(ecommerce).toContain('FOR UPDATE OF x,c,o');
     expect(ecommerce).toContain('lock ? " FOR UPDATE" : ""');
     expect(ecommerce).toContain('nativeWrite(');
-    for (const token of ['activeChannelAssertion', 'openCartAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
+    for (const token of ['activeChannelAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
       expect(ecommerce).toContain(token);
     }
+    // The retired open-cart assertion and cart lock now live in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
   });
 });
 

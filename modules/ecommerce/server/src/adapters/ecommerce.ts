@@ -10,8 +10,8 @@ import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { decimalToMinor } from "@erpx/finance-ui/lib/finance-money";
-import {snapshotMoney} from '@erpx/finance-server/public/company-money';
-import { isTransactionalSqlDatabase, type SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import {quoteMoney,snapshotMoney} from '@erpx/finance-server/public/company-money';
+import { isTransactionalSqlDatabase, type SqlDatabase, type SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {changeOrderReservation,orderSchema,requestCommerceReturn,returnRequestSchema,saveOrder,transitionOrder} from '@erpx/commerce-server/public/commerce';
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import { createEcommerceApplication, type EcommerceRepository } from "@erpx/ecommerce-server/application/commerce";
@@ -26,8 +26,8 @@ import { ecommerceExistsGuard, ecommerceOrderedList, ecommerceListingChannelRow 
 import { nativeWorkspaceLists, nativeWorkspaceRows } from './native-lane-39/client';
 import { nativeDetailLinks } from './native-detail-links/client';
 /** Single fail-closed bridge to the owner axum command router. No SQL, no fallback. */
-async function nativeWrite(kind:EcommerceOwnerWriteKind,values:readonly unknown[],recordId:string,actorId:string,key:string){
- try{return await nativeEcommerceOwnerWrite(kind,values,recordId,actorId,key);}
+async function nativeWrite(kind:EcommerceOwnerWriteKind,values:readonly unknown[],recordId:string,actor:WorkContext,key:string){
+ try{return await nativeEcommerceOwnerWrite(kind,values,recordId,actor,key);}
  catch(error){if(error instanceof NativeEcommerceWave2Error)throw new ApiError(error.status,error.code,error.message);throw error;}
 }
 function access(a: WorkContext, write = false) {
@@ -42,7 +42,6 @@ function access(a: WorkContext, write = false) {
 const cartScope = "c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)";
 function scopeValues(a:WorkContext){return [a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];}
 const activeChannelAssertion = ecommerceExistsGuard("ecommerce_channels", "id=? AND company_id=? AND status='active'");
-const openCartAssertion = ecommerceExistsGuard("ecommerce_carts", "id=? AND version=? AND status='open'");
 /** r10: one parameterized projection-existence guard; the product and party
  *  callers rebuild byte-identically. Text only: binds and locks unchanged.
  *  r19: composed from the shared r14 exists frame, byte-identically. */
@@ -59,7 +58,8 @@ const checkoutRow = (projection: string, lock = '') =>
   ecommerceOrderedList(projection, `ecommerce_checkouts x JOIN ecommerce_carts c ON c.id=x.cart_id JOIN (${commerceProjectionSources.commerce_orders}) o ON o.id=x.sales_order_id`, `x.id=? AND ${cartScope}${lock}`);
 
 function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction: boolean): EcommerceRepository {
- let money: Awaited<ReturnType<typeof snapshotMoney>> | undefined;
+ type MoneyFacts = { currencyScale: number; amountUnits: string; usdUnits: string; rateId: string | null; usedLatestFallback: boolean; capturedAt: number; statement?: SqlStatement };
+ let money: MoneyFacts | undefined;
  return {
   ...(canStartTransaction && isTransactionalSqlDatabase(write) ? { transaction: <Result>(action: (repository: EcommerceRepository) => Promise<Result>) => commerceOwnerTransaction(write,a,tx => action(bindRepository(tx, a, false))) } : {}),
   replay: command => replayCommand(write, a, command.key, command.operation, command.id, command.input),
@@ -88,14 +88,15 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   },
   async createChannel(command, now) {
    // The native owner route executes and ledgers this write atomically in Rust.
-   await nativeWrite('channel.create', [command.id, a.companyId, command.input.name, command.input.channelType, JSON.stringify(command.input.configuration), a.userId, now, now], command.id, a.userId, command.key);
+   await nativeWrite('channel.create', [command.id, a.companyId, command.input.name, command.input.channelType, JSON.stringify(command.input.configuration), a.userId, now, now], command.id, a, command.key);
    return { id: command.id, status: "draft", version: 1 };
   },
   functionalCurrency: () => ecommerceCurrencyConfiguration(write, a.companyId),
   async prepareMoney(input) { money = await snapshotMoney(write, a, input); },
+  async prepareQuote(input) { money = await quoteMoney(write, a, input); },
   async createListing(command, now) {
    const { input: i, id, operation: op, key } = command;
-   if (!money) throw new Error("ECOMMERCE_MONEY_NOT_PREPARED");
+   if (!money?.statement) throw new Error("ECOMMERCE_MONEY_NOT_PREPARED");
   return executeCommand(
     write,
     a,
@@ -123,13 +124,13 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
       ),
     ],
   );
-  await nativeWrite('listing.create', [id, i.channelId, i.productId, i.title, i.currency, decimalToMinor(i.price), a.userId, now, now], id, a.userId, key);
+  await nativeWrite('listing.create', [id, i.channelId, i.productId, i.title, i.currency, decimalToMinor(i.price), a.userId, now, now], id, a, key);
   },
   warehouse: id => ecommerceWarehouse(write, a, id),
   async createCart(command, warehouse, now) {
    const { input: i, id, key } = command;
    // The native owner write guards the active channel/customer and ledgers.
-   await nativeWrite('cart.create', [id, a.companyId, warehouse.branch_id, a.departmentId, i.channelId, i.partyId, i.warehouseId, i.currency, a.userId, now, now], id, a.userId, key);
+   await nativeWrite('cart.create', [id, a.companyId, warehouse.branch_id, a.departmentId, i.channelId, i.partyId, i.warehouseId, i.currency, a.userId, now, now], id, a, key);
    return { id, status: "open", version: 1 };
   },
   cart: (id, lock) => write.prepare(ecommerceOrderedList('c.*', 'ecommerce_carts c', `c.id=? AND ${cartScope}${lock ? " FOR UPDATE" : ""}`)).bind(id, ...scopeValues(a)).first<Row>(),
@@ -143,43 +144,24 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
 
   },
   async addCartLine(command, cart, listing, lineId, now, lineCreatedAt) {
-   const { input: i, operation: op, key } = command;
+   const { input: i, key } = command;
    if (!money) throw new Error("ECOMMERCE_MONEY_NOT_PREPARED");
-  return executeCommand(
-    write,
-    a,
-    key,
-    op,
-    i,
-    i.cartId,
-    i.expectedVersion + 1,
-    { id: i.cartId, lineId, status: "open", version: i.expectedVersion + 1 },
-    [
-      money.statement,
-      write.prepare(ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')).bind(i.cartId),
-      assertion(write,key,'listing-current',ecommerceExistsGuard("ecommerce_listings l JOIN ecommerce_channels c ON c.id=l.channel_id","l.id=? AND l.version=? AND l.status='published' AND c.status='active' AND c.company_id=? AND l.currency=?"),[i.listingId,i.listingVersion,a.companyId,cart.currency]),
-      assertion(
-        write,
-        key,
-        "cart",
-        openCartAssertion,
-        [i.cartId, i.expectedVersion],
-      ),
-    ],
-  );
-  await nativeWrite('cart.add-line', [lineId, i.cartId, i.listingId, i.listingVersion, listing.product_id, decimalToMinor(i.quantity, 3), listing.price_minor, lineCreatedAt], i.cartId, a.userId, key);
-  await nativeWrite('cart.version-bump', [now, i.cartId], i.cartId, a.userId, key);
+   // The native write guards the open/version cart and published listing, bumps
+   // the cart version and commits the Finance quote snapshot in one Rust unit.
+   const snapshot = [a.companyId,"ecommerce_cart_command",key,"added_subtotal",new Date(now).toISOString().slice(0,10),String(cart.currency),money.currencyScale,money.amountUnits,money.usdUnits,money.rateId,money.usedLatestFallback,money.capturedAt];
+   await nativeWrite('cart.add-line', [lineId, i.cartId, i.listingId, i.listingVersion, listing.product_id, decimalToMinor(i.quantity, 3), listing.price_minor, lineCreatedAt, i.expectedVersion, JSON.stringify(snapshot)], i.cartId, a, key);
+   return { id: i.cartId, lineId, status: "open", version: i.expectedVersion + 1 };
   },
   cartLines: async id => (await write.prepare(readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")).bind(id).all<Row>()).results,
   async abandonCart(command,now){const {key,input,id}=command;
-   return nativeWrite('cart.abandon',[now,id,input.expectedVersion],id,a.userId,key);},
+   return nativeWrite('cart.abandon',[now,id,input.expectedVersion],id,a,key);},
   saveSalesOrder: (actor, input, key) => saveOrder(actor, null, orderSchema.parse(input), key, write),
   transitionSalesOrder: (actor, id, input, key) => transitionOrder(actor, id, input, key, write),
   async checkout(command, cart, orderId, now) {
    const { input: i, id: checkoutId, key } = command;
    const order = { id: orderId }, result = { id: checkoutId, cartId: cart.id, salesOrderId: order.id, status: "submitted", version: 1 };
    // The native owner write guards the open cart version and ledgers.
-   await nativeWrite('checkout.create', [now, i.cartId, checkoutId, i.cartId, i.expectedVersion, String(order.id), 2, a.userId, now, now], checkoutId, a.userId, key);
+   await nativeWrite('checkout.create', [now, i.cartId, checkoutId, i.cartId, i.expectedVersion, String(order.id), 2, a.userId, now, now], checkoutId, a, key);
    return result;
   },
   async reviewRecord(kind, id) {
@@ -189,7 +171,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   async commitReview(command, kind, expected, status, now) {
    const { input: i, id, key } = command;
    // The native owner write guards version/status/independent review and ledgers.
-   await nativeWrite(kind === 'channel' ? 'channel.review' : 'listing.review', [status, a.userId, now, id, i.expectedVersion, expected, i.action], id, a.userId, key);
+   await nativeWrite(kind === 'channel' ? 'channel.review' : 'listing.review', [status, a.userId, now, id, i.expectedVersion, expected, i.action], id, a, key);
    return { id, status, version: i.expectedVersion + 1 };
   },
   async checkoutRecord(id, detail) {
@@ -214,7 +196,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   reserveSalesOrder: (actor, id, input, key) => changeOrderReservation(actor, id, input, key, write),
   async confirmCheckout(command, v, now) {
    const { input: i, id, key } = command;
-   return nativeWrite('checkout.confirm',[Number(v),now,id,i.expectedVersion],id,a.userId,key);
+   return nativeWrite('checkout.confirm',[Number(v),now,id,i.expectedVersion],id,a,key);
   },
   async syncFulfillment(command, order, now) {
    const { input: i, id, key } = command;
@@ -222,7 +204,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
       `ecommerce-fulfillment-${f.id}`, id, f.id, order.order.version, order.order.state, now,
     ]);
     // The native owner write guards the checkout version and ledgers.
-    await nativeWrite('checkout.fulfillment',[order.order.state, order.order.version, now, id, JSON.stringify(linkValues), i.expectedVersion],id,a.userId,key);
+    await nativeWrite('checkout.fulfillment',[order.order.state, order.order.version, now, id, JSON.stringify(linkValues), i.expectedVersion],id,a,key);
     return { id, status: order.order.state, version: i.expectedVersion + 1 };
   },
   fulfillmentCurrent: (id, orderId, version) => ecommerceFulfillmentCurrent(write, id, orderId, version),
@@ -230,7 +212,7 @@ function bindRepository(write: SqlDatabase, a: WorkContext, canStartTransaction:
   async commitReturn(command, ret, now) {
    const { input: i, id, key } = command;
     // The native owner write guards the checkout version and ledgers.
-    await nativeWrite('checkout.return',[`ecommerce-return-${key}`,id,i.fulfillmentId,ret.id,i.fulfillmentVersion,ret.status,now,now,id,i.expectedVersion],id,a.userId,key);
+    await nativeWrite('checkout.return',[`ecommerce-return-${key}`,id,i.fulfillmentId,ret.id,i.fulfillmentVersion,ret.status,now,now,id,i.expectedVersion],id,a,key);
     return { id, status: "return_requested", commerceReturnId: ret.id, version: i.expectedVersion + 1 };
   },
   // Checkout detail links are owner-executed in Rust; no TS SQL and no fallback.

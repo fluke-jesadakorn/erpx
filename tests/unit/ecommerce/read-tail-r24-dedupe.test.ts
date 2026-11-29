@@ -62,9 +62,10 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     expect(src).toContain("const readSource = ecommerceOrderedList.bind(null, '*');");
     expect((src.match(/const readSource = /g) ?? []).length).toBe(1);
     // Lane 39 and native detail links retired the channel and fulfillment-link
-    // sites; cart lines remain the one readSource caller.
+    // sites; cart lines remain the one readSource caller. The cart lock moved
+    // to Rust, taking the ordered-list count down one more.
     expect((src.match(/readSource\(/g) ?? []).length).toBe(1);
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
     expect(src).not.toContain('const readSource = (table: string, scope: string');
     expect(src).not.toContain('readSource("ecommerce_channels", "company_id=?", "updated_at DESC")');
     expect(src).toContain('readSource("ecommerce_cart_lines", "cart_id=?", "ordinal")');
@@ -113,10 +114,16 @@ describe('Ecommerce read-tail r24 three-family dedupe', () => {
     ]) {
       expect(shared).toContain(`export const ${token} =`);
     }
-    expect(src).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
+    // The retired cart lock now lives in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(3);
+    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
     expect(src).toContain('nativeWrite(');
     expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
     expect(read('adapters/attachment-purchases.ts')).toContain('LOCK TABLE commerce_products IN SHARE MODE');

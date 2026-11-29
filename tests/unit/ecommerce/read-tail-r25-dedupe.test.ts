@@ -53,7 +53,7 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
     expect(src).toContain('returnLinks: async id => (await nativeDetailLinks(id, a)).returnLinks as unknown as Row[]');
     expect(src).not.toContain('ecommerceOrderedList("l.*,r.status current_return_status');
     expect(src).not.toContain('FROM ecommerce_return_links');
-    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(4);
+    expect((src.match(/ecommerceOrderedList\(/g) ?? []).length).toBe(3);
     const rust = readFileSync(resolve(srcRoot, 'adapters/native_detail_links/postgres.rs'), 'utf8');
     const literal = (name: string) => {
       const match = rust.match(new RegExp(`pub const ${name}: &str =\\s*"((?:[^"\\\\]|\\\\.)*)"`));
@@ -125,10 +125,16 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
     ]) {
       expect(shared).toContain(`export const ${token} =`);
     }
-    expect(src).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
+    // The retired cart lock now lives in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
-    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(3);
+    expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
     expect(src).toContain('nativeWrite(');
     expect(ao).toContain('UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?');
     expect(ap).toContain('LOCK TABLE commerce_products IN SHARE MODE');

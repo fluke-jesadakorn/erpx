@@ -6,13 +6,14 @@
 //! inside the owner crate. Each closed kind maps to fixed owner SQL with bound
 //! positional values (data only), never to caller-supplied SQL text.
 use crate::application::wave2::{
-    LedgerEntry, OwnerWriteFuture, OwnerWriteRepository, StoredReceipt,
+    LedgerEntry, MoneySnapshotWriter, OwnerWriteFuture, OwnerWriteRepository, StoredReceipt,
 };
-use crate::domain::wave2::OwnerWrite;
+use crate::domain::wave2::{OwnerWrite, unavailable};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
 use sqlx::{Connection, PgConnection, Row};
+use std::sync::Arc;
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -50,6 +51,7 @@ fn ns(values: &[Value], index: usize) -> Result<Option<String>, Error> {
 pub struct PgOwnerWrite<'c> {
     connection: &'c mut PgConnection,
     company: String,
+    money: Option<Arc<dyn MoneySnapshotWriter>>,
 }
 
 impl<'c> PgOwnerWrite<'c> {
@@ -57,7 +59,14 @@ impl<'c> PgOwnerWrite<'c> {
         Self {
             connection,
             company: scope.to_owned(),
+            money: None,
         }
+    }
+
+    /// Composition binds the Finance owner for cart-line quote evidence.
+    pub fn with_money(mut self, money: Arc<dyn MoneySnapshotWriter>) -> Self {
+        self.money = Some(money);
+        self
     }
 
     async fn ready(&mut self) -> Result<(), Error> {
@@ -208,10 +217,21 @@ impl<'c> PgOwnerWrite<'c> {
                 }
             }
             "cart_add_line" => {
-                sqlx::query(
+                // values: [lineId, cartId, listingId, listingVersion, productId,
+                //          quantityMilli, priceMinor, createdAt, expectedVersion, moneyJson]
+                let changed = sqlx::query(
                     "INSERT INTO ecommerce_cart_lines\
-                     (id,cart_id,listing_id,listing_version,product_id,quantity_milli,price_minor,created_at) \
-                     VALUES($1,$2,$3,$4,$5,$6,$7,$8) \
+                     (id,cart_id,listing_id,listing_version,product_id,quantity_milli,price_minor,ordinal) \
+                     SELECT $1,$2,$3,$4,$5,$6,$7,\
+                            COALESCE((SELECT MAX(ordinal)+1 FROM ecommerce_cart_lines WHERE cart_id=$2),0) \
+                     WHERE EXISTS(SELECT 1 FROM ecommerce_carts c \
+                                  WHERE c.id=$2 AND c.version=$8 AND c.status='open') \
+                       AND EXISTS(SELECT 1 FROM ecommerce_listings l \
+                                  JOIN ecommerce_channels ch ON ch.id=l.channel_id \
+                                  WHERE l.id=$3 AND l.version=$4 AND l.status='published' \
+                                    AND ch.status='active' \
+                                    AND ch.company_id=(SELECT company_id FROM ecommerce_carts WHERE id=$2) \
+                                    AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)) \
                      ON CONFLICT(cart_id,listing_id) DO UPDATE SET \
                      quantity_milli=ecommerce_cart_lines.quantity_milli+excluded.quantity_milli",
                 )
@@ -222,9 +242,45 @@ impl<'c> PgOwnerWrite<'c> {
                 .bind(s(v, 4)?)
                 .bind(n(v, 5)?)
                 .bind(n(v, 6)?)
-                .bind(n(v, 7)?)
+                .bind(n(v, 8)?)
                 .execute(&mut *self.connection)
-                .await?;
+                .await?
+                .rows_affected();
+                if changed != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CART_SOURCE_CHANGED",
+                        "Cart or listing changed before the line was added.",
+                    )
+                    .into());
+                }
+                let bumped = sqlx::query(
+                    "UPDATE ecommerce_carts SET version=version+1,updated_at=$1 \
+                     WHERE id=$2 AND version=$3 AND status='open'",
+                )
+                .bind(n(v, 7)?)
+                .bind(s(v, 1)?)
+                .bind(n(v, 8)?)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected();
+                if bumped != 1 {
+                    return Err(conflict(
+                        "ECOMMERCE_CART_SOURCE_CHANGED",
+                        "Cart changed before the line was added.",
+                    )
+                    .into());
+                }
+                let company = self.company.clone();
+                let money = self.money.clone().ok_or_else(unavailable)?;
+                let snapshot: Vec<Value> =
+                    serde_json::from_str(v[9].as_str().ok_or_else(invalid)?)
+                        .map_err(|_| invalid())?;
+                if snapshot.len() != 12
+                    || snapshot.first().and_then(Value::as_str) != Some(company.as_str())
+                {
+                    return Err(invalid().into());
+                }
+                money.insert(&mut *self.connection, &snapshot).await?;
             }
             "cart_version_bump" => {
                 sqlx::query(

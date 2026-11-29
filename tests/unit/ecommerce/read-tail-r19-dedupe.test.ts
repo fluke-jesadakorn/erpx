@@ -53,11 +53,18 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(po).toContain('OR ${checkoutReturnGuard} FROM ecommerce_return_links');
     expect(po.match(/const checkoutSyncGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
     expect(po.match(/const checkoutReturnGuard=receiptAuditGuard\(/g) ?? []).toHaveLength(1);
-    expect(src).toContain("assertion(write,key,'listing-current',ecommerceExistsGuard(");
     expect(src).not.toContain('ecommerceExistsGuard(table, "id=? AND version=? AND status=?');
     expect(src).toContain('ecommerceExistsGuard(`(${source}) ${alias}`, `id=? AND company_id=? AND ${predicate}`)');
-    // Checkout and review guards moved to the native wave2 SQL: 6 -> 4.
-    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(4);
+    // Checkout, review and listing-current guards moved to the native wave2 SQL: 6 -> 2.
+    expect((src.match(/ecommerceExistsGuard\(/g) ?? []).length).toBe(2);
+    // The retired TS guards now live in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
+    expect(rust).toContain("version=$5 AND status=$6 AND ($7='retire' OR created_by<>$2)");
     expect(shared.match(/export const ecommerceExistsGuard = /g) ?? []).toHaveLength(1);
     expect(po.match(/const receiptAuditGuard=/g) ?? []).toHaveLength(1);
     // r17 invariant: still exactly two in-template receipt-audit compositions.
@@ -71,7 +78,8 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect((head.commitReview.match(/\?/g) ?? []).length).toBe(5);
     expect((head.productProjection.match(/\?/g) ?? []).length).toBe(2);
     expect((head.partyProjection.match(/\?/g) ?? []).length).toBe(2);
-    expect(src).toContain('[i.listingId,i.listingVersion,a.companyId,cart.currency]');
+    // The retired listing-current bind is now the native cart-line money snapshot.
+    expect(src).toContain('const snapshot = [a.companyId,"ecommerce_cart_command",key,"added_subtotal",new Date(now).toISOString().slice(0,10),String(cart.currency),money.currencyScale,money.amountUnits,money.usdUnits,money.rateId,money.usedLatestFallback,money.capturedAt]');
     expect(src).toContain('[status, a.userId, now, id, i.expectedVersion, expected, i.action]');
     for (const oracle of Object.values(head)) {
       expect(oracle).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
@@ -86,13 +94,19 @@ describe('Ecommerce read-tail r19 Tier A dedupe', () => {
     expect(po).toContain('lockEcommerceFilePackageObligationSources(owner,lock)');
     expect(read('adapters/attachment-purchases.ts')).toContain('LOCK TABLE commerce_products IN SHARE MODE');
     expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
-    expect(src).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
     expect(src).toContain('nativeWrite(');
-    for (const token of ['activeChannelAssertion', 'openCartAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
+    for (const token of ['activeChannelAssertion', 'readSource', 'checkoutRow', 'cartScope']) {
       expect(src).toContain(token);
     }
+    // The retired cart lock now lives in the native owner adapter.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
   });
 });
 

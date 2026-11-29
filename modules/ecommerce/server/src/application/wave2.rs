@@ -6,12 +6,26 @@
 //! in the same unit. It never opens a transaction and never touches another
 //! owner's business rows.
 use crate::domain::wave2::{OwnerWrite, WAVE2_OPERATION, invalid, parse_owner_write};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, TimestampMillis};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgConnection;
 use std::future::Future;
 use std::pin::Pin;
+
+pub type MoneySnapshotFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<(), PgTransactionError<BusinessError>>> + Send + 'a>>;
+
+/// Finance-owned money evidence port. Composition binds the Finance owner so
+/// an E-commerce cart line and its quote snapshot commit in one transaction.
+pub trait MoneySnapshotWriter: Send + Sync {
+    fn insert<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        values: &'a [Value],
+    ) -> MoneySnapshotFuture<'a>;
+}
 
 pub type OwnerWriteFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 

@@ -159,3 +159,37 @@ describe('native Ecommerce catalog transport',()=>{
   expect(nativeEcommerceCatalogFailure(new Error('other'))).toBeUndefined();
  });
 });
+
+import {nativeEcommerceOwnerWrite} from '../../../modules/ecommerce/server/src/adapters/native-wave2';
+
+describe('native ecommerce wave2 transport context',()=>{
+ it('sends the company and assignment headers the owner composition requires',async()=>{
+  const previous=process.env.ERPX_NATIVE_ECOMMERCE_WAVE2_CONFIG;
+  process.env.ERPX_NATIVE_ECOMMERCE_WAVE2_CONFIG=JSON.stringify({
+   privateBaseUrl:'http://127.0.0.1:44994',host:'acme.example.com',
+   holdingSlug:'acme',origin:'https://acme.example.com',timeoutMs:1000,
+  });
+  let sent:Headers|undefined;
+  vi.stubGlobal('fetch',vi.fn(async(_url:unknown,init?:RequestInit)=>{
+   sent=new Headers(init?.headers);
+   return new Response(JSON.stringify({data:{id:'record',kind:'cart.create'}}),{
+    status:200,headers:{'content-type':'application/json'},
+   });
+  }));
+  try{
+   await nativeEcommerceOwnerWrite('cart.create',[],'record',{
+    userId:'user',companyId:'company',assignmentId:'assignment',
+    authority:{revision:7,assignmentVersion:3},
+   },'wave2-key-12345678');
+   expect(sent?.get('x-erpx-context-user')).toBe('user');
+   expect(sent?.get('x-erpx-context-company')).toBe('company');
+   expect(sent?.get('x-erpx-context-assignment')).toBe('assignment');
+   expect(sent?.get('x-erpx-context-revision')).toBe('7');
+   expect(sent?.get('x-erpx-context-assignment-version')).toBe('3');
+  }finally{
+   vi.unstubAllGlobals();
+   if(previous===undefined)delete process.env.ERPX_NATIVE_ECOMMERCE_WAVE2_CONFIG;
+   else process.env.ERPX_NATIVE_ECOMMERCE_WAVE2_CONFIG=previous;
+  }
+ });
+});

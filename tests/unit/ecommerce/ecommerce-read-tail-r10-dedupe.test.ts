@@ -44,14 +44,20 @@ describe('Ecommerce read-tail r10 projection-existence guard family', () => {
 
   test('r1-r9 helpers and checkout locks are untouched', () => {
     for (const token of [
-      'activeChannelAssertion', 'openCartAssertion', 'cartScope',
-      "ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')",
+      'activeChannelAssertion', 'cartScope',
       'FOR UPDATE OF x,c,o',
       'lock ? " FOR UPDATE" : ""',
     ]) {
       expect(src).toContain(token);
     }
-    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(3);
+    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(2);
+    // The retired open-cart assertion and cart lock now live in the native owner adapter.
+    const rust = readFileSync(resolve(srcRoot, 'adapters/wave2_postgres.rs'), 'utf8');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
   });
 });
 

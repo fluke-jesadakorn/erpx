@@ -44,19 +44,25 @@ describe('Ecommerce read-tail r13 checkout-row read family', () => {
     expect((head.detail.match(/\?/g) ?? []).length).toBe(6);
     expect((head.lock.match(/\?/g) ?? []).length).toBe(6);
     expect(head.lock.endsWith('FOR UPDATE OF x,c,o')).toBe(true);
-    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(3);
+    expect(src.match(/FOR UPDATE/g) ?? []).toHaveLength(2);
   });
 
   test('r1-r12 helpers, scope-row call count and checkout locks are untouched', () => {
     for (const token of [
-      'activeChannelAssertion', 'openCartAssertion',
+      'activeChannelAssertion',
       'activeProjectionAssertion', 'readSource', 'cartScope',
-      "ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')",
       'FOR UPDATE OF x,c,o',
       'lock ? " FOR UPDATE" : ""',
     ]) {
       expect(src).toContain(token);
     }
+    // The retired open-cart assertion and cart lock now live in the native owner adapter.
+    const rust = readFileSync(resolve(srcRoot, 'adapters/wave2_postgres.rs'), 'utf8');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
   });
 });
 

@@ -47,13 +47,20 @@ const composed = (checkout: boolean) =>
   ecommerceSourceIdentity(render(columnsSrc, checkout), render(fromSrc, checkout), checkout ? 'x' : 'c');
 
 describe('Ecommerce read-tail r29 ordered-list fold', () => {
-  test('addCartLine lock folds into ecommerceOrderedList with the FOR UPDATE suffix and one bind', () => {
-    expect(src).toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
+  test('addCartLine lock moved to the native owner adapter; the helper still emits the retired byte oracle', () => {
     expect(src).not.toContain("prepare('SELECT id FROM ecommerce_carts WHERE id=? FOR UPDATE')");
+    expect(src).not.toContain("ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')");
     expect(ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE')).toBe(preR29.cartLock);
     expect(preR29.cartLock.endsWith(' FOR UPDATE')).toBe(true);
     expect((preR29.cartLock.match(/\?/g) ?? []).length).toBe(1);
     expect((ecommerceOrderedList('id', 'ecommerce_carts', 'id=? FOR UPDATE').match(/\?/g) ?? []).length).toBe(1);
+    // The retired TS lock is now the native cart-version guard, listing guard and version bump.
+    const rust = read('adapters/wave2_postgres.rs');
+    expect(rust).toContain("WHERE c.id=$2 AND c.version=$8 AND c.status='open'");
+    expect(rust).toContain("l.status='published'");
+    expect(rust).toContain("ch.status='active'");
+    expect(rust).toContain("AND l.currency=(SELECT currency FROM ecommerce_carts WHERE id=$2)");
+    expect(rust).toContain('UPDATE ecommerce_carts SET version=version+1');
   });
 
   test('ecommerceSourceIdentity composes from ecommerceOrderedList byte-identically for both cart/checkout variants', () => {
