@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16906,
+    "revision": 16910,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T23:34:43.164Z",
-      "expiresAt": "2026-11-30T00:04:43.164Z",
+      "heartbeatAt": "2026-11-29T23:44:40.906Z",
+      "expiresAt": "2026-11-30T00:14:40.906Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231482,8 +231482,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.legal.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-29T23:34:43.164Z",
-          "expiresAt": "2026-11-30T00:04:43.164Z",
+          "heartbeatAt": "2026-11-29T23:44:40.906Z",
+          "expiresAt": "2026-11-30T00:14:40.906Z",
           "generation": 239
         },
         "baseSha": "66f632cef0de587564985b6e42879c22af1892cf",
@@ -231546,8 +231546,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-organization-2",
           "claimedAt": "2026-11-29T22:01:56.504Z",
-          "heartbeatAt": "2026-11-29T23:34:43.164Z",
-          "expiresAt": "2026-11-30T00:04:43.164Z",
+          "heartbeatAt": "2026-11-29T23:44:40.906Z",
+          "expiresAt": "2026-11-30T00:14:40.906Z",
           "generation": 239
         },
         "baseSha": "7c114301e7246d4aa5fcb5e5753916c8ca93048f",
@@ -231615,8 +231615,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-commerce-cut",
           "claimedAt": "2026-11-29T22:40:21.973Z",
-          "heartbeatAt": "2026-11-29T23:34:43.164Z",
-          "expiresAt": "2026-11-30T00:04:43.164Z",
+          "heartbeatAt": "2026-11-29T23:44:40.906Z",
+          "expiresAt": "2026-11-30T00:14:40.906Z",
           "generation": 239
         },
         "baseSha": "1825e2b4c9f5bb83fba05b4c46c633a8aa6a825b",
@@ -231758,8 +231758,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
-        "lastPushedSha": "e4e01bb3debb5937b857040c5fc957cdb779ad08",
+        "implementedCommit": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+        "lastPushedSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -231883,6 +231883,41 @@
             "result": "passed",
             "before": 95,
             "after": 89
+          },
+          {
+            "sourceSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+            "command": "cargo check -p erpx-finance-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+            "command": "cargo test -p erpx-collaboration-server --lib notification_statement",
+            "result": "passed",
+            "detail": "19/19"
+          },
+          {
+            "sourceSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+            "command": "bun run test:unit -- tests/unit/finance/finance-intercompany-services.test.ts tests/unit/finance/finance-vat-services.test.ts",
+            "result": "passed",
+            "detail": "41/41"
+          },
+          {
+            "sourceSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "c24043a945ed10eaca7b6cbfda9dcf6288127558",
+            "command": "retirement:ts-writes finance.intercompany-tax-entry",
+            "result": "passed",
+            "before": 89,
+            "after": 85
           }
         ],
         "retainedLegacy": [],
@@ -231890,12 +231925,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-29T23:43:51.612Z",
+          "at": "2026-11-29T23:52:56.430Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Compound owner kinds land (tax identities, withholding). Finance 95->89. Next: reuse the compound layout for tax-register/asset/intercompany families, then people-payroll."
+          "nextAction": "Intercompany pairs and tax-entry prepare/review cut; Finance 89->85. Next: tax-package prepare/approve/export/file compound kinds, then assets/refunds/instruments."
         },
-        "nextAction": "Compound owner kinds land (tax identities, withholding). Finance 95->89. Next: reuse the compound layout for tax-register/asset/intercompany families, then people-payroll."
+        "nextAction": "Intercompany pairs and tax-entry prepare/review cut; Finance 89->85. Next: tax-package prepare/approve/export/file compound kinds, then assets/refunds/instruments."
       }
     ],
     "migrationProgress": {
@@ -231918,7 +231953,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T23:43:51.615Z",
+    "updatedAt": "2026-11-29T23:52:56.434Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
