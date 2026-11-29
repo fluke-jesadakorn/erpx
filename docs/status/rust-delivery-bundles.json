@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16824,
+    "revision": 16827,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal7",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T19:15:28.942Z",
-      "heartbeatAt": "2026-11-29T20:35:39.161Z",
-      "expiresAt": "2026-11-29T21:05:39.161Z",
+      "heartbeatAt": "2026-11-29T20:40:18.938Z",
+      "expiresAt": "2026-11-29T21:10:18.938Z",
       "generation": 238,
       "tokenHash": "751bdce4fe5c58e0ae2d42029c4c854c300cdb94179a2ed91cc2bf95587aa5e3"
     },
@@ -230745,8 +230745,8 @@
           "runId": "run-20261129-leadfinal7",
           "agentId": "opencode-worker-legal-finance",
           "claimedAt": "2026-11-29T20:13:53.811Z",
-          "heartbeatAt": "2026-11-29T20:35:39.161Z",
-          "expiresAt": "2026-11-29T21:05:39.161Z",
+          "heartbeatAt": "2026-11-29T20:40:18.938Z",
+          "expiresAt": "2026-11-29T21:10:18.938Z",
           "generation": 238
         },
         "baseSha": null,
@@ -230954,6 +230954,46 @@
           "nextAction": "Lead binds read_guided_intake_capabilities and guided_intake_hrefs into the guided-intake runtime after the Agent and Identity/Workflow ports land."
         },
         "nextAction": "Lead binds read_guided_intake_capabilities and guided_intake_hrefs into the guided-intake runtime after the Agent and Identity/Workflow ports land."
+      },
+      {
+        "id": "ports.guided-intake.quota",
+        "owner": "agent",
+        "title": "Full assistant quota predicate for guided intake",
+        "goalId": "G3",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/agent/server/src",
+          "modules/finance/server/src",
+          "modules/manage-erpx/server/src",
+          "modules/people-payroll/server/src",
+          "modules/records/server/src",
+          "modules/collaboration/server/src",
+          "tests/unit/agent",
+          "tests/integration/agent"
+        ],
+        "resources": [
+          "lane:guided-intake-quota"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal7",
+          "agentId": "opencode-worker-guided-intake-quota",
+          "claimedAt": "2026-11-29T20:40:29.375Z",
+          "heartbeatAt": "2026-11-29T20:40:29.375Z",
+          "expiresAt": "2026-11-29T21:10:29.375Z",
+          "generation": 238
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Expose the exact assistantQuotaSql fragments from their owners and a native Agent predicate for the guided-intake guard; test counts and allowance semantics."
       }
     ],
     "migrationProgress": {
@@ -230962,11 +231002,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2496,
+      "totalPackets": 2497,
       "migratedPackets": 381,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 1,
+        "in_progress": 2,
         "ready_for_integration": 164,
         "integrating": 0,
         "migrated": 381,
@@ -230976,7 +231016,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T20:39:57.959Z",
+    "updatedAt": "2026-11-29T20:40:29.378Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
