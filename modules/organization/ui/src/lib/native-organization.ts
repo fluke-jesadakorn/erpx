@@ -102,9 +102,9 @@ export function nativeOrganizationSelector(parts: readonly string[]):
   return undefined;
 }
 
-/** Explicit opt-in. A missing configuration keeps the retained owner; an
- * invalid configured request fails closed as 503 instead of silently writing
- * through the replaced TypeScript owner. */
+/** The three node-change commands are native-only: a missing configuration
+ * fails closed instead of falling back to the replaced TypeScript writer.
+ * Preview, levels and templates keep their explicit opt-in behavior. */
 export async function nativeOrganizationChange(
   actor: WorkContext,
   holdingSlug: string,
@@ -115,8 +115,12 @@ export async function nativeOrganizationChange(
 ): Promise<Row | undefined> {
   const selector = nativeOrganizationSelector(parts);
   if (!selector) return undefined;
+  const nativeOnly = selector.kind === 'save' || selector.kind === 'review' || selector.kind === 'cancel';
   const native = client(actor);
-  if (!native) return undefined;
+  if (!native) {
+    if (nativeOnly) throw new NativeOrganizationError('NATIVE_ORGANIZATION_UNAVAILABLE');
+    return undefined;
+  }
   if (actor.holdingSlug !== holdingSlug)
     throw new NativeOrganizationError('NATIVE_ORGANIZATION_CONTEXT_CHANGED');
   if (selector.kind === 'preview') {

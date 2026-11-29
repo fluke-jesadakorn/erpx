@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -8,6 +9,7 @@ import {
   type NativeOrganizationPageContext,
 } from '../../../modules/organization/ui/src/adapters/server/native-organization';
 import {
+  nativeOrganizationChange,
   nativeOrganizationFailure,
   nativeOrganizationPositionSave,
   nativeOrganizationSelector,
@@ -255,5 +257,56 @@ describe('native position selector and transport', () => {
     } finally {
       if (previous !== undefined) process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = previous;
     }
+  });
+
+  it('fails closed for all three node-change commands without a native configuration', async () => {
+    const previous = process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
+    delete process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
+    try {
+      for (const parts of [
+        ['organization', 'changes', 'submit'],
+        ['organization', 'changes', 'change-1', 'review'],
+        ['organization', 'changes', 'change-1', 'cancel'],
+      ]) {
+        await expect(
+          nativeOrganizationChange(actor as never, 'acme', parts, {}, 'change-key-0001', incoming),
+        ).rejects.toMatchObject({ code: 'NATIVE_ORGANIZATION_UNAVAILABLE' });
+      }
+      await expect(
+        nativeOrganizationChange(
+          actor as never,
+          'acme',
+          ['organization', 'changes', 'preview'],
+          {},
+          'preview-key-0001',
+          incoming,
+        ),
+      ).resolves.toBeUndefined();
+    } finally {
+      if (previous !== undefined) process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = previous;
+    }
+  });
+});
+
+describe('People catch-all node-change cutover', () => {
+  const route = readFileSync(
+    new URL(
+      '../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people/[...path]/route.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+
+  it('has no TypeScript writer fallback for save, review or cancel', () => {
+    expect(route).not.toContain('saveOrganizationNodeChange');
+    expect(route).not.toContain('decideOrganizationNodeChange');
+    expect(route).not.toContain('cancelOrganizationNodeChange');
+    expect(route).toContain('nativeOrganizationChange(');
+  });
+
+  it('keeps the preview oracle and the retained command families', () => {
+    expect(route).toContain('previewOrganizationNodeChange(');
+    expect(route).toContain('submitCompanyBusinessAcceptance(');
+    expect(route).toContain('savePositionPayDefault(');
   });
 });

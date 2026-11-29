@@ -141,13 +141,6 @@ commitReview:async(actor,id,input,key,_change,state,version,appliedNodeId,stages
     await nativeOrgStatement(db,actor.companyId,'change_event_insert',[`org-change-event-${key}`,recordId,actor.companyId,submit?"submitted":"drafted",actor.userId,version,JSON.stringify({...input,state}),now],key,now),
     ...(submit?[await nativeOrganizationChangeNotice(db,actor,recordId,key,"submitted")]:[]),
   ]);
-},cancelChange:async(actor,id,expectedVersion,key,now)=>{const operation='organization.node-change.cancel',input={expectedVersion};
-  const version=expectedVersion+1;return executeCommand(db,actor,key,operation,input,id,version,{id,version,state:"cancelled"},[
-    assertion(db,key,"change-version",changeVersionGuardSource("state IN ('draft','submitted','rejected')"),[id,actor.companyId,expectedVersion]),
-    await nativeOrgStatement(db,actor.companyId,'change_cancel',[version,now,id,actor.companyId],key,now),
-    await nativeOrgStatement(db,actor.companyId,'change_event_insert',[`org-change-event-${key}`,id,actor.companyId,"cancelled",actor.userId,version,JSON.stringify(input),now],key,now),
-    await nativeOrganizationChangeNotice(db,actor,id,key,"cancelled"),
-  ]);
 },
 level:(companyId,id)=>db.prepare(staffLevelNumberSource('company_id','id')).bind(companyId,id).first<{level_number:number|null}>()};}
 async function invoke<T>(call:()=>Promise<T>):Promise<T>{try{return await call();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
@@ -156,5 +149,4 @@ export const organizationOverview=(db:SqlDatabase,actor:WorkContext,query:Record
 export const saveOrganizationNodeChange=(db:SqlDatabase,actor:WorkContext,id:string|null,input:NodeChangeInput,key:string,submit:boolean)=>invoke(()=>application(db).saveChange(actor,id,input,key,submit));
 export const previewOrganizationNodeChange=(db:SqlDatabase,actor:WorkContext,input:NodeChangeInput)=>invoke(()=>application(db).previewChange(actor,input));
 export const decideOrganizationNodeChange=(db:SqlDatabase,actor:WorkContext,id:string,input:NodeDecisionInput,key:string)=>invoke(()=>application(db).reviewChange(actor,id,input,key));
-export const cancelOrganizationNodeChange=(db:SqlDatabase,actor:WorkContext,id:string,version:number,key:string)=>invoke(()=>application(db).cancelChange(actor,id,version,key));
 export const validateStaffOrganization=(db:SqlDatabase,companyId:string,person:Pick<OrganizationPerson,'person_id'|'branch_id'|'department_id'|'position_id'|'level_id'|'manager_person_id'>,required:boolean)=>invoke(()=>application(db).validateStaff(companyId,person,required));

@@ -3,7 +3,7 @@ import { listStaffNotifications } from "@erpx/collaboration-server/public/staff-
 import { afterEach,beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { env,applyMigrations } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {organizationOverview,positionSchema,organizationNodeChangeSchema,previewOrganizationNodeChange,saveOrganizationNodeChange,decideOrganizationNodeChange,cancelOrganizationNodeChange} from '@erpx/organization-server/public/organization';
+import {organizationOverview,positionSchema,organizationNodeChangeSchema,previewOrganizationNodeChange,saveOrganizationNodeChange,decideOrganizationNodeChange} from '@erpx/organization-server/public/organization';
 import {installStaffLevels} from '../../support/helpers/organization-levels';
 import {savePosition} from '../../support/helpers/organization-positions';
 import {organizationGuard} from '@erpx/organization-server/public/organization-graph-guard';
@@ -18,7 +18,29 @@ import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-serve
 import {getPerson,peopleSummary} from "@erpx/people-payroll-server/public/people-payroll";
 import {peopleReferenceRows} from "@erpx/people-payroll-server/public/people-purchases";
 import {changeAppointment} from '@erpx/organization-server/public/department-authority';
+import {assertion} from '@erpx/workflow-server/public/command-assertions';
+import {nativeOrgStatement} from '../../../modules/organization/server/src/adapters/native-organization-owner-write';
+import {changeVersionGuardSource} from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r39';
+import {nativeOrganizationChangeNotice} from '../../../modules/organization/server/src/adapters/native-organization-change-notice';
+import {ApiError} from '@erpx/platform-runtime-server/public/http';
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:db,files:env.H001_FILES}),runtimeEnv:async()=>env}));
+/** Test-only oracle for the retired `organization.node-change.cancel` writer.
+ * The production route is native-only; this keeps the TS behavioral assertions
+ * without a reachable production TypeScript writer. */
+type CancelDb = Parameters<typeof executeCommand>[0];
+async function cancelNodeChangeOracle(db: CancelDb,actor:WorkContext,id:string,expectedVersion:number,key:string){
+  const current=await db.prepare('SELECT requested_by,state FROM organization_node_changes WHERE id=? AND company_id=?').bind(id,actor.companyId).first<{requested_by:string;state:string}>();
+  if(!current)throw new ApiError(404,'ORGANIZATION_CHANGE_NOT_FOUND','Organization change not found.');
+  if(current.requested_by!==actor.userId)throw new ApiError(403,'CHANGE_OWNER_REQUIRED','Only the requester can cancel this organization change.');
+  if(!['draft','submitted','rejected'].includes(current.state))throw new ApiError(409,'CHANGE_LOCKED','This organization change can no longer be cancelled.');
+  const version=expectedVersion+1,input={expectedVersion},now=Date.now();
+  return executeCommand(db,actor,key,'organization.node-change.cancel',input,id,version,{id,version,state:'cancelled'},[
+    assertion(db,key,'change-version',changeVersionGuardSource("state IN ('draft','submitted','rejected')"),[id,actor.companyId,expectedVersion]),
+    await nativeOrgStatement(db,actor.companyId,'change_cancel',[version,now,id,actor.companyId],key,now),
+    await nativeOrgStatement(db,actor.companyId,'change_event_insert',[`org-change-event-${key}`,id,actor.companyId,'cancelled',actor.userId,version,JSON.stringify(input),now],key,now),
+    await nativeOrganizationChangeNotice(db,actor,id,key,'cancelled'),
+  ]);
+}
 let f:Awaited<ReturnType<typeof expenseFixture>>,ceo:string,staffPosition:string,hr:WorkContext;
 const level=(n:number)=>`org-level-${f.company}-${n}`;
 beforeAll(async()=>{await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);await applyMigrations(env.CONTROL_DB,env.CONTROL_TEST_MIGRATIONS);enableAttachmentV2ForTest();});
@@ -326,8 +348,8 @@ it("supports draft, correction rejection and requester cancellation with optimis
   await expect(decideOrganizationNodeChange(db,reviewer,draftChange.id,{expectedVersion:1,decision:"approve",reason:"Too early"},key())).rejects.toMatchObject({code:"CHANGE_NOT_SUBMITTED"});
   const submitted=await saveOrganizationNodeChange(db,f.owner,draftChange.id,{...input,expectedVersion:1},key(),true);
   await decideOrganizationNodeChange(db,reviewer,submitted.id,{expectedVersion:2,decision:"reject",reason:"Add regional operating evidence"},key());
-  await expect(cancelOrganizationNodeChange(db,f.owner,submitted.id,2,key())).rejects.toMatchObject({code:"CONFLICT"});
-  await cancelOrganizationNodeChange(db,f.owner,submitted.id,3,key());
+  await expect(cancelNodeChangeOracle(db,f.owner,submitted.id,2,key())).rejects.toMatchObject({code:"CONFLICT"});
+  await cancelNodeChangeOracle(db,f.owner,submitted.id,3,key());
   expect((await db.prepare("SELECT state,version FROM organization_node_changes WHERE id=?").bind(submitted.id).first())).toEqual({state:"cancelled",version:4});
   const history=(await organizationOverview(db,f.owner,{changeState:"cancelled"})).nodeChanges.find(c=>c.id===submitted.id);
   expect(history?.events?.map(event=>event.action)).toEqual(["drafted","submitted","rejected","cancelled"]);
@@ -393,8 +415,8 @@ it("connects draft, review, correction, completion and cancellation to Work and 
   expect((await organizationOverview(db,hr,{changeId:"missing",changeState:"all"})).nodeChanges).toEqual([]);
 
   const cancelled=await saveOrganizationNodeChange(db,f.owner,null,{...input,slug:`cancel-${key()}`},key(),true);
-  const cancelKey=key();await cancelOrganizationNodeChange(db,f.owner,cancelled.id,1,cancelKey);
-  await cancelOrganizationNodeChange(db,f.owner,cancelled.id,1,cancelKey);
+  const cancelKey=key();await cancelNodeChangeOracle(db,f.owner,cancelled.id,1,cancelKey);
+  await cancelNodeChangeOracle(db,f.owner,cancelled.id,1,cancelKey);
   expect((await listStaffNotifications(db,hr)).filter(n=>n.record_id===cancelled.id).map(n=>n.record_version).sort()).toEqual([1,2]);
   expect((await organizationChangeWork(db,hr)).find(n=>n.id===cancelled.id)).toBeUndefined();
   expect((await organizationChangeWork(db,f.owner)).find(n=>n.id===cancelled.id)).toMatchObject({queue:"completed",canAct:false});

@@ -14,7 +14,7 @@ import {saveSpendingTemplate,spendingTemplateSchema} from '@erpx/people-payroll-
 import { expenseRoute } from "@erpx/people-payroll-server/public/expense-routing";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
-import {organizationOverview,organizationNodeChangeSchema,organizationNodeDecisionSchema,previewOrganizationNodeChange,saveOrganizationNodeChange,decideOrganizationNodeChange,cancelOrganizationNodeChange} from '@erpx/organization-server/public/organization';
+import {organizationOverview,organizationNodeChangeSchema,previewOrganizationNodeChange} from '@erpx/organization-server/public/organization';
 import { nativeOrganizationAcceptance, nativeOrganizationChange, nativeOrganizationFailure, nativeOrganizationOverview, nativeOrganizationPositionMoveCommand, nativeOrganizationPositionMoveList, nativeOrganizationPositionSave, nativeOrganizationWorkspace } from "@erpx/organization-ui/lib/native-organization";
 import { ownedPeoplePayrollRun, ownedPeoplePayrollRuns, ownedPeoplePayrollSummary } from "@erpx/people-payroll-ui/public/native-payroll-summary-owned";
 import { nativePeoplePayrollCommand, nativePeoplePayrollFailure, peoplePayrollPageContext } from "@erpx/people-payroll-ui/public/native-payroll-summary-page";
@@ -228,10 +228,8 @@ export async function POST(request: Request, context: Context) {
       if(p[1]==="acceptance" && p[2]==="submit") return Response.json(canonicalDestinationLinks({data:await submitCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceSubmitSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="review") return Response.json(canonicalDestinationLinks({data:await decideCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceDecisionSchema.safeParse(input)),id)}));
       if(p[1]==="acceptance" && p[2]==="revoke") return Response.json(canonicalDestinationLinks({data:await revokeCompanyBusinessAcceptance(write,actor,parsed(companyAcceptanceRevokeSchema.safeParse(input)),id)}));
-      if(p[1]==="changes"&&["draft","submit"].includes(p[2])&&p.length===3)return Response.json(canonicalDestinationLinks({data:await saveOrganizationNodeChange(write,actor,null,parsed(organizationNodeChangeSchema.safeParse(input)),id,p[2]==="submit")}));
-      if(p[1]==="changes"&&p[2]&&["draft","submit"].includes(p[3]))return Response.json(canonicalDestinationLinks({data:await saveOrganizationNodeChange(write,actor,p[2],parsed(organizationNodeChangeSchema.safeParse(input)),id,p[3]==="submit")}));
-      if(p[1]==="changes"&&p[2]&&p[3]==="review")return Response.json(canonicalDestinationLinks({data:await decideOrganizationNodeChange(write,actor,p[2],parsed(organizationNodeDecisionSchema.safeParse(input)),id)}));
-      if(p[1]==="changes"&&p[2]&&p[3]==="cancel"){const data=parsed(z.object({expectedVersion:z.number().int().positive()}).safeParse(input));return Response.json(canonicalDestinationLinks({data:await cancelOrganizationNodeChange(write,actor,p[2],data.expectedVersion,id)}));}
+      // Node-change save/review/cancel are native-only. `nativeOrganizationChange`
+      // fails closed above when the native owner is unavailable; no TS writer remains reachable here.
     }
     if(p[0]==="directory"&&p[2]==="invite")return Response.json(canonicalDestinationLinks({data:await invitePerson(actor,p[1],parsed(grantSchema.safeParse(input)),id)}));
     if(p[0]==="directory"&&p[2]==="invitations"&&p[3]&&p[4]==="retry")return Response.json(canonicalDestinationLinks({data:await retryInvitationDelivery(actor,p[1],p[3],id)}));
