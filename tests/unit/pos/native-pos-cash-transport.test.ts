@@ -224,7 +224,7 @@ describe('native POS cash command transport',()=>{
   await expect(reviewerClient.command(incoming(),reviewer,'shift.review','pos-command-0003','{"id":"shift","expectedVersion":1,"reason":"Review"}'))
     .resolves.toEqual({id:'shift',version:2});
   await expect(client.command(incoming(),actor,'payment.retry','pos-command-0003','{}'))
-    .rejects.toMatchObject({code:'NATIVE_POS_CASH_REQUEST_INVALID'});
+    .rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
   await expect(client.command(incoming(),actor,'settings.operations','pos-command-0003','{"expectedVersion":1,"enabled":true,"cashierDiscountBps":0}'))
     .rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
   await expect(client.command(incoming(),actor,'table.create','pos-command-0003','{"registerId":"register","name":"Table","seats":2}'))
@@ -233,13 +233,14 @@ describe('native POS cash command transport',()=>{
     .rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
   await expect(client.command(incoming(),actor,'sale.cancel','pos-command-0003','{"id":"sale","expectedVersion":1}'))
     .rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
-  expect(transport).toHaveBeenCalledTimes(1);
+  expect(transport).toHaveBeenCalledTimes(2);
  });
 
  it('maps the closed native command set to retained package scopes',async()=>{
   const {NATIVE_POS_COMMANDS,nativePosCommandAvailable,nativePosCommandCapability,nativePosCommandScope,nativePosWorkflowOperation} =
     await import('../../../modules/pos/ui/src/adapters/server/native-pos-cash');
   expect([...NATIVE_POS_COMMANDS]).toEqual([
+    'connection.create','connection.refresh','payment.retry','payment.cancel',
     'kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel',
     'shift.open','shift.close','shift.review','cash.approve',
     'sale.create','sale.add','sale.update_line','sale.customer','sale.guests','sale.move_table','sale.remove',
@@ -282,7 +283,7 @@ describe('native POS cash command transport',()=>{
   expect(nativePosCommandScope('shift.open')).toBeUndefined();
   process.env.ERPX_NATIVE_POS_CASH_CONFIG=config();
   expect(nativePosCommandScope('shift.open')).toEqual({capability:'pos.shifts',purpose:'new-work'});
-  expect(nativePosCommandScope('payment.retry')).toBeUndefined();
+  expect(nativePosCommandScope('payment.retry')).toEqual({capability:'pos.sales',purpose:'settle-existing'});
   if(previous!==undefined)process.env.ERPX_NATIVE_POS_CASH_CONFIG=previous;
   else delete process.env.ERPX_NATIVE_POS_CASH_CONFIG;
  });
@@ -411,4 +412,33 @@ it('requires both actual kitchen and approval duties for cancellation before tra
   await expect(client.command(incoming(),{...actor,iam:{permissions}},'kitchen.cancel','kitchen-role-key','{"id":"food","expectedVersion":1,"reason":"Cancel food"}')).rejects.toMatchObject({code:'POS_PERMISSION_REQUIRED',status:403});
  }
  expect(transport).not.toHaveBeenCalled();
+});
+
+
+it('requires exact queued provider acknowledgements and current Company configuration duties',async()=>{
+ const companyActor={...actor,branchId:null,scope:{kind:'holding'} as const,assignmentScope:'holding',iam:{permissions:['finance.approve']}};
+ const companyContext={...context,branchId:null,branchSlug:null,assignmentScopeKind:'holding',permissions:['finance.approve']};
+ for(const operation of ['connection.create','connection.refresh']) {
+  const data={...receipt,queued:true,operation};
+  const transport=vi.fn().mockResolvedValue(ok({data,context:companyContext}));
+  const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+  expect(await client.command(incoming(),companyActor,operation,'provider-connect-001','{"livemode":false}')).toEqual(data);
+  for(const bad of [{...receipt},{...data,queued:false},{...data,operation:'payment.cancel'},{...data,url:'https://evil.example'}]) {
+   const malformed=createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn().mockResolvedValue(ok({data:bad,context:companyContext})));
+   await expect(malformed.command(incoming(),companyActor,operation,'provider-connect-001','{"livemode":false}')).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
+  }
+  await expect(client.command(incoming(),{...actor,iam:{permissions:['finance.approve']}},operation,'provider-connect-001','{}')).rejects.toMatchObject({code:'POS_COMPANY_SETTINGS'});
+ }
+ for(const operation of ['payment.retry','payment.cancel']) {
+  const data={id:'payment',version:5,queued:true,operation};
+  const raw='{"id":"payment","expectedVersion":4}';
+  const transport=vi.fn().mockResolvedValue(ok({data,context}));
+  const client=createNativePosCashClient(nativePosCashConfiguration(config()),transport);
+  expect(await client.command(incoming(),actor,operation,'provider-payment-001',raw)).toEqual(data);
+  expect(transport.mock.calls[0][3]).toBe(raw);
+  for(const bad of [{...data,version:4},{...data,id:'other'},{...data,queued:false},{...data,paid:true}]) {
+   const malformed=createNativePosCashClient(nativePosCashConfiguration(config()),vi.fn().mockResolvedValue(ok({data:bad,context})));
+   await expect(malformed.command(incoming(),actor,operation,'provider-payment-001',raw)).rejects.toMatchObject({code:'NATIVE_POS_CASH_RESPONSE_INVALID'});
+  }
+ }
 });

@@ -13,7 +13,7 @@ export function BackofficePosConsoleSettingsScreen({context}: {context: Backoffi
   const {base, data, busy, send, dailyPosRoot, financeMode, refresh, can} = context;
   return <FrontLocalizedTree>{(
                 <>
-                  {!data.branchId && <UiActionLink
+                  {!data.branchId && data.hotelLinks.length>0 && <UiActionLink
                     variant="primary"
                     className={styles.button}
                     href={canonicalUiHref(`${base}/finance/hospitality-settings`)}
@@ -35,7 +35,7 @@ export function BackofficePosConsoleSettingsScreen({context}: {context: Backoffi
                       className={styles.button}
                       href={canonicalUiHref(`${base}/settings/stripe`)}
                     >
-                      Company Stripe · POS and PMS payments
+                      Company Stripe · card and QR payments
                     </UiActionLink>
                   )}
                 </>

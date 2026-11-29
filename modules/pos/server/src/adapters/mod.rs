@@ -26,3 +26,8 @@ pub(crate) mod record_source;
 pub mod native_lane_25;
 pub mod native_room_charges;
 pub mod native_customer_search;
+
+pub mod stripe;
+pub mod stripe_webhook;
+
+pub mod stripe_http;

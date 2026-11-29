@@ -262,8 +262,8 @@ async fn process_one(
     holding: &str,
     job: ClaimedJob,
     token: &str,
+    now_ms: i64,
 ) -> Result<bool, &'static str> {
-    let now_ms = now();
     let company = CompanyId::new(&job.company_id).map_err(|_| "POS_STRIPE_COMPANY_INVALID")?;
     let holding_id = HoldingId::new(holding).map_err(|_| "POS_STRIPE_HOLDING_INVALID")?;
     let actor = PosActor::system(holding_id, company.clone());
@@ -276,10 +276,7 @@ async fn process_one(
     if sale.state == "completed" {
         return Ok(false);
     }
-    let business_date = repository
-        .business_date(&company, TimestampMillis::new(now_ms))
-        .await
-        .map_err(|_| "POS_STRIPE_BUSINESS_DATE_UNAVAILABLE")?;
+    let business_date = sale.business_date.clone();
     drop(repository);
     let period_open = read_open_period_for_date(connection, company.as_str(), &business_date)
         .await
@@ -293,14 +290,19 @@ async fn process_one(
         .map_err(|_| "POS_STRIPE_STOCK_UNAVAILABLE")?;
     let stock: Vec<PosStockRow> = stock_rows
         .into_iter()
-        .map(|row| PosStockRow {
-            warehouse_id: row.warehouse_id,
-            product_id: row.product_id,
-            quantity_milli: row.quantity_milli,
-            reserved_milli: row.reserved_milli,
-            value_minor: row.value_minor,
+        .map(|row| {
+            Ok::<_, &'static str>(PosStockRow {
+                warehouse_id: row.warehouse_id,
+                product_id: row.product_id,
+                quantity_milli: row.quantity_milli,
+                reserved_milli: row
+                    .reserved_milli
+                    .checked_add(row.quarantined_milli)
+                    .ok_or("POS_STRIPE_STOCK_UNAVAILABLE")?,
+                value_minor: row.value_minor,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, _>>()?;
     let hotel = PgPosCommandRepository::new(connection)
         .company_hotel_registers(&company)
         .await
@@ -316,11 +318,21 @@ async fn process_one(
         .map_err(|_| "POS_STRIPE_COMMAND_KEY_INVALID")?;
     let command = PosCommand::parse(PosOperation::SaleComplete, key, &value)
         .map_err(|_| "POS_STRIPE_COMMAND_INVALID")?;
+    let party_exists = match sale.party_id.as_deref() {
+        Some(party) => erpx_finance_server::public::pos_sources::finance_party_exists(
+            connection,
+            company.as_str(),
+            party,
+        )
+        .await
+        .map_err(|_| "POS_STRIPE_FINANCE_SOURCE_UNAVAILABLE")?,
+        None => false,
+    };
     let mut repository = PgPosCommandRepository::new(connection);
     let mut finance = DrainFinance {
         business_date,
         period_open,
-        party_exists: true,
+        party_exists,
         journals: Vec::new(),
         receipts: Vec::new(),
         invoices: Vec::new(),
@@ -401,6 +413,13 @@ pub async fn run_once_file(path: &Path, holding: &str) -> Result<String, &'stati
 }
 
 async fn run_once(pool: &DatabasePool, holding: &str) -> Result<String, &'static str> {
+    run_once_at(pool, holding, TimestampMillis::new(now())).await
+}
+pub(crate) async fn run_once_at(
+    pool: &DatabasePool,
+    holding: &str,
+    at: TimestampMillis,
+) -> Result<String, &'static str> {
     let mut connection = pool
         .raw()
         .acquire()
@@ -425,8 +444,11 @@ async fn run_once(pool: &DatabasePool, holding: &str) -> Result<String, &'static
             .execute(&mut *tx)
             .await
             .map_err(|_| "POS_STRIPE_TRANSACTION_ISOLATION_FAILED")?;
-        let token = uuid_v4();
-        let now_ms = now();
+        let token: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| "POS_STRIPE_JOB_CLAIM_FAILED")?;
+        let now_ms = at.get();
         let claimed: Option<(String, String, String, Option<String>)> = sqlx::query_as(
             "UPDATE pos_jobs SET state='running',lease_token=$1,lease_until=$2,attempts=attempts+1 \
              WHERE id=(SELECT id FROM pos_jobs WHERE kind='complete_sale' \
@@ -454,7 +476,7 @@ async fn run_once(pool: &DatabasePool, holding: &str) -> Result<String, &'static
             payload,
         };
         let job_id = job.id.clone();
-        match process_one(&mut tx, holding, job, &token).await {
+        match process_one(&mut tx, holding, job, &token, now_ms).await {
             Ok(retry) => {
                 let state = if retry { "pending" } else { "completed" };
                 sqlx::query(
@@ -512,17 +534,4 @@ async fn run_once(pool: &DatabasePool, holding: &str) -> Result<String, &'static
         "holdings": [{"holdingId": holding, "applied": applied, "errors": errors}]
     })
     .to_string())
-}
-
-fn uuid_v4() -> String {
-    use std::fmt::Write as _;
-    let bytes: [u8; 16] = std::array::from_fn(|_| (now() % 251) as u8);
-    let mut out = String::with_capacity(36);
-    for (index, byte) in bytes.iter().enumerate() {
-        if matches!(index, 4 | 6 | 8 | 10) {
-            out.push('-');
-        }
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
 }

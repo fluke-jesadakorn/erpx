@@ -43,6 +43,100 @@ pub type PosFuture<'a, T, E = BusinessError> =
 pub trait PosCommandRepository: Send {
     type Error: From<BusinessError> + Send;
 
+    fn queue_stripe_connection<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        operation: PosOperation,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, String, Self::Error> {
+        let _ = (actor, operation, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn queue_stripe_action<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a SaleVersionInput,
+        operation: PosOperation,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (actor, input, operation, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn queue_native_stripe_refund<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        refund_id: &'a str,
+        refund_payment_id: &'a str,
+        payment_id: &'a str,
+        amount: i64,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (actor, refund_id, refund_payment_id, payment_id, amount, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn require_native_stripe_refund<'a>(
+        &'a mut self,
+        payment: &'a crate::domain::stripe::StripePaymentSnapshot,
+        refund_payment_id: &'a str,
+        provider_id: &'a str,
+        amount: i64,
+    ) -> PosFuture<'a, crate::domain::stripe::StripeRefundPaymentFacts, Self::Error> {
+        let _ = (payment, refund_payment_id, provider_id, amount);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn settle_native_refund<'a>(
+        &'a mut self,
+        refund_payment_id: &'a str,
+        finance_id: &'a str,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (refund_payment_id, finance_id, now);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn require_native_stripe_paid<'a>(
+        &'a mut self,
+        payment: &'a crate::domain::stripe::StripePaymentSnapshot,
+        session: &'a str,
+        intent: &'a str,
+        paid_at: i64,
+    ) -> PosFuture<'a, crate::domain::stripe::StripePaidPaymentFacts, Self::Error> {
+        let _ = (payment, session, intent, paid_at);
+        Box::pin(async { Err(source_invalid().into()) })
+    }
+    fn native_stripe_enabled(&self) -> bool {
+        false
+    }
+    fn native_stripe_connection<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+    ) -> PosFuture<'a, crate::domain::stripe::StripeConnectionSnapshot, Self::Error> {
+        let _ = company;
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_STRIPE_NOT_CONFIGURED",
+                "The native Stripe provider is not configured.",
+            )
+            .into())
+        })
+    }
+    fn queue_stripe_checkout<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        sale: &'a PosSale,
+        payment_id: &'a str,
+        now: TimestampMillis,
+    ) -> PosFuture<'a, (), Self::Error> {
+        let _ = (actor, sale, payment_id, now);
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "POS_STRIPE_NOT_CONFIGURED",
+                "The native Stripe checkout worker is not configured.",
+            )
+            .into())
+        })
+    }
     fn kitchen_fulfillment<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -780,6 +874,20 @@ pub trait PosCommandRepository: Send {
 }
 
 pub trait PosFinancePort: Send {
+    fn validate_provider_account<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        accounts: &'a str,
+        currency: &'a str,
+    ) -> PosFuture<'a, ()> {
+        let _ = (company, accounts, currency);
+        Box::pin(async {
+            Err(BusinessError::invalid(
+                "POS_STRIPE_FINANCE_SOURCE_REQUIRED",
+                "The Stripe clearing account needs native Finance validation.",
+            ))
+        })
+    }
     fn validate_service_policy_account<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -1167,6 +1275,10 @@ where
     O: PosOrganizationPort,
 {
     match command.operation {
+        PosOperation::ConnectionCreate | PosOperation::ConnectionRefresh => {
+            actor.require_provider_configure(now)?;
+            actor.require_company_settings()?;
+        }
         PosOperation::KitchenStart | PosOperation::KitchenReady => actor.require_kitchen(now)?,
         PosOperation::KitchenCancel => {
             actor.require_kitchen(now)?;
@@ -1209,6 +1321,61 @@ where
         return Ok(result);
     }
     let result = match &command.input {
+        PosCommandInput::StripeConnection => {
+            let id = repository
+                .queue_stripe_connection(actor, command.operation, now)
+                .await?;
+            if !valid_uuid(&id) {
+                return Err(source_invalid().into());
+            }
+            PosResult::new(id, None).acknowledged(PosAcknowledgement::ProviderQueued {
+                operation: command.operation.as_str().into(),
+            })
+        }
+        PosCommandInput::StripePaymentAction(input) => {
+            let payment = repository
+                .payment(&actor.company_id, &input.id)
+                .await?
+                .ok_or_else(not_found)?;
+            let sale = repository
+                .sale(&actor.company_id, &payment.sale_id)
+                .await?
+                .ok_or_else(not_found)?;
+            scope_sale(actor, &sale)?;
+            version_matches(payment.version, input.expected_version)?;
+            if payment.method != "stripe_card" {
+                return Err(request_invalid(
+                    "POS_TENDER_UNAVAILABLE",
+                    "Use the native tender-specific payment command.",
+                )
+                .into());
+            }
+            if payment.state == "succeeded" {
+                return Err(conflict(
+                    "POS_REFUND_REQUIRED",
+                    "Refund a completed provider payment through independent review.",
+                )
+                .into());
+            }
+            if !matches!(
+                payment.state.as_str(),
+                "requested" | "pending" | "exception"
+            ) {
+                return Err(conflict(
+                    "POS_PAYMENT_LOCKED",
+                    "Start a new payment only after the original is confirmed closed.",
+                )
+                .into());
+            }
+            repository
+                .queue_stripe_action(actor, input, command.operation, now)
+                .await?;
+            PosResult::new(input.id.clone(), Some(input.expected_version + 1)).acknowledged(
+                PosAcknowledgement::ProviderQueued {
+                    operation: command.operation.as_str().into(),
+                },
+            )
+        }
         PosCommandInput::Kitchen(input) => {
             kitchen(
                 actor,
@@ -3634,7 +3801,16 @@ where
     R: PosCommandRepository,
     F: PosFinancePort,
 {
-    if !["cash", "transfer", "edc"].contains(&input.method.as_str()) {
+    let provider = input.method == "stripe_card";
+    if provider && !repository.native_stripe_enabled() {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "POS_TENDER_UNAVAILABLE",
+            "The native Stripe provider is not mounted.",
+        )
+        .into());
+    }
+    if !["cash", "transfer", "edc", "stripe_card"].contains(&input.method.as_str()) {
         return Err(BusinessError::new(
             erpx_platform_shared_server::public::FailureKind::Unavailable,
             "POS_TENDER_UNAVAILABLE",
@@ -3665,6 +3841,39 @@ where
     }
     if !settings.enabled {
         return Err(conflict("POS_DISABLED", "New transactions are temporarily paused.").into());
+    }
+    if provider {
+        let captured: serde_json::Value =
+            serde_json::from_str(&sale.accounts_json).map_err(|_| source_invalid())?;
+        if captured
+            .get("stripe")
+            .and_then(serde_json::Value::as_str)
+            .is_none_or(str::is_empty)
+        {
+            return Err(request_invalid(
+                "POS_ACCOUNT_INVALID",
+                "Configure the bill's Stripe clearing account before accepting payment.",
+            )
+            .into());
+        }
+        finance
+            .validate_provider_account(&actor.company_id, &sale.accounts_json, &sale.currency)
+            .await
+            .map_err(R::Error::from)?;
+        let connection = repository
+            .native_stripe_connection(&actor.company_id)
+            .await?;
+        if connection.mode != crate::domain::stripe::StripeMode::Test {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "POS_STRIPE_LIVE_DISABLED",
+                "This native provider is configured for sandbox payments.",
+            )
+            .into());
+        }
+        connection
+            .profile
+            .require_tender(&sale.currency, &input.method)?;
     }
     finance
         .open_period(&actor.company_id, &sale.business_date)
@@ -3787,7 +3996,11 @@ where
             now,
         })
         .await?;
-    if input.method != "transfer" {
+    if provider {
+        repository
+            .queue_stripe_checkout(actor, &sale, &payment_id, now)
+            .await?;
+    } else if input.method != "transfer" {
         let accounts = payment_accounts(&settings)?;
         let account = if input.method == "cash" {
             accounts.cash.clone()
@@ -4891,12 +5104,35 @@ where
             continue;
         }
         if payment.method.starts_with("stripe_") {
-            return Err(BusinessError::new(
-                erpx_platform_shared_server::public::FailureKind::Unavailable,
-                "POS_REFUND_PROVIDER_UNAVAILABLE",
-                "This refund needs a provider that is not mounted yet.",
-            )
-            .into());
+            if payment.method != "stripe_card" || !repository.native_stripe_enabled() {
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "POS_REFUND_PROVIDER_UNAVAILABLE",
+                    "The native refund provider is not configured.",
+                )
+                .into());
+            }
+            let refund_payment_id = repository.new_id().await?;
+            if !valid_uuid(&refund_payment_id) {
+                return Err(source_invalid().into());
+            }
+            repository
+                .queue_native_stripe_refund(
+                    actor,
+                    &refund.id,
+                    &refund_payment_id,
+                    &payment.id,
+                    amount,
+                    now,
+                )
+                .await?;
+            // Reserve the approved amount immediately; actual Finance payout only
+            // follows verified provider success. A second request cannot spend it.
+            repository
+                .bump_payment_refunded(&payment.id, amount, now)
+                .await?;
+            remaining -= amount;
+            continue;
         }
         let account = match payment.method.as_str() {
             "cash" => accounts.cash.clone(),
@@ -4986,4 +5222,259 @@ where
         return Err(version_conflict().into());
     }
     Ok(PosResult::new(refund.id, Some(refund.version + 1)))
+}
+
+/// Settle only immutable, already-verified native provider evidence. A browser
+/// callback or arbitrary paid timestamp cannot satisfy the repository source.
+/// Composition flushes these real owner effects on this same Holding unit.
+pub async fn settle_native_stripe_payment<R: PosCommandRepository, F: PosFinancePort>(
+    payment: &crate::domain::stripe::StripePaymentSnapshot,
+    evidence: &crate::domain::stripe::StripePaymentEvidence,
+    repository: &mut R,
+    finance: &mut F,
+    now: TimestampMillis,
+) -> Result<PosResult, R::Error> {
+    use crate::domain::stripe::StripePaymentEvidence;
+    let StripePaymentEvidence::Paid {
+        session_id,
+        payment_intent_id,
+        paid_at,
+    } = evidence
+    else {
+        return Err(source_invalid().into());
+    };
+    payment.validate()?;
+    let facts = repository
+        .require_native_stripe_paid(payment, session_id, payment_intent_id, *paid_at)
+        .await?;
+    if facts.state == "succeeded" {
+        if facts
+            .finance_payment_id
+            .as_deref()
+            .is_none_or(|id| !valid_uuid(id))
+        {
+            return Err(source_invalid().into());
+        }
+        return Ok(PosResult::new(facts.id, Some(facts.version)));
+    }
+    if !matches!(facts.state.as_str(), "requested" | "pending" | "exception") {
+        return Err(conflict(
+            "POS_PAYMENT_EXCEPTION",
+            "The paid provider attempt needs recovery before another charge.",
+        )
+        .into());
+    }
+    let company = CompanyId::new(payment.company_id.as_str()).map_err(|_| source_invalid())?;
+    let sale = repository
+        .sale(&company, &facts.sale_id)
+        .await?
+        .ok_or_else(not_found)?;
+    if sale.branch_id != payment.branch_id
+        || sale.currency != payment.currency
+        || facts.amount_minor != payment.amount_minor
+        || matches!(sale.state.as_str(), "cancelled" | "merged")
+    {
+        return Err(conflict(
+            "POS_PAYMENT_EXCEPTION",
+            "The verified money belongs to a bill requiring review.",
+        )
+        .into());
+    }
+    let date = repository
+        .business_date(&company, TimestampMillis::new(*paid_at))
+        .await?;
+    finance
+        .open_period(&company, &date)
+        .await
+        .map_err(R::Error::from)?;
+    let accounts: serde_json::Value =
+        serde_json::from_str(&sale.accounts_json).map_err(|_| source_invalid())?;
+    let account = |key: &str| {
+        accounts
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                request_invalid(
+                    "POS_ACCOUNT_INVALID",
+                    "Review the bill's captured Stripe and customer accounts.",
+                )
+            })
+    };
+    let stripe = account("stripe")?;
+    let credit = account(if sale.invoice_id.is_some() {
+        "receivable"
+    } else {
+        "advance"
+    })?;
+    let finance_payment_id = repository.new_id().await?;
+    if !valid_uuid(&finance_payment_id) {
+        return Err(source_invalid().into());
+    }
+    let user = erpx_platform_shared_server::public::UserId::new("system:stripe")
+        .map_err(|_| source_invalid())?;
+    let source = format!("receipt:{}", facts.id);
+    let journal = format!("journal-{source}");
+    finance
+        .record_receipt(&PosReceiptRequest {
+            pos_payment_id: facts.id.clone(),
+            finance_payment_id,
+            company_id: company.clone(),
+            party_id: sale.party_id.clone(),
+            number: format!("POS-R-{}", facts.id),
+            payment_date: date.clone(),
+            currency: sale.currency.clone(),
+            amount_minor: facts.amount_minor,
+            account_id: stripe.clone(),
+            journal_id: journal,
+            actor_id: user.clone(),
+            now,
+        })
+        .await
+        .map_err(R::Error::from)?;
+    finance
+        .post_journal(&PosJournalRequest {
+            company_id: company,
+            branch_id: Some(RecordId::new(sale.branch_id.as_str()).map_err(|_| source_invalid())?),
+            chart_id: account("chartId")?,
+            currency: sale.currency.clone(),
+            business_date: date,
+            source_key: source,
+            source_id: sale.id.clone(),
+            actor_id: user,
+            lines: vec![
+                PosJournalLine {
+                    account_id: stripe,
+                    debit: facts.amount_minor,
+                    credit: 0,
+                },
+                PosJournalLine {
+                    account_id: credit,
+                    debit: 0,
+                    credit: facts.amount_minor,
+                },
+            ],
+            now,
+        })
+        .await
+        .map_err(R::Error::from)?;
+    repository.settle_payment(&facts.id, now).await?;
+    if !repository.bump_payment_pending(&sale.id, now).await? {
+        return Err(version_conflict().into());
+    }
+    Ok(PosResult::new(facts.id, Some(facts.version + 1)))
+}
+
+/// Apply an immutable successful native refund proof. Approval already booked
+/// the refund liability; this settles that liability through real Finance ports.
+pub async fn settle_native_stripe_refund<R: PosCommandRepository, F: PosFinancePort>(
+    payment: &crate::domain::stripe::StripePaymentSnapshot,
+    refund_payment_id: &str,
+    provider_id: &str,
+    amount: i64,
+    repository: &mut R,
+    finance: &mut F,
+    now: TimestampMillis,
+) -> Result<(), R::Error> {
+    let facts = repository
+        .require_native_stripe_refund(payment, refund_payment_id, provider_id, amount)
+        .await?;
+    if facts.state == "succeeded" {
+        if facts
+            .finance_payment_id
+            .as_deref()
+            .is_none_or(|id| !valid_uuid(id))
+        {
+            return Err(source_invalid().into());
+        }
+        return Ok(());
+    }
+    if !matches!(facts.state.as_str(), "requested" | "pending") || facts.amount_minor != amount {
+        return Err(source_invalid().into());
+    }
+    let company = CompanyId::new(&payment.company_id).map_err(|_| source_invalid())?;
+    let refund = repository
+        .refund_detail(&company, &facts.refund_id)
+        .await?
+        .ok_or_else(not_found)?;
+    let sale = repository
+        .sale(&company, &payment.sale_id)
+        .await?
+        .ok_or_else(not_found)?;
+    if refund.sale_id != sale.id
+        || refund.state != "processing"
+        || sale.branch_id != payment.branch_id
+        || sale.currency != payment.currency
+    {
+        return Err(source_invalid().into());
+    }
+    finance
+        .open_period(&company, &refund.accounting_date)
+        .await
+        .map_err(R::Error::from)?;
+    let a: serde_json::Value =
+        serde_json::from_str(&sale.accounts_json).map_err(|_| source_invalid())?;
+    let account = |key: &str| {
+        a.get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(source_invalid)
+    };
+    let stripe = account("stripe")?;
+    let refund_account = account("refund")?;
+    let chart = account("chartId")?;
+    let id = repository.new_id().await?;
+    if !valid_uuid(&id) {
+        return Err(source_invalid().into());
+    }
+    let source = format!("refund-payment:{refund_payment_id}");
+    let actor = erpx_platform_shared_server::public::UserId::new("system:stripe")
+        .map_err(|_| source_invalid())?;
+    finance
+        .record_refund_payment(&PosRefundPaymentRequest {
+            finance_payment_id: id.clone(),
+            company_id: company.clone(),
+            party_id: sale.party_id.clone(),
+            number: format!("POS-REF-{refund_payment_id}"),
+            payment_date: refund.accounting_date.clone(),
+            currency: sale.currency.clone(),
+            amount_minor: amount,
+            account_id: stripe.clone(),
+            journal_id: format!("journal-{source}"),
+            actor_id: actor.clone(),
+            now,
+        })
+        .await
+        .map_err(R::Error::from)?;
+    finance
+        .post_journal(&PosJournalRequest {
+            company_id: company,
+            branch_id: Some(RecordId::new(&sale.branch_id).map_err(|_| source_invalid())?),
+            chart_id: chart,
+            currency: sale.currency,
+            business_date: refund.accounting_date,
+            source_key: source,
+            source_id: refund.id,
+            actor_id: actor,
+            lines: vec![
+                PosJournalLine {
+                    account_id: refund_account,
+                    debit: amount,
+                    credit: 0,
+                },
+                PosJournalLine {
+                    account_id: stripe,
+                    debit: 0,
+                    credit: amount,
+                },
+            ],
+            now,
+        })
+        .await
+        .map_err(R::Error::from)?;
+    repository
+        .settle_native_refund(refund_payment_id, &id, now)
+        .await
 }

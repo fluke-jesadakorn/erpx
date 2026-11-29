@@ -23,13 +23,16 @@ type Connection = {
   thb_bank_ready: boolean;
   payout_interval: string | null;
   requirements_json: string;
+  card_enabled?:boolean;
+  native_profile_json?:string|null;
+  onboarding_url?:string|null;
 };
 type Job = {
   id: string;
   kind: string;
   state: string;
   last_error: string | null;
-  payload_json: string;
+  payload_json?: string;
 };
 type Requirements = { currently_due: string[]; pending_verification: string[] };
 type SetupCommand = {
@@ -114,12 +117,16 @@ export function CompanyStripe({
   connection,
   jobs,
   liveEnabled,
+  native = false,
+  currency = "USD",
 }: {
   base: string;
   commandScope: string;
   connection: Connection | null;
   jobs: Job[];
   liveEnabled: boolean;
+  native?:boolean;
+  currency?:string;
 }) {
   const router = useRouter(),
     [busy, setBusy] = useState(false),
@@ -184,8 +191,10 @@ export function CompanyStripe({
       }
       if (typeof body.data?.id !== "string")
         throw new Error("Stripe setup result could not be confirmed. Retry unfinished setup.");
+      if(native && (body.data?.queued!==true || body.data?.operation!==`connection.${command.action}` || !/^[0-9a-f-]{36}$/.test(body.data.id)))
+        throw new Error("Stripe setup is awaiting a confirmed acknowledgement. Retry the same setup request.");
       clear();
-      if (body.data?.url) window.location.assign(body.data.url);
+      if (!native && body.data?.url) window.location.assign(body.data.url);
       else router.refresh();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Stripe setup failed");
@@ -203,12 +212,37 @@ export function CompanyStripe({
     connection.payout_interval === "daily",
   );
   const complete = paymentsReady && payoutReady;
-  const onboardingUrl = currentStripeOnboardingUrl(connection, jobs);
+  const onboardingUrl = currentStripeOnboardingUrl(connection, jobs.map(job=>({...job,payload_json:job.payload_json??"{}"})));
   const latestError = jobs[0]?.state === "failed" ? jobs[0].last_error : null;
   const due = [...new Set(requirements.currently_due.map((item) => requirementLabel(item, false)))];
   const pending = [
     ...new Set(requirements.pending_verification.map((item) => requirementLabel(item, true))),
   ];
+
+  if(native){
+    let profile:Record<string,unknown>|null=null;
+    try{const value:unknown=JSON.parse(connection?.native_profile_json??"null");if(value&&typeof value==='object'&&!Array.isArray(value))profile=value as Record<string,unknown>;}catch{}
+    const ready=profile?.accountId===connection?.account_id&&profile?.chargesEnabled===true&&profile?.cardEnabled===true&&Array.isArray(profile?.supportedPresentmentCurrencies)&&profile.supportedPresentmentCurrencies.includes(currency)&&connection?.livemode===false;
+    let link:string|null=null;
+    try{const value=new URL(connection?.onboarding_url??'');if(value.protocol==='https:'&&value.hostname==='connect.stripe.com'&&!value.port&&!value.username&&!value.password)link=value.href;}catch{}
+    const active=jobs.some(job=>['stripe_native_connect','stripe_native_refresh'].includes(job.kind)&&['pending','running'].includes(job.state));
+    const exception=jobs.find(job=>job.state==='exception');
+    return <Card as="section" appearance="standard" className={styles.panel} aria-labelledby="stripe-account-title">
+      <div className={styles.header}><div><div className={styles.eyebrow}>Company payment account <span className={styles.mode}>Sandbox</span></div><h2 id="stripe-account-title">Stripe card and QR checkout</h2><p>Take {currency} test payments by card. Customers can scan the cashier’s QR code or open the Stripe checkout link.</p></div></div>
+      {error&&<InlineNotice tone="danger" role="alert">{error}</InlineNotice>}
+      {active&&<InlineNotice tone="info" role="status">Stripe setup is being processed. This page updates automatically.</InlineNotice>}
+      {exception&&<InlineNotice tone="danger" role="alert">Setup needs attention: {exception.last_error??'Check the account requirements and try a status check.'}</InlineNotice>}
+      {pendingCommand&&<InlineNotice tone="info" role="status"><p>A setup request is awaiting confirmation.</p><Button appearance="standard" type="button" disabled={busy} onClick={()=>void connect(pendingCommand.action,pendingCommand.livemode)}>Retry unfinished setup</Button></InlineNotice>}
+      {connected&&<div className={styles.accountLine}><span>Connected sandbox account</span><code>{connection?.account_id}</code></div>}
+      <div className={styles.tiles}><StatusTile label={`${currency} card payments`} ready={ready} detail="Verified account capability and supported payment currency"/><StatusTile label="Bank payouts" ready={profile?.payoutsEnabled===true} detail={typeof profile?.settlementCurrency==='string'?`Settlement currency: ${profile.settlementCurrency}`:'Complete the bank details in Stripe'}/></div>
+      {requirements.currently_due.length>0&&<div className={styles.requirements}><h3>Action needed in Stripe</h3><ul>{requirements.currently_due.map(item=><li key={item}>{item}</li>)}</ul></div>}
+      <div className={styles.actions}>
+        {link&&<UiActionAnchor appearance="standard" variant="primary" href={link}>Continue sandbox setup in Stripe</UiActionAnchor>}
+        <Button appearance="standard" type="button" variant={connected?'secondary':'primary'} disabled={busy||active} onClick={()=>void connect(connected?'refresh':'create',false)}>{busy?'Checking…':connected?'Check status / renew setup link':'Set up sandbox account'}</Button>
+      </div>
+      <p className={styles.note}>{ready?'Card checkout is available. Confirm each payment in POS before handing over a receipt.':'Complete Stripe’s sandbox onboarding, then check status to enable card checkout.'} Sandbox payments use test cards. No real money is collected.</p>
+    </Card>;
+  }
 
   return (
     <Card as="section" appearance="standard" className={styles.panel} aria-labelledby="stripe-account-title">

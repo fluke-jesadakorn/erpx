@@ -515,6 +515,7 @@ export function createPosStripe(ports: {
         }
     }
     async function posStripeWebhook(raw: string, signature: string, expectedHoldingId?:string) {
+        if(expectedHoldingId==='h004') fail('POS_NATIVE_PROVIDER_REQUIRED','Use the native provider webhook endpoint',503);
         const secrets = [ports.environment("POS_STRIPE_TEST_WEBHOOK_SECRET"), ports.environment("POS_STRIPE_LIVE_WEBHOOK_SECRET")].filter((s): s is string => Boolean(s));
         if (!verifySignature(raw, signature, secrets))
             fail('POS_WEBHOOK_SIGNATURE', 'Invalid signature', 400);
@@ -525,6 +526,7 @@ export function createPosStripe(ports: {
         const env = await ports.resources(), route = await env.control.controlOne1({ arg0: event.account, arg1: event.livemode });
         if (!route)
             return { received: true, ignored: true };
+        if(str(route,'holding_id')==='h004')fail('POS_NATIVE_PROVIDER_REQUIRED','Use the native provider webhook endpoint',503);
         if(expectedHoldingId&&str(route,'holding_id')!==expectedHoldingId)fail('POS_WEBHOOK_HOLDING_MISMATCH','This account belongs to another Holding.',404);
         const db = await ports.forHolding(str(route, 'holding_id'));
         await db.transaction(async (tx) => {
@@ -566,6 +568,7 @@ export function createPosStripe(ports: {
         });
     }
     async function finishPosOAuth(actor: WorkContext, stateId: string, code: string) {
+        if(actor.holdingId==='h004')fail('POS_NATIVE_PROVIDER_REQUIRED','Use native sandbox setup from POS settings',503);
         if (ports.environment("NODE_ENV") === 'production' && ports.environment("POS_STRIPE_LIVE_ENABLED") !== 'true')
             fail('POS_PROVIDER_COMING_SOON', 'Enable the Stripe production gate before connecting live accounts', 403);
         if (!hasCompanyStripePermission(actor))
@@ -1033,6 +1036,8 @@ export function createPosStripe(ports: {
     }
     /** Durable leases allow the jobs service to recover work after a process restart. */
     async function drainPos(db: PosStripeRepository, holdingId: string, limit = 8, companyId: string | null = null) {
+        // H004 provider jobs belong to the native owner; retained TH Holding jobs keep their original runtime.
+        if (holdingId === 'h004') return;
         for (let i = 0; i < limit; i++) {
             const token = ports.uuid(), now = ports.clock.now();
             const job = await db.readPosJobs1({ token: token, fact1: now + 120000, now: now, now2: now, companyId: companyId, companyId2: companyId });

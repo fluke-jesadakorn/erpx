@@ -48,3 +48,7 @@ pub use crate::domain::commands::PosInvoiceLine;
 pub use crate::domain::options::{apply_modifiers_to_recipe, select_modifiers_with_policy};
 
 pub use crate::domain::commands::{KitchenInput, PosFulfillmentReservation, PosKitchenFulfillment};
+
+pub use crate::application::commands::settle_native_stripe_payment;
+
+pub use crate::application::commands::settle_native_stripe_refund;

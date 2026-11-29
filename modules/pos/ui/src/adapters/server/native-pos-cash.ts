@@ -37,11 +37,12 @@ export type NativePosCashBody = Readonly<{
 }>;
 
 export type NativePosCashReceipt = Readonly<{ id: string }>;
-export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'queued'|'preparing'|'ready'|'delivered'|'prepared'|'approved'|'completed'|'succeeded'|'cancelled'; saleId?:string; invoiceId?:string|null; bankTransactionId?:string }>;
+export type NativePosCommandReceipt = Readonly<{ id: string; version?: number; state?: 'queued'|'preparing'|'ready'|'delivered'|'prepared'|'approved'|'completed'|'succeeded'|'cancelled'; saleId?:string; invoiceId?:string|null; bankTransactionId?:string; queued?:true; operation?:string }>;
 
 /** Closed native command set. Operations outside this set remain on the
  * retained TypeScript POS application until their public ports exist. */
 export const NATIVE_POS_COMMANDS = new Set([
+  'connection.create','connection.refresh','payment.retry','payment.cancel',
   'kitchen.send','kitchen.start','kitchen.ready','kitchen.deliver','kitchen.cancel',
   'shift.open', 'shift.close', 'shift.review', 'cash.approve',
   'sale.create', 'sale.add', 'sale.update_line', 'sale.customer', 'sale.guests', 'sale.move_table', 'sale.remove',
@@ -80,6 +81,7 @@ export function nativePosCommandCapability(operation: string): {
   if (!NATIVE_POS_COMMANDS.has(operation)) return undefined;
   if (operation.startsWith('shift.') || operation.startsWith('cash.'))
     return { capability: 'pos.shifts', purpose: operation === 'shift.open' ? 'new-work' : 'settle-existing' };
+  if (['payment.retry','payment.cancel'].includes(operation)) return { capability: 'pos.sales', purpose: 'settle-existing' };
   if (operation.startsWith('refund.')) return { capability: 'pos.refunds', purpose: 'settle-existing' };
   if (operation.startsWith('kitchen.') && operation !== 'kitchen.send') return { capability: 'pos.sales', purpose: 'settle-existing' };
   if (operation === 'sale.cancel' || operation === 'sale.complete' || operation === 'sale.approve_discount')
@@ -613,6 +615,13 @@ function commandReceipt(operation: string, value: unknown, input:unknown, compan
     return failure('NATIVE_POS_CASH_RESPONSE_INVALID');
   const invalid=()=>failure('NATIVE_POS_CASH_RESPONSE_INVALID');
   const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=200;
+  if (['connection.create','connection.refresh','payment.retry','payment.cancel'].includes(operation)) {
+    const connection = operation.startsWith('connection.');
+    if (!exact(value, connection ? ['id','queued','operation'] : ['id','version','queued','operation']) ||
+      value.queued !== true || value.operation !== operation ||
+      (connection ? !uuidPattern.test(value.id) : value.id !== input.id || !integer(input.expectedVersion,1) || value.version !== input.expectedVersion + 1)) return invalid();
+    return connection ? {id:value.id,queued:true,operation} : {id:value.id,version:Number(value.version),queued:true,operation};
+  }
   const kitchenStates:Record<string,string>={'kitchen.send':'queued','kitchen.start':'preparing','kitchen.ready':'ready','kitchen.deliver':'delivered','kitchen.cancel':'cancelled'};
   const extra:Record<string,string[]>={
     ...Object.fromEntries(Object.keys(kitchenStates).map(op=>[op,['state']])),
@@ -728,7 +737,11 @@ export function createNativePosCashClient(
         ? 'pos.approve'
         : 'pos.sell';
     if (operation==='kitchen.cancel' && !(actor.iam.permissions ?? []).includes('pos.approve')) return failure('POS_PERMISSION_REQUIRED',403,'Kitchen cancellation requires approval access.');
-    if (!(actor.iam.permissions ?? []).includes(permission))
+    const permitted = operation.startsWith('connection.')
+      ? ['pos.payments.configure','finance.approve'].some(duty => actor.iam!.permissions.includes(duty))
+      : actor.iam.permissions.includes(permission);
+    if (operation.startsWith('connection.') && actor.branchId) return failure('POS_COMPANY_SETTINGS',403,'Connect Stripe from the Company area.');
+    if (!permitted)
       return failure(
         'POS_PERMISSION_REQUIRED',
         403,
@@ -945,4 +958,22 @@ export function directHttp(
     });
     outgoing.end(payload);
   });
+}
+
+/** Exact-host provider ingress bridge. HMAC is verified by Rust before any
+ * owner I/O. No Account cookie or browser context grants webhook authority. */
+export async function nativePosStripeWebhook(incoming:Pick<Headers,'get'>,holdingSlug:string,rawBody:string,signal?:AbortSignal):Promise<Response>{
+ const raw=process.env.ERPX_NATIVE_POS_CASH_CONFIG;
+ if(!raw)return failure('POS_NATIVE_PROVIDER_REQUIRED',503);
+ const config=resolveNativePosCashConfiguration(nativePosCashConfiguration(raw));
+ const host=incoming.get('host'),target=host?config.holdings.get(host):undefined;
+ if(!target||target.holdingSlug!==holdingSlug||target.holdingId!=='h004')return failure('NOT_FOUND',404);
+ if(new TextEncoder().encode(rawBody).length>256*1024)return failure('POS_STRIPE_SIGNATURE_INVALID',403);
+ const signature=incoming.get('stripe-signature');if(!signature||signature.length>2048)return failure('POS_STRIPE_SIGNATURE_INVALID',403);
+ const headers=new Headers({host:host!,'stripe-signature':signature,'content-type':'application/json'});
+ const response=await directHttp('POST',new URL(`/api/v1/holdings/${encodeURIComponent(holdingSlug)}/pos/stripe/webhook`,config.base),headers,rawBody,AbortSignal.any([AbortSignal.timeout(config.timeout),...(signal?[signal]:[])]));
+ const value=await boundedJson(response);
+ if(!response.ok){if(!record(value)||!record(value.error)||!identifier(value.error.code)||!text(value.error.message,2000))return failure('POS_STRIPE_UNAVAILABLE',503);return failure(String(value.error.code),response.status,String(value.error.message));}
+ if(!exact(value,['received'])||value.received!==true)return failure('POS_STRIPE_UNAVAILABLE',503);
+ return Response.json({received:true},{headers:{'Cache-Control':'no-store'}});
 }

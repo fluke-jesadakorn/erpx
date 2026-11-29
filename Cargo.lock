@@ -1368,10 +1368,14 @@ dependencies = [
  "erpx-platform-runtime-server",
  "erpx-platform-shared-server",
  "erpx-workflow-server",
+ "reqwest",
+ "ring",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "webpki-roots",
 ]
 
 [[package]]

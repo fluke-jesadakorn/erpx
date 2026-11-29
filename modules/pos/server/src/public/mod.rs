@@ -27,3 +27,6 @@ pub mod owner_writes_http;
 pub mod native_lane_25;
 pub mod native_room_charges;
 pub mod native_customer_search;
+
+pub mod stripe;
+pub mod stripe_provider;

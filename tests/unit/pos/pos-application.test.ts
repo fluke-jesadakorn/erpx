@@ -911,11 +911,11 @@ it('Company settings retain native menu and operation editors and accounting app
   const approve=view.nodes.find(node=>node.type==='button'&&node.props.children==='Approve accounting mapping')!;expect(approve).toBeDefined();
  }finally{view.close();}
 });
-it.each([null,'branch'])('settings screen exposes Company setup/provider links only at Company; branch=%s',branchId=>{
+it.each([[null,false],[null,true],['branch',false],['branch',true]] as const)('settings screen scopes standalone and hotel Company links; branch=%s hotel=%s',(branchId,hotel)=>{
  const require=deviceRequire(import.meta.url),ts=require('typescript') as typeof import('typescript'),source=deviceRead(deviceResolve('modules/pos/ui/src/components/pos-backoffice-settings-screen.tsx'),'utf8'),compiled=ts.transpileModule(source,{compilerOptions:{esModuleInterop:false,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,vm={exports:{} as Record<string,unknown>};
  const ports=(path:string):unknown=>{if(path==='react/jsx-runtime')return require(path);if(path==='next/dynamic')return {default:()=> 'settings'};if(path.endsWith('/destination-registry'))return {canonicalUiHref:(value:string)=>value};if(path.endsWith('/foundation'))return {ActionLink:'a'};if(path.endsWith('/front-language'))return {FrontLocalizedTree:'section'};if(path.endsWith('.module.css'))return {default:{button:'button'}};throw Error('Unexpected settings screen import '+path);};new Function('require','module','exports',compiled)(ports,vm,vm.exports);
- const Screen=vm.exports.BackofficePosConsoleSettingsScreen as (props:{context:Record<string,unknown>})=>React.ReactNode,nodes=genericPosNodes(Screen({context:{base:'/holdings/ezze',data:{...deviceView(),branchId},busy:false,send:vi.fn(),dailyPosRoot:'/pos',financeMode:false,refresh:vi.fn(),can:()=>true}}));
- expect(nodes.filter(node=>node.type==='a').map(node=>node.props.children)).toEqual(branchId?[]:['Hotel + Restaurant Setup','Company Stripe · POS and PMS payments']);expect(nodes.some(node=>node.type==='settings')).toBe(true);
+ const Screen=vm.exports.BackofficePosConsoleSettingsScreen as (props:{context:Record<string,unknown>})=>React.ReactNode,nodes=genericPosNodes(Screen({context:{base:'/holdings/ezze',data:{...deviceView(),branchId,hotelLinks:hotel?[{id:'hotel'}]:[]},busy:false,send:vi.fn(),dailyPosRoot:'/pos',financeMode:false,refresh:vi.fn(),can:()=>true}}));
+ expect(nodes.filter(node=>node.type==='a').map(node=>node.props.children)).toEqual(branchId?[]:[...(hotel?['Hotel + Restaurant Setup']:[]),'Company Stripe · card and QR payments']);expect(nodes.some(node=>node.type==='settings')).toBe(true);
 });
 
 it('actual cashier guest editor submits the native version and displays stored gratuity without deriving a fee',async()=>{
@@ -993,4 +993,19 @@ it.each([
    expect(JSON.parse(String(requests[0].body))).toEqual({id:'frozen-food',expectedVersion:7,reason:'Spoiled after customer return'});
   }
  }finally{mounted.close();}
+});
+
+it('Ezze provider commands and retained job drain cannot fall back into TS business writes',async()=>{
+ const db=repository<PosRepository<PosEffect>>({});
+ for(const operation of ['connection.create','connection.refresh','connection.oauth','payment.retry','payment.cancel'])
+  await expect(commands().posCommand(db,{...actor,holdingId:'h004'},operation,{},'native-provider-key')).rejects.toMatchObject({status:503,code:'POS_NATIVE_PROVIDER_REQUIRED'});
+ const nativeDb=repository<PosStripeRepository>({});
+ await expect(stripe().drainPos(nativeDb,'h004')).resolves.toBeUndefined();
+});
+
+it('Ezze retired webhook and OAuth stop before opening a Holding repository',async()=>{
+ const forHolding=vi.fn(async()=>repository<PosStripeRepository>({}));const app=stripe({}, {forHolding});
+ await expect(app.posStripeWebhook('{}','', 'h004')).rejects.toMatchObject({code:'POS_NATIVE_PROVIDER_REQUIRED',status:503});
+ await expect(app.finishPosOAuth({...actor,holdingId:'h004'},'state','code')).rejects.toMatchObject({code:'POS_NATIVE_PROVIDER_REQUIRED',status:503});
+ expect(forHolding).not.toHaveBeenCalled();
 });

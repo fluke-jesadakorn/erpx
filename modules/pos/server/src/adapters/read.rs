@@ -538,8 +538,16 @@ impl PgPosWorkspaceRead<'_> {
         }
         source.has_linked_property=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_registers WHERE company_id=$1 AND ($2::text IS NULL OR branch_id=$2) AND property_id IS NOT NULL)")
             .bind(company).bind(branch).fetch_one(&mut *self.connection).await?;
-        let raw:Option<String>=sqlx::query_scalar("SELECT service_policy_json FROM pos_settings WHERE company_id=$1").bind(company).fetch_optional(&mut *self.connection).await?;
-        source.service_policy=raw.map(|raw|crate::domain::service_policy::PosServicePolicy::parse(&raw)).transpose()?.map(|p|p.public_value()).transpose()?;
+        let raw: Option<String> =
+            sqlx::query_scalar("SELECT service_policy_json FROM pos_settings WHERE company_id=$1")
+                .bind(company)
+                .fetch_optional(&mut *self.connection)
+                .await?;
+        source.service_policy = raw
+            .map(|raw| crate::domain::service_policy::PosServicePolicy::parse(&raw))
+            .transpose()?
+            .map(|p| p.public_value())
+            .transpose()?;
         source.accounting_ready=sqlx::query_scalar("SELECT COALESCE((SELECT accounting_approved_by IS NOT NULL AND accounting_approved_by<>'' FROM pos_settings WHERE company_id=$1),false)")
             .bind(company).fetch_one(&mut *self.connection).await?;
         let catalog=sqlx::query("SELECT c.product_id,c.barcode,c.category,c.kind,c.station,c.recipe_json,c.modifiers_json,c.tax_inclusive,c.version,c.image_id,c.schedule_json,
@@ -578,9 +586,13 @@ impl PgPosWorkspaceRead<'_> {
         if let Some(sale) = &query.sale_id {
             source.sale=sqlx::query_scalar::<_,Value>("SELECT to_jsonb(row) FROM(SELECT id,company_id,branch_id,register_id,shift_id,number,currency,business_date,party_id,table_id,guests,service_mode,state,subtotal_minor,tax_minor,discount_minor,total_minor,invoice_id,created_by,created_at,updated_at,version,discount_approved_by,discount_requested_by,discount_reason,issuer_json,accounts_json FROM pos_sales WHERE id=$3 AND company_id=$1 AND ($2::text IS NULL OR branch_id=$2)) row")
                 .bind(company).bind(branch).bind(sale).fetch_optional(&mut *self.connection).await?;
-            if let Some(row)=source.sale.as_mut() {
+            if let Some(row) = source.sale.as_mut() {
                 use crate::application::commands::PosCommandRepository;
-                if let Some(charge)=crate::adapters::commands::PgPosCommandRepository::new(self.connection).sale_charge(sale).await? {
+                if let Some(charge) =
+                    crate::adapters::commands::PgPosCommandRepository::new(self.connection)
+                        .sale_charge(sale)
+                        .await?
+                {
                     row.as_object_mut().ok_or_else(crate::domain::read::source_invalid)?.insert("service_charge_json".into(),Value::String(serde_json::json!({"label":charge.label,"guestCount":charge.guest_count,"baseMinor":charge.amounts.base_minor,"subtotalMinor":charge.amounts.subtotal_minor,"taxMinor":charge.amounts.tax_minor,"totalMinor":charge.amounts.total_minor,"policy":charge.policy.public_value()?}).to_string()));
                 }
             }
@@ -607,19 +619,27 @@ impl PgPosWorkspaceRead<'_> {
             source.available_tender_methods.push("edc".into());
         }
         if allow_provider {
-            let connection:Option<(bool,bool,bool,bool,bool)>=sqlx::query_as("SELECT charges_enabled,payouts_enabled,livemode,card_enabled,promptpay_enabled FROM pos_connections WHERE company_id=$1 AND state='ready'")
+            let connection:Option<(String,bool,String,String)>=sqlx::query_as("SELECT c.account_id,c.livemode,c.native_profile_json,s.currency FROM pos_connections c JOIN pos_settings s ON s.company_id=c.company_id WHERE c.company_id=$1 AND c.state='ready' AND c.native_profile_json IS NOT NULL AND c.native_profile_verified_at IS NOT NULL")
                 .bind(company).fetch_optional(&mut *self.connection).await?;
-            if let Some((true, true, live, card, promptpay)) = connection {
-                if !live || allow_live_provider {
-                    if card {
-                        source.available_tender_methods.push("stripe_card".into());
-                    }
-                    if promptpay {
-                        source
-                            .available_tender_methods
-                            .push("stripe_promptpay".into());
-                    }
+            if let Some((account, live, bytes, company_currency)) = connection {
+                let profile: crate::domain::stripe::StripeAccountProfile =
+                    serde_json::from_str(&bytes)
+                        .map_err(|_| crate::domain::stripe::provider_mismatch())?;
+                let currency = source
+                    .sale
+                    .as_ref()
+                    .and_then(|sale| sale.get("currency"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(&company_currency);
+                // The mounted native provider is sandbox card Checkout. Do not
+                // offer legacy flags or unimplemented PromptPay as a tender.
+                if !live
+                    && profile.account_id == account
+                    && profile.require_tender(currency, "stripe_card").is_ok()
+                {
+                    source.available_tender_methods.push("stripe_card".into());
                 }
+                let _ = allow_live_provider;
             }
         }
         Ok(source)
@@ -634,6 +654,16 @@ impl PgPosWorkspaceRead<'_> {
         actor: &PosReadActor,
         tab: crate::domain::read::PosWorkspaceTab,
         room_charge_sales: &[String],
+    ) -> Result<crate::domain::read::PosBackofficeOwnedSource, Error> {
+        self.backoffice_owned_at(actor, tab, room_charge_sales, None)
+            .await
+    }
+    pub async fn backoffice_owned_at(
+        &mut self,
+        actor: &PosReadActor,
+        tab: crate::domain::read::PosWorkspaceTab,
+        room_charge_sales: &[String],
+        now: Option<TimestampMillis>,
     ) -> Result<crate::domain::read::PosBackofficeOwnedSource, Error> {
         use crate::domain::read::{PosBackofficeOwnedSource, PosWorkspaceTab};
         use serde_json::Value;
@@ -653,16 +683,20 @@ impl PgPosWorkspaceRead<'_> {
                 .bind(company).bind(branch).fetch_all(&mut *self.connection).await?;
             s.tables=sqlx::query_scalar("SELECT to_jsonb(t) FROM pos_tables t JOIN pos_registers r ON r.id=t.register_id WHERE r.company_id=$1 AND ($2::text IS NULL OR r.branch_id=$2) ORDER BY t.name,t.id LIMIT 1001")
                 .bind(company).bind(branch).fetch_all(&mut *self.connection).await?;
-            if actor.permissions().get("pos.payments.configure") == Some(&true) {
-                s.connection=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT company_id,account_id,livemode,charges_enabled,payouts_enabled,card_enabled,promptpay_enabled,requirements_json,state,version FROM pos_connections WHERE company_id=$1 AND state='ready') r")
-                    .bind(company).fetch_optional(&mut *self.connection).await?;
+            if branch.is_none()
+                && (actor.permissions().get("pos.payments.configure") == Some(&true)
+                    || actor.permissions().get("finance.approve") == Some(&true))
+            {
+                s.connection=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT company_id,account_id,livemode,charges_enabled,payouts_enabled,card_enabled,promptpay_enabled,requirements_json,state,version,native_profile_json,(SELECT evidence_json->>'onboardingUrl' FROM pos_stripe_provider_results pr WHERE pr.company_id=c.company_id AND pr.account_id=c.account_id AND pr.livemode=c.livemode AND pr.kind='connection' AND (pr.evidence_json->>'expiresAt')::bigint>COALESCE($2::bigint,(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY pr.verified_at DESC,pr.job_id DESC LIMIT 1) onboarding_url FROM pos_connections c WHERE company_id=$1) r")
+                    .bind(company).bind(now.map(|n|n.get())).fetch_optional(&mut *self.connection).await?;
             }
         }
         if branch.is_none()
             && (actor.permissions().get("pos.payments.configure") == Some(&true)
-                || actor.permissions().get("pos.approve") == Some(&true))
+                || actor.permissions().get("pos.approve") == Some(&true)
+                || actor.permissions().get("finance.approve") == Some(&true))
         {
-            s.jobs=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,kind,record_id,state,last_error,created_at,(SELECT r.version FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id WHERE rp.id=pos_jobs.record_id AND r.company_id=pos_jobs.company_id AND pos_jobs.kind='refund') refund_version FROM pos_jobs WHERE company_id=$1 AND (state='exception' OR kind IN ('connect','connect_refresh')) ORDER BY created_at DESC,id LIMIT 50) r")
+            s.jobs=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,kind,record_id,state,last_error,created_at,(SELECT r.version FROM pos_refund_payments rp JOIN pos_refunds r ON r.id=rp.refund_id WHERE rp.id=pos_jobs.record_id AND r.company_id=pos_jobs.company_id AND pos_jobs.kind='refund') refund_version FROM pos_jobs WHERE company_id=$1 AND (state='exception' OR kind IN ('connect','connect_refresh','stripe_native_connect','stripe_native_refresh')) ORDER BY created_at DESC,id LIMIT 50) r")
                 .bind(company).fetch_all(&mut *self.connection).await?;
         }
         if tab == PosWorkspaceTab::Reports {

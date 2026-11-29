@@ -133,7 +133,15 @@ struct PosPolicyAccountSource {
     account: String,
     valid: bool,
 }
-struct PosFinanceQueue {
+struct PosProviderAccountSource {
+    company: CompanyId,
+    accounts_json: String,
+    currency: String,
+    valid: bool,
+}
+pub(crate) struct PosFinanceQueue {
+    prepared_company: CompanyId,
+    provider_account: Option<PosProviderAccountSource>,
     policy_account: Option<PosPolicyAccountSource>,
     settings_setup: Option<PosSettingsSetup>,
     business_date: String,
@@ -254,7 +262,78 @@ impl PosInventoryPort for PosInventoryQueue {
     }
 }
 
+impl PosFinanceQueue {
+    pub(crate) fn stripe_receipt(
+        company: CompanyId,
+        business_date: String,
+        period_open: bool,
+    ) -> Self {
+        Self {
+            prepared_company: company,
+            provider_account: None,
+            policy_account: None,
+            settings_setup: None,
+            business_date,
+            period_open,
+            party_exists: false,
+            journals: vec![],
+            receipts: vec![],
+            invoices: vec![],
+            refund_payments: vec![],
+            sale_money: vec![],
+            invoice_allocations: vec![],
+            bank: None,
+            bank_matches: vec![],
+        }
+    }
+    pub(crate) async fn flush_stripe<C: Clock + Sync>(
+        &self,
+        connection: &mut PgConnection,
+        clock: &C,
+        actor: &FinanceActor,
+    ) -> Result<(), Error> {
+        flush_pos_effects(
+            connection,
+            clock,
+            actor,
+            PosEffectFlush {
+                journals: &self.journals,
+                receipts: &self.receipts,
+                refund_payments: &self.refund_payments,
+                sale_money: &self.sale_money,
+                ..PosEffectFlush::empty()
+            },
+        )
+        .await
+    }
+}
 impl PosFinancePort for PosFinanceQueue {
+    fn validate_provider_account<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        accounts: &'a str,
+        currency: &'a str,
+    ) -> PosFuture<'a, ()> {
+        Box::pin(async move {
+            let source = self.provider_account.as_ref().ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_STRIPE_FINANCE_SOURCE_REQUIRED",
+                    "The Stripe clearing account needs Finance validation.",
+                )
+            })?;
+            if &source.company != company
+                || source.accounts_json != accounts
+                || source.currency != currency
+                || !source.valid
+            {
+                return Err(BusinessError::invalid(
+                    "POS_ACCOUNT_INVALID",
+                    "Choose an active Stripe clearing account in the bill's Company chart and currency.",
+                ));
+            }
+            Ok(())
+        })
+    }
     fn validate_service_policy_account<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -325,9 +404,9 @@ impl PosFinancePort for PosFinanceQueue {
         })
     }
 
-    fn open_period<'a>(&'a mut self, _: &'a CompanyId, date: &'a str) -> PosFuture<'a, ()> {
+    fn open_period<'a>(&'a mut self, company: &'a CompanyId, date: &'a str) -> PosFuture<'a, ()> {
         Box::pin(async move {
-            if date == self.business_date && self.period_open {
+            if company == &self.prepared_company && date == self.business_date && self.period_open {
                 Ok(())
             } else {
                 Err(BusinessError::new(
@@ -489,13 +568,29 @@ impl PosOrganizationPort for PosOrganizationSnapshot {
 pub struct PosConfiguration {
     holding: HoldingId,
     company: CompanyId,
+    stripe_realm: Option<erpx_pos_server::public::stripe::StripeRealm>,
 }
 
 impl PosConfiguration {
     pub fn new(holding: HoldingId, company: CompanyId) -> Self {
-        Self { holding, company }
+        Self {
+            holding,
+            company,
+            stripe_realm: None,
+        }
     }
 
+    pub fn with_stripe_realm(
+        mut self,
+        realm: erpx_pos_server::public::stripe::StripeRealm,
+    ) -> Result<Self, BusinessError> {
+        realm.validate()?;
+        if realm.holding_id != self.holding.as_str() || realm.company_id != self.company.as_str() {
+            return Err(scope());
+        }
+        self.stripe_realm = Some(realm);
+        Ok(self)
+    }
     pub fn company(&self) -> &CompanyId {
         &self.company
     }
@@ -913,7 +1008,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                     if entitlements.package_enforced && !["finance.accounting","finance.pos-posting"].iter().any(|c|entitlements.purchases().get(*c).and_then(|v|v.get("history")).and_then(Value::as_bool)==Some(true)){return Err(BusinessError::new(FailureKind::Forbidden,"PACKAGE_REQUIRED","This package does not permit POS accounting.").into());}
                 }else{entitlements.require_capability(Some(tab))?;}
                 let room_charge_sales=if report {erpx_pms_server::public::native_r3_hospitality_setup_properties::read_pos_room_charge_sales(connection,company.as_str(),branch).await?}else{vec![]};
-                let mut owned=PgPosWorkspaceRead::new(connection).backoffice_owned(&actor,tab,&room_charge_sales).await?;
+                let mut owned=PgPosWorkspaceRead::new(connection).backoffice_owned_at(&actor,tab,&room_charge_sales,Some(clock.now())).await?;
                 if (query.sale_id.is_some()||movement_id.is_some())&&!["pos.read","pos.reports","finance.read"].iter().any(|p|actor.permissions().get(*p)==Some(&true)){return Err(BusinessError::new(FailureKind::Forbidden,"PERMISSION_REQUIRED","A sale-reading duty is required.").into());}
                 if query.sale_id.is_none(){if let Some(movement)=movement_id{query.sale_id=PgPosWorkspaceRead::new(connection).movement_sale(&actor,&movement).await?;}}
                 if query.sale_id.is_some(){
@@ -1076,6 +1171,11 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
+        let stripe_realm = self.configuration.stripe_realm.clone();
+        let connection_command = matches!(
+            command.operation(),
+            "connection.create" | "connection.refresh"
+        );
         let permission = match command.operation() {
             "settings.save" | "accounting.prepare" | "settings.service_policy" => {
                 "pos.accounting.prepare"
@@ -1101,7 +1201,7 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                 proof,
                 selection,
                 WorkAuthorizationRequest {
-                    permission: permission.into(),
+                    permission:if connection_command {erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement::AnyOf(vec!["pos.payments.configure".into(),"finance.approve".into()])}else{permission.into()},
                     module: Some("pos".into()),
                     destination: "pos".into(),
                     api: true,
@@ -1112,19 +1212,24 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                     let company = company.clone();
                     let clock = clock.clone();
                     let command = command.clone();
+                    let stripe_realm=stripe_realm.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
                             || current.selection().workspace().company_id != company
                         {
                             return Err(scope().into());
                         }
-                        current.require_permission(permission)?;
+                        if !connection_command {current.require_permission(permission)?;}
                         let now = clock.now();
                         let business_date = {
-                            let mut repository = PgPosCommandRepository::new(connection);
-                            if command.operation()=="kitchen.start" {
-                                repository.kitchen_fulfillment(&company,match &command.input {PosCommandInput::Kitchen(input)=>&input.id,_=>unreachable!()}).await.map_err(business)?.ok_or_else(||BusinessError::new(FailureKind::NotFound,"POS_NOT_FOUND","Kitchen item not found."))?.business_date
-                            } else {repository.business_date(&company, now).await.map_err(business)?}
+                            let mut repository=PgPosCommandRepository::new(connection);
+                            match &command.input {
+                                PosCommandInput::Kitchen(input) if command.operation()=="kitchen.start"=>repository.kitchen_fulfillment(&company,&input.id).await.map_err(business)?.ok_or_else(not_found)?.business_date,
+                                PosCommandInput::PaymentCreate(input)=>repository.sale(&company,&input.id).await.map_err(business)?.ok_or_else(not_found)?.business_date,
+                                PosCommandInput::SaleComplete(input)=>repository.sale(&company,&input.id).await.map_err(business)?.ok_or_else(not_found)?.business_date,
+                                PosCommandInput::RefundApprove(input)=>repository.refund_detail(&company,&input.id).await.map_err(business)?.ok_or_else(not_found)?.accounting_date,
+                                _=>repository.business_date(&company,now).await.map_err(business)?,
+                            }
                         };
                         let period_open =
                             read_open_period_for_date(connection, company.as_str(), &business_date)
@@ -1276,8 +1381,20 @@ impl<C: Clock + Send + Sync + 'static> PosService<C> {
                             let valid=erpx_finance_server::public::pos_setup::validate_pos_service_charge_account(connection,&company,&chart,&currency,&account).await?;
                             Some(PosPolicyAccountSource{company:company.clone(),chart,currency,account,valid})
                         }else{None};
-                        let mut repository = PgPosCommandRepository::new(connection);
+                        let provider_account=if let PosCommandInput::PaymentCreate(input)=&command.input {
+                            if input.method=="stripe_card" && stripe_realm.is_some() {
+                                let sale=PgPosCommandRepository::new(connection).sale(&company,&input.id).await.map_err(business)?.ok_or_else(not_found)?;
+                                let accounts:Value=serde_json::from_str(&sale.accounts_json).map_err(|_|BusinessError::invalid("POS_ACCOUNT_INVALID","Review the bill's captured accounts."))?;
+                                let chart=accounts["chartId"].as_str().ok_or_else(||BusinessError::invalid("POS_ACCOUNT_INVALID","Choose the bill's Finance chart."))?;
+                                let stripe=accounts["stripe"].as_str().ok_or_else(||BusinessError::invalid("POS_ACCOUNT_INVALID","Choose the bill's Stripe clearing account."))?;
+                                let valid=erpx_finance_server::public::pos_setup::validate_pos_setup_accounts(connection,&company,chart,&sale.currency,&[stripe.to_owned()]).await?;
+                                Some(PosProviderAccountSource{company:company.clone(),accounts_json:sale.accounts_json,currency:sale.currency,valid})
+                            }else{None}
+                        }else{None};
+                        let mut repository = PgPosCommandRepository::new(connection).with_stripe_realm(stripe_realm).with_stripe_binding(erpx_identity_access_server::public::effective_authority::QueuedWorkBinding::from_current(current).to_json()?);
                         let mut finance = PosFinanceQueue {
+                            prepared_company:company.clone(),
+                            provider_account,
                             policy_account,
                             settings_setup,
                             business_date,

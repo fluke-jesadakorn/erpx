@@ -29,6 +29,8 @@ type Fut<'a, T> = PosFuture<'a, T, Error>;
 pub struct PgPosCommandRepository<'c> {
     connection: &'c mut PgConnection,
     sale_documents: Vec<crate::domain::commands::PosSaleDocumentRequest>,
+    stripe_realm: Option<crate::domain::stripe::StripeRealm>,
+    stripe_binding: Option<String>,
 }
 
 impl<'c> PgPosCommandRepository<'c> {
@@ -36,7 +38,17 @@ impl<'c> PgPosCommandRepository<'c> {
         Self {
             connection,
             sale_documents: Vec::new(),
+            stripe_realm: None,
+            stripe_binding: None,
         }
+    }
+    pub fn with_stripe_binding(mut self, binding: String) -> Self {
+        self.stripe_binding = Some(binding);
+        self
+    }
+    pub fn with_stripe_realm(mut self, realm: Option<crate::domain::stripe::StripeRealm>) -> Self {
+        self.stripe_realm = realm;
+        self
     }
     pub fn take_sale_documents(&mut self) -> Vec<crate::domain::commands::PosSaleDocumentRequest> {
         std::mem::take(&mut self.sale_documents)
@@ -149,6 +161,502 @@ impl PgPosCommandRepository<'_> {
 impl PosCommandRepository for PgPosCommandRepository<'_> {
     type Error = Error;
 
+    fn queue_stripe_connection<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        operation: crate::domain::commands::PosOperation,
+        now: TimestampMillis,
+    ) -> Fut<'a, String> {
+        Box::pin(async move {
+            self.ready().await?;
+            let realm = self.stripe_realm.clone().ok_or_else(|| {
+                BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Unavailable,
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native provider is not mounted.",
+                )
+            })?;
+            realm.validate()?;
+            let binding = self
+                .stripe_binding
+                .clone()
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            if actor.branch_id.is_some()
+                || realm.company_id != actor.company_id.as_str()
+                || realm.holding_id != actor.holding_id.as_str()
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let existing: Option<(Option<String>, bool)> = sqlx::query_as(
+                "SELECT account_id,livemode FROM pos_connections WHERE company_id=$1 FOR UPDATE",
+            )
+            .bind(actor.company_id.as_str())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            if existing.as_ref().is_some_and(|(_, live)| *live) {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Forbidden,
+                    "POS_STRIPE_LIVE_DISABLED",
+                    "The Company already has a different provider mode.",
+                )
+                .into());
+            }
+            let account = existing.and_then(|(id, _)| id);
+            if operation == crate::domain::commands::PosOperation::ConnectionRefresh
+                && account.is_none()
+            {
+                return Err(BusinessError::invalid(
+                    "POS_STRIPE_NOT_READY",
+                    "Create the native provider connection first.",
+                )
+                .into());
+            }
+            let id = self.new_id().await?;
+            let work = if let Some(account_id) = account {
+                crate::application::stripe::StripeWork::Refresh {
+                    account_id,
+                    holding_slug: realm.holding_slug.clone(),
+                    return_url: realm.settings_return()?,
+                }
+            } else {
+                crate::application::stripe::StripeWork::Connect {
+                    country: realm.account_country.clone(),
+                    settlement_currency: realm.settlement_currency.clone(),
+                    holding_slug: realm.holding_slug.clone(),
+                    return_url: realm.settings_return()?,
+                }
+            };
+            let payload = crate::application::stripe::StripeWorkPayload {
+                version: 1,
+                actor: crate::application::stripe::StripeJobActor {
+                    binding_json: binding,
+                    user_id: actor.user_id.as_str().into(),
+                    assignment_id: actor.assignment_id.as_str().into(),
+                    holding_id: actor.holding_id.as_str().into(),
+                    company_id: actor.company_id.as_str().into(),
+                    branch_id: None,
+                },
+                work,
+            };
+            // A new current producer can recover an exception through a child;
+            // the original actor/binding and captured provider request stay immutable.
+            let previous: Option<(String, String, i64)> = if matches!(
+                payload.work,
+                crate::application::stripe::StripeWork::Connect { .. }
+            ) {
+                sqlx::query_as("SELECT id,payload_json,created_at FROM pos_jobs WHERE company_id=$1 AND kind='stripe_native_connect' ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE").bind(actor.company_id.as_str()).fetch_optional(&mut *self.connection).await?
+            } else {
+                None
+            };
+            if let Some((parent, body, created)) = &previous {
+                let source: crate::application::stripe::StripeWorkPayload =
+                    serde_json::from_str(body)
+                        .map_err(|_| crate::domain::stripe::provider_mismatch())?;
+                source.validate()?;
+                if source.work != payload.work {
+                    return Err(crate::domain::stripe::provider_mismatch().into());
+                }
+                let attempted:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_stripe_provider_requests WHERE job_id=$1 AND step='create_account')").bind(parent).fetch_one(&mut *self.connection).await?;
+                if attempted
+                    && now.get().saturating_sub(*created)
+                        >= crate::domain::stripe::MAX_PROVIDER_AGE_MS
+                {
+                    return Err(BusinessError::new(erpx_platform_shared_server::public::FailureKind::Conflict,"POS_PROVIDER_LOOKUP_REQUIRED","Review the original Stripe account attempt before creating another connection.").into());
+                }
+            }
+            let record = if matches!(
+                payload.work,
+                crate::application::stripe::StripeWork::Connect { .. }
+            ) && previous.is_none()
+            {
+                actor.company_id.as_str().to_owned()
+            } else {
+                id.clone()
+            };
+            let active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_jobs WHERE company_id=$1 AND kind IN('stripe_native_connect','stripe_native_refresh') AND state IN('pending','running'))").bind(actor.company_id.as_str()).fetch_one(&mut *self.connection).await?;
+            if active {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Conflict,
+                    "POS_PROVIDER_ACTION_PENDING",
+                    "The original provider setup is still being processed.",
+                )
+                .into());
+            }
+            let result = crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+                .enqueue(&id, &record, &payload, now.get())
+                .await?;
+            if let Some((parent, _, _)) = previous {
+                sqlx::query("INSERT INTO pos_stripe_provider_requests(job_id,step,company_id,api_version,request_json,captured_at) SELECT $1,step,company_id,api_version,request_json,captured_at FROM pos_stripe_provider_requests WHERE job_id=$2 AND step='create_account'").bind(&id).bind(parent).execute(&mut *self.connection).await?;
+            }
+            Ok(result)
+        })
+    }
+    fn queue_stripe_action<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        input: &'a crate::domain::commands::SaleVersionInput,
+        operation: crate::domain::commands::PosOperation,
+        now: TimestampMillis,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            if !self.native_stripe_enabled() {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Unavailable,
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native provider is not mounted.",
+                )
+                .into());
+            }
+            let binding = self
+                .stripe_binding
+                .clone()
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            let row=sqlx::query("SELECT p.provider_id,p.version FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.company_id=$2 AND s.company_id=$2 AND ($3::text IS NULL OR s.branch_id=$3) FOR UPDATE OF p,s").bind(&input.id).bind(actor.company_id.as_str()).bind(actor.branch_id.as_ref().map(|b|b.as_str())).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::commands::not_found)?;
+            if row.try_get::<i64, _>("version")? != input.expected_version {
+                return Err(crate::domain::commands::version_conflict().into());
+            }
+            let parent=sqlx::query("SELECT id,payload_json FROM pos_jobs WHERE company_id=$1 AND kind='stripe_native_checkout' AND payload_json::jsonb->'work'->'payment'->>'paymentId'=$2 ORDER BY created_at,id LIMIT 1 FOR UPDATE")
+                .bind(actor.company_id.as_str()).bind(&input.id).fetch_optional(&mut *self.connection).await?.ok_or_else(||BusinessError::invalid("POS_NATIVE_PROVIDER_RECOVERY_REQUIRED","This older provider attempt needs its original owner recovery flow."))?;
+            let original: crate::application::stripe::StripeWorkPayload =
+                serde_json::from_str(&parent.try_get::<String, _>("payload_json")?)
+                    .map_err(|_| crate::domain::stripe::provider_mismatch())?;
+            original.validate()?;
+            let crate::application::stripe::StripeWork::Checkout {
+                mut payment,
+                return_url,
+            } = original.work
+            else {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            };
+            payment.provider_id = row.try_get("provider_id")?;
+            if payment.company_id != actor.company_id.as_str()
+                || payment.holding_id != actor.holding_id.as_str()
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let cancel = operation == crate::domain::commands::PosOperation::PaymentCancel;
+            let work = if cancel {
+                if payment.provider_id.is_none() {
+                    return Err(BusinessError::new(
+                        erpx_platform_shared_server::public::FailureKind::Conflict,
+                        "POS_PROVIDER_LOOKUP_REQUIRED",
+                        "Confirm the original Checkout before cancelling it.",
+                    )
+                    .into());
+                }
+                crate::application::stripe::StripeWork::CancelPayment { payment }
+            } else if payment.provider_id.is_some() {
+                crate::application::stripe::StripeWork::CheckPayment { payment }
+            } else {
+                if now.get().saturating_sub(payment.created_at)
+                    >= crate::domain::stripe::MAX_PROVIDER_AGE_MS
+                {
+                    return Err(BusinessError::new(
+                        erpx_platform_shared_server::public::FailureKind::Conflict,
+                        "POS_PROVIDER_LOOKUP_REQUIRED",
+                        "Review the original provider attempt before another charge.",
+                    )
+                    .into());
+                }
+                crate::application::stripe::StripeWork::Checkout {
+                    payment,
+                    return_url,
+                }
+            };
+            let active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_jobs WHERE company_id=$1 AND kind IN('stripe_native_checkout','stripe_native_cancel') AND state IN('pending','running') AND payload_json::jsonb->'work'->'payment'->>'paymentId'=$2)")
+                .bind(actor.company_id.as_str()).bind(&input.id).fetch_one(&mut *self.connection).await?;
+            if active {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Conflict,
+                    "POS_PROVIDER_ACTION_PENDING",
+                    "The original provider request is still being processed.",
+                )
+                .into());
+            }
+            let payload = crate::application::stripe::StripeWorkPayload {
+                version: 1,
+                actor: crate::application::stripe::StripeJobActor {
+                    binding_json: binding,
+                    user_id: actor.user_id.as_str().into(),
+                    assignment_id: actor.assignment_id.as_str().into(),
+                    holding_id: actor.holding_id.as_str().into(),
+                    company_id: actor.company_id.as_str().into(),
+                    branch_id: actor.branch_id.as_ref().map(|b| b.as_str().to_owned()),
+                },
+                work,
+            };
+            let id = self.new_id().await?;
+            let record = format!("{}:action:{}", input.id, input.expected_version + 1);
+            crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+                .enqueue(&id, &record, &payload, now.get())
+                .await?;
+            if matches!(
+                payload.work,
+                crate::application::stripe::StripeWork::Checkout { .. }
+            ) {
+                sqlx::query("INSERT INTO pos_stripe_provider_requests(job_id,step,company_id,api_version,request_json,captured_at) SELECT $1,step,company_id,api_version,request_json,captured_at FROM pos_stripe_provider_requests WHERE job_id=$2 AND step='create_checkout'")
+                    .bind(&id).bind(parent.try_get::<String,_>("id")?).execute(&mut *self.connection).await?;
+            }
+            let count=sqlx::query("UPDATE pos_payments SET version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4").bind(now.get()).bind(&input.id).bind(actor.company_id.as_str()).bind(input.expected_version).execute(&mut *self.connection).await?.rows_affected();
+            if count != 1 {
+                return Err(crate::domain::commands::version_conflict().into());
+            }
+            Ok(())
+        })
+    }
+    fn queue_native_stripe_refund<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        refund_id: &'a str,
+        refund_payment_id: &'a str,
+        payment_id: &'a str,
+        amount: i64,
+        now: TimestampMillis,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            if !self.native_stripe_enabled() {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let binding = self
+                .stripe_binding
+                .clone()
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            let row=sqlx::query("SELECT p.provider_id,p.stripe_account,p.livemode,p.amount_minor,p.refunded_minor,p.state FROM pos_payments p JOIN pos_refunds r ON r.sale_id=p.sale_id WHERE p.id=$1 AND p.company_id=$2 AND r.id=$3 AND r.company_id=p.company_id AND r.state='requested' FOR UPDATE OF p,r")
+        .bind(payment_id).bind(actor.company_id.as_str()).bind(refund_id).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            if row.try_get::<String, _>("state")? != "succeeded"
+                || amount <= 0
+                || row.try_get::<i64, _>("amount_minor")?
+                    - row.try_get::<i64, _>("refunded_minor")?
+                    < amount
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let proof=sqlx::query("SELECT j.payload_json,r.evidence_json FROM pos_stripe_provider_results r JOIN pos_jobs j ON j.id=r.job_id WHERE r.source_id=$1 AND r.company_id=$2 AND r.account_id=$3 AND r.livemode=$4 AND r.provider_id=$5 AND r.evidence_json->>'state'='paid' ORDER BY r.verified_at,j.id LIMIT 1")
+       .bind(payment_id).bind(actor.company_id.as_str()).bind(row.try_get::<String,_>("stripe_account")?).bind(row.try_get::<bool,_>("livemode")?).bind(row.try_get::<String,_>("provider_id")?).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            let original: crate::application::stripe::StripeWorkPayload =
+                serde_json::from_str(&proof.try_get::<String, _>("payload_json")?)
+                    .map_err(|_| crate::domain::stripe::provider_mismatch())?;
+            original.validate()?;
+            let mut payment = original
+                .work
+                .payment()
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?
+                .clone();
+            payment.provider_id = row.try_get("provider_id")?;
+            if payment.payment_id != payment_id
+                || payment.company_id != actor.company_id.as_str()
+                || payment.holding_id != actor.holding_id.as_str()
+                || payment.amount_minor != row.try_get::<i64, _>("amount_minor")?
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let evidence: serde_json::Value = proof.try_get("evidence_json")?;
+            let intent = evidence
+                .get("paymentIntentId")
+                .and_then(serde_json::Value::as_str)
+                .filter(|id| crate::domain::stripe::stripe_id(id, "pi_"))
+                .ok_or_else(crate::domain::stripe::provider_mismatch)?
+                .to_owned();
+            let payload = crate::application::stripe::StripeWorkPayload {
+                version: 1,
+                actor: crate::application::stripe::StripeJobActor {
+                    binding_json: binding,
+                    user_id: actor.user_id.as_str().into(),
+                    assignment_id: actor.assignment_id.as_str().into(),
+                    holding_id: actor.holding_id.as_str().into(),
+                    company_id: actor.company_id.as_str().into(),
+                    branch_id: actor.branch_id.as_ref().map(|b| b.as_str().to_owned()),
+                },
+                work: crate::application::stripe::StripeWork::Refund {
+                    payment,
+                    refund_payment_id: refund_payment_id.into(),
+                    payment_intent_id: intent,
+                    amount_minor: amount,
+                },
+            };
+            payload.validate()?;
+            sqlx::query("INSERT INTO pos_refund_payments(id,refund_id,payment_id,amount_minor,state) VALUES($1,$2,$3,$4,'requested')").bind(refund_payment_id).bind(refund_id).bind(payment_id).bind(amount).execute(&mut *self.connection).await?;
+            let id = self.new_id().await?;
+            crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+                .enqueue(&id, refund_payment_id, &payload, now.get())
+                .await?;
+            Ok(())
+        })
+    }
+    fn require_native_stripe_refund<'a>(
+        &'a mut self,
+        payment: &'a crate::domain::stripe::StripePaymentSnapshot,
+        refund_payment_id: &'a str,
+        provider_id: &'a str,
+        amount: i64,
+    ) -> Fut<'a, crate::domain::stripe::StripeRefundPaymentFacts> {
+        Box::pin(async move {
+            self.ready().await?;
+            let row=sqlx::query("SELECT rp.refund_id,rp.state,rp.amount_minor,rp.native_finance_payment_id FROM pos_refund_payments rp JOIN pos_payments p ON p.id=rp.payment_id JOIN pos_refunds f ON f.id=rp.refund_id WHERE rp.id=$1 AND p.id=$2 AND p.sale_id=$3 AND p.company_id=$4 AND f.company_id=$4 AND f.sale_id=p.sale_id AND p.stripe_account=$5 AND p.livemode=$6 AND rp.provider_id=$7 AND rp.amount_minor=$8 AND EXISTS(SELECT 1 FROM pos_stripe_provider_results r WHERE r.company_id=p.company_id AND r.source_id=rp.id AND r.account_id=p.stripe_account AND r.livemode=p.livemode AND r.provider_id=rp.provider_id AND r.evidence_json->>'state'='succeeded' AND r.evidence_json->>'paymentId'=p.id AND (r.evidence_json->>'amountMinor')::bigint=rp.amount_minor AND r.evidence_json->>'currency'=$9) FOR UPDATE OF rp,p,f")
+       .bind(refund_payment_id).bind(&payment.payment_id).bind(&payment.sale_id).bind(&payment.company_id).bind(&payment.account_id).bind(payment.mode.live()).bind(provider_id).bind(amount).bind(&payment.currency).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            Ok(crate::domain::stripe::StripeRefundPaymentFacts {
+                refund_id: row.try_get("refund_id")?,
+                state: row.try_get("state")?,
+                amount_minor: row.try_get("amount_minor")?,
+                finance_payment_id: row.try_get("native_finance_payment_id")?,
+            })
+        })
+    }
+    fn settle_native_refund<'a>(
+        &'a mut self,
+        refund_payment_id: &'a str,
+        finance_id: &'a str,
+        _now: TimestampMillis,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            let refund:String=sqlx::query_scalar("UPDATE pos_refund_payments SET state='succeeded',native_finance_payment_id=$1 WHERE id=$2 AND state IN('requested','pending') RETURNING refund_id").bind(finance_id).bind(refund_payment_id).fetch_one(&mut *self.connection).await?;
+            sqlx::query("UPDATE pos_refunds SET state='completed',version=version+1 WHERE id=$1 AND state='processing' AND NOT EXISTS(SELECT 1 FROM pos_refund_payments WHERE refund_id=$1 AND state<>'succeeded')").bind(refund).execute(&mut *self.connection).await?;
+            Ok(())
+        })
+    }
+    fn require_native_stripe_paid<'a>(
+        &'a mut self,
+        payment: &'a crate::domain::stripe::StripePaymentSnapshot,
+        session: &'a str,
+        intent: &'a str,
+        paid_at: i64,
+    ) -> Fut<'a, crate::domain::stripe::StripePaidPaymentFacts> {
+        Box::pin(async move {
+            self.ready().await?;
+            let row=sqlx::query("SELECT p.id,p.sale_id,p.state,p.amount_minor,p.version,p.finance_payment_id FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id WHERE p.id=$1 AND p.sale_id=$2 AND p.company_id=$3 AND s.company_id=$3 AND s.branch_id=$4 AND s.currency=$5 AND p.method='stripe_card' AND p.stripe_account=$6 AND p.livemode=$7 AND p.provider_id=$8 AND p.amount_minor=$9 AND p.provider_received_at=$10 AND EXISTS(SELECT 1 FROM pos_stripe_provider_results r JOIN pos_jobs j ON j.id=r.job_id WHERE r.company_id=p.company_id AND r.source_id=p.id AND r.account_id=p.stripe_account AND r.livemode=p.livemode AND r.provider_id=p.provider_id AND r.evidence_json->>'state'='paid' AND r.evidence_json->>'paymentIntentId'=$11 AND r.evidence_json->>'currency'=s.currency AND (r.evidence_json->>'amountMinor')::bigint=p.amount_minor AND (r.evidence_json->>'paidAt')::bigint=p.provider_received_at AND j.payload_json::jsonb->'actor'->>'holdingId'=$12) FOR UPDATE OF p,s")
+                .bind(&payment.payment_id).bind(&payment.sale_id).bind(&payment.company_id).bind(&payment.branch_id).bind(&payment.currency).bind(&payment.account_id).bind(payment.mode.live()).bind(session).bind(payment.amount_minor).bind(paid_at).bind(intent).bind(&payment.holding_id).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            Ok(crate::domain::stripe::StripePaidPaymentFacts {
+                id: row.try_get("id")?,
+                sale_id: row.try_get("sale_id")?,
+                state: row.try_get("state")?,
+                amount_minor: row.try_get("amount_minor")?,
+                version: row.try_get("version")?,
+                finance_payment_id: row.try_get("finance_payment_id")?,
+            })
+        })
+    }
+    fn native_stripe_enabled(&self) -> bool {
+        self.stripe_realm.is_some() && self.stripe_binding.is_some()
+    }
+    fn native_stripe_connection<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+    ) -> Fut<'a, crate::domain::stripe::StripeConnectionSnapshot> {
+        Box::pin(async move {
+            self.ready().await?;
+            let realm = self.stripe_realm.as_ref().ok_or_else(|| {
+                BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Unavailable,
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native Stripe provider is not configured.",
+                )
+            })?;
+            realm.validate()?;
+            if realm.company_id != company.as_str() {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let row=sqlx::query("SELECT account_id,livemode,version,native_profile_json,native_profile_verified_at FROM pos_connections WHERE company_id=$1 AND state='ready' FOR UPDATE").bind(company.as_str()).fetch_optional(&mut *self.connection).await?.ok_or_else(||BusinessError::invalid("POS_STRIPE_NOT_READY","Complete the native Stripe account setup."))?;
+            let bytes = row
+                .try_get::<Option<String>, _>("native_profile_json")?
+                .ok_or_else(|| {
+                    BusinessError::invalid(
+                        "POS_STRIPE_NOT_READY",
+                        "Refresh the connected account through the native provider.",
+                    )
+                })?;
+            let profile: crate::domain::stripe::StripeAccountProfile = serde_json::from_str(&bytes)
+                .map_err(|_| crate::domain::stripe::provider_mismatch())?;
+            if row.try_get::<Option<String>, _>("account_id")?.as_deref()
+                != Some(profile.account_id.as_str())
+                || row
+                    .try_get::<Option<i64>, _>("native_profile_verified_at")?
+                    .is_none()
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            Ok(crate::domain::stripe::StripeConnectionSnapshot {
+                profile,
+                mode: if row.try_get::<bool, _>("livemode")? {
+                    crate::domain::stripe::StripeMode::Live
+                } else {
+                    crate::domain::stripe::StripeMode::Test
+                },
+                version: row.try_get("version")?,
+            })
+        })
+    }
+    fn queue_stripe_checkout<'a>(
+        &'a mut self,
+        actor: &'a PosActor,
+        sale: &'a PosSale,
+        payment_id: &'a str,
+        now: TimestampMillis,
+    ) -> Fut<'a, ()> {
+        Box::pin(async move {
+            self.ready().await?;
+            let realm = self.stripe_realm.clone().ok_or_else(|| {
+                BusinessError::invalid(
+                    "POS_STRIPE_NOT_CONFIGURED",
+                    "The native Stripe provider is not configured.",
+                )
+            })?;
+            realm.validate()?;
+            if realm.holding_id != actor.holding_id.as_str()
+                || realm.company_id != actor.company_id.as_str()
+                || sale.company_id != actor.company_id.as_str()
+            {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let connection = self.native_stripe_connection(&actor.company_id).await?;
+            let row=sqlx::query("SELECT amount_minor,method FROM pos_payments WHERE id=$1 AND company_id=$2 AND sale_id=$3 AND state='requested' FOR UPDATE").bind(payment_id).bind(actor.company_id.as_str()).bind(&sale.id).fetch_optional(&mut *self.connection).await?.ok_or_else(crate::domain::stripe::provider_mismatch)?;
+            if row.try_get::<String, _>("method")? != "stripe_card" {
+                return Err(crate::domain::stripe::provider_mismatch().into());
+            }
+            let payment = crate::domain::stripe::StripePaymentSnapshot {
+                payment_id: payment_id.into(),
+                sale_id: sale.id.clone(),
+                company_id: sale.company_id.clone(),
+                holding_id: realm.holding_id.clone(),
+                holding_slug: realm.holding_slug.clone(),
+                branch_id: sale.branch_id.clone(),
+                account_id: connection.profile.account_id.clone(),
+                mode: connection.mode,
+                currency: sale.currency.clone(),
+                amount_minor: row.try_get("amount_minor")?,
+                sale_number: sale.number.clone(),
+                created_at: now.get(),
+                provider_id: None,
+            };
+            payment.validate()?;
+            let payload = crate::application::stripe::StripeWorkPayload {
+                version: 1,
+                actor: crate::application::stripe::StripeJobActor {
+                    binding_json: self
+                        .stripe_binding
+                        .clone()
+                        .ok_or_else(crate::domain::stripe::provider_mismatch)?,
+                    user_id: actor.user_id.as_str().into(),
+                    assignment_id: actor.assignment_id.as_str().into(),
+                    holding_id: actor.holding_id.as_str().into(),
+                    company_id: actor.company_id.as_str().into(),
+                    branch_id: actor.branch_id.as_ref().map(|b| b.as_str().to_owned()),
+                },
+                work: crate::application::stripe::StripeWork::Checkout {
+                    payment,
+                    return_url: realm.sale_return(&sale.id)?,
+                },
+            };
+            sqlx::query("UPDATE pos_payments SET stripe_account=$1,livemode=$2 WHERE id=$3 AND company_id=$4").bind(&connection.profile.account_id).bind(connection.mode.live()).bind(payment_id).bind(actor.company_id.as_str()).execute(&mut *self.connection).await?;
+            let id = self.new_id().await?;
+            crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+                .enqueue(&id, payment_id, &payload, now.get())
+                .await?;
+            Ok(())
+        })
+    }
     fn kitchen_fulfillment<'a>(
         &'a mut self,
         company: &'a CompanyId,
@@ -2381,7 +2889,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
     ) -> Fut<'a, bool> {
         Box::pin(async move {
             self.ready().await?;
-            let rows = sqlx::query("UPDATE pos_refunds SET state='completed',approved_by=$1,version=version+1 WHERE id=$2")
+            let rows = sqlx::query("UPDATE pos_refunds SET state=CASE WHEN EXISTS(SELECT 1 FROM pos_refund_payments WHERE refund_id=$2 AND state<>'succeeded') THEN 'processing' ELSE 'completed' END,approved_by=$1,version=version+1 WHERE id=$2")
                 .bind(actor_id)
                 .bind(refund_id)
                 .execute(&mut *self.connection)

@@ -118,6 +118,16 @@ impl PosActor {
         }
         Ok(())
     }
+    pub fn require_provider_configure(&self, now: TimestampMillis) -> Result<(), BusinessError> {
+        self.require_scope(
+            now,
+            if self.has("pos.payments.configure") {
+                "pos.payments.configure"
+            } else {
+                "finance.approve"
+            },
+        )
+    }
     pub fn require_kitchen(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_scope(now, "pos.kitchen")
     }
@@ -149,6 +159,10 @@ impl PosActor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PosOperation {
+    ConnectionCreate,
+    ConnectionRefresh,
+    PaymentRetry,
+    PaymentCancel,
     KitchenSend,
     KitchenStart,
     KitchenReady,
@@ -193,6 +207,10 @@ pub enum PosOperation {
 impl PosOperation {
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
+            "connection.create" => Self::ConnectionCreate,
+            "connection.refresh" => Self::ConnectionRefresh,
+            "payment.retry" => Self::PaymentRetry,
+            "payment.cancel" => Self::PaymentCancel,
             "kitchen.send" => Self::KitchenSend,
             "kitchen.start" => Self::KitchenStart,
             "kitchen.ready" => Self::KitchenReady,
@@ -237,6 +255,10 @@ impl PosOperation {
     }
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::ConnectionCreate => "connection.create",
+            Self::ConnectionRefresh => "connection.refresh",
+            Self::PaymentRetry => "payment.retry",
+            Self::PaymentCancel => "payment.cancel",
             Self::KitchenSend => "kitchen.send",
             Self::KitchenStart => "kitchen.start",
             Self::KitchenReady => "kitchen.ready",
@@ -542,6 +564,8 @@ pub struct PosFulfillmentReservation {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PosCommandInput {
+    StripeConnection,
+    StripePaymentAction(SaleVersionInput),
     Kitchen(KitchenInput),
     ShiftOpen(ShiftOpenInput),
     ShiftClose(ShiftCloseInput),
@@ -1451,6 +1475,9 @@ pub struct PosJournalRequest {
 /// Captured owner facts persisted with the original command receipt.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PosAcknowledgement {
+    ProviderQueued {
+        operation: String,
+    },
     KitchenTransition {
         state: String,
     },
@@ -1494,6 +1521,10 @@ impl PosResult {
             value["version"] = serde_json::json!(version);
         }
         match &self.acknowledgement {
+            Some(PosAcknowledgement::ProviderQueued { operation }) => {
+                value["queued"] = serde_json::json!(true);
+                value["operation"] = serde_json::json!(operation);
+            }
             Some(PosAcknowledgement::KitchenTransition { state }) => {
                 value["state"] = serde_json::json!(state)
             }
@@ -1527,6 +1558,25 @@ impl PosResult {
     /// A receipt from another operation cannot be accepted as this result.
     pub fn acknowledges(&self, command: &PosCommand) -> bool {
         match (&command.input, &self.acknowledgement) {
+            (
+                PosCommandInput::StripeConnection,
+                Some(PosAcknowledgement::ProviderQueued { operation }),
+            ) => {
+                self.version.is_none()
+                    && operation == command.operation.as_str()
+                    && valid_uuid(&self.id)
+            }
+            (
+                PosCommandInput::StripePaymentAction(input),
+                Some(PosAcknowledgement::ProviderQueued { operation }),
+            ) => {
+                self.id == input.id
+                    && self.version == input.expected_version.checked_add(1)
+                    && operation == command.operation.as_str()
+            }
+            (PosCommandInput::StripeConnection | PosCommandInput::StripePaymentAction(_), _) => {
+                false
+            }
             (
                 PosCommandInput::Kitchen(input),
                 Some(PosAcknowledgement::KitchenTransition { state }),
@@ -1887,6 +1937,55 @@ impl PosCommand {
         value: &serde_json::Value,
     ) -> Result<Self, BusinessError> {
         let (input, canonical_input) = match operation {
+            PosOperation::ConnectionCreate | PosOperation::ConnectionRefresh => {
+                object(value, &["livemode"], &[])?;
+                if value
+                    .get("livemode")
+                    .is_some_and(|v| v.as_bool() != Some(false))
+                {
+                    return Err(BusinessError::new(
+                        FailureKind::Forbidden,
+                        "POS_STRIPE_LIVE_DISABLED",
+                        "This native provider is configured for sandbox payments.",
+                    ));
+                }
+                (
+                    PosCommandInput::StripeConnection,
+                    "{\"livemode\":false}".into(),
+                )
+            }
+            PosOperation::PaymentRetry | PosOperation::PaymentCancel => {
+                object(
+                    value,
+                    &["id", "expectedVersion", "payerEmail"],
+                    &["id", "expectedVersion"],
+                )?;
+                let id = text(value, "id")?;
+                let expected_version = version(integer(value, "expectedVersion")?)?;
+                if expected_version >= 9_007_199_254_740_991 {
+                    return Err(version_conflict());
+                }
+                if value
+                    .get("payerEmail")
+                    .is_some_and(|v| v.as_str() != Some(""))
+                {
+                    return Err(request_invalid(
+                        "POS_TENDER_UNAVAILABLE",
+                        "Update card details on the provider Checkout page.",
+                    ));
+                }
+                let bytes = canonical(&[
+                    ("id", json_string(&id)),
+                    ("expectedVersion", expected_version.to_string()),
+                ]);
+                (
+                    PosCommandInput::StripePaymentAction(SaleVersionInput {
+                        id,
+                        expected_version,
+                    }),
+                    bytes,
+                )
+            }
             PosOperation::ShiftOpen => {
                 object(
                     value,
@@ -3163,49 +3262,69 @@ pub fn parse_receipt_result(value: &str) -> Result<PosResult, BusinessError> {
                 .keys()
                 .all(|key| key == "id" || key == "version" || extra.contains(&key.as_str()))
     };
-    let acknowledgement = match object.get("state").and_then(serde_json::Value::as_str) {
-        Some("prepared") if exact(&["state"]) && version.is_some() => {
-            Some(PosAcknowledgement::Prepared)
-        }
-        Some("approved") if exact(&["state"]) && version.is_some() => {
-            Some(PosAcknowledgement::AccountingApproved)
-        }
-        Some("succeeded")
-            if exact(&["state", "saleId", "bankTransactionId"]) && version.is_some() =>
+    let acknowledgement = if object.contains_key("queued") {
+        if !exact(&["queued", "operation"])
+            || object.get("queued").and_then(serde_json::Value::as_bool) != Some(true)
         {
-            Some(PosAcknowledgement::TransferVerified {
-                sale_id: text("saleId")?,
-                bank_transaction_id: text("bankTransactionId")?,
-            })
+            return Err(source_invalid());
         }
-        Some("cancelled") if exact(&["state", "saleId"]) && version.is_some() => {
-            Some(PosAcknowledgement::TransferCancelled {
-                sale_id: text("saleId")?,
-            })
-        }
-        Some(state @ ("queued" | "preparing" | "ready" | "delivered" | "cancelled"))
-            if exact(&["state"]) && version.is_some() =>
+        let operation = text("operation")?;
+        if ![
+            "connection.create",
+            "connection.refresh",
+            "payment.retry",
+            "payment.cancel",
+        ]
+        .contains(&operation.as_str())
         {
-            Some(PosAcknowledgement::KitchenTransition {
-                state: state.to_owned(),
-            })
+            return Err(source_invalid());
         }
-        Some("completed") if exact(&["state", "invoiceId"]) && version.is_some() => {
-            Some(PosAcknowledgement::SaleCompleted {
-                invoice_id: if object["invoiceId"].is_null() {
-                    None
-                } else {
-                    Some(text("invoiceId")?)
-                },
-            })
+        Some(PosAcknowledgement::ProviderQueued { operation })
+    } else {
+        match object.get("state").and_then(serde_json::Value::as_str) {
+            Some("prepared") if exact(&["state"]) && version.is_some() => {
+                Some(PosAcknowledgement::Prepared)
+            }
+            Some("approved") if exact(&["state"]) && version.is_some() => {
+                Some(PosAcknowledgement::AccountingApproved)
+            }
+            Some("succeeded")
+                if exact(&["state", "saleId", "bankTransactionId"]) && version.is_some() =>
+            {
+                Some(PosAcknowledgement::TransferVerified {
+                    sale_id: text("saleId")?,
+                    bank_transaction_id: text("bankTransactionId")?,
+                })
+            }
+            Some("cancelled") if exact(&["state", "saleId"]) && version.is_some() => {
+                Some(PosAcknowledgement::TransferCancelled {
+                    sale_id: text("saleId")?,
+                })
+            }
+            Some(state @ ("queued" | "preparing" | "ready" | "delivered" | "cancelled"))
+                if exact(&["state"]) && version.is_some() =>
+            {
+                Some(PosAcknowledgement::KitchenTransition {
+                    state: state.to_owned(),
+                })
+            }
+            Some("completed") if exact(&["state", "invoiceId"]) && version.is_some() => {
+                Some(PosAcknowledgement::SaleCompleted {
+                    invoice_id: if object["invoiceId"].is_null() {
+                        None
+                    } else {
+                        Some(text("invoiceId")?)
+                    },
+                })
+            }
+            None if !object.contains_key("state") && exact(&["saleId"]) && version.is_some() => {
+                Some(PosAcknowledgement::PaymentCreated {
+                    sale_id: text("saleId")?,
+                })
+            }
+            None if !object.contains_key("state") && exact(&[]) => None,
+            _ => return Err(source_invalid()),
         }
-        None if !object.contains_key("state") && exact(&["saleId"]) && version.is_some() => {
-            Some(PosAcknowledgement::PaymentCreated {
-                sale_id: text("saleId")?,
-            })
-        }
-        None if !object.contains_key("state") && exact(&[]) => None,
-        _ => return Err(source_invalid()),
     };
     Ok(PosResult {
         id,

@@ -9,3 +9,5 @@ pub mod options;
 
 pub mod schedule;
 pub mod service_policy;
+
+pub mod stripe;

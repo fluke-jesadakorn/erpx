@@ -618,6 +618,11 @@ path = "../../tests/integration/pos/rust-pos-command-composed-http-postgres.test
 required-features = ["existing-business"]
 
 [[test]]
+name = "pos_stripe_composed_http_postgres"
+path = "../../tests/integration/pos/rust-pos-stripe-composed-http-postgres.test.rs"
+required-features = ["existing-business"]
+
+[[test]]
 name = "quality_count_origin_postgres"
 path = "../../tests/integration/inventory/rust-quality-count-origin-postgres.test.rs"
 required-features = ["existing-business"]

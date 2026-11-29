@@ -243,7 +243,7 @@ export function validPosBackofficeWorkspace(value:unknown):value is PosWorkspace
   const reporting=permissions['pos.reports']||permissions['finance.read'];
   if(!accounting&&(value.commerce!==null||['accounts','charts','bankAccounts'].some(key=>(value[key] as unknown[]).length>0)))return false;
   if(!accounting&&!reporting&&record(value.settings)&&'accounts_json' in value.settings)return false;
-  if(!permissions['pos.payments.configure']&&value.connection!==null)return false;
+  if((!permissions['pos.payments.configure']&&!permissions['finance.approve']||value.branchId!==null)&&value.connection!==null)return false;
   if(!permissions['finance.approve']&&(value.transferEvidence as unknown[]).length>0)return false;
   if(value.branchId!==null&&(['settlements','bankTransactions'].some(key=>(value[key] as unknown[]).length>0)||value.settlementConnection!==null))return false;
   if(!permissions['pos.configure']){

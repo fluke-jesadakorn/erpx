@@ -1037,6 +1037,8 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
         input = canonicalGuestAccount(input);
         keySchema.parse(key);
 
+        if (actor.holdingId === 'h004' && ['connection.create','connection.refresh','connection.oauth','payment.retry','payment.cancel'].includes(operation))
+            fail('POS_NATIVE_PROVIDER_REQUIRED', 'This provider operation requires the native POS backend', 503);
         if (operation.startsWith('kitchen.'))
             fail('POS_NATIVE_KITCHEN_REQUIRED', 'Kitchen commands require the native POS backend', 503);
         if (operation.startsWith('connection.')) {

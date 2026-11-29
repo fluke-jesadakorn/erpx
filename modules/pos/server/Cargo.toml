@@ -14,6 +14,10 @@ sha2.workspace=true
 sqlx.workspace=true
 serde.workspace=true
 serde_json.workspace=true
+reqwest.workspace=true
+ring.workspace=true
+rustls.workspace=true
+webpki-roots.workspace=true
 [[test]]
 name = "cash_movement"
 path = "../../../tests/unit/pos/rust-cash-movement.test.rs"
@@ -80,3 +84,15 @@ path = "../../../tests/unit/pos/rust-pos-room-charges.test.rs"
 [[test]]
 name = "pos_customer_search"
 path = "../../../tests/unit/pos/rust-pos-customer-search.test.rs"
+
+[[test]]
+name = "pos_stripe"
+path = "../../../tests/unit/pos/rust-pos-stripe.test.rs"
+
+[[test]]
+name = "pos_stripe_http"
+path = "../../../tests/unit/pos/rust-pos-stripe-http.test.rs"
+
+[[test]]
+name = "pos_stripe_postgres"
+path = "../../../tests/integration/pos/rust-pos-stripe-postgres.test.rs"
