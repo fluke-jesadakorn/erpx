@@ -20,7 +20,9 @@ use erpx_collaboration_server::public::notification_statement::{
     calc_run_approve_statement, calc_run_insert_statement, statutory_package_approve_statement,
     statutory_package_export_statement, statutory_package_file_statement,
     statutory_package_insert_statement, statutory_package_supersede_statement,
-    tax_entry_decision_statement, tax_entry_insert_statement, tax_package_event_statement,
+    tax_entry_correction_decision_statement, tax_entry_decision_statement,
+    tax_entry_insert_statement, tax_package_event_statement,
+    vat_correction_decision_statement, vat_correction_insert_statement,
     wh_assessment_decision_statement, wh_assessment_insert_statement,
     wh_income_line_insert_statement, wh_payment_withholding_statement,
 };
@@ -239,6 +241,55 @@ async fn collaboration_statements(
                     connection,
                     company,
                     &statement(&values[4..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_vat_correction_prepare" => {
+            if count < 10 {
+                return Err(unavailable());
+            }
+            let entries = values[9].as_u64().ok_or_else(unavailable)? as usize;
+            if entries > 100 || count != 10 + entries * 26 {
+                return Err(unavailable());
+            }
+            built.push(
+                vat_correction_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..9], None, None)?,
+                )
+                .await,
+            );
+            for ordinal in 0..entries {
+                let start = 10 + ordinal * 26;
+                built.push(
+                    tax_entry_insert_statement(
+                        connection,
+                        company,
+                        &statement(&values[start..start + 26], None, None)?,
+                    )
+                    .await,
+                );
+            }
+        }
+        "collab_vat_correction_decide" => {
+            if count != 10 {
+                return Err(unavailable());
+            }
+            built.push(
+                tax_entry_correction_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[..5], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                vat_correction_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[5..], None, None)?,
                 )
                 .await,
             );

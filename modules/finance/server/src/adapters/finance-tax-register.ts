@@ -17,7 +17,7 @@ import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -166,25 +166,22 @@ function vatService(provided?: SqlDatabase) {
             ]);
         }, previousEntry: async (facts) => { const { entryId, actor } = facts; return nativeFinanceReadFirst<TaxRow>(FINANCE_RD_TAX_PREVIOUS_ENTRY,[entryId, actor.companyId],await db(actor)); }, pendingFamily: async (facts) => { const { actor, familyId } = facts; return nativeFinanceReadFirst<{ id: string }>(FINANCE_RD_TAX_PENDING_FAMILY,[actor.companyId, familyId],await db(actor)); }, commitPrepareVatCorrection: async (facts) => {
             const { actor, key, operation, entryId, input, id, members, taxEntries, familyId, json, previous } = facts;
-            const write = await db(actor);
-            return executeCommand(write, actor, key, operation, { entryId, ...input }, id, 1, { id, status: "prepared", version: 1, entryCount: members.length }, [
+            const write = await db(actor), now = Date.now();
+            const entries = taxEntries.flatMap(p => [p.id, actor.companyId, p.chartId, p.financialEventId, p.taxAccountId, p.sourceType, p.sourceId, p.sourceVersion, p.originalEntryId, p.direction, p.documentDate, p.accountingDate, p.taxPointDate, p.claimMonth, p.documentReference, p.treatment, p.deductibleBps, p.taxableMinor, p.taxMinor, p.deductibleMinor, p.sourceHash, p.evidenceJson, actor.userId, p.createdAt, p.replacesEntryId, p.correctionId]);
+            return nativeFinanceCommit(write, actor, key, operation, { entryId, ...input }, id, 1, { id, status: "prepared", version: 1, entryCount: members.length }, 'collab_vat_correction_prepare', [
+                id, actor.companyId, previous.chart_id, entryId, familyId, input.reason, json, actor.userId, now, taxEntries.length, ...entries,
+            ], [
                 familyGuard(write, actor, key, familyId, json),
                 assertion(write, key, "vat-correction-current", versionStatusGuardSql('finance_current_tax_entries', "'approved'", ''), [entryId, actor.companyId, input.expectedEntryVersion]),
                 assertion(write, key, "vat-correction-volume", "(SELECT COUNT(*) FROM finance_vat_corrections WHERE company_id=? AND status='prepared')<100", [actor.companyId]),
-                await nativeFinanceTaxRegister(write, actor.companyId).vatCorrectionInsert([id, actor.companyId, previous.chart_id, entryId, familyId, input.reason, json, actor.userId, Date.now()]),
-                ...(await Promise.all(members.map(async (member, index) => [
-                    ...sourceGuards(write, actor, key, member.facts.sourceType, member.current.source, `replacement-${index}-`),
-                    await insertTaxEntry(write, actor, taxEntries[index]),
-                ]))).flat(),
+                ...members.flatMap((member, index) => sourceGuards(write, actor, key, member.facts.sourceType, member.current.source, `replacement-${index}-`)),
             ]);
         }, replacementEntries: async (facts) => { const { id, actor } = facts; const write = await db(actor); return (await write.prepare("SELECT * FROM finance_tax_entries WHERE correction_id=? ORDER BY id").bind(id).all<TaxRow>()).results; }, commitReviewVatCorrection: async (facts) => {
             const { actor, key, operation, input, id, status, entries, verifiedFamilyJson, correction, verifiedSources, now } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, entryCount: entries.length }, [
+            return nativeFinanceCommit(write, actor, key, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, entryCount: entries.length }, 'collab_vat_correction_decide', [status, actor.userId, input.reason, now, id, status, actor.userId, input.reason, now, id], [
                 assertion(write, key, "vat-correction-version", idCompanyStatusVersionGuard("finance_vat_corrections", "prepared"), [id, actor.companyId, input.expectedVersion]),
                 assertion(write, key, "vat-correction-entries", "COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM finance_tax_entries t WHERE correction_id=?),'[]'::jsonb)=?::jsonb", [id, JSON.stringify(entries)]), ...(verifiedFamilyJson !== null ? [familyGuard(write, actor, key, String(correction.family_source_id), verifiedFamilyJson), ...verifiedSources.flatMap((current, index) => sourceGuards(write, actor, key, entries[index].source_type as VatSourceType, current.source, `replacement-${index}-`))] : []),
-                await nativeFinanceTaxRegister(write, actor.companyId).taxEntryCorrectionDecision([status, actor.userId, input.reason, now, id]),
-                await nativeFinanceTaxRegister(write, actor.companyId).vatCorrectionDecision([status, actor.userId, input.reason, now, id]),
                 decision(write, actor, key, id, operation, input.expectedVersion, input),
             ]);
         }, commitPrepareVatPackage: async (facts) => {

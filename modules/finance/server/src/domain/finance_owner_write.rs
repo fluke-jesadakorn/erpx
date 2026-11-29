@@ -154,6 +154,8 @@ pub const SUPPORTED_KINDS: &[&str] = &[
     "collab_tax_package_file",
     "collab_tax_package_prepare",
     "collab_tax_package_supersede",
+    "collab_vat_correction_decide",
+    "collab_vat_correction_prepare",
     "collab_wh_assessment_approve",
     "collab_wh_assessment_decision",
     "collab_wh_assessment_insert",
