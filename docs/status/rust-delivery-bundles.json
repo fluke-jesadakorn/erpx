@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16795,
+    "revision": 16796,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -230624,6 +230624,39 @@
           "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
         },
         "nextAction": "Guided intake is the only operations TS executeCommand site; it needs a native AI transport plus native options/prepare orchestration. Records still has one site from Legal/Commerce/Organization atomic cross-owner writers."
+      },
+      {
+        "id": "retire.operations.guided-intake-ts-writer",
+        "owner": "operations",
+        "title": "Retire the TS guided-intake writer",
+        "goalId": "G4",
+        "kind": "migration",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/operations/server/src/application/guided-intake.ts",
+          "modules/operations/server/src/adapters/guided-intake.ts",
+          "modules/operations/server/src/domain/guided-intake.ts",
+          "modules/operations/server/src/public/guided-intake.ts",
+          "platform/composition/src",
+          "platform/composition/Cargo.toml",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/assistant/intake/route.ts",
+          "tests/integration/operations"
+        ],
+        "resources": [
+          "lane:operations-guided-intake"
+        ],
+        "status": "pending",
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Implement native guided-intake options/prepare with an honest AI transport, switch the assistant route, then delete the TS adapter and executeCommand wiring."
       }
     ],
     "migrationProgress": {
@@ -230632,10 +230665,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2491,
+      "totalPackets": 2492,
       "migratedPackets": 380,
       "statusCounts": {
-        "pending": 15,
+        "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 161,
         "integrating": 1,
@@ -230646,7 +230679,7 @@
       }
     },
     "lastCoordinatorGeneration": 238,
-    "updatedAt": "2026-11-29T19:53:38.018Z",
+    "updatedAt": "2026-11-29T19:53:59.593Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
