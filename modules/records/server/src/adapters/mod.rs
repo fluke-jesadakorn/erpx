@@ -20,3 +20,5 @@ pub(crate) mod record_search_http;
 
 pub(crate) mod portal_commerce_locks;
 pub mod native_lane_35;
+
+pub(crate) mod assistant_quota_sql;

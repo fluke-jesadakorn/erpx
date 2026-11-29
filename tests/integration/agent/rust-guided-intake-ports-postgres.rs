@@ -212,3 +212,98 @@ async fn provider_snapshot_rate_guard_and_usage_are_caller_unit_writes() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn assistant_quota_guard4_compares_seeded_counts_with_allowance() {
+    fixture::with_database(4, |pool| async move {
+        migrate(&pool).await;
+        let result: Result<_, PgTransactionError<BusinessError>> = PgUnitOfWork::new(pool)
+            .run::<_, BusinessError, _>(TransactionOptions::default(), |connection| {
+                Box::pin(async move {
+                    sqlx::raw_sql(
+                        "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)\
+                         VALUES('company','company','acme','Acme',NULL,'company','active');\
+                         INSERT INTO beta_policy(company_id,member_limit,branch_limit,ai_monthly_limit,storage_bytes,created_at)\
+                         VALUES('company',10,2,8,1000,0);\
+                         INSERT INTO social_posts(id,author_id,author_name,company_id,body,created_at,updated_at)\
+                         VALUES('post','user','User','company','body',0,0);\
+                         INSERT INTO finance_expenses(id,company_id,created_by,created_at,updated_at)\
+                         VALUES('expense','company','user',0,0);\
+                         INSERT INTO employee_requests(id,company_id,kind,category,requester_user_id,created_by,created_at,updated_at)\
+                         VALUES('request','company','service','category','user','user',0,0);\
+                         INSERT INTO ai_workspace_turns(id,company_id,user_id,assignment_id,scope_key,conversation_key,question,paths_json,state,created_at,updated_at)\
+                         VALUES('turn-current','company','user','assignment','scope','chat','q','[]','ready',1700000000000,1700000000000);\
+                         INSERT INTO ai_workspace_turns(id,company_id,user_id,assignment_id,scope_key,conversation_key,question,paths_json,state,created_at,updated_at)\
+                         VALUES('turn-old','company','user','assignment','scope','chat','q','[]','ready',1,1);\
+                         INSERT INTO executive_reports(id,company_id,owner_id,definition_json,filters_json,version,created_at,updated_at)\
+                         VALUES('report','company','user','{}','{}',1,0,0);\
+                         INSERT INTO executive_generation_jobs(id,report_id,company_id,user_id,assignment_id,scope_key,question,input_json,actor_json,provider_json,state,created_at,updated_at)\
+                         VALUES('job','report','company','user','assignment','scope','q','{}','{}','{}','ready',1700000000000,1700000000000);\
+                         INSERT INTO finance_ai_proposals(id,company_id,kind,source_id,source_version,source_hash,source_json,source_query_json,company_revision,policy_version,provider_json,actor_json,state,created_at,updated_at)\
+                         VALUES('proposal','company','today_brief','source',1,'hash','{}','{}',1,1,'{}','{}','applied',0,0);\
+                         INSERT INTO finance_ai_usage(id,proposal_id,company_id,actor_id,month,business_date,state,lease_until,created_at)\
+                         VALUES('usage','proposal','company','user','2026-11','2026-11-01','succeeded',0,1700000000000);\
+                         INSERT INTO social_ai_drafts(id,post_id,actor_id,kind,source_version,source_hash,comment_ids_json,sources_json,state,model,created_at,expires_at)\
+                         VALUES('social-1','post','user','summary',1,'hash','[]','[]','ready','model',0,0),\
+                                ('social-2','post','user','summary',1,'hash','[]','[]','ready','model',0,0),\
+                                ('social-old','post','user','summary',1,'hash','[]','[]','ready','model',0,0);\
+                         INSERT INTO expense_ai_proposals(id,company_id,expense_id,stage,source_version,evidence_digest,provider_json,state,requested_by,created_at,updated_at)\
+                         VALUES('expense-1','company','expense','review',1,'digest','{}','ready','user',0,0);\
+                         INSERT INTO request_ai_proposals(id,company_id,request_id,source_version,provider_json,actor_json,state,created_at,updated_at)\
+                         VALUES('request-1','company','request',1,'{}','{}','ready',0,0);\
+                         INSERT INTO social_ai_usage(id,company_id,actor_id,month,state,lease_until,created_at)\
+                         VALUES('social-1','company','user','2026-11','succeeded',0,1700000000000),\
+                                ('social-2','company','user','2026-11','succeeded',0,1700000000000),\
+                                ('social-old','company','user','2026-10','succeeded',0,1);\
+                         INSERT INTO expense_ai_usage(id,company_id,actor_id,month,state,lease_until,created_at)\
+                         VALUES('expense-1','company','user','2026-11','succeeded',0,1700000000000);\
+                         INSERT INTO request_ai_usage(id,company_id,actor_id,month,state,lease_until,created_at)\
+                         VALUES('request-1','company','user','2026-11','succeeded',0,1700000000000);",
+                    )
+                    .execute(&mut *connection)
+                    .await?;
+                    let statement = assistant_quota_guard_plan("key:guard4", "company", NOW, "2026-11");
+                    assert_eq!(statement.values.len(), 9);
+                    // Audited: the predicate is composed only from fixed owner SQL
+                    // fragments and bound placeholders; no caller text is interpolated.
+                    // The assertion writer evaluates it as `SELECT <predicate>`.
+                    // 1 dated turn + 1 executive + 1 finance + 2 social + 1 expense + 1 request = 7 < 8.
+                    let audited = sqlx::AssertSqlSafe(format!("SELECT {}", statement.sql));
+                    let allowed: bool = sqlx::query_scalar::<_, bool>(audited)
+                        .bind("company")
+                        .bind(NOW)
+                        .bind("company")
+                        .bind("2026-11")
+                        .bind("company")
+                        .bind("2026-11")
+                        .bind("company")
+                        .bind("2026-11")
+                        .bind("company")
+                        .fetch_one(&mut *connection)
+                        .await?;
+                    assert!(allowed);
+                    sqlx::query("UPDATE beta_policy SET ai_monthly_limit=7 WHERE company_id='company'")
+                        .execute(&mut *connection)
+                        .await?;
+                    let audited = sqlx::AssertSqlSafe(format!("SELECT {}", statement.sql));
+                    let denied: bool = sqlx::query_scalar::<_, bool>(audited)
+                        .bind("company")
+                        .bind(NOW)
+                        .bind("company")
+                        .bind("2026-11")
+                        .bind("company")
+                        .bind("2026-11")
+                        .bind("company")
+                        .bind("2026-11")
+                        .bind("company")
+                        .fetch_one(&mut *connection)
+                        .await?;
+                    assert!(!denied);
+                    Ok(())
+                })
+            })
+            .await;
+        result.unwrap();
+    })
+    .await;
+}

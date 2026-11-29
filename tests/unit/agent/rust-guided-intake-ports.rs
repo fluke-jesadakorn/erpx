@@ -69,6 +69,43 @@ fn actor_from_agent_preserves_the_authority_scope() {
 }
 
 #[test]
+fn assistant_quota_guard4_keeps_the_full_predicate_and_bind_order() {
+    use serde_json::json;
+
+    let statement = assistant_quota_guard_plan("key:guard4", "company", 1_700_000_000_000, "2026-11");
+    assert_eq!(statement.kind, GuidedIntakeStatementKind::Assertion);
+    assert_eq!(statement.key, "key:guard4");
+    assert_eq!(statement.label, "assistant-quota");
+    assert_eq!(
+        statement.sql,
+        concat!(
+            "(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns ",
+            "UNION ALL SELECT company_id,created_at FROM executive_generation_jobs ",
+            "UNION ALL SELECT company_id,created_at FROM finance_ai_usage) ai_calls ",
+            "WHERE company_id=$1 AND created_at>=$2)",
+            "+(SELECT count(*) FROM social_ai_usage WHERE company_id=$3 AND month=$4)",
+            "+(SELECT count(*) FROM expense_ai_usage WHERE company_id=$5 AND month=$6)",
+            "+(SELECT count(*)::int count FROM request_ai_usage WHERE company_id=$7 AND month=$8)",
+            "<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=$9),100)"
+        )
+    );
+    assert_eq!(
+        statement.values,
+        vec![
+            json!("company"),
+            json!(1_700_000_000_000i64),
+            json!("company"),
+            json!("2026-11"),
+            json!("company"),
+            json!("2026-11"),
+            json!("company"),
+            json!("2026-11"),
+            json!("company"),
+        ]
+    );
+}
+
+#[test]
 fn provider_snapshot_wire_shape_is_exact() {
     let snapshot = AiProviderSnapshot {
         company_id: "company".to_owned(),

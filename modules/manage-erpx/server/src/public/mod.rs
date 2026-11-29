@@ -38,3 +38,5 @@ pub use crate::adapters::native_owner_read_sql::{
 };
 pub mod native_lane_34;
 pub mod onboarding_command_http;
+
+pub mod assistant_quota_sql;

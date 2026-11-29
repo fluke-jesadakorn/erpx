@@ -7,7 +7,8 @@ pub use crate::adapters::guided_intake_ports::{
     PgGuidedIntakeOwner, THAI_HOTEL_AI_MOCK_MODEL, THAI_HOTEL_SIMULATION_SLUG,
     ai_snapshot_guard, ai_snapshot_guard_plan, ai_snapshot_holds, ai_usage_statement,
     assistant_governance_context, assistant_governance_guards,
-    assistant_governance_guards_plan, assistant_rate_allows, assistant_rate_guard,
+    assistant_governance_guards_plan, assistant_quota_guard, assistant_quota_guard_plan,
+    assistant_quota_predicate_sql, assistant_rate_allows, assistant_rate_guard,
     assistant_rate_guard_plan, record_assistant_invocation, resolve_ai_provider,
     validate_assistant_governance,
 };

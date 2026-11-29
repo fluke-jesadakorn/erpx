@@ -488,6 +488,68 @@ pub async fn assistant_rate_allows(
     Ok(count < ASSISTANT_RATE_LIMIT)
 }
 
+/// Full native `assistant-quota` predicate for guided-intake `guard4`. Every
+/// arm stays in its owning crate; only the fixed `ai_workspace_turns` head and
+/// the nine positional placeholders are staged here. The runtime-owned
+/// executive projection is rendered into `{executive}` whenever the predicate
+/// is built, so the union cannot drift from its native contract.
+const ASSISTANT_QUOTA_SQL_TEMPLATE: &str = concat!(
+    "(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns UNION ALL {executive} ",
+    "UNION ALL SELECT company_id,created_at FROM finance_ai_usage) ai_calls ",
+    "WHERE company_id=$1 AND created_at>=$2)",
+    "+(SELECT count(*) FROM social_ai_usage WHERE company_id=$3 AND month=$4)",
+    "+(SELECT count(*) FROM expense_ai_usage WHERE company_id=$5 AND month=$6)",
+    "+(SELECT count(*)::int count FROM request_ai_usage WHERE company_id=$7 AND month=$8)",
+    "<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=$9),100)"
+);
+
+/// Render the exact predicate. Placeholders follow the retained bind order:
+/// company, now, company, month, company, month, company, month, company.
+pub fn assistant_quota_predicate_sql() -> String {
+    let executive = erpx_platform_runtime_server::public::read_tail::executive_generation_jobs()
+        .replace("{columns}", "company_id,created_at")
+        .replace("{suffix}", "");
+    ASSISTANT_QUOTA_SQL_TEMPLATE.replace("{executive}", &executive)
+}
+
+/// Native `assistant-quota` assertion for guided-intake `guard4`. `connection`
+/// is accepted for composition parity; the caller's writer stages the returned
+/// predicate and its nine binds on the same serializable command unit.
+pub fn assistant_quota_guard(
+    _connection: &mut PgConnection,
+    key: &str,
+    company_id: &str,
+    now: i64,
+    month: &str,
+) -> GuidedIntakeStatement {
+    assistant_quota_guard_plan(key, company_id, now, month)
+}
+
+/// Pure form of the retained quota guard, usable without a connection.
+pub fn assistant_quota_guard_plan(
+    key: &str,
+    company_id: &str,
+    now: i64,
+    month: &str,
+) -> GuidedIntakeStatement {
+    GuidedIntakeStatement::assertion(
+        key,
+        "assistant-quota",
+        assistant_quota_predicate_sql(),
+        vec![
+            json!(company_id),
+            json!(now),
+            json!(company_id),
+            json!(month),
+            json!(company_id),
+            json!(month),
+            json!(company_id),
+            json!(month),
+            json!(company_id),
+        ],
+    )
+}
+
 /// Provider kind retained by `AiProviderSnapshot.kind`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -1190,5 +1252,45 @@ mod tests {
         assert_eq!(converted.assignment_id, "assignment");
         assert_eq!(converted.branch_id.as_deref(), Some("branch"));
         assert_eq!(converted.department_id, None);
+    }
+
+    #[test]
+    fn assistant_quota_predicate_is_byte_exact_to_the_retained_guard() {
+        assert_eq!(
+            assistant_quota_predicate_sql(),
+            concat!(
+                "(SELECT count(*) FROM (SELECT company_id,created_at FROM ai_workspace_turns ",
+                "UNION ALL SELECT company_id,created_at FROM executive_generation_jobs ",
+                "UNION ALL SELECT company_id,created_at FROM finance_ai_usage) ai_calls ",
+                "WHERE company_id=$1 AND created_at>=$2)",
+                "+(SELECT count(*) FROM social_ai_usage WHERE company_id=$3 AND month=$4)",
+                "+(SELECT count(*) FROM expense_ai_usage WHERE company_id=$5 AND month=$6)",
+                "+(SELECT count(*)::int count FROM request_ai_usage WHERE company_id=$7 AND month=$8)",
+                "<COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=$9),100)"
+            )
+        );
+    }
+
+    #[test]
+    fn assistant_quota_guard_stages_nine_positional_binds() {
+        let statement = assistant_quota_guard_plan("key:guard4", "company", 1_700_000_000_000, "2026-11");
+        assert_eq!(statement.kind, GuidedIntakeStatementKind::Assertion);
+        assert_eq!(statement.key, "key:guard4");
+        assert_eq!(statement.label, "assistant-quota");
+        assert_eq!(statement.sql, assistant_quota_predicate_sql());
+        assert_eq!(
+            statement.values,
+            vec![
+                json!("company"),
+                json!(1_700_000_000_000i64),
+                json!("company"),
+                json!("2026-11"),
+                json!("company"),
+                json!("2026-11"),
+                json!("company"),
+                json!("2026-11"),
+                json!("company"),
+            ]
+        );
     }
 }

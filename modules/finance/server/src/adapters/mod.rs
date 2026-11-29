@@ -138,3 +138,5 @@ pub mod native_lane_7;
 pub mod finance_root_aggregate;
 
 pub mod pos_setup;
+
+pub(crate) mod assistant_quota_sql;
