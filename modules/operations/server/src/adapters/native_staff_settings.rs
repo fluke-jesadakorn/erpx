@@ -16,8 +16,6 @@ pub const LEVEL_IN_USE_SQL: &str = "SELECT EXISTS(SELECT 1 FROM hr_engagements e
      EXISTS(SELECT 1 FROM organization_positions WHERE company_id=$1 AND level_id=$2 AND active=1)";
 pub const DEPARTMENT_SELECT_SQL: &str =
     "SELECT 1 FROM organization_nodes WHERE id=$1 AND company_id=$2 AND kind='department'";
-pub const LEAVE_DEFAULT_SQL: &str = "SELECT COUNT(*) FROM level_leave_defaults \
-     WHERE company_id=$1 AND level_id=$2";
 pub const ORGANIZATION_SNAPSHOT_SQL: &str = "SELECT to_jsonb(s)::text FROM (SELECT \
      (SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]'::jsonb) FROM hr_people p WHERE p.company_id=$1) AS people,\
      (SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM hr_engagements e WHERE e.company_id=$1) AS engagements,\

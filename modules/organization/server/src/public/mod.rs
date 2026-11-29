@@ -42,6 +42,7 @@ pub mod records_request_department_head;
 pub mod rfq_request_scope;
 pub mod roster;
 pub mod staff_department_route;
+pub mod staff_settings_org;
 
 /// Minimal Organization picker facts for the native routine editor.
 pub mod routine_editor_staff {

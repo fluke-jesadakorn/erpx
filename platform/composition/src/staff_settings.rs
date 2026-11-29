@@ -13,7 +13,9 @@ use erpx_identity_access_server::public::{
     work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest},
 };
 use erpx_operations_server::public::native_staff_settings::{
-    StaffSettingsActor, StaffSettingsAuthority, StaffSettingsFuture, StaffSettingsRequest,
+    HeadAppointmentRequest, LeaveDefaultRequest, StaffOrganizationFuture, StaffOrganizationPort,
+    StaffOrganizationRequest, StaffSettingsActor, StaffSettingsAuthority, StaffSettingsFuture,
+    StaffSettingsRequest,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
@@ -220,6 +222,83 @@ impl StaffSettingsAuthority for StaffSettingsAuthorityImpl {
                     PgTransactionError::Persistence(_) => unavailable(),
                 })?;
             Ok(actor)
+        })
+    }
+}
+
+/// Composition adapter for the Organization-owned staff facts. Stateless: the
+/// caller's serializable Holding connection and transaction are lent to the
+/// owner functions, so no second pool or ambient transaction can diverge.
+#[derive(Clone, Copy, Default)]
+pub struct OrganizationStaffSettingsPort;
+
+impl StaffOrganizationPort for OrganizationStaffSettingsPort {
+    fn validate_staff<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: StaffOrganizationRequest<'a>,
+    ) -> StaffOrganizationFuture<'a, ()> {
+        Box::pin(async move {
+            erpx_organization_server::public::staff_settings_org::validate_staff_organization(
+                connection,
+                &erpx_organization_server::public::staff_settings_org::StaffOrganizationRequest {
+                    company_id: request.company_id,
+                    engagement_id: request.engagement_id,
+                    level_id: request.level_id,
+                    require_active: request.require_active,
+                    now: request.now,
+                },
+            )
+            .await
+            .map_err(erpx_organization_server::public::staff_settings_org::into_business)
+        })
+    }
+
+    fn stage_leave_default<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: LeaveDefaultRequest<'a>,
+    ) -> StaffOrganizationFuture<'a, ()> {
+        Box::pin(async move {
+            erpx_organization_server::public::staff_settings_org::stage_leave_default(
+                connection,
+                &erpx_organization_server::public::staff_settings_org::LeaveDefaultRequest {
+                    company_id: request.company_id,
+                    engagement_id: request.engagement_id,
+                    level_id: request.level_id,
+                    prior_level_id: request.prior_level_id,
+                    command_key: request.command_key,
+                    actor_id: request.actor_id,
+                    now: request.now,
+                },
+            )
+            .await
+            .map_err(erpx_organization_server::public::staff_settings_org::into_business)
+        })
+    }
+
+    fn record_head_appointment<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: HeadAppointmentRequest<'a>,
+    ) -> StaffOrganizationFuture<'a, ()> {
+        Box::pin(async move {
+            erpx_organization_server::public::staff_settings_org::record_head_appointment(
+                connection,
+                &erpx_organization_server::public::staff_settings_org::HeadAppointmentRequest {
+                    company_id: request.company_id,
+                    department_id: request.department_id,
+                    person_id: request.person_id,
+                    user_id: request.user_id,
+                    assignment_id: request.assignment_id,
+                    command_key: request.command_key,
+                    reason: request.reason,
+                    version: request.version,
+                    now: request.now,
+                },
+            )
+            .await
+            .map_err(erpx_organization_server::public::staff_settings_org::into_business)
         })
     }
 }

@@ -10,6 +10,7 @@ use crate::application::staff_settings::{
     AssignLevelInput, HeadInput, SaveLevelInput, StaffSettingsAuthority, StaffSettingsCommand,
     StaffSettingsFuture, StaffSettingsHandler, StaffSettingsReceipt, StaffSettingsRequest,
 };
+use crate::application::staff_settings_org::StaffOrganizationPort;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode,
@@ -83,8 +84,23 @@ impl PgStaffSettingsBackend {
         pool: DatabasePool,
         authority: Arc<dyn StaffSettingsAuthority>,
     ) -> Self {
+        Self::with_organization(pool, authority, Arc::new(
+            crate::application::staff_settings_org::NoStaffOrganizationPort,
+        ))
+    }
+
+    /// The composed Organization port is mounted here; it runs on the same
+    /// Holding transaction and is the only way assign/head can succeed.
+    pub fn with_organization(
+        pool: DatabasePool,
+        authority: Arc<dyn StaffSettingsAuthority>,
+        organization: Arc<dyn StaffOrganizationPort>,
+    ) -> Self {
         Self {
-            handler: StaffSettingsHandler::new(authority, Arc::new(PgStaffSettingsStore::new(pool))),
+            handler: StaffSettingsHandler::new(
+                authority,
+                Arc::new(PgStaffSettingsStore::with_organization(pool, organization)),
+            ),
         }
     }
 }
@@ -262,13 +278,36 @@ pub fn router_for_holdings(
     targets: Vec<(StaffSettingsTarget, DatabasePool)>,
     authority: Arc<dyn StaffSettingsAuthority>,
 ) -> Result<Router, BusinessError> {
+    router_with_organization(targets, authority, Arc::new(
+        crate::application::staff_settings_org::NoStaffOrganizationPort,
+    ))
+}
+
+/// Mount point for the composed Organization owner port. One shared port is
+/// stateless; all owner reads and effects stay on each Holding's connection.
+pub fn router_for_holdings_with_organization(
+    targets: Vec<(StaffSettingsTarget, DatabasePool)>,
+    authority: Arc<dyn StaffSettingsAuthority>,
+    organization: Arc<dyn StaffOrganizationPort>,
+) -> Result<Router, BusinessError> {
+    router_with_organization(targets, authority, organization)
+}
+
+fn router_with_organization(
+    targets: Vec<(StaffSettingsTarget, DatabasePool)>,
+    authority: Arc<dyn StaffSettingsAuthority>,
+    organization: Arc<dyn StaffOrganizationPort>,
+) -> Result<Router, BusinessError> {
     router(
         targets
             .into_iter()
             .map(|(target, pool)| StaffSettingsHttpTarget {
                 target,
-                backend: Arc::new(PgStaffSettingsBackend::new(pool, authority.clone()))
-                    as Arc<dyn StaffSettingsBackend>,
+                backend: Arc::new(PgStaffSettingsBackend::with_organization(
+                    pool,
+                    authority.clone(),
+                    organization.clone(),
+                )) as Arc<dyn StaffSettingsBackend>,
             })
             .collect(),
     )

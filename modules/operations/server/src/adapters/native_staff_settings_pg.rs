@@ -10,11 +10,15 @@ use crate::application::staff_settings::{
     StaffSettingsReceipt, StaffSettingsStore,
 };
 use crate::application::staff_settings::{DEPARTMENT_HEAD, LEVEL_ASSIGN, LEVEL_CREATE, LEVEL_UPDATE};
+use crate::application::staff_settings_org::{
+    HeadAppointmentRequest, LeaveDefaultRequest, NoStaffOrganizationPort, StaffOrganizationPort,
+    StaffOrganizationRequest,
+};
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
 use sqlx::{Acquire, Connection, PgConnection};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 fn now() -> i64 {
     SystemTime::now()
@@ -187,11 +191,20 @@ async fn ledger(
 
 pub struct PgStaffSettingsStore {
     pool: DatabasePool,
+    organization: Arc<dyn StaffOrganizationPort>,
 }
 
 impl PgStaffSettingsStore {
+    /// Fail-closed when no composed Organization port is supplied.
     pub fn new(pool: DatabasePool) -> Self {
-        Self { pool }
+        Self::with_organization(pool, Arc::new(NoStaffOrganizationPort))
+    }
+
+    pub fn with_organization(
+        pool: DatabasePool,
+        organization: Arc<dyn StaffOrganizationPort>,
+    ) -> Self {
+        Self { pool, organization }
     }
 }
 
@@ -361,6 +374,7 @@ impl StaffSettingsStore for PgStaffSettingsStore {
         plan: AssignLevelPlan,
     ) -> StaffSettingsFuture<'a, StaffSettingsReceipt> {
         let pool = self.pool.clone();
+        let organization = self.organization.clone();
         Box::pin(async move {
             if !valid_id(&plan.engagement_id) || !valid_id(&plan.level_id) {
                 return Err(unavailable());
@@ -376,8 +390,8 @@ impl StaffSettingsStore for PgStaffSettingsStore {
             unit(&mut tx).await?;
             let snapshot = organization_snapshot(&mut tx, &actor.company_id).await?;
             assert_snapshot(&mut tx, &plan.key, &actor.company_id, &snapshot).await?;
-            let row: Option<(Option<String>, Option<String>, i64)> = sqlx::query_as(
-                "SELECT position_id,level_id,version FROM hr_engagements \
+            let row: Option<(Option<String>, Option<String>, i64, String)> = sqlx::query_as(
+                "SELECT position_id,level_id,version,status FROM hr_engagements \
                  WHERE id=$1 AND company_id=$2 FOR UPDATE",
             )
             .bind(&plan.engagement_id)
@@ -385,19 +399,28 @@ impl StaffSettingsStore for PgStaffSettingsStore {
             .fetch_optional(&mut *tx)
             .await
             .map_err(error)?;
-            let Some((position_id, previous_level, current_version)) = row else {
+            let Some((position_id, previous_level, current_version, engagement_status)) = row else {
                 return Err(engagement_not_found());
             };
             if current_version != plan.expected_version {
                 return Err(version_conflict());
             }
-            // `validateStaffOrganization` belongs to the Organization owner
-            // and is not exposed to this crate. A positioned engagement cannot
-            // be validated here, so it is refused instead of approximated.
+            let at = now();
+            // Retained `validateStaffOrganization` is always called when the
+            // engagement is positioned; `requireActive` follows its status.
             if position_id.is_some() {
-                return Err(cross_owner_port_required(
-                    "Organization staff-placement validation is not mounted for this engagement.",
-                ));
+                organization
+                    .validate_staff(
+                        &mut tx,
+                        StaffOrganizationRequest {
+                            company_id: actor.company_id.as_str(),
+                            engagement_id: plan.engagement_id.as_str(),
+                            level_id: plan.level_id.as_str(),
+                            require_active: engagement_status == "active",
+                            now: at,
+                        },
+                    )
+                    .await?;
             }
             let active: i64 = sqlx::query_scalar(
                 "SELECT active FROM staff_levels WHERE id=$1 AND company_id=$2",
@@ -411,21 +434,22 @@ impl StaffSettingsStore for PgStaffSettingsStore {
             if active != 1 {
                 return Err(level_inactive());
             }
-            // `recommendationStatements` is owned by Organization/People. A new
-            // level leave default would create a recommendation in the TS path;
-            // refuse rather than silently omit that effect.
-            let defaults: i64 = sqlx::query_scalar(LEAVE_DEFAULT_SQL)
-                .bind(actor.company_id.as_str())
-                .bind(&plan.level_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(error)?;
-            if defaults > 0 {
-                return Err(cross_owner_port_required(
-                    "A level leave-default recommendation exists; the Organization recommendation port is not mounted.",
-                ));
-            }
-            let at = now();
+            // The Organization leave branch stages the retained recommendation
+            // statements in this transaction, including the prior assignment.
+            organization
+                .stage_leave_default(
+                    &mut tx,
+                    LeaveDefaultRequest {
+                        company_id: actor.company_id.as_str(),
+                        engagement_id: plan.engagement_id.as_str(),
+                        level_id: plan.level_id.as_str(),
+                        prior_level_id: previous_level.as_deref(),
+                        command_key: plan.key.as_str(),
+                        actor_id: actor.user_id.as_str(),
+                        now: at,
+                    },
+                )
+                .await?;
             if previous_level.as_deref() != Some(plan.level_id.as_str()) {
                 sqlx::query(
                     "INSERT INTO staff_level_history(id,engagement_id,previous_level_id,level_id,\
@@ -486,6 +510,7 @@ impl StaffSettingsStore for PgStaffSettingsStore {
         plan: SetHeadPlan,
     ) -> StaffSettingsFuture<'a, StaffSettingsReceipt> {
         let pool = self.pool.clone();
+        let organization = self.organization.clone();
         Box::pin(async move {
             if !valid_id(&plan.department_id) || !valid_id(&plan.person_id) {
                 return Err(unavailable());
@@ -568,6 +593,22 @@ impl StaffSettingsStore for PgStaffSettingsStore {
             .execute(&mut *tx)
             .await
             .map_err(error)?;
+            organization
+                .record_head_appointment(
+                    &mut tx,
+                    HeadAppointmentRequest {
+                        company_id: actor.company_id.as_str(),
+                        department_id: plan.department_id.as_str(),
+                        person_id: plan.person_id.as_str(),
+                        user_id: actor.user_id.as_str(),
+                        assignment_id: actor.assignment_id.as_str(),
+                        command_key: plan.key.as_str(),
+                        reason: plan.reason.as_str(),
+                        version,
+                        now: at,
+                    },
+                )
+                .await?;
             ledger(
                 &mut tx,
                 actor,

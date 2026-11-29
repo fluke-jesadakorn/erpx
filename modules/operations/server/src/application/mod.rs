@@ -15,3 +15,4 @@ pub(crate) mod native_r3_handover_ack;
 pub(crate) mod native_r3_handover_ack_write;
 #[path = "staff-settings.rs"]
 pub(crate) mod staff_settings;
+pub(crate) mod staff_settings_org;

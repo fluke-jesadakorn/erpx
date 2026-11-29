@@ -1908,11 +1908,12 @@ pub fn mount(
         ));
     }
     router = router.merge(
-        erpx_operations_server::public::native_staff_settings::router_for_holdings(
+        erpx_operations_server::public::native_staff_settings::router_for_holdings_with_organization(
             staff_settings_targets,
             Arc::new(crate::staff_settings::StaffSettingsAuthorityImpl::new(
                 staff_settings_authorities,
             )),
+            Arc::new(crate::staff_settings::OrganizationStaffSettingsPort),
         )
         .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
     );

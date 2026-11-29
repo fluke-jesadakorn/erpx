@@ -5,13 +5,17 @@ pub use crate::adapters::native_staff_settings::{
     LEVEL_UPDATE, ORGANIZATION_SNAPSHOT_SQL,
 };
 pub use crate::adapters::native_staff_settings_http::{
-    router, router_for_holdings, PgStaffSettingsBackend, StaffSettingsBackend,
-    StaffSettingsCommandRequest, StaffSettingsHttpCommand, StaffSettingsHttpTarget,
-    StaffSettingsTarget,
+    router, router_for_holdings, router_for_holdings_with_organization, PgStaffSettingsBackend,
+    StaffSettingsBackend, StaffSettingsCommandRequest, StaffSettingsHttpCommand,
+    StaffSettingsHttpTarget, StaffSettingsTarget,
 };
 pub use crate::adapters::native_staff_settings_pg::PgStaffSettingsStore;
 pub use crate::application::staff_settings::{
     AssignLevelInput, AssignLevelPlan, HeadInput, SaveLevelInput, SaveLevelPlan, SetHeadPlan,
     StaffSettingsActor, StaffSettingsAuthority, StaffSettingsCommand, StaffSettingsFuture,
     StaffSettingsHandler, StaffSettingsReceipt, StaffSettingsRequest, StaffSettingsStore,
+};
+pub use crate::application::staff_settings_org::{
+    HeadAppointmentRequest, LeaveDefaultRequest, NoStaffOrganizationPort, StaffOrganizationFuture,
+    StaffOrganizationPort, StaffOrganizationRequest,
 };

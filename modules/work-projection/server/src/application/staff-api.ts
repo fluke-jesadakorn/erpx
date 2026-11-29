@@ -4,12 +4,11 @@ import type {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-o
 import type {listStaffNotifications} from "@erpx/collaboration-server/public/staff-notifications";
 import type {} from "@erpx/identity-access-server/public/authorization";
 import type {staffPeople,activeStaff,companyAuthority} from "@erpx/operations-server/public/staff-policy";
-import type {assignLevel,headSchema,levelAssignmentSchema,staffSettings} from "@erpx/operations-server/public/staff-settings";
+import type {staffSettings} from "@erpx/operations-server/public/staff-settings";
 import type {listTasks} from '@erpx/operations-server/public/staff-tasks';
 import type {listProjectMilestones,projectMilestoneSchema,projectMilestoneTransitionSchema} from "@erpx/projects-server/public/project-milestones";
 import type {listProjectWorkLogs,projectWorkLogDecisionSchema,projectWorkLogSchema} from "@erpx/projects-server/public/project-actuals";
 import type {rerouteApproval} from '@erpx/workflow-server/public/approvals';
-import type {changeAppointment} from '@erpx/organization-server/public/department-authority';
 import type {getProject,listProjects,projectSchema} from "@erpx/projects-server/public/staff-projects";
 import type {StaffResource,StaffRequestContext} from "@erpx/work-projection-server/domain/staff-api";
 type WithoutDatabase<F> = F extends (...args:infer A)=>infer R ? A extends [unknown,...infer Tail] ? (...args:Tail)=>R:never:never;
@@ -19,7 +18,6 @@ listStaffNotifications:WithoutDatabase<typeof listStaffNotifications>;
 staffPeople:WithoutDatabase<typeof staffPeople>;
 activeStaff:WithoutDatabase<typeof activeStaff>;
 companyAuthority:WithoutDatabase<typeof companyAuthority>;
-assignLevel:WithoutDatabase<typeof assignLevel>;
 staffSettings:WithoutDatabase<typeof staffSettings>;
 getProject:WithoutDatabase<typeof getProject>;
 listProjects:WithoutDatabase<typeof listProjects>;
@@ -28,8 +26,6 @@ listProjectMilestones:WithoutDatabase<typeof listProjectMilestones>;
 listProjectWorkLogs:WithoutDatabase<typeof listProjectWorkLogs>;
 projectCommand(command:ProjectCommandPort):Promise<unknown>;
 rerouteApproval:WithoutDatabase<typeof rerouteApproval>;
-changeAppointment:WithoutDatabase<typeof changeAppointment>;headSchema:typeof headSchema.parse;
-levelAssignmentSchema:typeof levelAssignmentSchema.parse;
 projectSchema:typeof projectSchema.parse;
 projectMilestoneSchema:typeof projectMilestoneSchema.parse;
 projectMilestoneTransitionSchema:typeof projectMilestoneTransitionSchema.parse;
@@ -37,7 +33,6 @@ projectWorkLogDecisionSchema:typeof projectWorkLogDecisionSchema.parse;
 projectWorkLogSchema:typeof projectWorkLogSchema.parse;
 facts:{projectMembers(value:string):Promise<{results:Record<string,unknown>[]}>;
 approvalQueue(companyId:string,value:0 | 1):Promise<{results:Record<string,unknown>[]}>;
-headPlacement(companyId:string,value:string,personId:string):Promise<{position_id:string|null}|null>;
 betaApproval(value:string,companyId:string):Promise<Record<string,unknown>|null>;};};
 export function createStaffApiService(ports:StaffApiPorts){return async function execute(resource:StaffResource,request:Request,context:StaffRequestContext){
 const {holdingSlug,path:p=[]}=await context.params;const actor=await ports.requireWorkContext(holdingSlug);await ports.prepare(actor);const projectScope=actor.scope.kind==='holding'?{}:{branchSlug:actor.scope.branchSlug,...(actor.scope.kind==='department'?{departmentSlug:actor.scope.departmentSlug}:{})};
@@ -99,28 +94,7 @@ const {holdingSlug,path:p=[]}=await context.params;const actor=await ports.requi
         ) {
           await ports.markNotificationRead(actor,p[1],key,ports.now());
           data = { id: p[1] };
-        } else if (
-          resource === "staff" &&
-          p[0] === "engagements" &&
-          p[2] === "level"
-        )
-          data = await ports.assignLevel(
-            actor,
-            p[1],
-            ports.levelAssignmentSchema(input),
-            key,
-          );
-        else if (
-          resource === "staff" &&
-          p[0] === "departments" &&
-          p[2] === "head"
-        )
-          {
-            const head=ports.headSchema(input);
-            const holder=await ports.facts.headPlacement(actor.companyId,p[1],head.personId);
-            data=await ports.changeAppointment(actor,{kind:"head",departmentId:p[1],positionId:holder?.position_id??null,personId:head.personId,expectedVersion:head.expectedVersion,reason:head.reason},key);
-          }
-        else if (resource === "projects" && p[1] === "milestones" && p[3] === "transition")
+        } else if (resource === "projects" && p[1] === "milestones" && p[3] === "transition")
           data = await ports.projectCommand({
             request,
             holdingSlug,
