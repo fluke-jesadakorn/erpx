@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16733,
+    "revision": 16740,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal4",
+      "runId": "run-20261129-leadfinal5",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-29T15:43:37.662Z",
-      "heartbeatAt": "2026-11-29T16:33:04.083Z",
-      "expiresAt": "2026-11-29T17:03:04.083Z",
-      "generation": 235,
-      "tokenHash": "8d64053d18cb4144ea7de2bb39a793576e9fd4c2e7dbac2b67de0780a314e675"
+      "startedAt": "2026-11-29T17:14:16.613Z",
+      "heartbeatAt": "2026-11-29T17:14:16.613Z",
+      "expiresAt": "2026-11-29T17:44:16.615Z",
+      "generation": 236,
+      "tokenHash": "a7c16947fc7bd35162008d78aadc3f8227c67551f106f57d2815a30146554c20"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Native list/detail reads are live at 797f8bc2f and the request-AI queue/status core at ad6528440. Remaining: mount AI routes + native drain job, switch the AI Next branches, then remove the TS employee-request/request-AI applications and their 49 importers."
+        "nextAction": "All employee-request reads/writes, AI route and AI drain are native at 4d930ede0. Remaining Records TS: delete the TS request-AI application (remove.records.request-ai-ts) and the employee-request write application with its 49 importers (remove.records.employee-request-ts)."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229681,18 +229681,11 @@
           "owner:agent",
           "owner:workflow"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261129-leadfinal4",
-          "agentId": "opencode-worker-ai",
-          "claimedAt": "2026-11-29T16:10:08.220Z",
-          "heartbeatAt": "2026-11-29T16:33:04.083Z",
-          "expiresAt": "2026-11-29T17:03:04.083Z",
-          "generation": 235
-        },
+        "status": "done",
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+        "lastPushedSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
         "checks": [
           {
             "sourceSha": "ad6528440c6d5f3638f4b6a2698a6228b0f55c3c",
@@ -229739,12 +229732,48 @@
             "sourceSha": "86214cc023e0f46ad515f10518dd1bd50d289707",
             "command": "bun run structure:check",
             "result": "passed"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "cargo test -p erpx-platform-composition --test records_request_ai_queue_status_postgres --features existing-business",
+            "result": "passed",
+            "detail": "6/6 incl. failed->retry->ready and cross-company isolation"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "9/9"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "erpx-server request-ai-drain-worker --once --database-manifest <dev manifest> --holding h001",
+            "result": "passed",
+            "detail": "locked h001 outcome processed 0; without ERPX_REQUEST_AI_HOLDING_SLUG returns REQUEST_AI_WORKER_SLUG_REQUIRED"
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "nextAction": "Route is native at 86214cc02. Remaining: native jobs drain entrypoint, then delete the TS AI application and its tests."
+        "handoff": {
+          "runId": "run-20261129-leadfinal4",
+          "agentId": "opencode-worker-ai",
+          "at": "2026-11-29T17:14:16.613Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Recovered after verifying pushed 4d930ede0 (native request-AI drain worker); expired generation 235 lease, WIP preserved",
+          "nextAction": "Route is native at 86214cc02. Remaining: native jobs drain entrypoint, then delete the TS AI application and its tests."
+        },
+        "nextAction": "Route, jobs and drain are native. Delete the TS AI application via remove.records.request-ai-ts."
       },
       {
         "id": "migrate.records.employee-request-attachments",
@@ -229828,6 +229857,68 @@
           "lane:records-ai-drain",
           "owner:workflow"
         ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "00dd9c8bf259b69b59b1c6054fb8d832ac80a0fd",
+        "implementedCommit": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+        "lastPushedSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+        "checks": [
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "cargo test -p erpx-platform-composition --test records_request_ai_queue_status_postgres --features existing-business",
+            "result": "passed",
+            "detail": "6/6 incl. failed->retry->ready and cross-company isolation"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "detail": "9/9"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "4d930ede0ad4b51567225ca4848c6052febc8ef5",
+            "command": "erpx-server request-ai-drain-worker --once --database-manifest <dev manifest> --holding h001",
+            "result": "passed",
+            "detail": "locked h001 outcome processed 0; without ERPX_REQUEST_AI_HOLDING_SLUG returns REQUEST_AI_WORKER_SLUG_REQUIRED"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "TS AI application deletion remains in remove.records.request-ai-ts."
+      },
+      {
+        "id": "remove.records.request-ai-ts",
+        "owner": "records",
+        "title": "Delete the replaced TS request-AI application",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [
+          "migrate.records.employee-request-ai",
+          "migrate.records.request-ai-drain-job"
+        ],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/records/server/src",
+          "platform/workplace/src/components/request-ai.tsx",
+          "tests",
+          "tests/catalogue"
+        ],
+        "resources": [
+          "lane:records-ai-removal"
+        ],
         "status": "pending",
         "claim": null,
         "baseSha": null,
@@ -229835,9 +229926,9 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "The durable jobs runtime still imports drainRequestAi from the TS records application; it has no native job entrypoint/service auth to call run_drain_job on the Holding writer.",
+        "blocker": "Production route/jobs no longer import the TS AI application, but request-ai.tsx still imports its status type and four source-text/unit tests read the adapter file. Migrate the component type to NativeRequestAiStatus and retire/repoint those tests, then delete application/adapters/public/domain request-ai.ts.",
         "handoff": null,
-        "nextAction": "Add a native drain entrypoint callable by the jobs runtime (or move the drain into the Rust worker), switch jobs.ts and job-projector.ts, then delete drainRequestAi and the TS AI files."
+        "nextAction": "Move request-ai.tsx to the native status type, delete tests/integration/shared.requests/request-ai.test.ts plus its suite entry, remove the AI cases from record-services and read-tail tests, then delete the four TS AI files and confirm the KPI drops by one."
       }
     ],
     "migrationProgress": {
@@ -229859,8 +229950,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 235,
-    "updatedAt": "2026-11-29T16:55:05.464Z",
+    "lastCoordinatorGeneration": 236,
+    "updatedAt": "2026-11-29T17:14:41.440Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -229868,10 +229959,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal3",
-      "runId": "run-20261129-leadfinal4",
-      "at": "2026-11-29T15:43:37.664Z",
-      "reason": "Recovered after verifying pushed 385de4991 (native override decisions); expired generation 234 lease, WIP preserved",
+      "previousRunId": "run-20261129-leadfinal4",
+      "runId": "run-20261129-leadfinal5",
+      "at": "2026-11-29T17:14:16.615Z",
+      "reason": "Recovered after verifying pushed 4d930ede0 (native request-AI drain worker); expired generation 235 lease, WIP preserved",
       "wipReviewed": true,
       "previousRunStopped": true
     },
