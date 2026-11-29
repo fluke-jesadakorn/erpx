@@ -2784,7 +2784,7 @@ fn records_command_terminal(state: &str) -> bool {
 /// Actions owned by this slice. Approval/routing, assignment, submit, repair and
 /// purchase fulfillment stay on the retained TypeScript path for now.
 pub const EMPLOYEE_REQUEST_SIMPLE_ACTIONS: &[&str] = &[
-    "comment", "start", "ask", "reply", "cancel", "resolve",
+    "comment", "start", "ask", "reply", "cancel", "resolve", "assign", "confirm", "reopen",
 ];
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
@@ -2796,6 +2796,8 @@ pub struct ActEmployeeRequestInput {
     pub note: String,
     #[serde(default)]
     pub asset_reference: String,
+    #[serde(default)]
+    pub assignee_user_id: Option<String>,
 }
 
 #[derive(Clone)]
@@ -2809,6 +2811,9 @@ struct ActPlan {
     created_by: String,
     team_id: Option<String>,
     assignee: Option<String>,
+    previous_assignee: Option<String>,
+    resolution: String,
+    handover_json: String,
     routing_json: String,
     kind: String,
     items_json: String,
@@ -2909,6 +2914,8 @@ struct ActRequestRow {
     branch_id: Option<String>,
     department_id: Option<String>,
     items_json: String,
+    resolution: String,
+    handover_json: String,
     routing_json: String,
     approval_json: String,
     requester_user_id: String,
@@ -2926,8 +2933,8 @@ async fn act_row(
     let row = sqlx::query(
         "SELECT id,kind,state,version,title,description,location,category,\
          needed_date,currency,evidence_version,branch_id,department_id,items_json,\
-         routing_json,approval_json,requester_user_id,created_by,team_id,\
-         assignee_user_id,purchase_order_id \
+         resolution,handover_json,routing_json,approval_json,requester_user_id,\
+         created_by,team_id,assignee_user_id,purchase_order_id \
          FROM employee_requests WHERE id=$1 AND company_id=$2 FOR UPDATE",
     )
     .bind(id)
@@ -2951,6 +2958,8 @@ async fn act_row(
             branch_id: row.try_get("branch_id")?,
             department_id: row.try_get("department_id")?,
             items_json: row.try_get("items_json")?,
+            resolution: row.try_get("resolution")?,
+            handover_json: row.try_get("handover_json")?,
             routing_json: row.try_get("routing_json")?,
             approval_json: row.try_get("approval_json")?,
             requester_user_id: row.try_get("requester_user_id")?,
@@ -3049,7 +3058,9 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         let terminal_state = records_command_terminal(&row.state);
         let owner = self.current.has_permission("company.owner");
         let note = self.input.note.trim();
-        if ["ask", "reply", "resolve", "comment"].contains(&action) && note.chars().count() < 2 {
+        if ["ask", "reply", "resolve", "comment", "reopen"].contains(&action)
+            && note.chars().count() < 2
+        {
             return Err(reason_required().into());
         }
         let allowed = match action {
@@ -3063,10 +3074,54 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             "ask" => member && assignee && row.state == "in_progress",
             "reply" => own && row.state == "waiting_requester",
             "resolve" => member && assignee && row.state == "in_progress",
+            "assign" => {
+                member
+                    && ["queued", "in_progress", "waiting_requester"].contains(&row.state.as_str())
+            }
+            "confirm" | "reopen" => {
+                actor.user_id.as_str() == row.requester_user_id
+                    && ["resolved", "fulfilled"].contains(&row.state.as_str())
+            }
             _ => false,
         };
         if !allowed {
             return Err(action_forbidden().into());
+        }
+        let mut assign_target = None;
+        if action == "assign" {
+            let target = self
+                .input
+                .assignee_user_id
+                .as_deref()
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| {
+                    BusinessError::invalid(
+                        "HANDLER_INVALID",
+                        "Choose a current team member with access covering this request.",
+                    )
+                })?;
+            let in_team: Option<String> = sqlx::query_scalar(
+                "SELECT responsibility FROM service_team_members \
+                 WHERE team_id=$1 AND company_id=$2 AND user_id=$3",
+            )
+            .bind(row.team_id.as_deref())
+            .bind(company)
+            .bind(target)
+            .fetch_optional(&mut *connection)
+            .await?;
+            let scope = RecordScope {
+                company_id: company.to_owned(),
+                branch_id: row.branch_id.clone(),
+                department_id: row.department_id.clone(),
+            };
+            if in_team.is_none() || !service_member(connection, &scope, target).await? {
+                return Err(BusinessError::invalid(
+                    "HANDLER_INVALID",
+                    "Choose a current team member with access covering this request.",
+                )
+                .into());
+            }
+            assign_target = Some(target.to_owned());
         }
         if action == "resolve" && row.kind == "purchase" {
             let order = row
@@ -3151,6 +3206,8 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             "reply" => "in_progress".to_owned(),
             "resolve" if row.kind == "service" => "resolved".to_owned(),
             "resolve" => "fulfilled".to_owned(),
+            "confirm" => "closed".to_owned(),
+            "reopen" => "in_progress".to_owned(),
             _ => row.state.clone(),
         };
         let version = row.version + 1;
@@ -3168,7 +3225,14 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             requester: row.requester_user_id,
             created_by: row.created_by,
             team_id: row.team_id,
-            assignee: row.assignee_user_id,
+            assignee: assign_target.clone().or(row.assignee_user_id.clone()),
+            previous_assignee: row.assignee_user_id.clone(),
+            resolution: if action == "reopen" {
+                String::new()
+            } else {
+                row.resolution.clone()
+            },
+            handover_json: row.handover_json.clone(),
             routing_json: row.routing_json,
             kind: row.kind,
             items_json: row.items_json,
@@ -3209,18 +3273,20 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             } else {
                 "{}".to_owned()
             };
-            (note, handover)
+            (note.to_owned(), handover)
         } else {
-            ("", "{}".to_owned())
+            (plan.resolution.clone(), plan.handover_json.clone())
         };
         let changed = sqlx::query(
             "UPDATE employee_requests SET state=$1,resolution=$2,handover_json=$3,\
+             assignee_user_id=COALESCE($4,assignee_user_id),\
              blocked_reason=CASE WHEN $1='cancelled' THEN NULL ELSE blocked_reason END,\
-             version=$4,updated_at=$5 WHERE id=$6 AND company_id=$7",
+             version=$5,updated_at=$6 WHERE id=$7 AND company_id=$8",
         )
         .bind(&plan.to)
-        .bind(resolution)
+        .bind(&resolution)
         .bind(&handover_json)
+        .bind(plan.assignee.as_deref())
         .bind(plan.version)
         .bind(now)
         .bind(&plan.id)
@@ -3239,6 +3305,13 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         if self.input.action == "resolve" && plan.kind == "equipment" {
             evidence["handover"] = serde_json::from_str(&handover_json)
                 .unwrap_or(serde_json::Value::Null);
+        }
+        if self.input.action == "assign" {
+            evidence["previousAssignee"] = serde_json::json!(plan.previous_assignee);
+            evidence["assigneeUserId"] = serde_json::json!(plan.assignee);
+        }
+        if self.input.action == "confirm" {
+            evidence["confirmedBy"] = serde_json::json!(actor.user_id.as_str());
         }
         sqlx::query(
             "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\
@@ -3860,7 +3933,11 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
         recipients.extend(plan.recipients.iter().cloned());
         recipients.sort();
         recipients.dedup();
-        let message = format!("{} · {}", plan.title, plan.to.replace('_', " "));
+        let message = if self.input.action == "assign" {
+            format!("{} · Assigned to you", plan.title)
+        } else {
+            format!("{} · {}", plan.title, plan.to.replace('_', " "))
+        };
         for user in recipients {
             if user == actor.user_id.as_str()
                 || !service_member(connection, &plan.scope, &user).await?

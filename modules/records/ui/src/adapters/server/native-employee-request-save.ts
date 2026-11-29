@@ -151,6 +151,9 @@ export const NATIVE_EMPLOYEE_REQUEST_ACTIONS = [
   'reply',
   'cancel',
   'resolve',
+  'assign',
+  'confirm',
+  'reopen',
 ] as const;
 
 type ActInput = Readonly<{
@@ -158,6 +161,7 @@ type ActInput = Readonly<{
   expectedVersion: number;
   note?: string;
   assetReference?: string;
+  assigneeUserId?: string | null;
 }>;
 
 /** Apply one simple employee-request action in its owner Axum route. */
@@ -204,6 +208,7 @@ export async function nativeEmployeeRequestAct(
         expectedVersion: input.expectedVersion,
         note: input.note ?? '',
         assetReference: input.assetReference ?? '',
+        assigneeUserId: input.assigneeUserId ?? null,
       }),
       redirect: 'error',
       cache: 'no-store',

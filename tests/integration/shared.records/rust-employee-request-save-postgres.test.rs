@@ -309,6 +309,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     expected_version: version,
                     note: note.into(),
                     asset_reference: String::new(),
+                    assignee_user_id: None,
                 },
                 key(command),
             )
@@ -327,6 +328,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     expected_version: version,
                     note: String::new(),
                     asset_reference: String::new(),
+                    assignee_user_id: None,
                 },
                 key(command),
             )
@@ -397,6 +399,50 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
         assert_eq!(business(no_link).code, "PURCHASE_HANDOFF_REQUIRED");
         let not_received = act("request-purchase-unreceived", "resolve", "Bought it", 1, "act:purchase-receive").await.unwrap_err();
         assert_eq!(business(not_received).code, "PURCHASE_NOT_RECEIVED");
+        sqlx::query("INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES('company','team-1','other-user','member') ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES('assignment-other','other-user','custom_records_writer','[\"support\"]','company',NULL,0,4102444800000,NULL,1,'holding',NULL,NULL,'manual',NULL) ON CONFLICT DO NOTHING").execute(pool.raw()).await.unwrap();
+        for (id, state, requester, resolution) in [
+            ("request-assign", "queued", "other-user", ""),
+            ("request-confirm", "resolved", "fixture-a", "done"),
+            ("request-reopen", "resolved", "fixture-a", "done"),
+            ("request-comment-keep", "resolved", "fixture-a", "keep"),
+        ] {
+            sqlx::query("INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,team_id,requester_user_id,created_by,resolution,version,evidence_version,created_at,updated_at) VALUES($1,'company','service','it','More actions','Do more','Office','normal','[]','',$2,'team-1',$3,$3,$4,1,1,0,0)")
+                .bind(id)
+                .bind(state)
+                .bind(requester)
+                .bind(resolution)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        let assign = service.act_employee_request_with_context(
+            "acme.example.test",
+            p.maker.clone(),
+            { let selection = p.maker_selection.clone(); move || Ok(selection) },
+            "request-assign".to_owned(),
+            ActEmployeeRequestInput {
+                action: "assign".into(),
+                expected_version: 1,
+                note: String::new(),
+                asset_reference: String::new(),
+                assignee_user_id: Some("other-user".into()),
+            },
+            key("act:assign-1"),
+        ).await.unwrap();
+        assert_eq!(assign.0.as_str(), json!({"id": "request-assign", "version": 2, "state": "queued"}).to_string());
+        let assigned: (String, String) = sqlx::query_as("SELECT assignee_user_id,state FROM employee_requests WHERE id='request-assign'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(assigned, ("other-user".into(), "queued".into()));
+        let confirmed = act("request-confirm", "confirm", "", 1, "act:confirm-1").await.unwrap();
+        assert_eq!(confirmed.0.as_str(), json!({"id": "request-confirm", "version": 2, "state": "closed"}).to_string());
+        let reopened = act("request-reopen", "reopen", "The issue returned", 1, "act:reopen-1").await.unwrap();
+        assert_eq!(reopened.0.as_str(), json!({"id": "request-reopen", "version": 2, "state": "in_progress"}).to_string());
+        let reopened_resolution: String = sqlx::query_scalar("SELECT resolution FROM employee_requests WHERE id='request-reopen'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(reopened_resolution, "");
+        let commented_keep = act("request-comment-keep", "comment", "Still tracking", 1, "act:comment-keep").await.unwrap();
+        assert_eq!(commented_keep.0.as_str(), json!({"id": "request-comment-keep", "version": 2, "state": "resolved"}).to_string());
+        let kept: String = sqlx::query_scalar("SELECT resolution FROM employee_requests WHERE id='request-comment-keep'").fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(kept, "keep");
         let denied = act("request-foreign", "cancel", "", 1, "act:forbidden-1").await.unwrap_err();
         assert_eq!(business(denied).kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
         let stale = act("request-start", "start", "", 1, "act:stale-1").await.unwrap_err();
@@ -446,6 +492,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     expected_version: 1,
                     note: String::new(),
                     asset_reference: String::new(),
+                    assignee_user_id: None,
                 },
                 key("act:submit-equipment-head"),
             )
@@ -538,6 +585,7 @@ async fn decides_saved_department_approvals_natively() {
                     expected_version: 1,
                     note: "Reviewed the request".into(),
                     asset_reference: String::new(),
+                    assignee_user_id: None,
                 },
                 key(command),
             )
