@@ -120,12 +120,7 @@ export async function nativeEmployeeRequestSave(
     response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        action: input.action,
-        expectedVersion: input.expectedVersion,
-        note: input.note ?? '',
-        assetReference: input.assetReference ?? '',
-      }),
+      body: JSON.stringify(input),
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(config.timeoutMs),
