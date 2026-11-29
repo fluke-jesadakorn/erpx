@@ -6,7 +6,6 @@ import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/typ
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
 import {getSupportTicket} from '@erpx/support-server/adapters/support';
 import {supportTicketPortalPrepareSchema,supportTicketPortalDecisionSchema,supportTicketPortalResponseSchema,supportTicketPortalSelectionSchema,type SupportTicketPortalWorkspace,type SupportTicketPortalBinding,type SupportTicketPortalResponse,type SupportTicketPortalPrepareResult,type SupportTicketPortalDecisionResult,type SupportTicketPortalResponseResult} from '@erpx/support-server/domain/ticket-portal';
 import {supportTicketPortalInstalled,portalValidBindingRead,supportTicketPortalTicketImage,supportTicketPortalImage} from '@erpx/support-server/adapters/ticket-portal-sources';

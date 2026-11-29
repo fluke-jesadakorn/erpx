@@ -31,7 +31,7 @@ import {requirePermission} from "@erpx/identity-access-server/public/iam-permiss
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {salesRecipientEligibility} from "@erpx/sales-server/public/sales-recipient";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";

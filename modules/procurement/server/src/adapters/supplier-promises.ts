@@ -14,7 +14,7 @@ import {nativeProcurementReadAll,PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER,PROCURE
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {attachmentPurposeFacts} from "@erpx/files-server/public/attachment-purpose-facts";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createSupplierPromiseApplication,type SupplierPromisePorts,type PromiseMutation} from "@erpx/procurement-server/application/supplier-promises";

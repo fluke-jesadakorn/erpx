@@ -21,7 +21,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { hasModuleAccess } from "@erpx/platform-catalogue/module-access";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
 import { marketingCampaigns, marketingCostSources } from "@erpx/marketing-server/public/marketing-campaigns";
