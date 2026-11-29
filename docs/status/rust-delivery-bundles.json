@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16742,
+    "revision": 16749,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal5",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T17:14:16.613Z",
-      "heartbeatAt": "2026-11-29T17:14:16.613Z",
-      "expiresAt": "2026-11-29T17:44:16.615Z",
+      "heartbeatAt": "2026-11-29T17:18:14.807Z",
+      "expiresAt": "2026-11-29T17:48:14.807Z",
       "generation": 236,
       "tokenHash": "a7c16947fc7bd35162008d78aadc3f8227c67551f106f57d2815a30146554c20"
     },
@@ -228794,7 +228794,7 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "All employee-request reads/writes, AI route and AI drain are native at 4d930ede0. Remaining Records TS: delete the TS request-AI application (remove.records.request-ai-ts) and the employee-request write application with its 49 importers (remove.records.employee-request-ts)."
+        "nextAction": "Records reads/writes/AI and the Operations staff-task dead write are native at cabde3c7e. Operations remaining: handover ACK (worker in progress), staff-settings writes, guided intake. Records TS remaining: employee-request write app + 49 importers."
       },
       {
         "id": "migrate.records.employee-request-save",
@@ -229953,6 +229953,93 @@
         "blocker": null,
         "handoff": null,
         "nextAction": "Records TS remaining: employee-request write application and its 49 external importers (remove.records.employee-request-ts)."
+      },
+      {
+        "id": "migrate.operations.staff-task-dead-commit",
+        "owner": "operations",
+        "title": "Remove the unreachable staff-task TS write executor",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/staff-tasks.ts"
+        ],
+        "resources": [
+          "lane:operations-staff-task-commit"
+        ],
+        "status": "done",
+        "claim": null,
+        "baseSha": "1975e0acbf205ba6fe888a707dac80cca7bda5f0",
+        "implementedCommit": "cabde3c7edb18f0a9973920a42bb6508a0410490",
+        "lastPushedSha": "cabde3c7edb18f0a9973920a42bb6508a0410490",
+        "checks": [
+          {
+            "sourceSha": "cabde3c7edb18f0a9973920a42bb6508a0410490",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "operations 4 -> 3 sites, TOTAL 199 -> 198"
+          },
+          {
+            "sourceSha": "cabde3c7edb18f0a9973920a42bb6508a0410490",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps",
+            "result": "passed",
+            "detail": "exit 0"
+          },
+          {
+            "sourceSha": "cabde3c7edb18f0a9973920a42bb6508a0410490",
+            "command": "bun run structure:check",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Handover ACK, staff-settings writes and guided intake remain."
+      },
+      {
+        "id": "migrate.operations.handover-ack",
+        "owner": "operations",
+        "title": "Native handover acknowledgement cutover",
+        "goalId": "G4",
+        "kind": "coordination",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "platform/composition/src/native_handover_ack.rs",
+          "platform/composition/src/native_lane_mounts.rs",
+          "platform/composition/src/private_development_api.rs",
+          "modules/operations/server/src/application/native_r3_handover_ack_write.rs",
+          "modules/operations/ui/src/adapters/server/native-handover-ack.ts",
+          "modules/operations/ui/package.json",
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/handover/[postId]/acknowledgement/route.ts",
+          "modules/operations/server/src/public/handover.ts",
+          "modules/operations/server/src/application/handover.ts",
+          "tests/integration/operations"
+        ],
+        "resources": [
+          "lane:operations-handover-ack",
+          "owner:collaboration"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261129-leadfinal5",
+          "agentId": "opencode-worker-handover",
+          "claimedAt": "2026-11-29T17:24:24.749Z",
+          "heartbeatAt": "2026-11-29T17:24:24.749Z",
+          "expiresAt": "2026-11-29T17:54:24.749Z",
+          "generation": 236
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "nextAction": "Worker mounts the native ACK writer with an atomic ledger insert; lead registers the test target and reviews."
       }
     ],
     "migrationProgress": {
@@ -229975,7 +230062,7 @@
       }
     },
     "lastCoordinatorGeneration": 236,
-    "updatedAt": "2026-11-29T17:17:59.998Z",
+    "updatedAt": "2026-11-29T17:24:32.658Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
