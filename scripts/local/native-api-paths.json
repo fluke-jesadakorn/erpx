@@ -138,6 +138,14 @@
     {
       "method": "GET",
       "path": "pos/day-report"
+    },
+    {
+      "method": "GET",
+      "path": "work/card-preferences"
+    },
+    {
+      "method": "POST",
+      "path": "work/card-preferences"
     }
   ],
   "platform": [
