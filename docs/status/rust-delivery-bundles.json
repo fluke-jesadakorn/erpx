@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16865,
+    "revision": 16869,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-29T21:55:26.696Z",
-      "expiresAt": "2026-11-29T22:25:26.696Z",
+      "heartbeatAt": "2026-11-29T22:11:04.054Z",
+      "expiresAt": "2026-11-29T22:41:04.054Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -231363,8 +231363,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.people-payroll.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.192Z",
-          "heartbeatAt": "2026-11-29T21:55:26.696Z",
-          "expiresAt": "2026-11-29T22:25:26.696Z",
+          "heartbeatAt": "2026-11-29T22:11:04.054Z",
+          "expiresAt": "2026-11-29T22:41:04.054Z",
           "generation": 239
         },
         "baseSha": null,
@@ -231395,23 +231395,48 @@
         "resources": [
           "lane:legal-execute-command"
         ],
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "claim": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.legal.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-29T21:55:26.696Z",
-          "expiresAt": "2026-11-29T22:25:26.696Z",
+          "heartbeatAt": "2026-11-29T22:11:04.054Z",
+          "expiresAt": "2026-11-29T22:41:04.054Z",
           "generation": 239
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "66f632cef0de587564985b6e42879c22af1892cf",
+        "implementedCommit": "7f6848b62867e1811fe708812de992a654d1c6cf",
+        "lastPushedSha": "7f6848b62867e1811fe708812de992a654d1c6cf",
+        "checks": [
+          {
+            "sourceSha": "7f6848b62867e1811fe708812de992a654d1c6cf",
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "detail": "168/168"
+          },
+          {
+            "sourceSha": "7f6848b62867e1811fe708812de992a654d1c6cf",
+            "command": "bun run test:unit -- tests/unit/legal/legal-application.test.ts tests/unit/legal/legal-command-client.test.ts",
+            "result": "passed",
+            "detail": "130/130"
+          },
+          {
+            "sourceSha": "7f6848b62867e1811fe708812de992a654d1c6cf",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "7f6848b62867e1811fe708812de992a654d1c6cf",
+            "command": "retirement:ts-writes legal.approval",
+            "result": "passed",
+            "before": 14,
+            "after": 13
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Inventory the 14 executeCommand call sites, switch reachable routes to native legal commands, delete the TS writers and report the exact KPI drop."
+        "nextAction": "Approval cut. Remaining families need native commands or required-case migration; trust/retention routers need UI clients."
       },
       {
         "id": "migrate.organization.execute-command-cut",
@@ -231434,19 +231459,44 @@
         "resources": [
           "lane:organization-execute-command"
         ],
-        "status": "in_progress",
+        "status": "ready_for_integration",
         "claim": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-organization-2",
           "claimedAt": "2026-11-29T22:01:56.504Z",
-          "heartbeatAt": "2026-11-29T22:01:56.504Z",
-          "expiresAt": "2026-11-29T22:31:56.504Z",
+          "heartbeatAt": "2026-11-29T22:11:04.054Z",
+          "expiresAt": "2026-11-29T22:41:04.054Z",
           "generation": 239
         },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "7c114301e7246d4aa5fcb5e5753916c8ca93048f",
+        "implementedCommit": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
+        "lastPushedSha": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
+        "checks": [
+          {
+            "sourceSha": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
+            "command": "cargo test -p erpx-organization-server --lib organization_nodes",
+            "result": "passed",
+            "detail": "2/2"
+          },
+          {
+            "sourceSha": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
+            "command": "bun run test:unit -- tests/unit/organization/native-organization-setup.test.ts tests/unit/organization/organization-services.test.ts",
+            "result": "passed",
+            "detail": "86/86"
+          },
+          {
+            "sourceSha": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
+            "command": "retirement:ts-writes organization.node-change.cancel",
+            "result": "passed",
+            "before": 11,
+            "after": 10
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
@@ -231457,7 +231507,7 @@
           "reason": "released with work preserved",
           "nextAction": "Inventory the 11 executeCommand call sites, switch reachable routes to native organization commands, delete the TS writers and report the exact KPI drop."
         },
-        "nextAction": "Cut the three mounted native node-change commands: switch the People catch-all route and the draft-submit internal caller to native, delete the TS writers, keep the five absent-command families retained."
+        "nextAction": "Cancel cut. Save needs an in-process native node-change port for draft submit; review needs its test importers migrated; five native POST command families are absent."
       }
     ],
     "migrationProgress": {
@@ -231470,8 +231520,8 @@
       "migratedPackets": 383,
       "statusCounts": {
         "pending": 15,
-        "in_progress": 3,
-        "ready_for_integration": 167,
+        "in_progress": 1,
+        "ready_for_integration": 169,
         "integrating": 0,
         "migrated": 383,
         "blocked": 1933,
@@ -231480,7 +231530,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-29T22:01:56.508Z",
+    "updatedAt": "2026-11-29T22:17:19.023Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
