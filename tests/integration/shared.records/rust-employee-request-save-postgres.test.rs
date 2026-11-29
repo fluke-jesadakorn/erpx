@@ -313,6 +313,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -335,6 +336,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -436,6 +438,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                 team_id: None,
                 purchase_order_id: None,
                 override_decision: false,
+                approver_user_id: None,
             },
             key("act:assign-1"),
         ).await.unwrap();
@@ -508,6 +511,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key("act:submit-equipment-head"),
             )
@@ -537,6 +541,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key("act:repair-equipment-head"),
             )
@@ -629,6 +634,7 @@ async fn decides_saved_department_approvals_natively() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -690,6 +696,7 @@ async fn repairs_service_requests_as_company_owner() {
                     team_id: team.map(str::to_owned),
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -714,6 +721,7 @@ async fn repairs_service_requests_as_company_owner() {
                 team_id: None,
                 purchase_order_id: None,
                 override_decision: false,
+                approver_user_id: None,
             },
             key("repair:denied"),
         ).await.unwrap_err();
@@ -769,6 +777,7 @@ async fn links_approved_purchase_orders_natively() {
                     team_id: None,
                     purchase_order_id: Some(order.into()),
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -805,6 +814,7 @@ async fn links_approved_purchase_orders_natively() {
                 team_id: None,
                 purchase_order_id: Some("order-2".into()),
                 override_decision: false,
+                approver_user_id: None,
             },
             key("link:forbidden"),
         ).await.unwrap_err();
@@ -907,6 +917,7 @@ async fn overrides_department_steps_for_superiors() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: true,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -959,7 +970,7 @@ async fn submits_purchase_requests_through_the_expense_route() {
                    ('*','custom_reviewer','Synthetic reviewer',false,1,'active'),\
                    ('*','custom_payer','Synthetic payer',false,1,'active') ON CONFLICT DO NOTHING;\
              INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) \
-             VALUES('*','custom_records_writer',2,'[\"records.read\",\"workflow.people_manager\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
+             VALUES('*','custom_records_writer',2,'[\"records.read\",\"workflow.people_manager\",\"company.owner\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
                    ('*','custom_preparer',1,'[\"records.read\",\"workflow.finance_preparer\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
                    ('*','custom_reviewer',1,'[\"records.read\",\"workflow.finance_approver\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0),\
                    ('*','custom_payer',1,'[\"records.read\",\"workflow.treasury\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
@@ -998,6 +1009,7 @@ async fn submits_purchase_requests_through_the_expense_route() {
                     team_id: None,
                     purchase_order_id: None,
                     override_decision: false,
+                    approver_user_id: None,
                 },
                 key(command),
             )
@@ -1019,6 +1031,55 @@ async fn submits_purchase_requests_through_the_expense_route() {
         assert_eq!(steps[2]["candidateUserIds"], json!(["reviewer-user"]));
         assert_eq!(steps[1]["snapshot"]["spendingPolicy"], 1);
         assert_eq!(steps[1]["snapshot"]["requestKind"], "purchase");
+        let repaired = service
+            .repair_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                "request-purchase".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "repair".into(),
+                    expected_version: 2,
+                    note: "Re-route the purchase approval".into(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: false,
+                    approver_user_id: Some("head-user".into()),
+                },
+                key("purchase:repair-1"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(repaired.0.as_str(), json!({"id": "request-purchase", "version": 3, "state": "awaiting_approval"}).to_string());
+        let repaired_approval: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-purchase'").fetch_one(pool.raw()).await.unwrap();
+        let repaired_approval: serde_json::Value = serde_json::from_str(&repaired_approval).unwrap();
+        assert_eq!(repaired_approval["repairedBy"], "fixture-a");
+        assert_eq!(repaired_approval["pool"], json!(["head-user"]));
+        assert_eq!(repaired_approval["decisions"], json!([]));
+        let ineligible = service
+            .repair_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                "request-purchase".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "repair".into(),
+                    expected_version: 3,
+                    note: "Pick another approver".into(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: false,
+                    approver_user_id: Some("other-user".into()),
+                },
+                key("purchase:repair-ineligible"),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(business(ineligible).code, "REPLACEMENT_INELIGIBLE");
         sqlx::query("UPDATE authority_seats SET person_id=NULL WHERE company_id='company' AND kind='head' AND scope_id='dept'")
             .execute(pool.raw())
             .await

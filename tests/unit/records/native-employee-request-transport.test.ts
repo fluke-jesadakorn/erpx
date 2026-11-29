@@ -115,5 +115,6 @@ it('sends only the owner action fields and the request path', async () => {
     teamId: null,
     purchaseOrderId: null,
     override: false,
+    approverUserId: null,
   });
 });

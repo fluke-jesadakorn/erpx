@@ -11,7 +11,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
-import {employeeRequestDetail,getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
 import {listEmployeeRequests,actOnEmployeeRequest,employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
 import {NATIVE_EMPLOYEE_REQUEST_ACTIONS,nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-ui/adapters/server/native-employee-request-save';
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
@@ -82,8 +82,7 @@ export async function POST(request: Request, context: Context) {
         (NATIVE_EMPLOYEE_REQUEST_ACTIONS as readonly string[]).includes(action.action) ||
         decision ||
         action.action === "submit" ||
-        (action.action === "repair" &&
-          (await getEmployeeRequest(write, actor, path[0])).kind !== "purchase");
+        action.action === "repair";
       data = native
         ? await nativeEmployeeRequestAct(
             actor,

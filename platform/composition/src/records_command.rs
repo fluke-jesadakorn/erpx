@@ -2805,6 +2805,8 @@ pub struct ActEmployeeRequestInput {
     pub purchase_order_id: Option<String>,
     #[serde(default, rename = "override")]
     pub override_decision: bool,
+    #[serde(default)]
+    pub approver_user_id: Option<String>,
 }
 
 #[derive(Clone)]
@@ -5331,6 +5333,7 @@ struct RepairPlan {
     team_id: Option<String>,
     routing_json: String,
     approval_json: Option<String>,
+    engagement_id: Option<String>,
     blocked_reason: Option<String>,
     scope: RecordScope,
     leads: Vec<String>,
@@ -5384,8 +5387,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
         if row.version != self.input.expected_version {
             return Err(request_changed().into());
         }
-        if row.kind == "purchase"
-            || records_command_terminal(&row.state)
+        if records_command_terminal(&row.state)
             || editable(&row.state)
             || !self.current.has_permission("company.owner")
         {
@@ -5393,44 +5395,59 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
         }
         let now = self.clock.now().get();
         let version = row.version + 1;
+        let saved = approval_value(&row.approval_json)?;
+        let approved = saved.get("decision").and_then(|value| value.as_str()) == Some("approved");
         let mut approval_json = None;
+        let mut engagement_id = None;
         let (state, team_id, routing_json, blocked_reason, leads) =
-            if row.kind == "equipment" {
-                let saved = approval_value(&row.approval_json)?;
-                let approved = saved
-                    .get("decision")
-                    .and_then(|value| value.as_str())
-                    == Some("approved");
-                if approved {
-                    let (state, team_id, routing, blocked, leads) =
-                        resolve_service_team_route(
-                            connection,
-                            company,
-                            &row.category,
-                            row.branch_id.as_deref(),
-                            row.department_id.as_deref(),
-                            now,
-                        )
-                        .await?;
-                    if let Some(explicit) = self.input.team_id.as_deref()
-                        && team_id.as_deref() != Some(explicit)
-                    {
-                        return Err(team_coverage_required().into());
+            if row.kind != "service" && !approved {
+                let (state, approval, blocked, mut recipients) = if row.kind == "purchase" {
+                    let (state, approval, blocked, recipients, purchase_engagement) =
+                        purchase_expense_plan(connection, company, &row, version).await?;
+                    if !purchase_engagement.is_empty() {
+                        engagement_id = Some(purchase_engagement);
                     }
-                    (state, team_id, routing, blocked, leads)
+                    (state, approval, blocked, recipients)
                 } else {
                     let (state, approval, blocked, recipients) =
-                        equipment_department_plan(
-                            connection,
-                            company,
-                            &row,
-                            version,
-                            Some(actor.user_id.as_str()),
-                        )
-                        .await?;
-                    approval_json = Some(approval);
-                    (state, None, "{}".to_owned(), blocked, recipients)
+                        equipment_department_plan(connection, company, &row, version, None).await?;
+                    (state, approval, blocked, recipients)
+                };
+                if state != "awaiting_approval" {
+                    let _ = blocked;
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "ROUTING_SETUP_REQUIRED",
+                        "Configure an eligible independent department approver.",
+                    )
+                    .into());
                 }
+                let mut value = approval_value(&approval)?;
+                let pool: Vec<String> = value
+                    .get("pool")
+                    .and_then(|pool| pool.as_array())
+                    .map(|pool| {
+                        pool.iter()
+                            .filter_map(|id| id.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Some(approver) = self.input.approver_user_id.as_deref()
+                    && !approver.is_empty()
+                {
+                    if !pool.iter().any(|id| id == approver) {
+                        return Err(BusinessError::invalid(
+                            "REPLACEMENT_INELIGIBLE",
+                            "The replacement must have current independent department authority.",
+                        )
+                        .into());
+                    }
+                    value["pool"] = serde_json::json!([approver]);
+                    recipients = vec![approver.to_owned()];
+                }
+                value["repairedBy"] = serde_json::json!(actor.user_id.as_str());
+                approval_json = Some(value.to_string());
+                ("awaiting_approval".to_owned(), None, "{}".to_owned(), None, recipients)
             } else {
                 let (state, team_id, routing, blocked, leads) =
                     resolve_service_team_route(
@@ -5465,6 +5482,7 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for RepairEffects<'_, C> {
             team_id,
             routing_json,
             approval_json,
+            engagement_id,
             blocked_reason,
             scope: RecordScope {
                 company_id: company.to_owned(),
