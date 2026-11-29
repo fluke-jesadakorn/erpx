@@ -1918,6 +1918,14 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_OPERATIONS_STAFF_SETTINGS_INVALID")?,
     );
 
+    // Operations: native guided-intake GET/POST. One serializable Holding unit
+    // per request carries authority, provider, reservation and completion.
+    router = router.merge(
+        crate::guided_intake::authority(config, pools[0].clone(), &pools[1..])?
+            .router()
+            .map_err(|_| "PRIVATE_API_OPERATIONS_GUIDED_INTAKE_INVALID")?,
+    );
+
     // PMS: hospitality setup properties read.
     router = router.merge(
         erpx_pms_server::public::native_r3_hospitality_setup_properties::router_for_holdings(

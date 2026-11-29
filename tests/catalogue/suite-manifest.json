@@ -87972,6 +87972,64 @@
       }
     },
     {
+      "id": "operations.rust-guided-intake-postgres.integration",
+      "lane": "integration",
+      "owner": "operations",
+      "modules": [
+        "operations"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Native guided-intake GET/POST must retain current IAM authority, the 9-bind assistant quota, one serializable reserve/AI/complete unit, command receipts and idempotent replay."
+      },
+      "files": [
+        "tests/integration/operations/rust-guided-intake-postgres.test.rs"
+      ],
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-operations-server",
+        "targets": [
+          "guided_intake_postgres"
+        ],
+        "features": []
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "modules/operations/server/Cargo.toml"
+      ],
+      "apps": [
+        "apps"
+      ],
+      "packages": [
+        "@erpx/operations-server",
+        "@erpx/agent-server",
+        "@erpx/collaboration-server",
+        "@erpx/platform-runtime-server",
+        "@erpx/platform-shared-server"
+      ],
+      "postgres": {
+        "mode": "raw",
+        "slots": [
+          "CONTROL_DB",
+          "CONTROL_READ_DB",
+          "H001_DB",
+          "H001_READ_DB",
+          "H002_DB",
+          "H002_READ_DB",
+          "H003_DB",
+          "H003_READ_DB"
+        ],
+        "migratedSlots": []
+      }
+    },
+    {
       "id": "operations.rust-native-staff-settings-postgres.integration",
       "lane": "integration",
       "owner": "operations",
