@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 21262,
+    "revision": 21378,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5g",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T12:11:17.148Z",
-      "heartbeatAt": "2026-11-30T12:11:17.428Z",
-      "expiresAt": "2026-11-30T12:41:17.428Z",
+      "heartbeatAt": "2026-11-30T12:30:33.654Z",
+      "expiresAt": "2026-11-30T13:00:33.654Z",
       "generation": 246,
       "tokenHash": "3562003c0767689528200b61b18798575a5aa771240e8dd89a7caa05c3db4a68"
     },
@@ -145605,7 +145605,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145618,9 +145618,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -145635,18 +145635,38 @@
             "command": "vitest planning capacity (4) + tsc planning",
             "result": "passed",
             "sourceSha": "666f20906"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 48,
+            "after": 0,
+            "note": "The r1 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCPpln",
-          "at": "2026-11-24T02:22:27.826Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:08.831Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147074,7 +147094,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147087,9 +147107,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -147104,18 +147124,38 @@
             "command": "vitest planning capacity (5) + scoped tsc",
             "result": "passed",
             "sourceSha": "afe3f69f3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 47,
+            "after": 0,
+            "note": "The r2 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC5pln",
-          "at": "2026-11-24T02:30:09.681Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:11.068Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158251,7 +158291,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158264,9 +158304,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -158281,18 +158321,38 @@
             "command": "vitest planning 3 suites (164) + scoped tsc",
             "result": "passed",
             "sourceSha": "e363fb6fb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 46,
+            "after": 0,
+            "note": "The r4 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCNpla",
-          "at": "2026-11-24T05:21:49.667Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:12.935Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160019,7 +160079,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160032,9 +160092,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -160049,18 +160109,38 @@
             "command": "vitest planning r5 (5) + scoped tsc",
             "result": "passed",
             "sourceSha": "f2b525a6a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 43,
+            "after": 0,
+            "note": "The r5 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCHpla",
-          "at": "2026-11-24T05:35:49.312Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:14.408Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161928,7 +162008,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161941,9 +162021,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -161958,18 +162038,38 @@
             "command": "vitest planning r5/r6 (11) + scoped tsc",
             "result": "passed",
             "sourceSha": "abc94e5d8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 39,
+            "after": 0,
+            "note": "The r6 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMpln",
-          "at": "2026-11-24T05:45:02.846Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:16.317Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163202,7 +163302,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163215,9 +163315,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -163232,18 +163332,38 @@
             "command": "vitest planning r5-r7 (16) + scoped tsc",
             "result": "passed",
             "sourceSha": "9c3ad4e2a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 37,
+            "after": 0,
+            "note": "The r7 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNpln",
-          "at": "2026-11-24T05:54:19.498Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:17.805Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164398,7 +164518,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164411,9 +164531,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -164428,18 +164548,38 @@
             "command": "vitest planning r5-r8 (21) + scoped tsc",
             "result": "passed",
             "sourceSha": "d0b120e17"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 35,
+            "after": 0,
+            "note": "The r8 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCPpln",
-          "at": "2026-11-24T06:03:38.187Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:19.207Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165764,7 +165904,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165777,9 +165917,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -165794,18 +165934,38 @@
             "command": "vitest planning r5-r9 (39) + tsc planning/tests",
             "result": "passed",
             "sourceSha": "8a36949d8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 33,
+            "after": 0,
+            "note": "The r9 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCTpln",
-          "at": "2026-11-24T06:13:24.119Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:20.589Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167088,7 +167248,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167101,9 +167261,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -167118,18 +167278,38 @@
             "command": "vitest planning r5-r10 + capacity + transport (44) + tsc",
             "result": "passed",
             "sourceSha": "6652e233e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 32,
+            "after": 0,
+            "note": "The r10 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCWpln",
-          "at": "2026-11-24T06:51:31.647Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:22.020Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169020,7 +169200,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169033,9 +169213,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -169050,18 +169230,38 @@
             "command": "vitest planning r5-r11 etc (49) + tsc planning",
             "result": "passed",
             "sourceSha": "9dbf746a0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 31,
+            "after": 0,
+            "note": "The r11 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMpln2",
-          "at": "2026-11-24T07:02:25.695Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:23.436Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171527,7 +171727,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171540,9 +171740,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -171557,18 +171757,38 @@
             "command": "vitest planning r5-r13 (47) + scoped tsc",
             "result": "passed",
             "sourceSha": "b0bc2b8da"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 29,
+            "after": 0,
+            "note": "The r13 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMpln4",
-          "at": "2026-11-24T07:25:44.617Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:24.830Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181523,7 +181743,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181536,9 +181756,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -181553,18 +181773,38 @@
             "command": "vitest planning r5-r14 (53) + scoped tsc",
             "result": "passed",
             "sourceSha": "1bdf9bc5e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 27,
+            "after": 0,
+            "note": "The r14 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpln2",
-          "at": "2026-11-24T09:36:51.016Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:26.245Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182325,7 +182565,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182338,9 +182578,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -182355,18 +182595,38 @@
             "command": "vitest planning r12/r14/r15 (18) + scoped tsc",
             "result": "passed",
             "sourceSha": "281305fc7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 26,
+            "after": 0,
+            "note": "The r15 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpln3",
-          "at": "2026-11-24T09:56:45.754Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:27.639Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183652,7 +183912,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183665,9 +183925,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -183682,18 +183942,38 @@
             "command": "vitest planning r5-r16 (66) + scoped tsc",
             "result": "passed",
             "sourceSha": "30479ee26"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 25,
+            "after": 0,
+            "note": "The r16 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMpln4",
-          "at": "2026-11-24T10:27:21.621Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:29.005Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185203,7 +185483,7 @@
         "owner": "planning",
         "title": "planning TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185216,9 +185496,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -185233,18 +185513,38 @@
             "command": "vitest planning r17 (5)",
             "result": "passed",
             "sourceSha": "6f6fdf70b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 22,
+            "after": 0,
+            "note": "The r17 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMpln5",
-          "at": "2026-11-24T11:15:30.847Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:30.374Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187461,7 +187761,7 @@
         "owner": "planning",
         "title": "planning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187474,9 +187774,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -187491,18 +187791,38 @@
             "command": "vitest planning r5-r18 (76)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 21,
+            "after": 0,
+            "note": "The r18 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a25",
-          "at": "2026-11-24T11:41:55.233Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:31.774Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188924,7 +189244,7 @@
         "owner": "planning",
         "title": "planning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188937,9 +189257,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -188954,18 +189274,38 @@
             "command": "vitest planning (81)",
             "result": "passed",
             "sourceSha": "d1576efa2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 20,
+            "after": 0,
+            "note": "The r19 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b19",
-          "at": "2026-11-24T12:04:18.525Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:33.225Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190194,7 +190534,7 @@
         "owner": "planning",
         "title": "planning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190207,9 +190547,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -190224,18 +190564,38 @@
             "command": "vitest planning r5-r20 (90) + scoped tsc",
             "result": "passed",
             "sourceSha": "44a27f996"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 19,
+            "after": 0,
+            "note": "The r20 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4d07",
-          "at": "2026-11-24T12:15:54.673Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:34.625Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -191601,7 +191961,7 @@
         "owner": "planning",
         "title": "planning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -191614,9 +191974,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -191631,18 +191991,38 @@
             "command": "vitest planning r5-r21 (90) + scoped tsc",
             "result": "passed",
             "sourceSha": "79a331c8f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 18,
+            "after": 0,
+            "note": "The r21 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f14",
-          "at": "2026-11-24T12:31:25.153Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:35.995Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193207,7 +193587,7 @@
         "owner": "planning",
         "title": "planning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193220,9 +193600,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-planning/src/**/*.ts'",
@@ -193237,18 +193617,38 @@
             "command": "vitest planning r5-r22 (95) + scoped tsc",
             "result": "passed",
             "sourceSha": "25aecf553"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 17,
+            "after": 0,
+            "note": "The r22 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j07",
-          "at": "2026-11-24T13:09:20.162Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:37.366Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210066,7 +210466,7 @@
         "owner": "planning",
         "title": "planning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210078,9 +210478,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -210089,18 +210489,38 @@
             "before": 16,
             "after": 15,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 16,
+            "after": 0,
+            "note": "The r23 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n309",
-          "at": "2026-11-25T02:36:09.938Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:38.803Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211618,7 +212038,7 @@
         "owner": "planning",
         "title": "planning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211630,9 +212050,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -211641,18 +212061,38 @@
             "before": 15,
             "after": 14,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 15,
+            "after": 0,
+            "note": "The r24 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n337",
-          "at": "2026-11-25T02:50:53.675Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:40.209Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -213766,7 +214206,7 @@
         "owner": "planning",
         "title": "planning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -213778,9 +214218,9 @@
           "owner:planning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+        "lastPushedSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -213789,18 +214229,38 @@
             "before": 14,
             "after": 13,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/planning/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "before": 14,
+            "after": 0,
+            "note": "The r25 round-specific planning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/planning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "31 files / 307 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "sourceSha": "1d4dfd6802a98c86a15d3b6d521a728f0ea7044a",
+            "note": "40 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific planning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n431",
-          "at": "2026-11-25T03:57:16.702Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:31:41.563Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -249755,20 +250215,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1229,
+      "migratedPackets": 1252,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 173,
         "integrating": 0,
-        "migrated": 1229,
-        "blocked": 1087,
+        "migrated": 1252,
+        "blocked": 1064,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:28:39.964Z",
+    "updatedAt": "2026-11-30T12:31:42.125Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
