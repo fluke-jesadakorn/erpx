@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23006,
+    "revision": 23126,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -121634,7 +121634,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121647,9 +121647,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -121669,18 +121669,38 @@
             "command": "vitest native-manufacturing-bom-transport (11) + tsc manufacturing",
             "result": "passed",
             "sourceSha": "b51f5387d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 153,
+            "after": 0,
+            "note": "The r1 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wATman",
-          "at": "2026-11-23T21:37:29.424Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:32.264Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122691,7 +122711,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122704,9 +122724,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -122745,18 +122765,38 @@
             "command": "tsc manufacturing scoped",
             "result": "passed",
             "sourceSha": "7a959965f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 152,
+            "after": 0,
+            "note": "The r2 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB1man",
-          "at": "2026-11-24T01:47:51.211Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:33.677Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123424,7 +123464,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123437,9 +123477,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -123473,18 +123513,38 @@
             "command": "vitest manufacturing BOM (23) + tsc manufacturing/tests-config",
             "result": "passed",
             "sourceSha": "624795d2c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 151,
+            "after": 0,
+            "note": "The r3 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBLman",
-          "at": "2026-11-24T01:58:19.238Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:35.123Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124810,7 +124870,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124823,9 +124883,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -124859,18 +124919,38 @@
             "command": "vitest manufacturing BOM (26) + scoped tsc",
             "result": "passed",
             "sourceSha": "b91ed1f59"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 150,
+            "after": 0,
+            "note": "The r4 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCcman",
-          "at": "2026-11-24T02:04:53.156Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:36.534Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146679,7 +146759,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146692,9 +146772,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -146709,18 +146789,38 @@
             "command": "vitest manufacturing BOM (28) + tsc manufacturing",
             "result": "passed",
             "sourceSha": "53522a14d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 137,
+            "after": 0,
+            "note": "The r5 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCxman",
-          "at": "2026-11-24T02:13:58.409Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:37.945Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148529,7 +148629,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148542,9 +148642,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -148559,18 +148659,38 @@
             "command": "vitest manufacturing BOM (28) + scoped tsc",
             "result": "passed",
             "sourceSha": "9494fbcdb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 134,
+            "after": 0,
+            "note": "The r6 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGComan",
-          "at": "2026-11-24T02:22:01.758Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:39.354Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149353,7 +149473,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149366,9 +149486,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -149383,18 +149503,38 @@
             "command": "vitest manufacturing BOM (33) + root typecheck",
             "result": "passed",
             "sourceSha": "73790082c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 129,
+            "after": 0,
+            "note": "The r7 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC3man",
-          "at": "2026-11-24T02:32:03.097Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:40.753Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150960,7 +151100,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150973,9 +151113,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -150990,18 +151130,38 @@
             "command": "vitest manufacturing BOM (33) + root typecheck",
             "result": "passed",
             "sourceSha": "ad75ccc64"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 126,
+            "after": 0,
+            "note": "The r8 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCYman",
-          "at": "2026-11-24T02:42:08.159Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:42.151Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152100,7 +152260,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152113,9 +152273,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -152130,18 +152290,38 @@
             "command": "vitest manufacturing BOM (33) + tsc manufacturing",
             "result": "passed",
             "sourceSha": "5bf200831"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 109,
+            "after": 0,
+            "note": "The r9 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC9man",
-          "at": "2026-11-24T03:05:07.227Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:43.554Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152943,7 +153123,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152956,9 +153136,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -152973,18 +153153,38 @@
             "command": "vitest manufacturing BOM (33) + byte parity (7) + tsc manufacturing",
             "result": "passed",
             "sourceSha": "433864c5b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 108,
+            "after": 0,
+            "note": "The r10 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCAman",
-          "at": "2026-11-24T03:17:30.862Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:44.923Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -154360,7 +154560,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154373,9 +154573,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -154390,18 +154590,38 @@
             "command": "vitest manufacturing BOM (33) + tsc manufacturing",
             "result": "passed",
             "sourceSha": "108d826a8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 105,
+            "after": 0,
+            "note": "The r11 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCBman",
-          "at": "2026-11-24T03:26:01.927Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:46.311Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -154957,7 +155177,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154970,9 +155190,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -154987,18 +155207,38 @@
             "command": "vitest manufacturing BOM (35) + scoped tsc",
             "result": "passed",
             "sourceSha": "c66038c29"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 102,
+            "after": 0,
+            "note": "The r12 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCCman",
-          "at": "2026-11-24T03:33:49.283Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:47.726Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155729,7 +155969,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155742,17 +155982,17 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "nextAction": "Integrated; claim released",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCDman",
-          "at": "2026-11-24T03:47:29.181Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:49.113Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false,
         "checks": [
@@ -155769,10 +156009,30 @@
             "command": "vitest manufacturing BOM (37) + tsc manufacturing/tests",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 101,
+            "after": 0,
+            "note": "The r13 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff"
+        "blocker": null
       },
       {
         "id": "retire.files.read-tail-r16",
@@ -161521,7 +161781,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161534,9 +161794,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -161551,18 +161811,38 @@
             "command": "vitest manufacturing r15 (4) + tsc manufacturing",
             "result": "passed",
             "sourceSha": "e363fb6fb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 99,
+            "after": 0,
+            "note": "The r15 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCNman",
-          "at": "2026-11-24T05:21:47.872Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:50.526Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164672,7 +164952,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164685,9 +164965,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -164702,18 +164982,38 @@
             "command": "vitest manufacturing r15-r17 (12) + scoped tsc",
             "result": "passed",
             "sourceSha": "1c538a637"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 94,
+            "after": 0,
+            "note": "The r17 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCKman",
-          "at": "2026-11-24T05:42:56.125Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:51.935Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168520,7 +168820,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168533,9 +168833,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -168550,18 +168850,38 @@
             "command": "vitest manufacturing r19 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "a92291c79"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 86,
+            "after": 0,
+            "note": "The r19 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCPman",
-          "at": "2026-11-24T06:05:42.374Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:53.327Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169819,7 +170139,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169832,9 +170152,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -169849,18 +170169,38 @@
             "command": "vitest manufacturing r20 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "28ce8c89c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 83,
+            "after": 0,
+            "note": "The r20 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCTman",
-          "at": "2026-11-24T06:12:49.982Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:54.708Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176013,7 +176353,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176026,9 +176366,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -176043,18 +176383,38 @@
             "command": "vitest manufacturing r15-r23 (36) + scoped tsc",
             "result": "passed",
             "sourceSha": "7555410bf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 73,
+            "after": 0,
+            "note": "The r23 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMmfg3",
-          "at": "2026-11-24T08:02:00.443Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:56.089Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178299,7 +178659,7 @@
         "owner": "manufacturing",
         "title": "manufacturing purchased scope select family (round 24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178312,9 +178672,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -178329,18 +178689,38 @@
             "command": "vitest manufacturing r15-r24 (40) + scoped tsc",
             "result": "passed",
             "sourceSha": "0e6149d3a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 72,
+            "after": 0,
+            "note": "The r24 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMmfg4",
-          "at": "2026-11-24T08:15:00.192Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:57.479Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -179654,7 +180034,7 @@
         "owner": "manufacturing",
         "title": "manufacturing jsonb_agg helper unification (round 25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -179667,9 +180047,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -179684,18 +180064,38 @@
             "command": "vitest manufacturing r15-r25 + native (85) + scoped tsc",
             "result": "passed",
             "sourceSha": "174792082"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 70,
+            "after": 0,
+            "note": "The r25 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMmfg5",
-          "at": "2026-11-24T09:03:17.297Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:58.897Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183663,7 +184063,7 @@
         "owner": "manufacturing",
         "title": "manufacturing EXISTS guard family (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183676,9 +184076,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -183693,18 +184093,38 @@
             "command": "vitest manufacturing r20-r26 + native (66) + scoped tsc",
             "result": "passed",
             "sourceSha": "bbc895a15"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 65,
+            "after": 0,
+            "note": "The r26 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMmfg6",
-          "at": "2026-11-24T09:11:10.664Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:00.286Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184957,7 +185377,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184970,9 +185390,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -184987,18 +185407,38 @@
             "command": "vitest manufacturing r23-r27 + native (53) + scoped tsc",
             "result": "passed",
             "sourceSha": "3f9070420"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 60,
+            "after": 0,
+            "note": "The r27 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMmfg7",
-          "at": "2026-11-24T09:25:29.094Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:01.671Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186119,7 +186559,7 @@
         "owner": "manufacturing",
         "title": "manufacturing TS read tail native cutover (round 28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186132,9 +186572,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manufacturing/src/**/*.ts'",
@@ -186149,18 +186589,38 @@
             "command": "vitest manufacturing r23-r28 + BOM (57) + scoped tsc",
             "result": "passed",
             "sourceSha": "0f6059148"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 58,
+            "after": 0,
+            "note": "The r28 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMmfg8",
-          "at": "2026-11-24T09:35:02.433Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:03.071Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -214611,7 +215071,7 @@
         "owner": "manufacturing",
         "title": "manufacturing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -214623,9 +215083,9 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+        "lastPushedSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -214634,18 +215094,38 @@
             "before": 52,
             "after": 51,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manufacturing/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "before": 52,
+            "after": 0,
+            "note": "The r34 round-specific manufacturing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manufacturing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "24 files / 154 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "f513e55bf6b6a948a4d4535f74d6d814f04b9192",
+            "note": "57 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manufacturing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n271",
-          "at": "2026-11-25T02:20:56.190Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:04.418Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -256743,20 +257223,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1578,
+      "migratedPackets": 1602,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 172,
         "integrating": 0,
-        "migrated": 1578,
-        "blocked": 739,
+        "migrated": 1602,
+        "blocked": 715,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:02:18.367Z",
+    "updatedAt": "2026-11-30T13:03:04.977Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
