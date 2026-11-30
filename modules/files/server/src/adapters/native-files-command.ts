@@ -2,6 +2,7 @@ import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
 /**
@@ -209,6 +210,85 @@ async function dispatch(kind: string, values: unknown[], context?: NativeContext
     'x-erpx-context-company': companyId,
   };
   const body = JSON.stringify({ kind, values, now, companyId });
+  let response: { status: number; value: unknown };
+  try {
+    response = await post(
+      new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/files/commands`, config.privateBaseUrl),
+      headers,
+      body,
+      config.timeoutMs,
+    );
+  } catch { throw new ApiError(503, 'NATIVE_FILES_UNAVAILABLE', 'The native Files service is unavailable.'); }
+  const payload = response.value as
+    | { data?: NativeResult; error?: { code?: string; message?: string } }
+    | null;
+  if (response.status !== 200 || !payload?.data || typeof payload.data.rows !== 'number')
+    throw new ApiError(response.status, payload?.error?.code ?? 'NATIVE_FILES_FAILED', payload?.error?.message ?? 'The native Files request failed.');
+  const data = payload.data;
+  if (data.rows < 0 || (data.row !== undefined && (typeof data.row !== 'object' || data.row === null))
+    || (data.batch !== undefined && !Array.isArray(data.batch)))
+    throw new ApiError(503, 'NATIVE_FILES_RESPONSE_INVALID', 'The native Files response was invalid.');
+  return data;
+}
+
+/** Workflow-compatible receipt envelope carried by one native Files write. */
+export type NativeFilesReceipt = Readonly<{
+  operation: string;
+  recordId: string;
+  requestHash: string;
+  result: unknown;
+  authority: Record<string, unknown>;
+}>;
+
+/**
+ * Post the ledger-only Files command with the caller's workflow receipt. The
+ * actor headers carry user/assignment into the Rust ledger; no TypeScript
+ * fallback exists and a missing or malformed transport fails closed.
+ */
+export async function filesNativeCommandReceipt(
+  actor: WorkContext,
+  kind: string,
+  values: unknown[],
+  key: string,
+  now: number,
+  receipt: NativeFilesReceipt,
+): Promise<NativeResult> {
+  const config = configuration();
+  const holding = (actor.holdingId && actor.holdingSlug)
+    ? config.holdings.find(h => h.holdingId === actor.holdingId && h.holdingSlug === actor.holdingSlug)
+    : config.holdings.find(h => h.companyId === actor.companyId);
+  if (!holding || typeof kind !== 'string' || !kind || kind.length > 120 ||
+      !/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
+    throw new ApiError(503, 'NATIVE_FILES_COMMAND_INVALID', 'The native Files command key is invalid.');
+  if (
+    !/^[A-Za-z0-9_.-]{1,180}$/.test(receipt.operation) ||
+    typeof receipt.recordId !== 'string' || receipt.recordId.length < 1 || receipt.recordId.length > 200 ||
+    /[\x00-\x1f]/.test(receipt.recordId) ||
+    !/^[0-9a-f]{64}$/.test(receipt.requestHash) ||
+    !receipt.authority || typeof receipt.authority !== 'object' || Array.isArray(receipt.authority) ||
+    Buffer.byteLength(JSON.stringify(receipt.result), 'utf8') > 64 * 1024 ||
+    Buffer.byteLength(JSON.stringify(receipt.authority), 'utf8') > 16 * 1024
+  ) throw new ApiError(503, 'NATIVE_FILES_COMMAND_INVALID', 'The native Files receipt is invalid.');
+  const headers: Record<string, string> = {
+    host: new URL(holding.origin).host,
+    origin: holding.origin,
+    'idempotency-key': key,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-user': actor.userId,
+    'x-erpx-context-assignment': actor.assignmentId,
+  };
+  if (actor.branchId) headers['x-erpx-workspace-branch'] = actor.branchId;
+  if (actor.departmentId) headers['x-erpx-workspace-department'] = actor.departmentId;
+  const body = JSON.stringify({
+    kind, values, now, companyId: actor.companyId,
+    operation: receipt.operation,
+    recordId: receipt.recordId,
+    requestHash: receipt.requestHash,
+    result: receipt.result,
+    authority: receipt.authority,
+  });
+  if (Buffer.byteLength(body, 'utf8') > 256 * 1024)
+    throw new ApiError(503, 'NATIVE_FILES_COMMAND_INVALID', 'The native Files command is too large.');
   let response: { status: number; value: unknown };
   try {
     response = await post(

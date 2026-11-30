@@ -4,16 +4,23 @@
 //! `mod files_wave1b;` and mounts `files_command_router` with exact registered
 //! Holding targets. The owner crate owns all SQL and executes writes in Rust.
 use erpx_files_server::public::files_wave1b::{
-    CommandResult, FilesCommandInput, PostgresFilesCommandPort, plan, validate,
+    CommandEnvelope, CommandResult, FilesCommandInput, PostgresFilesCommandPort, envelope, plan,
+    validate,
 };
 use erpx_files_server::public::files_wave1b_http::{
     FilesCommandBackend, FilesCommandFuture, FilesCommandRequest, FilesCommandTarget,
     files_command_router,
 };
-use erpx_platform_runtime_server::public::http_support::{HeaderMap, Router, header};
+use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName, Router, header};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
+use serde_json::json;
 use sqlx::PgConnection;
 use std::sync::Arc;
+
+type Error = PgTransactionError<BusinessError>;
+const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
+const CONTEXT_ASSIGNMENT: HeaderName = HeaderName::from_static("x-erpx-context-assignment");
 
 fn invalid() -> BusinessError {
     BusinessError::new(
@@ -46,12 +53,113 @@ pub fn browser_company(headers: &HeaderMap) -> Result<String, BusinessError> {
     Ok(company)
 }
 
+/// Caller identity carried by the native bridge headers.
+#[derive(Clone, Debug)]
+struct Caller {
+    user_id: String,
+    assignment_id: String,
+}
+
+fn one(headers: &HeaderMap, name: HeaderName) -> Result<Option<String>, BusinessError> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        return Err(invalid());
+    }
+    first
+        .map(|value| value.to_str().map_err(|_| invalid()).map(str::to_owned))
+        .transpose()
+}
+
+fn caller(headers: &HeaderMap) -> Result<Caller, BusinessError> {
+    Ok(Caller {
+        user_id: one(headers, CONTEXT_USER)?.unwrap_or_default(),
+        assignment_id: one(headers, CONTEXT_ASSIGNMENT)?.unwrap_or_else(|| "system".to_owned()),
+    })
+}
+
+/// Write the caller's workflow-compatible receipt/audit/outbox for one
+/// already-executed Files command, under the caller Idempotency-Key.
+async fn ledger_envelope(
+    connection: &mut PgConnection,
+    caller: &Caller,
+    receipt: &CommandEnvelope,
+    key: &str,
+    now: i64,
+    rows: u64,
+) -> Result<(), Error> {
+    let authority =
+        serde_json::to_string(&receipt.authority).map_err(|_| invalid())?;
+    let result = serde_json::to_string(&receipt.result).map_err(|_| invalid())?;
+    let version = receipt
+        .result
+        .get("version")
+        .and_then(serde_json::Value::as_i64)
+        .filter(|value| *value >= 1)
+        .unwrap_or(1);
+    let record_type = receipt.operation.split('.').take(2).collect::<Vec<_>>().join("_");
+    let stored = sqlx::query_scalar::<_, String>(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id RETURNING request_hash",
+    )
+    .bind(key)
+    .bind(&receipt.operation)
+    .bind(&caller.user_id)
+    .bind(&receipt.request_hash)
+    .bind(&receipt.record_id)
+    .bind(&result)
+    .bind(now)
+    .bind(&authority)
+    .fetch_one(&mut *connection)
+    .await?;
+    if stored != receipt.request_hash {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        )
+        .into());
+    }
+    sqlx::query(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$9,$5,$6,$7,$9,$8,(SELECT authority_json FROM command_receipts WHERE command_id=$2)) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("files-native-audit-{key}"))
+    .bind(key)
+    .bind(&caller.user_id)
+    .bind(&caller.assignment_id)
+    .bind(&record_type)
+    .bind(&receipt.operation)
+    .bind(&receipt.record_id)
+    .bind(version)
+    .bind(now)
+    .bind(&receipt.operation)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("files-native-outbox-{key}"))
+    .bind(key)
+    .bind(&receipt.operation)
+    .bind(&record_type)
+    .bind(&receipt.record_id)
+    .bind(version)
+    .bind(json!({"rows": rows}).to_string())
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
+
 /// Executor owned by composition: opens the caller-owned serializable Holding
 /// unit and invokes the owner adapter inside it.
 pub trait FilesCommandExecutor: Send + Sync {
     fn execute<'a>(
         &'a self,
         company_id: &'a str,
+        headers: &'a HeaderMap,
         key: &'a str,
         input: &'a FilesCommandInput,
     ) -> FilesCommandFuture<'a>;
@@ -93,7 +201,9 @@ impl FilesCommandBackend for FilesCommandBackendImpl {
             let company = browser_company(request.headers)?;
             CompanyId::new(&company).map_err(|_| invalid())?;
             validate(request.input)?;
-            self.executor.execute(&company, request.key.as_str(), request.input).await
+            self.executor
+                .execute(&company, request.headers, request.key.as_str(), request.input)
+                .await
         })
     }
 }
@@ -106,6 +216,7 @@ pub async fn execute_on_unit(
     input: &FilesCommandInput,
 ) -> Result<CommandResult, BusinessError> {
     use erpx_files_server::public::files_wave1b::FilesCommandPort as _;
+    validate(input)?;
     let company = CompanyId::new(company_id).map_err(|_| invalid())?;
     let mut port = PostgresFilesCommandPort;
     port.execute(
@@ -153,6 +264,7 @@ impl FilesCommandExecutor for FilesCommandPools {
     fn execute<'a>(
         &'a self,
         company_id: &'a str,
+        headers: &'a HeaderMap,
         key: &'a str,
         input: &'a FilesCommandInput,
     ) -> FilesCommandFuture<'a> {
@@ -170,11 +282,24 @@ impl FilesCommandExecutor for FilesCommandPools {
             values: input.values.clone(),
             now: input.now,
             company_id: input.company_id.clone(),
+            operation: input.operation.clone(),
+            record_id: input.record_id.clone(),
+            request_hash: input.request_hash.clone(),
+            result: input.result.clone(),
+            authority: input.authority.clone(),
         };
         let key = key.to_owned();
         let kind_label = input.kind.clone();
         let company_label = company_id.clone();
+        let caller = caller(headers);
+        let caller_envelope = if input.has_envelope() {
+            envelope(&input).map(Some)
+        } else {
+            Ok(None)
+        };
         Box::pin(async move {
+            let caller = caller?;
+            let caller_envelope = caller_envelope?;
             let pool = pool.ok_or_else(|| {
                 BusinessError::new(
                     FailureKind::Unavailable,
@@ -182,15 +307,23 @@ impl FilesCommandExecutor for FilesCommandPools {
                     "The native Files command port is unavailable.",
                 )
             })?;
+            let write_envelope = caller_envelope.clone();
             let outcome = PgUnitOfWork::new(pool)
                 .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
                     let company_id = company_id.clone();
                     let input = input.clone();
                     let key = key.clone();
+                    let caller = caller.clone();
+                    let write_envelope = write_envelope.clone();
                     Box::pin(async move {
-                        execute_on_unit(connection, &company_id, &key, &input)
+                        let outcome = execute_on_unit(connection, &company_id, &key, &input)
                             .await
-                            .map_err(PgTransactionError::Business)
+                            .map_err(PgTransactionError::Business)?;
+                        if let Some(receipt) = &write_envelope {
+                            ledger_envelope(connection, &caller, receipt, &key, input.now, outcome.rows)
+                                .await?;
+                        }
+                        Ok(outcome)
                     })
                 })
                 .await;

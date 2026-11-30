@@ -22,6 +22,75 @@ pub struct FilesCommandInput {
     pub values: Vec<Value>,
     pub now: i64,
     pub company_id: String,
+    /// Optional workflow-compatible receipt envelope. The kind still selects
+    /// the owner statement; these fields carry the caller replay identity so
+    /// the ledger is written under the caller Idempotency-Key.
+    #[serde(default)]
+    pub operation: Option<String>,
+    #[serde(default)]
+    pub record_id: Option<String>,
+    #[serde(default)]
+    pub request_hash: Option<String>,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub authority: Option<Value>,
+}
+
+impl FilesCommandInput {
+    /// Whether this command carries any receipt fact.
+    pub fn has_envelope(&self) -> bool {
+        self.operation.is_some()
+            || self.record_id.is_some()
+            || self.request_hash.is_some()
+            || self.result.is_some()
+            || self.authority.is_some()
+    }
+}
+
+/// Validated caller envelope carried by one native command.
+#[derive(Clone, Debug)]
+pub struct CommandEnvelope {
+    pub operation: String,
+    pub record_id: String,
+    pub request_hash: String,
+    pub result: Value,
+    pub authority: Value,
+}
+
+/// Validate the bounded receipt envelope before any I/O touches the unit.
+pub fn envelope(input: &FilesCommandInput) -> Result<CommandEnvelope, BusinessError> {
+    let operation = input
+        .operation
+        .as_deref()
+        .filter(|value| !value.is_empty() && value.len() <= 180)
+        .filter(|value| value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')))
+        .ok_or_else(invalid)?
+        .to_owned();
+    let record_id = input
+        .record_id
+        .as_deref()
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .filter(|value| !value.bytes().any(|byte| byte.is_ascii_control()))
+        .ok_or_else(invalid)?
+        .to_owned();
+    let request_hash = input
+        .request_hash
+        .as_deref()
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(invalid)?
+        .to_owned();
+    let result = input.result.clone().ok_or_else(invalid)?;
+    if serde_json::to_string(&result).map(|text| text.len() > 64 * 1024).unwrap_or(true) {
+        return Err(invalid());
+    }
+    let authority = input.authority.clone().ok_or_else(invalid)?;
+    if !authority.is_object()
+        || serde_json::to_string(&authority).map(|text| text.len() > 16 * 1024).unwrap_or(true)
+    {
+        return Err(invalid());
+    }
+    Ok(CommandEnvelope { operation, record_id, request_hash, result, authority })
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -75,6 +144,9 @@ impl FilesCommandPort for NoFilesCommandPort {
 
 /// Validate the typed kind and bind shape before any SQL touches the unit.
 pub fn validate(input: &FilesCommandInput) -> Result<&'static str, BusinessError> {
+    if input.has_envelope() {
+        envelope(input)?;
+    }
     if input.now <= 0 || input.values.len() > 64 || !supported(&input.kind) {
         return Err(invalid());
     }
@@ -132,5 +204,65 @@ pub fn unit_error(error: PgTransactionError<BusinessError>) -> BusinessError {
                 "The native Files command unit is unavailable.",
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn envelope_input() -> FilesCommandInput {
+        FilesCommandInput {
+            kind: crate::domain::files_wave1b::COMMAND_RECEIPT_KIND.to_owned(),
+            values: vec![serde_json::json!("v")],
+            now: 1,
+            company_id: "company".to_owned(),
+            operation: Some("expense.document.render".to_owned()),
+            record_id: Some("expense-1".to_owned()),
+            request_hash: Some("a".repeat(64)),
+            result: Some(serde_json::json!({"id":"d","page":1})),
+            authority: Some(serde_json::json!({"companyId":"company"})),
+        }
+    }
+
+    #[test]
+    fn envelope_is_validated_when_present() {
+        let input = envelope_input();
+        assert!(input.has_envelope());
+        let checked = envelope(&input).expect("valid envelope");
+        assert_eq!(checked.operation, "expense.document.render");
+        assert_eq!(checked.request_hash, "a".repeat(64));
+    }
+
+    #[test]
+    fn invalid_envelope_fails_before_io() {
+        let mut input = envelope_input();
+        input.request_hash = Some("not-hex".to_owned());
+        assert!(envelope(&input).is_err());
+        assert!(validate(&input).is_err());
+
+        let mut input = envelope_input();
+        input.operation = Some("bad operation!".to_owned());
+        assert!(envelope(&input).is_err());
+
+        let mut input = envelope_input();
+        input.record_id = Some("bad\nid".to_owned());
+        assert!(envelope(&input).is_err());
+
+        let mut input = envelope_input();
+        input.authority = Some(serde_json::json!(["array"]));
+        assert!(envelope(&input).is_err());
+    }
+
+    #[test]
+    fn legacy_input_has_no_envelope() {
+        let mut input = envelope_input();
+        input.operation = None;
+        input.record_id = None;
+        input.request_hash = None;
+        input.result = None;
+        input.authority = None;
+        assert!(!input.has_envelope());
+        assert!(validate(&input).is_err()); // values shape is intentionally wrong here
     }
 }

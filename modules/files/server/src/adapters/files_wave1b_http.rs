@@ -3,7 +3,7 @@
 //! Transport facts only: typed kind allow-list, exact registered Host/Holding,
 //! exact browser Origin, one Idempotency-Key, bounded JSON and error mapping.
 //! The backend executes the write in a caller-owned serializable unit.
-use crate::application::files_wave1b::{CommandResult, FilesCommandInput};
+use crate::application::files_wave1b::{CommandResult, FilesCommandInput, validate};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -12,7 +12,7 @@ use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-const BODY_LIMIT: usize = 64 * 1024;
+const BODY_LIMIT: usize = 256 * 1024;
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 
 pub type FilesCommandFuture<'a> =
@@ -157,6 +157,8 @@ async fn command(
         }
         let bytes = to_bytes(request.into_body(), BODY_LIMIT).await.map_err(|_| malformed())?;
         let input: FilesCommandInput = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        // Bound the optional receipt envelope before any backend I/O.
+        validate(&input)?;
         target.backend.execute(FilesCommandRequest {
             host: &target.host,
             holding_slug: &target.holding_slug,

@@ -191,6 +191,12 @@ const SQL_MIG_023: &str = "INSERT INTO attachment_derivatives(id,attachment_id,c
 pub const MIG_024: &str = "MIG_024";
 const SQL_MIG_024: &str = "INSERT INTO attachment_storage_ledger(id,company_id,attachment_id,variant,object_key,bytes,state,created_at) VALUES($1,$2,$3,'derivative',$4,$5,'stored',$6) ON CONFLICT(object_key) DO NOTHING"; // binds=6
 
+/// Ledger-only command: the business write already executed as its own native
+/// kind; the commit backend writes the caller receipt under this kind. The
+/// statement is a harmless owner SELECT that accepts the eight receipt facts.
+pub const COMMAND_RECEIPT_KIND: &str = "files_command_receipt";
+const SQL_COMMAND_RECEIPT: &str = "SELECT $1::text AS operation,$2::text AS record_id,$3::text AS request_hash,$4::text AS result,$5::text AS authority,$6::text AS version,$7::text AS actor,$8::text AS key"; // binds=8
+
 
 /// Social-draft revoke writers (were the last 3 Files owner TS writes).
 pub const SF_EXPIRE_POST_UPLOADS: &str = "SF_EXPIRE_POST_UPLOADS";
@@ -453,6 +459,7 @@ const KINDS: &[&str] = &[
     RD_PMS_BOOKING_PUBLICATIONS,
     RD_RECORDS_EVIDENCE_SETS,
     RD_LEGAL_CORPUS_SOURCE_LINK,
+    COMMAND_RECEIPT_KIND,
 ];
 pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
 pub fn sql(kind: &str) -> Option<&'static str> { Some(match kind {
@@ -574,6 +581,25 @@ pub fn sql(kind: &str) -> Option<&'static str> { Some(match kind {
     RD_PMS_BOOKING_PUBLICATIONS => SQL_RD_PMS_BOOKING_PUBLICATIONS,
     RD_RECORDS_EVIDENCE_SETS => SQL_RD_RECORDS_EVIDENCE_SETS,
     RD_LEGAL_CORPUS_SOURCE_LINK => SQL_RD_LEGAL_CORPUS_SOURCE_LINK,
+    COMMAND_RECEIPT_KIND => SQL_COMMAND_RECEIPT,
     _ => return None,
 }) }
 pub fn invalid() -> BusinessError { BusinessError::new(FailureKind::InvalidInput, "FILES_COMMAND_INVALID", "Use one bounded Files command.") }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn receipt_kind_is_an_admitted_harmless_eight_bind_select() {
+        assert!(supported(COMMAND_RECEIPT_KIND));
+        let statement = sql(COMMAND_RECEIPT_KIND).expect("ledger-only statement");
+        assert!(statement.starts_with("SELECT "));
+        assert!(!statement.contains("INSERT") && !statement.contains("UPDATE") && !statement.contains("DELETE"));
+        let binds: Vec<_> = statement.split('$').skip(1).filter_map(|fragment| {
+            let digits: String = fragment.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<usize>().ok()
+        }).collect();
+        assert_eq!(binds, (1..=8).collect::<Vec<_>>());
+    }
+}
