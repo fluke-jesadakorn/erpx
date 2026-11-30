@@ -1,12 +1,13 @@
 import type{SqlDatabase}from '@erpx/platform-runtime-server/public/runtime/types';
 import type{StaffActor}from '@erpx/operations-server/public/staff-policy';
 import {withExpenseApprovalReroute}from '@erpx/people-payroll-server/public/expense-purchases';
-import {replayCommand as nativeReplayCommand,executeCommand as nativeExecuteCommand}from '@erpx/workflow-server/public/commands';
+import {replayCommand as nativeReplayCommand}from '@erpx/workflow-server/public/commands';
+import{nativeWorkflowCommit}from './native-workflow-commit';
 import{nativeApprovalPlanningPorts}from '@erpx/workflow-server/adapters/approval-planning';
 import{createApprovalsApplication}from '@erpx/workflow-server/application/approvals';
 import{BusinessRuleError}from '@erpx/platform-shared-server/index';
 import{ApiError as NativeApiError}from '@erpx/platform-runtime-server/public/http';
-function application(database:SqlDatabase){return createApprovalsApplication({...nativeApprovalPlanningPorts(database),commands:{replay:(...args)=>nativeReplayCommand(database,...args),commit:(...args)=>nativeExecuteCommand(database,...args)}});}
+function application(database:SqlDatabase){return createApprovalsApplication({...nativeApprovalPlanningPorts(database),commands:{replay:(...args)=>nativeReplayCommand(database,...args),commit:(...args)=>nativeWorkflowCommit(database,...args)}});}
 async function invoke<Result>(run: () => Promise<Result>) { try {
     return await run();
 }

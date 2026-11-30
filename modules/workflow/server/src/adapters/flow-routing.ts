@@ -8,7 +8,8 @@ import type { FlowKind, FlowView } from "@erpx/platform-shared-ui/lib/flow";
 
 import { type StaffActor } from "@erpx/operations-server/public/staff-policy";
 
-import { replayCommand as nativeReplayCommand, executeCommand as nativeExecuteCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
+import { nativeWorkflowCommit } from './native-workflow-commit';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 
 import { createFlowRoutingApplication } from '@erpx/workflow-server/application/flow-routing';
@@ -21,7 +22,7 @@ import { nativeFlowPlanningPorts } from '@erpx/workflow-server/adapters/flow-pla
 function application(database: SqlDatabase) {
     return createFlowRoutingApplication({ ...nativeFlowPlanningPorts(database), commands: {
         replay: (...args) => nativeReplayCommand(database, ...args),
-        commit: (...args) => nativeExecuteCommand(database, ...args),
+        commit: (...args) => nativeWorkflowCommit(database, ...args),
     } });
 }
 async function invoke<Result>(run: () => Promise<Result>) { try {

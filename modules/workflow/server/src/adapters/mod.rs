@@ -1,4 +1,5 @@
 pub mod agent_bootstrap_assertions;
+pub mod native_command;
 pub mod command_guards;
 pub mod job_projector;
 pub mod pms_social_event_facts;
