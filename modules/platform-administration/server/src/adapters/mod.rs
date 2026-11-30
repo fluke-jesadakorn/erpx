@@ -11,6 +11,8 @@ pub mod platform_http;
 pub mod platform_operations_projection_http;
 pub mod platform_postgres;
 pub mod production_release;
+pub mod release_command_http;
+pub mod release_command_postgres;
 pub(crate) mod scheduled_engineering_sources;
 pub(crate) mod scheduled_release_sources;
 

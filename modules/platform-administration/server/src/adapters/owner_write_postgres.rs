@@ -23,7 +23,7 @@ impl<'c> PgOwnerWrite<'c> {
         Self { connection }
     }
 
-    fn sql(kind: &str) -> Result<&'static str, BusinessError> {
+    pub fn sql(kind: &str) -> Result<&'static str, BusinessError> {
         Ok(match kind {
             PL_RELEASE_REVISION_INIT =>
                 "INSERT INTO company_release_revisions(company_id,revision) VALUES($1,0) ON CONFLICT DO NOTHING",

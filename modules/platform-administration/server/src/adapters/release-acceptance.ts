@@ -5,13 +5,14 @@ import "server-only";
 import {createHash} from "node:crypto";
 import artifact from "@erpx/platform-catalogue/release-artifact.json";
 import {productionScope,legalProductionScope,type ReleaseScopeVersion} from "@erpx/platform-catalogue/production-scope";
-import { nativeOwnerWrite, NATIVE_OWNER_WRITE_NOOP_SQL } from "./native-owner-write";
-import {samePerson} from "@erpx/identity-access-ui/lib/iam";
+import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {executeReleaseCommand} from "./native-release-command";
+import { nativeOwnerWrite, NATIVE_OWNER_WRITE_NOOP_SQL } from "./native-owner-write";
 import {authorityGuard,companyAuthority} from "@erpx/operations-server/public/staff-policy";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {createReleaseAcceptanceApplication,type ReleaseRepository} from "@erpx/platform-administration-server/application/release-acceptance";
@@ -39,65 +40,79 @@ async function inputsGuard(db: SqlDatabase, actor: WorkContext, key: string, rev
 
 
 function repository(db:SqlDatabase,companyId:string,work?:WorkContext):ReleaseRepository {
- const workActor=()=>{if(!work)throw new ApiError(403,'RELEASE_REVIEW_AUTHORITY_REQUIRED','Open the Company workspace.');return work;};
- return {
- inputFacts:async scope=>{const [revision,setup,branches,currency]=await Promise.all([
- db.prepare(releaseRevisionReadSql(scope)).bind(companyId).first<{revision:number}>(),
- db.prepare(businessAcceptanceSetupSql('?', { columns: 'version,status' })).bind(companyId).first<{version:number;status:string}>(),
- db.prepare(activeBranchCountSql('?', { countAlias: 'count' })).bind(companyId).first<{count:number}>(),
- db.prepare(`SELECT ${releaseCurrencyPredicate('?')} AS compatible`).bind(companyId).first<{compatible:boolean}>()]);return {revision,setup,branches,currency};},
- row:(releaseId,scope)=>db.prepare(latestReleaseRowSql('*', releaseId?'AND id=?':'AND scope_version=?')).bind(companyId,releaseId??scope).first<ReleaseRow>(),
- latest:scope=>db.prepare(latestReleaseRowSql('id','AND scope_version=?')).bind(companyId,scope).first<{id:string}>(),
- reviews:async row=>(await db.prepare(`SELECT g.*,EXISTS(${derivedSourceExistsSql(identity_accessPlatformSources.assignments,'a',`a.id=g.assignment_id
-    AND a.company_id=g.company_id AND a.user_id=g.reviewer_id AND a.scope_kind='holding'
-    AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-    AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-    AND iam_role_allows(a.role,a.company_id,g.permission)
-    AND NOT iam_same_person(g.reviewer_id,?,g.company_id)`)}) authority_current
-    FROM company_release_gate_reviews g WHERE g.company_id=? AND g.release_id=?`).bind(row.requested_by, companyId, row.id).all<ReviewRow>()).results,
- replay:command=>replayCommand(db,workActor(),command.key,command.operation,command.id,command.input),
- submit:async(command,facts)=>{const {key,operation,input}=command,{id,now,current,evidence,digest}=facts,a=workActor(),actor=a,result={id,version:1,state:'pending' as const};return executeCommand(db, actor, key, operation, input, actor.companyId, 1, result, [
-    authorityGuard(db, key, actor, 'organization.manage'),
-    ...(await inputsGuard(db, actor, key, current.configurationRevision, current.setupVersion, input.scopeVersion)),
-    await nativeOwnerWrite('pl_release_acceptance_insert',[
+  const workActor=()=>{if(!work)throw new ApiError(403,'RELEASE_REVIEW_AUTHORITY_REQUIRED','Open the Company workspace.');return work;};
+  return {
+  inputFacts:async scope=>{const [revision,setup,branches,currency]=await Promise.all([
+  db.prepare(releaseRevisionReadSql(scope)).bind(companyId).first<{revision:number}>(),
+  db.prepare(businessAcceptanceSetupSql('?', { columns: 'version,status' })).bind(companyId).first<{version:number;status:string}>(),
+  db.prepare(activeBranchCountSql('?', { countAlias: 'count' })).bind(companyId).first<{count:number}>(),
+  db.prepare(`SELECT ${releaseCurrencyPredicate('?')} AS compatible`).bind(companyId).first<{compatible:boolean}>()]);return {revision,setup,branches,currency};},
+  row:(releaseId,scope)=>db.prepare(latestReleaseRowSql('*', releaseId?'AND id=?':'AND scope_version=?')).bind(companyId,releaseId??scope).first<ReleaseRow>(),
+  latest:scope=>db.prepare(latestReleaseRowSql('id','AND scope_version=?')).bind(companyId,scope).first<{id:string}>(),
+  reviews:async row=>(await db.prepare(`SELECT g.*,EXISTS(${derivedSourceExistsSql(identity_accessPlatformSources.assignments,'a',`a.id=g.assignment_id
+     AND a.company_id=g.company_id AND a.user_id=g.reviewer_id AND a.scope_kind='holding'
+     AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+     AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+     AND iam_role_allows(a.role,a.company_id,g.permission)
+     AND NOT iam_same_person(g.reviewer_id,?,g.company_id)`)}) authority_current
+     FROM company_release_gate_reviews g WHERE g.company_id=? AND g.release_id=?`).bind(row.requested_by, companyId, row.id).all<ReviewRow>()).results,
+  replay:command=>replayCommand(db,workActor(),command.key,command.operation,command.id,command.input),
+  submit:async(command,facts)=>{const {key,operation,input}=command,{id,now,current,evidence,digest}=facts,a=workActor(),actor=a,result={id,version:1,state:'pending' as const};return executeReleaseCommand(db,actor,key,operation,id,input,result,{
+    now,
+    guards:[
+      authorityGuard(db,key,actor,'organization.manage'),
+      ...(await inputsGuard(db,actor,key,current.configurationRevision,current.setupVersion,input.scopeVersion)),
+    ],
+    writes:[{kind:'pl_release_acceptance_insert',values:[
       id,actor.companyId,input.scopeVersion,input.softwareVersion,current.configurationRevision,
       current.setupVersion,digest,evidence,actor.userId,input.reason,now,now,
-    ],key,{companyId:actor.companyId,now},()=>db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL)),
-    await nativeReleaseEvents(db).submitted({ key, companyId: actor.companyId, releaseId: id, version: 1, userId: actor.userId, detail: JSON.stringify({ reason: input.reason, evidenceSha256: digest }), now }),
-  ]);},
- review:async(command,row,facts)=>{const {key,operation,id,input}=command,{inputs,scope,version,now}=facts,a=workActor(),actor=a,criterion={permission:facts.permission};return executeCommand(db, actor, key, operation, input, id, version, { id, version, criterionId: input.criterionId, state: input.state }, [
-    authorityGuard(db, key, actor, criterion.permission),
-    ...(await inputsGuard(db, actor, key, inputs.configurationRevision, inputs.setupVersion, scope)),
-    db.prepare(RELEASE_ROW_LOCK_SQL).bind(actor.companyId, id),
-    assertion(db, key, 'release-version', RELEASE_VERSION_GUARD_SQL, [actor.companyId, id, input.expectedVersion]),
-    assertion(db, key, 'release-latest', releaseAcceptanceExistsSql(`company_id=? AND id=? AND id=${latestReleaseIdSql('?', '?')}`), [actor.companyId, id, actor.companyId, scope]),
-    assertion(db, key, 'release-independent', 'NOT iam_same_person(?,?,?)', [actor.userId, row.requested_by, actor.companyId]),
-    await nativeOwnerWrite('pl_release_gate_review_upsert',[
-      actor.companyId,id,input.criterionId,input.state,actor.userId,actor.assignmentId,criterion.permission,input.reason,now,
-    ],key,{companyId:actor.companyId,now},()=>db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL)),
-    await nativeOwnerWrite('pl_release_version_step',[version,now,actor.companyId,id],`pl-version:${key}`,{companyId:actor.companyId,now},()=>db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL)),
-    await nativeReleaseEvents(db).reviewed({ key, companyId: actor.companyId, releaseId: id, version, userId: actor.userId, detail: JSON.stringify(input), now }),
-  ]);},
- revoke:async(command,facts)=>{const {key,operation,id,input}=command,{version,now}=facts,a=workActor(),actor=a;return executeCommand(db, actor, key, operation, input, id, version, { id, version, state: 'pending' as const }, [
-    authorityGuard(db, key, actor, 'organization.manage'),
-    db.prepare(RELEASE_ROW_LOCK_SQL).bind(actor.companyId, id),
-    assertion(db, key, 'release-version', RELEASE_VERSION_GUARD_SQL, [actor.companyId, id, input.expectedVersion]),
-    await nativeOwnerWrite('pl_release_revoke',[now,version,now,actor.companyId,id],`pl-revoke:${key}`,{companyId:actor.companyId,now},()=>db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL)),
-    await nativeReleaseEvents(db).revoked({ key, companyId: actor.companyId, releaseId: id, version, userId: actor.userId, detail: JSON.stringify(input), now }),
-  ]);},
- evidenceRow:id=>db.prepare(releaseAcceptanceRowSql('version,revoked_at','company_id=? AND id=?')).bind(companyId,id).first<{version:number;revoked_at:number|null}>(),
- prepareEvidence:async(command,version)=>{const {key,operation,id,input}=command,a=workActor(),actor=a,prepared=await prepareAttachmentBinding(db,actor,{
+    ]}],
+    events:[await nativeReleaseEvents(db).submitted({key,companyId:actor.companyId,releaseId:id,version:1,userId:actor.userId,detail:JSON.stringify({reason:input.reason,evidenceSha256:digest}),now})],
+  }) as Promise<typeof result>;},
+  review:async(command,row,facts)=>{const {key,operation,id,input}=command,{inputs,scope,version,now}=facts,a=workActor(),actor=a,criterion={permission:facts.permission},result={id,version,criterionId:input.criterionId,state:input.state};return executeReleaseCommand(db,actor,key,operation,id,input,result,{
+    now,
+    guards:[
+      authorityGuard(db,key,actor,criterion.permission),
+      ...(await inputsGuard(db,actor,key,inputs.configurationRevision,inputs.setupVersion,scope)),
+      db.prepare(RELEASE_ROW_LOCK_SQL).bind(actor.companyId,id),
+      assertion(db,key,'release-version',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
+      assertion(db,key,'release-latest',releaseAcceptanceExistsSql(`company_id=? AND id=? AND id=${latestReleaseIdSql('?','?')}`),[actor.companyId,id,actor.companyId,scope]),
+      assertion(db,key,'release-independent','NOT iam_same_person(?,?,?)',[actor.userId,row.requested_by,actor.companyId]),
+    ],
+    writes:[
+      {kind:'pl_release_gate_review_upsert',values:[
+        actor.companyId,id,input.criterionId,input.state,actor.userId,actor.assignmentId,criterion.permission,input.reason,now,
+      ]},
+      {kind:'pl_release_version_step',values:[version,now,actor.companyId,id]},
+    ],
+    events:[await nativeReleaseEvents(db).reviewed({key,companyId:actor.companyId,releaseId:id,version,userId:actor.userId,detail:JSON.stringify(input),now})],
+  }) as Promise<typeof result>;},
+  revoke:async(command,facts)=>{const {key,operation,id,input}=command,{version,now}=facts,a=workActor(),actor=a,result={id,version,state:'pending' as const};return executeReleaseCommand(db,actor,key,operation,id,input,result,{
+    now,
+    guards:[
+      authorityGuard(db,key,actor,'organization.manage'),
+      db.prepare(RELEASE_ROW_LOCK_SQL).bind(actor.companyId,id),
+      assertion(db,key,'release-version',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
+    ],
+    writes:[{kind:'pl_release_revoke',values:[now,version,now,actor.companyId,id]}],
+    events:[await nativeReleaseEvents(db).revoked({key,companyId:actor.companyId,releaseId:id,version,userId:actor.userId,detail:JSON.stringify(input),now})],
+  }) as Promise<typeof result>;},
+  evidenceRow:id=>db.prepare(releaseAcceptanceRowSql('version,revoked_at','company_id=? AND id=?')).bind(companyId,id).first<{version:number;revoked_at:number|null}>(),
+  prepareEvidence:async(command,version)=>{const {key,operation,id,input}=command,a=workActor(),actor=a,prepared=await prepareAttachmentBinding(db,actor,{
   attachmentSetIds:input.attachmentSetIds,
   bindingContract:{targetType:'company_release_acceptance',bindingType:'release_acceptance_evidence',contexts:[{purposeKey:'sanitized_release_evidence',componentKind:'action',componentRef:'company_release_acceptance:evidence'}]},
   targetId:id,expectedTargetVersion:input.expectedVersion,commandId:key,bindingId:`${id}:evidence:${version}`,
- });return {commit:async now=>executeCommand(db,actor,key,operation,input,id,version,{id,version,manifest:prepared.manifest},[
-  authorityGuard(db,key,actor,'organization.manage'),
-  assertion(db,key,'release-evidence-current',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
-  ...prepared.guards,
-  await nativeOwnerWrite('pl_release_version_step',[version,now,actor.companyId,id],`pl-version:${key}`,{companyId:actor.companyId,now},()=>db.prepare(NATIVE_OWNER_WRITE_NOOP_SQL)),
-  ...prepared.steps,
- ]) };},
- };}
+  });return {commit:async now=>executeReleaseCommand(db,actor,key,operation,id,input,{id,version,manifest:prepared.manifest},{
+    now,
+    guards:[
+      authorityGuard(db,key,actor,'organization.manage'),
+      assertion(db,key,'release-evidence-current',RELEASE_VERSION_GUARD_SQL,[actor.companyId,id,input.expectedVersion]),
+      ...prepared.guards,
+    ],
+    writes:[{kind:'pl_release_version_step',values:[version,now,actor.companyId,id]}],
+    events:prepared.steps,
+  }) };},
+  };}
 function application(db:SqlDatabase,companyId:string,actor?:WorkContext){return createReleaseAcceptanceApplication({companyId,companyScope:Boolean(actor&&!actor.branchId&&!actor.departmentId&&actor.scope.kind==='holding'),samePerson:id=>Boolean(actor&&samePerson(actor,id)),authority:async permission=>Boolean(actor&&await companyAuthority(db,actor,permission)),softwareVersion:artifact.softwareVersion,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:value=>createHash('sha256').update(value).digest('hex'),repository:repository(db,companyId,actor),error:(status,code,message)=>new ApiError(status,code,message)});}
 export function currentReleaseInputs(db:SqlDatabase,companyId:string,scope:ReleaseScopeVersion=productionScope.version){return application(db,companyId).currentReleaseInputs(scope);}
 export function companyReleaseStatus(db:SqlDatabase,companyId:string,releaseId?:string,scope:ReleaseScopeVersion=productionScope.version){return application(db,companyId).companyReleaseStatus(releaseId,scope);}
