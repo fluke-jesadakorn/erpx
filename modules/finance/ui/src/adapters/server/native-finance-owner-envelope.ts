@@ -5,6 +5,7 @@ import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http'
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import type { StaffActor } from '@erpx/operations-server/public/staff-policy-contract';
 import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
 import {
   createWorkflowCommandGuards,
@@ -265,9 +266,9 @@ const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
  * caller Idempotency-Key. The fixed values only satisfy the admitted receipt
  * statement; the ledger identity comes from the envelope.
  */
-export async function nativeFinanceCommandCommit<Result extends Record<string, unknown>>(
+export async function nativeFinanceCommandCommit<Result>(
   database: SqlDatabase,
-  actor: WorkContext,
+  actor: WorkContext | StaffActor,
   key: string,
   operation: string,
   input: unknown,
@@ -275,10 +276,11 @@ export async function nativeFinanceCommandCommit<Result extends Record<string, u
   version: number,
   result: Result,
   effects: SqlStatement[] = [],
+  scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>,
 ): Promise<Result> {
   return nativeFinanceCommit(
     database,
-    actor,
+    scope ? { ...(actor as WorkContext), ...scope } : actor as WorkContext,
     key,
     operation,
     input,
@@ -313,9 +315,9 @@ async function commandFingerprint(actor: WorkContext, operation: string, recordI
  * guard asserted by the retired executeCommand stays on the caller unit. No TS
  * receipt writer and no fallback remain at the call site.
  */
-export async function nativeFinanceCommit<Result extends Record<string, unknown>>(
+export async function nativeFinanceCommit<Result>(
   database: SqlDatabase,
-  actor: WorkContext,
+  actor: WorkContext | StaffActor,
   key: string,
   operation: string,
   input: unknown,
@@ -326,13 +328,14 @@ export async function nativeFinanceCommit<Result extends Record<string, unknown>
   values: readonly unknown[],
   effects: SqlStatement[] = [],
 ): Promise<Result> {
+  const ctx = actor as WorkContext;
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
     throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
-  const prior = await replayCommand<Result>(database, actor, key, operation, recordId, input);
+  const prior = await replayCommand<Result>(database, ctx, key, operation, recordId, input);
   if (prior) return prior;
   const prepared = await prepareOwnerCommandStatements(
     database,
-    actor,
+    ctx,
     key,
     operation,
     input,
@@ -340,33 +343,33 @@ export async function nativeFinanceCommit<Result extends Record<string, unknown>
     version,
     effects,
   );
-  const requestHash = await commandFingerprint(actor, operation, recordId, input);
+  const requestHash = await commandFingerprint(ctx, operation, recordId, input);
   const receipt: FinanceReceiptEnvelope = {
     operation,
     recordId,
     requestHash,
-    result,
+    result: result as Record<string, unknown>,
     authority: {
-      role: actor.role,
-      assignmentId: actor.assignmentId,
-      iam: actor.iam,
-      ...actor.authority,
-      companyId: actor.companyId,
-      branchId: actor.branchId,
-      departmentId: actor.departmentId,
+      role: ctx.role,
+      assignmentId: ctx.assignmentId,
+      iam: ctx.iam,
+      ...ctx.authority,
+      companyId: ctx.companyId,
+      branchId: ctx.branchId,
+      departmentId: ctx.departmentId,
     },
   };
   try {
     const guards = [
-      ...workContextGuards(database, actor, key),
-      ...iamMutationGuards(database, actor, key),
-      workflowAssignmentGuard(database, actor, key),
+      ...workContextGuards(database, ctx, key),
+      ...iamMutationGuards(database, ctx, key),
+      workflowAssignmentGuard(database, ctx, key),
       ...prepared,
     ];
     const resolved = await resolveNativeEffects(guards, {
       now: Date.now(),
       db: database,
-      companyId: actor.companyId,
+      companyId: ctx.companyId,
       key,
     });
     await database.batch(resolved.statements);
@@ -376,7 +379,7 @@ export async function nativeFinanceCommit<Result extends Record<string, unknown>
   try {
     const { statement } = await nativeFinanceCommand(
       database,
-      actor,
+      ctx,
       kind,
       values,
       key,
@@ -387,19 +390,19 @@ export async function nativeFinanceCommit<Result extends Record<string, unknown>
   } catch (error) {
     if (['40001', '40P01'].includes((error as { code?: unknown }).code as string)) throw error;
     try {
-      if (actor.authority) {
-        const active = await workflowActiveContext(database, actor);
+      if (ctx.authority) {
+        const active = await workflowActiveContext(database, ctx);
         if (
           !active ||
-          active.revision !== actor.authority.revision ||
-          active.assignment_id !== actor.assignmentId ||
-          active.assignment_version !== actor.authority.assignmentVersion
+          active.revision !== ctx.authority.revision ||
+          active.assignment_id !== ctx.assignmentId ||
+          active.assignment_version !== ctx.authority.assignmentVersion
         )
           throw new BusinessRuleError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before submitting.');
-        if (!(await workflowActiveGrant(database, actor, Date.now())))
+        if (!(await workflowActiveGrant(database, ctx, Date.now())))
           throw new BusinessRuleError(409, 'WORK_ROLE_UNAVAILABLE', 'Your selected assignment is no longer valid. Choose a work role again.');
       }
-      const committed = await replayCommand<Result>(database, actor, key, operation, recordId, input);
+      const committed = await replayCommand<Result>(database, ctx, key, operation, recordId, input);
       if (committed) return committed;
     } catch (inspection) {
       if ((inspection as { code?: unknown }).code !== '25P02') throw inspection;

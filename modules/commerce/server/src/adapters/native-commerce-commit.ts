@@ -52,7 +52,7 @@ async function fingerprint(actor: WorkContext, operation: string, recordId: stri
  * audit / outbox is written by the owner route under the caller key. No
  * TypeScript `executeCommand` fallback remains.
  */
-export async function nativeCommerceCommandCommit<Result extends Record<string, unknown>>(
+export async function nativeCommerceCommandCommit<Result>(
   db: SqlDatabase,
   actor: WorkContext,
   key: string,
@@ -62,36 +62,38 @@ export async function nativeCommerceCommandCommit<Result extends Record<string, 
   version: number,
   result: Result,
   effects: readonly SqlStatement[],
+  scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>,
 ): Promise<Result> {
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
     throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
-  const prior = await replayCommand<Result>(db, actor, key, operation, recordId, input);
+  const scoped = scope ? { ...actor, ...scope } : actor;
+  const prior = await replayCommand<Result>(db, scoped, key, operation, recordId, input);
   if (prior) return prior;
-  const requestHash = await fingerprint(actor, operation, recordId, input);
+  const requestHash = await fingerprint(scoped, operation, recordId, input);
   const authority = {
-    role: actor.role,
-    assignmentId: actor.assignmentId,
-    iam: actor.iam,
-    ...actor.authority,
-    companyId: actor.companyId,
-    branchId: actor.branchId,
-    departmentId: actor.departmentId,
+    role: scoped.role,
+    assignmentId: scoped.assignmentId,
+    iam: scoped.iam,
+    ...scoped.authority,
+    companyId: scoped.companyId,
+    branchId: scoped.branchId,
+    departmentId: scoped.departmentId,
   };
   try {
     await runEffects(db, [
-      ...workContextGuards(db, actor, key),
-      ...iamMutationGuards(db, actor, key),
-      workflowAssignmentGuard(db, actor, key),
+      ...workContextGuards(db, scoped, key),
+      ...iamMutationGuards(db, scoped, key),
+      workflowAssignmentGuard(db, scoped, key),
       ...effects,
     ]);
     await nativeCommerceCommand(
       'command.receipt',
-      [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), actor.userId, key],
+      [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), scoped.userId, key],
       recordId,
-      actor.userId,
+      scoped.userId,
       key,
-      actor.companyId,
-      { operation, recordId, requestHash, result, authority },
+      scoped.companyId,
+      { operation, recordId, requestHash, result: result as Record<string, unknown>, authority },
     );
   } catch (error) {
     const finance = financialConstraintError(error);

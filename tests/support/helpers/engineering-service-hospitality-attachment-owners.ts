@@ -246,8 +246,8 @@ export async function applyEmployeeRequestFixture(db:SqlDatabase,id:string,input
  let resolution=row.resolution as string,orderId=row.purchase_order_id as string|null,handover=row.handover_json as string,approval=row.approval_json as string,routing=row.routing_json as string;
  if(input.action==="submit"){state=row.kind==="service"?"queued":"awaiting_approval";approval=JSON.stringify({pool:[],route:{steps:[]},currentStep:0,decisions:[],decision:"pending"});}
  else if(input.action==="approve"){
-  const saved=JSON.parse(approval) as {decisions?:unknown[];currentStep?:number};
-  const decision={stage:"department_approval",userId:input.actorId,note,at:Date.now(),version:row.version,...(input.override?{override:true,originalApproverUserId:saved.route?.steps[saved.currentStep??0]?.userId,actualApproverUserId:input.actorId}:{})};
+  const saved=JSON.parse(approval) as {decisions?:unknown[];currentStep?:number;route?:{steps?:{userId?:string}[]}};
+  const decision={stage:"department_approval",userId:input.actorId,note,at:Date.now(),version:row.version,...(input.override?{override:true,originalApproverUserId:saved.route?.steps?.[saved.currentStep??0]?.userId,actualApproverUserId:input.actorId}:{})};
   const decisions=[...(saved.decisions??[]),decision];
   const step=(saved.currentStep??0)+1;
   const done=decisions.length>=(row.kind==="purchase"?3:1);
@@ -260,8 +260,8 @@ export async function applyEmployeeRequestFixture(db:SqlDatabase,id:string,input
  else if(input.action==="resolve"){state=row.kind==="service"?"resolved":"fulfilled";resolution=note;if(row.kind==="equipment")handover=JSON.stringify({handedBy:input.actorId,receivedBy:row.requester_user_id,assetReference:input.assetReference??"",items:JSON.parse(row.items_json),note,at:Date.now()});}
  else if(input.action==="confirm")state="closed";
  else if(input.action==="return"||input.action==="reject"){
-  const saved=JSON.parse(approval) as {route?:{steps?:{userId?:string}[]};currentStep?:number;decisions?:unknown[]};
-  const decision={stage:saved.route?.steps[saved.currentStep??0]?.stage??"department_approval",userId:input.actorId,note,at:Date.now(),version:row.version,...(input.override?{override:true,originalApproverUserId:saved.route?.steps[saved.currentStep??0]?.userId,actualApproverUserId:input.actorId}:{})};
+  const saved=JSON.parse(approval) as {route?:{steps?:{userId?:string;stage?:string}[]};currentStep?:number;decisions?:unknown[]};
+  const decision={stage:saved.route?.steps?.[saved.currentStep??0]?.stage??"department_approval",userId:input.actorId,note,at:Date.now(),version:row.version,...(input.override?{override:true,originalApproverUserId:saved.route?.steps?.[saved.currentStep??0]?.userId,actualApproverUserId:input.actorId}:{})};
   approval=JSON.stringify({...saved,decision:input.action,decidedBy:input.actorId,reviewedVersion:row.version,decisions:[...(saved.decisions??[]),decision]});
   state=input.action==="return"?"returned":"rejected";teamId=null;assignee=null;blocked=null;
  }

@@ -35,10 +35,11 @@ const OPERATIONS = [
   'planning.resource.update',
   'planning.resource.calendar',
 ] as const;
-type Operation = (typeof OPERATIONS)[number];
+export type Operation = (typeof OPERATIONS)[number];
 
-const unavailable = (message = 'The native Planning command is unavailable.'): never =>
-  new ApiError(503, 'NATIVE_PLANNING_COMMAND_UNAVAILABLE', message);
+const unavailable = (message = 'The native Planning command is unavailable.'): never => {
+  throw new ApiError(503, 'NATIVE_PLANNING_COMMAND_UNAVAILABLE', message);
+};
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

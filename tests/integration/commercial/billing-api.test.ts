@@ -201,8 +201,8 @@ it("stores evidence privately, retries uploads safely and prevents evidence acce
   expect(replay.status).toBe(202);
   expect((await replay.json()).data).toEqual({id,state:"quarantined"});
   expect((await platform(new Request(`http://localhost:3100/api/v1/platform/billing/evidence/${id}?holdingId=billing_api_holding`),ctx(["evidence",id]))).status).toBe(423);
-  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"};
-  expect(await drainBillingEvidenceScans(runtime,10)).toBe(1);
+  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"} as never;
+  expect(await drainBillingEvidenceScans(runtime as never,10)).toBe(1);
   const file = await platform(
     new Request(
       `http://localhost:3100/api/v1/platform/billing/evidence/${id}?holdingId=billing_api_holding`,
@@ -239,7 +239,7 @@ it("stores evidence privately, retries uploads safely and prevents evidence acce
 });
 
 it("replays legacy Billing evidence across the global gate without creating a quarantine orphan",async()=>{
-  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"},store=billingEvidenceStore(runtime),
+  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"} as never,store=billingEvidenceStore(runtime),
     key=crypto.randomUUID(),bytes=validPngFixture,
     id=createHash("sha256").update(`${session.holdingId}:test-admin:${key}`).digest("hex"),
     objectKey=`${session.holdingId}/${id}`,now=Date.now();
@@ -269,7 +269,7 @@ it("quarantines Billing evidence under V2 and serves it only after the shared sc
     expect(payload.data.state).toBe("quarantined");
     const before=await platform(new Request(`http://localhost:3100/api/v1/platform/billing/evidence/${payload.data.id}?holdingId=billing_api_holding`),ctx(["evidence",payload.data.id]));
     expect(before.status).toBe(423);
-    const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"};
+    const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"} as never;
     expect(await drainBillingEvidenceScans(runtime,10)).toBe(1);
     const after=await platform(new Request(`http://localhost:3100/api/v1/platform/billing/evidence/${payload.data.id}?holdingId=billing_api_holding`),ctx(["evidence",payload.data.id]));
     expect(after.status).toBe(200);
@@ -313,7 +313,7 @@ it("fails Billing intake closed against scanner readiness even while the global 
 });
 
 it("reconciles Billing objects, checksums, orphans and quota before recording the final gate",async()=>{
-  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"},
+  const runtime={...env,ERPX_DATA_DIR:session.dataDir,ERPX_PUBLIC_ORIGIN:"http://localhost:3100"} as never,
     store=billingEvidenceStore(runtime),
     bytes=validPngFixture,
     key=crypto.randomUUID();

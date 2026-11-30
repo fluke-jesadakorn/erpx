@@ -46,11 +46,11 @@ const person:StaffPerson={person_id:'person',user_id:'owner',legal_name:'Owner',
 test('request options adopt employee location only when it belongs to the selected workspace',async()=>{const facts={repository:{readRequestPageOptionsNodesResultcompanySettings:async()=>({results:[]}),readRequestPageOptionsNodesResultcompanySettings2:async()=>({currency:'THB'})},activeStaff:async()=>person};for(const allowed of [true,false]){const app=createRequestPageApplication(strict<RequestPagePorts<string>>({...facts,inServiceWorkspace:()=>allowed}));expect(await app.requestPageOptions(actor)).toMatchObject({branchId:allowed?'employee-branch':null,departmentId:allowed?'employee-department':null,currency:'THB'});}});
 test('self-service retains unavailable sections and never reports a false zero for unavailable Work',async()=>{const app=createSelfServiceApplication(strict<SelfServicePorts<string>>({clock:{now:()=>42},prepare:async()=>{},activeStaff:async()=>{throw new BusinessRuleError(409,'STAFF_LINK_REQUIRED','Missing');},leaveSummary:async()=>{throw Error('leave offline');},overtimeSetup:async()=>{throw new BusinessRuleError(409,'STAFF_LINK_REQUIRED','Missing');},workSnapshot:async()=>({items:[],unavailableSources:['Tasks']})}));const seed=await app.selfServiceSeed(actor);expect(seed.workCount).toBeNull();expect(seed.data).toMatchObject({asOf:42,staffSetupRequired:true,unavailableSources:['Leave','Tasks'],nextShift:null,leave:null});});
 test('employee request version guard binds retained owner row facts without a writer command',async()=>{
- const guard=vi.fn(()=>['owner-version']);
+ const guard=vi.fn((_key:string,_kind:'request-version',_id:string,_company:string,_version:number,_state:string,_evidence:number)=>'owner-version');
  const repository=strict<EmployeeRequestsRepository<string>>({guard1:guard});
  const app=createEmployeeRequestsApplication(strict<EmployeeRequestsPorts<string>>({clock:{now:()=>42},identifiers:{next:()=> 'event'},repository}));
  const row={id:'request',company_id:'company',version:3,state:'draft',evidence_version:2} as EmployeeRequest;
- expect(app.requestVersionGuard('key',row)).toEqual(['owner-version']);
+ expect(app.requestVersionGuard('key',row)).toEqual('owner-version');
  expect(guard).toHaveBeenCalledWith('key','request-version','request','company',3,'draft',2);
 });
 test('domain drawers refuse an absent record rather than showing another owner record',async()=>{const app=createRecordDomainDetailsApplication(strict<RecordDomainDetailsPorts<string>>({learningWorkspace:async()=>({courses:[],assignments:[],people:[],canWrite:false,canReview:false,actorId:actor.userId})}));await expect(app.recordDomainData(actor,'learning_course','missing')).rejects.toMatchObject({code:'RECORD_NOT_FOUND'});});

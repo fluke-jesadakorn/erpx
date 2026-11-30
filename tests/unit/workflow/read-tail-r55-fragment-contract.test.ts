@@ -182,7 +182,7 @@ describe('r55 owner-tail read-fragment contract consumers', () => {
   it('records genuine cross-owner projections instead of copying them', async () => {
     const contract = await src('workflow-read-fragments-sql.json');
     for (const key of ['participantRoleCheck', 'orderFulfilledExists', 'payrollPaymentBatch', 'financeAiRequestUsage']) {
-      expect(fragments[key], key).toContain('{from}');
+      expect(fragments[key as keyof typeof fragments], key).toContain('{from}');
     }
     expect(participantSql('leave', 'd', '?', 'aa1')).toContain(identityaccess().approval_participant_projection_assignments_aa_from);
     expect(participantSql('leave', 'd', '?', 'aa1')).toContain('FROM assignments) aa');

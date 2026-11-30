@@ -147,12 +147,12 @@ it("overrides only the pending purchase department step and continues to Account
   await seedEmployeeRequestRow(db,id,{companyId:f.company,kind:"purchase",title:"Replacement laptop",description:"Replace broken laptop",location:"Office",branchId:f.branch,departmentId:f.department,currency:"THB",items:[{description:"Laptop",quantity:"1",estimatedCost:"25000"}],requesterUserId:f.claimant.userId,createdBy:f.claimant.userId});
   await applyEmployeeRequestFixture(db,id,{actorId:f.claimant.userId,action:"submit",note:"Department need",patch:{state:"awaiting_approval",approvalJson:JSON.stringify({pool:[f.head.userId],route:{steps:[{stage:"department_approval",userId:f.head.userId,authority:"department",snapshot:{departmentPolicyVersion:1}},{stage:"accounts_review",userId:f.reviewer.userId,authority:"finance_preparer",snapshot:{spendingPolicy:1}},{stage:"accounts_approval",userId:f.manager.userId,authority:"finance_approver",snapshot:{spendingPolicy:1}}]},currentStep:0,decisions:[],decision:"pending"})}});
   const request={id};
-  const before=await getEmployeeRequest(db,f.owner,request.id),command=key();
+  const before=await getEmployeeRequest(db,f.owner,request.id),commandKey=key();
   const input={kind:"request",id:request.id,expectedVersion:before.version,outcome:"approve",reason:"Head unavailable; reviewed department need"};
   expect((await departmentOverrideWork(f.owner)).some(item=>item.id===request.id)).toBe(true);
   const calls=stubNativeAction(request.id);
-  const result=await decideDepartmentOverride(nativeOwner(),input,command,'session=1');
-  expect(await decideDepartmentOverride(nativeOwner(),input,command,'session=1')).toEqual(result);
+  const result=await decideDepartmentOverride(nativeOwner(),input,commandKey,'session=1');
+  expect(await decideDepartmentOverride(nativeOwner(),input,commandKey,'session=1')).toEqual(result);
   expect(calls).toHaveLength(2);
   expect(calls[0]!.url.pathname).toBe(`/api/v1/holdings/test/requests/${request.id}/actions`);
   expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({action:'approve',expectedVersion:before.version,note:input.reason,override:true});

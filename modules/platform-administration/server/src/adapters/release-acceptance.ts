@@ -102,7 +102,7 @@ function repository(db:SqlDatabase,companyId:string,work?:WorkContext):ReleaseRe
   attachmentSetIds:input.attachmentSetIds,
   bindingContract:{targetType:'company_release_acceptance',bindingType:'release_acceptance_evidence',contexts:[{purposeKey:'sanitized_release_evidence',componentKind:'action',componentRef:'company_release_acceptance:evidence'}]},
   targetId:id,expectedTargetVersion:input.expectedVersion,commandId:key,bindingId:`${id}:evidence:${version}`,
-  });return {commit:async now=>executeReleaseCommand(db,actor,key,operation,id,input,{id,version,manifest:prepared.manifest},{
+  });return {commit:async now=>(await executeReleaseCommand(db,actor,key,operation,id,input,{id,version,manifest:prepared.manifest},{
     now,
     guards:[
       authorityGuard(db,key,actor,'organization.manage'),
@@ -111,7 +111,7 @@ function repository(db:SqlDatabase,companyId:string,work?:WorkContext):ReleaseRe
     ],
     writes:[{kind:'pl_release_version_step',values:[version,now,actor.companyId,id]}],
     events:prepared.steps,
-  }) };},
+  })) as Record<string,unknown> };},
   };}
 function application(db:SqlDatabase,companyId:string,actor?:WorkContext){return createReleaseAcceptanceApplication({companyId,companyScope:Boolean(actor&&!actor.branchId&&!actor.departmentId&&actor.scope.kind==='holding'),samePerson:id=>Boolean(actor&&samePerson(actor,id)),authority:async permission=>Boolean(actor&&await companyAuthority(db,actor,permission)),softwareVersion:artifact.softwareVersion,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:value=>createHash('sha256').update(value).digest('hex'),repository:repository(db,companyId,actor),error:(status,code,message)=>new ApiError(status,code,message)});}
 export function currentReleaseInputs(db:SqlDatabase,companyId:string,scope:ReleaseScopeVersion=productionScope.version){return application(db,companyId).currentReleaseInputs(scope);}

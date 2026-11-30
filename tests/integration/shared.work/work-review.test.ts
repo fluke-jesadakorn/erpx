@@ -54,7 +54,6 @@ it("shows purchase return authority and keeps accounting preparation in the full
   expect(review.permittedActions).toContain("approve");expect(review.permittedActions).toContain("return");
   expect(review.steps.some(step=>step.person===f.head.userId)).toBe(false);
   await expect(getWorkReview(f.head,"equipment_request",id)).rejects.toMatchObject({status:404});
-  const command=workReviewCommand("purchase_request",id,review.version,"approve","Need confirmed");
   await applyEmployeeRequestFixture(db,id,{actorId:f.head.userId,action:"approve",note:"Need confirmed"});
   const row=await getEmployeeRequest(db,f.reviewer,id);
   expect(row.version).toBeGreaterThan(review.version);

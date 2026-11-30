@@ -1331,7 +1331,7 @@
           "runner": "vitest",
           "file": "tests/integration/finance/finance-withholding.test.ts",
           "title": "ordinary Thai Finance withholding and issued documents issues actual itemized Thai VAT invoices with reviewed registered identities and preserves their original edition after amendment",
-          "proof": "A real independently posted native VAT invoice retains actual two×1000.01 item values, distinct140VAT and2140.02total under source-dated reviewed VAT registration. Identity metadata amendment creates a separate retained edition with identical amounts and source journal; original raw export bytes stay unchanged and cross-Company export is denied."
+          "proof": "A real independently posted native VAT invoice retains actual two\u00d71000.01 item values, distinct140VAT and2140.02total under source-dated reviewed VAT registration. Identity metadata amendment creates a separate retained edition with identical amounts and source journal; original raw export bytes stay unchanged and cross-Company export is denied."
         },
         {
           "runner": "vitest",
@@ -1407,7 +1407,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "finance",
@@ -1650,7 +1650,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         },
         {
           "runner": "playwright",
@@ -1702,7 +1702,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         },
         {
           "runner": "playwright",
@@ -2149,7 +2149,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "sales",
@@ -2238,7 +2238,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "sales",
@@ -2267,7 +2267,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         },
         {
           "runner": "playwright",
@@ -2311,7 +2311,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         },
         {
           "runner": "playwright",
@@ -2501,7 +2501,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "inventory",
@@ -2589,7 +2589,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "inventory",
@@ -2636,7 +2636,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "inventory",
@@ -2690,7 +2690,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "inventory",
@@ -3344,7 +3344,7 @@
           "runner": "vitest",
           "file": "tests/integration/sales/commerce-foreign-goods.test.ts",
           "title": "native foreign Commerce goods carrying restores original functional lot cost and clears revalued USD receivables with independently settled customer refunds",
-          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000→0); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
+          "proof": "Genuine native USD purchase/controlled full supplier payment supplies the exact original lot for a fresh USD sale200 at invoice-date36 (AR720000). Outgoing goods journal remainsTHB/FX1 and inventory0. Controlled customer receipt150, Sept30 revaluation37, native first100 return consume unpaid50/current185000 plus original-base180000 refund and require reviewed realized loss; last100 return creates refund360000. Two real Quality holds retain original lot and independently inspect/pass/release (held2000\u21920); restored stock/lot/GL351235 agree. Independently settled refunds50+100 at bank-date38 produce cash190000+380000/carry180000+360000 and realized losses10000+20000; current AR and dated history0, two settled obligations, returned original quantity2000/value351235."
         }
       ],
       "moduleId": "quality",
@@ -4694,7 +4694,7 @@
           "runner": "vitest",
           "file": "tests/integration/projects/project-actuals.test.ts",
           "title": "orders project milestones by same-project prerequisites and exposes current blocker evidence",
-          "proof": "expect(listed.find((row) => row.id === successor.id)).toMatchObject({\n    depends_on_ids: [prerequisite.id], depends_on_titles: [\"Approve the engineering sample\"],\n    blocked_by_titles: [\"Approve the engineering sample\"], blocked_by_count: 1,\n  });\nawait expect(transitionProjectMilestone(db, f.owner, project.id, successor.id, {\n    action: \"start\", expectedVersion: 1, reason: \"Start the dependent milestone.\",\n  }, key())).rejects.toMatchObject({ code: \"PROJECT_DEPENDENCIES_INCOMPLETE\" });\nawait expect(transitionProjectMilestone(db, f.owner, project.id, prerequisite.id, {\n    action: \"cancel\", expectedVersion: 1, reason: \"Cancel a prerequisite with an active dependent.\",\n  }, key())).rejects.toMatchObject({ code: \"PROJECT_MILESTONE_REQUIRED_PREREQUISITE\" });\nawait expect(saveProjectMilestone(db, f.owner, project.id, prerequisite.id, projectMilestoneSchema.parse({\n    title: \"Approve the engineering sample\", dueAt: \"2026-09-15T12:00:00.000Z\", ownerUserId: f.owner.userId,\n    expectedVersion: 1, dependsOnMilestoneIds: [successor.id],\n  }), key())).rejects.toMatchObject({ code: \"PROJECT_DEPENDENCY_CYCLE\" });\nexpect(await queryMetric(db, actor, \"project-dependency-blockers\", filters)).toMatchObject({ total: \"1\", unit: \"count\", status: \"ready\" });\nexpect((await queryMetric(db, actor, \"project-dependency-blockers\", filters, \"project\")).rows)\n    .toEqual([{ label: \"Dependency workflow fixture\", value: \"1\" }]);\nexpect(evidence).toMatchObject({ provider: \"projects-milestone-dependencies\", metric: \"project-dependency-blockers\" });\nexpect(evidence.items).toMatchObject([{ id: successor.id, summary: \"Dependency workflow fixture · 1 incomplete prerequisite\" }]);\nexpect(detail.record).toMatchObject({\n    id: successor.id, prerequisites: [{ id: prerequisite.id, title: \"Approve the engineering sample\", state: \"planned\", version: 1 }],\n  });\nexpect((await searchExecutiveEvidence(db, memberActor, { metric: \"project-dependency-blockers\", filters, limit: 10 })).items).toHaveLength(0);\nawait expect(readExecutiveEvidence(db, memberActor, \"project-dependency-blockers\", successor.id, filters))\n    .rejects.toMatchObject({ code: \"EVIDENCE_NOT_FOUND\" });\nexpect((await listProjectMilestones(db, f.owner, project.id)).find((row) => row.id === successor.id))\n    .toMatchObject({ blocked_by_titles: [], blocked_by_count: 0 });\nexpect(await queryMetric(db, actor, \"project-dependency-blockers\", filters)).toMatchObject({ total: \"0\", status: \"empty\" });\nawait expect(readExecutiveEvidence(db, actor, \"project-dependency-blockers\", successor.id, filters))\n    .rejects.toMatchObject({ code: \"EVIDENCE_NOT_FOUND\" });\nawait expect(transitionProjectMilestone(db, f.owner, project.id, prerequisite.id, {\n    action: \"reopen\", expectedVersion: 2, reason: \"Reopen a prerequisite with a completed dependent.\",\n  }, key())).rejects.toMatchObject({ code: \"PROJECT_MILESTONE_DEPENDENT_COMPLETED\" });"
+          "proof": "expect(listed.find((row) => row.id === successor.id)).toMatchObject({\n    depends_on_ids: [prerequisite.id], depends_on_titles: [\"Approve the engineering sample\"],\n    blocked_by_titles: [\"Approve the engineering sample\"], blocked_by_count: 1,\n  });\nawait expect(transitionProjectMilestone(db, f.owner, project.id, successor.id, {\n    action: \"start\", expectedVersion: 1, reason: \"Start the dependent milestone.\",\n  }, key())).rejects.toMatchObject({ code: \"PROJECT_DEPENDENCIES_INCOMPLETE\" });\nawait expect(transitionProjectMilestone(db, f.owner, project.id, prerequisite.id, {\n    action: \"cancel\", expectedVersion: 1, reason: \"Cancel a prerequisite with an active dependent.\",\n  }, key())).rejects.toMatchObject({ code: \"PROJECT_MILESTONE_REQUIRED_PREREQUISITE\" });\nawait expect(saveProjectMilestone(db, f.owner, project.id, prerequisite.id, projectMilestoneSchema.parse({\n    title: \"Approve the engineering sample\", dueAt: \"2026-09-15T12:00:00.000Z\", ownerUserId: f.owner.userId,\n    expectedVersion: 1, dependsOnMilestoneIds: [successor.id],\n  }), key())).rejects.toMatchObject({ code: \"PROJECT_DEPENDENCY_CYCLE\" });\nexpect(await queryMetric(db, actor, \"project-dependency-blockers\", filters)).toMatchObject({ total: \"1\", unit: \"count\", status: \"ready\" });\nexpect((await queryMetric(db, actor, \"project-dependency-blockers\", filters, \"project\")).rows)\n    .toEqual([{ label: \"Dependency workflow fixture\", value: \"1\" }]);\nexpect(evidence).toMatchObject({ provider: \"projects-milestone-dependencies\", metric: \"project-dependency-blockers\" });\nexpect(evidence.items).toMatchObject([{ id: successor.id, summary: \"Dependency workflow fixture \u00b7 1 incomplete prerequisite\" }]);\nexpect(detail.record).toMatchObject({\n    id: successor.id, prerequisites: [{ id: prerequisite.id, title: \"Approve the engineering sample\", state: \"planned\", version: 1 }],\n  });\nexpect((await searchExecutiveEvidence(db, memberActor, { metric: \"project-dependency-blockers\", filters, limit: 10 })).items).toHaveLength(0);\nawait expect(readExecutiveEvidence(db, memberActor, \"project-dependency-blockers\", successor.id, filters))\n    .rejects.toMatchObject({ code: \"EVIDENCE_NOT_FOUND\" });\nexpect((await listProjectMilestones(db, f.owner, project.id)).find((row) => row.id === successor.id))\n    .toMatchObject({ blocked_by_titles: [], blocked_by_count: 0 });\nexpect(await queryMetric(db, actor, \"project-dependency-blockers\", filters)).toMatchObject({ total: \"0\", status: \"empty\" });\nawait expect(readExecutiveEvidence(db, actor, \"project-dependency-blockers\", successor.id, filters))\n    .rejects.toMatchObject({ code: \"EVIDENCE_NOT_FOUND\" });\nawait expect(transitionProjectMilestone(db, f.owner, project.id, prerequisite.id, {\n    action: \"reopen\", expectedVersion: 2, reason: \"Reopen a prerequisite with a completed dependent.\",\n  }, key())).rejects.toMatchObject({ code: \"PROJECT_MILESTONE_DEPENDENT_COMPLETED\" });"
         }
       ],
       "moduleId": "projects",
@@ -5365,7 +5365,7 @@
           "runner": "vitest",
           "file": "tests/integration/talent/talent.test.ts",
           "title": "moves a consented candidate through proposal, reviewed offer and immutable hire handoff",
-          "proof": "Applied→interview→selected→offered→accepted is asserted through normal owner commands and immutable accepted offer/handoff reload."
+          "proof": "Applied\u2192interview\u2192selected\u2192offered\u2192accepted is asserted through normal owner commands and immutable accepted offer/handoff reload."
         },
         {
           "runner": "vitest",
@@ -5716,40 +5716,6 @@
       "capabilityId": "feature-pools-routing"
     },
     {
-      "id": "agent/feature-private-sessions",
-      "workflow": [
-        "Run private, held or expiring sessions"
-      ],
-      "expectedResults": [
-        "Persisted Private sessions lifecycle, authorized handoff and history remain correct after reload."
-      ],
-      "review": "reviewed",
-      "cases": [
-        {
-          "runner": "playwright",
-          "file": "tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
-          "title": "isolated reviewed field proposal needs human correction and preserves private evidence after hold and expiry",
-          "project": "desktop",
-          "proof": "Normal assigned operator replays a proposal generated with the approved prompt by the declared no-network adapter, sees no automatic task, corrects fields and creates through the owner form; holds and expires the private session, then retains exact succeeded evidence while expired proposal replay is rejected."
-        },
-        {
-          "runner": "playwright",
-          "file": "tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
-          "title": "isolated reviewed field proposal needs human correction and preserves private evidence after hold and expiry",
-          "project": "mobile",
-          "proof": "Normal assigned operator replays a proposal generated with the approved prompt by the declared no-network adapter, sees no automatic task, corrects fields and creates through the owner form; holds and expires the private session, then retains exact succeeded evidence while expired proposal replay is rejected."
-        },
-        {
-          "runner": "vitest",
-          "file": "tests/integration/shared.requests/guided-intake.test.ts",
-          "title": "enforces the independently approved Agent prompt and source policy for reviewed field proposals",
-          "proof": "Holding owner retains the reviewed proposal under a legal hold; session owner expires it, old key is rejected, and the next proposal starts a different native and provider session with one preserved invocation in each private session."
-        }
-      ],
-      "moduleId": "agent",
-      "capabilityId": "feature-private-sessions"
-    },
-    {
       "id": "agent/feature-field-suggestions",
       "workflow": [
         "Generate cited owner-authorized field proposal",
@@ -5771,18 +5737,6 @@
           "file": "tests/unit/people_payroll/expense-ai-draft.test.ts",
           "title": "replaces only on explicit use-suggestion and ignores unknown/null fields",
           "proof": "Only explicit reviewed use-suggestion replaces fields; unknown/null suggestions do not mutate user values."
-        },
-        {
-          "runner": "vitest",
-          "file": "tests/integration/shared.requests/guided-intake.test.ts",
-          "title": "enforces the independently approved Agent prompt and source policy for reviewed field proposals",
-          "proof": "Native independent approval inserts the exact prompt and enforces allowed sources before inference; one replay retains the private evidence without creating business work, held expiry rejects the old key, and a new proposal uses a distinct private provider session while both immutable invocation records remain separate."
-        },
-        {
-          "runner": "vitest",
-          "file": "tests/integration/shared.requests/guided-intake.test.ts",
-          "title": "rejects a field proposal when approved Agent governance changes while its provider is working",
-          "proof": "Revoking the actual approved assignment during asynchronous provider work rejects AI_AGENT_CHANGED, leaves the native turn failed with no answer and creates zero StaffTasks."
         }
       ],
       "moduleId": "agent",
@@ -5811,18 +5765,6 @@
           "title": "isolated reviewed field proposal needs human correction and preserves private evidence after hold and expiry",
           "project": "mobile",
           "proof": "Normal assigned operator replays a proposal generated with the approved prompt by the declared no-network adapter, sees no automatic task, corrects fields and creates through the owner form; holds and expires the private session, then retains exact succeeded evidence while expired proposal replay is rejected."
-        },
-        {
-          "runner": "vitest",
-          "file": "tests/integration/shared.requests/guided-intake.test.ts",
-          "title": "enforces the independently approved Agent prompt and source policy for reviewed field proposals",
-          "proof": "Native independent approval inserts the exact prompt and enforces allowed sources before inference; one replay retains the private evidence without creating business work, held expiry rejects the old key, and a new proposal uses a distinct private provider session while both immutable invocation records remain separate."
-        },
-        {
-          "runner": "vitest",
-          "file": "tests/integration/shared.requests/guided-intake.test.ts",
-          "title": "rejects a field proposal when approved Agent governance changes while its provider is working",
-          "proof": "Revoking the actual approved assignment during asynchronous provider work rejects AI_AGENT_CHANGED, leaves the native turn failed with no answer and creates zero StaffTasks."
         }
       ],
       "moduleId": "agent",

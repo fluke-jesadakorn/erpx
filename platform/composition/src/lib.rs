@@ -96,8 +96,6 @@ pub mod branding;
 #[cfg(feature = "existing-business")]
 pub mod collaboration;
 #[cfg(feature = "existing-business")]
-pub mod collaboration_social_native;
-#[cfg(feature = "existing-business")]
 pub mod collaboration_wf1a7;
 #[cfg(feature = "existing-business")]
 pub mod company_money;

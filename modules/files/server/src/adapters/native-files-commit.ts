@@ -58,7 +58,7 @@ export type NativeFilesBoundary = Readonly<{
   observe?: (results: SqlResult[]) => void;
 }>;
 
-export async function nativeFilesCommandCommit<Result extends Record<string, unknown>>(
+export async function nativeFilesCommandCommit<Result>(
   db: SqlDatabase,
   actor: WorkContext,
   key: string,
@@ -69,7 +69,9 @@ export async function nativeFilesCommandCommit<Result extends Record<string, unk
   result: Result,
   effects: readonly SqlStatement[],
   boundary?: NativeFilesBoundary,
+  scope?: Pick<WorkContext, 'companyId' | 'branchId' | 'departmentId'>,
 ): Promise<Result> {
+  if (scope) actor = { ...actor, ...scope };
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
     throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
   const prior = await replayCommand<Result>(db, actor, key, operation, recordId, input);
@@ -100,7 +102,7 @@ export async function nativeFilesCommandCommit<Result extends Record<string, unk
       [operation, recordId, requestHash, JSON.stringify(result), JSON.stringify(authority), String(version), actor.userId, key],
       key,
       Date.now(),
-      { operation, recordId, requestHash, result, authority },
+      { operation, recordId, requestHash, result: result as Record<string, unknown>, authority },
     );
   } catch (error) {
     const finance = financialConstraintError(error);

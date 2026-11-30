@@ -60,7 +60,7 @@ it("keeps all commercial work and approval ownership identical to the authorized
 // Original Field composite quote/book assertions live in the native selected
 // target. This preserves its actual retained generic product-entry consumer.
 it('discovers native Field invoice and secondary journal through Service-only Finance product entry',async()=>{
- const savedRuntime=vi.mocked(runtimeEnv).getMockImplementation(),fixtureOrigin=process.env.ERPX_PUBLIC_ORIGIN,fixtureRoot=process.env.ERPX_DATA_DIR;if(!savedRuntime||!fixtureOrigin||!fixtureRoot)throw new Error('FINANCE_CONSUMER_RUNTIME_FIXTURE_REQUIRED');vi.mocked(runtimeEnv).mockResolvedValue({...env,ERPX_PUBLIC_ORIGIN:fixtureOrigin,ERPX_DATA_DIR:fixtureRoot});
+ const savedRuntime=vi.mocked(runtimeEnv).getMockImplementation(),fixtureOrigin=process.env.ERPX_PUBLIC_ORIGIN,fixtureRoot=process.env.ERPX_DATA_DIR;if(!savedRuntime||!fixtureOrigin||!fixtureRoot)throw new Error('FINANCE_CONSUMER_RUNTIME_FIXTURE_REQUIRED');vi.mocked(runtimeEnv).mockResolvedValue({...env,ERPX_PUBLIC_ORIGIN:fixtureOrigin,ERPX_DATA_DIR:fixtureRoot} as never);
  let prepared:{db:PostgresDatabase;f:Awaited<ReturnType<typeof seedExpenseCompany>>;customer:string}|undefined;
  try{await withNativeFieldFixture(async native=>{
   if(!prepared)throw new Error('NATIVE_FINANCE_CONSUMER_REQUIRED');
@@ -177,7 +177,7 @@ it('discovers native Field invoice and secondary journal through Service-only Fi
 
 
 it('keeps native Field Finance history behind actual purchases and Company isolation',async()=>{
- const savedRuntime=vi.mocked(runtimeEnv).getMockImplementation(),fixtureOrigin=process.env.ERPX_PUBLIC_ORIGIN,fixtureRoot=process.env.ERPX_DATA_DIR;if(!savedRuntime||!fixtureOrigin||!fixtureRoot)throw new Error('FINANCE_CONSUMER_RUNTIME_FIXTURE_REQUIRED');vi.mocked(runtimeEnv).mockResolvedValue({...env,ERPX_PUBLIC_ORIGIN:fixtureOrigin,ERPX_DATA_DIR:fixtureRoot});
+ const savedRuntime=vi.mocked(runtimeEnv).getMockImplementation(),fixtureOrigin=process.env.ERPX_PUBLIC_ORIGIN,fixtureRoot=process.env.ERPX_DATA_DIR;if(!savedRuntime||!fixtureOrigin||!fixtureRoot)throw new Error('FINANCE_CONSUMER_RUNTIME_FIXTURE_REQUIRED');vi.mocked(runtimeEnv).mockResolvedValue({...env,ERPX_PUBLIC_ORIGIN:fixtureOrigin,ERPX_DATA_DIR:fixtureRoot} as never);
  let owned:PostgresDatabase|undefined;
  try{await withNativeFieldFixture(async native=>{
   if(!owned)throw new Error('HISTORICAL_FINANCE_LEASE_REQUIRED');await native.advanceClock();const db=owned,invoice='field-invoice-historical-handoff',user='historical-finance',assignment='historical-finance-assignment',role='historical_finance';

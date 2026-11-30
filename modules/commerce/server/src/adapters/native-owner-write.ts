@@ -95,6 +95,7 @@ function post(
  * into the same native ledger unit so replay returns the exact result. */
 export type CommerceReceiptEnvelope = Readonly<{
   operation: string;
+  recordId: string;
   requestHash: string;
   result: Record<string, unknown>;
   authority: Record<string, unknown>;
@@ -104,13 +105,14 @@ export type CommerceReceiptEnvelope = Readonly<{
 function envelope(value: CommerceReceiptEnvelope): Record<string, unknown> {
   if (
     !/^[A-Za-z0-9_.-]{1,180}$/.test(value.operation) ||
+    typeof value.recordId !== 'string' || !value.recordId.trim() || Buffer.byteLength(value.recordId, 'utf8') > 200 || /[\u0000-\u001f\u007f]/.test(value.recordId) ||
     !/^[0-9a-f]{64}$/.test(value.requestHash) ||
     !isRecord(value.result) || Buffer.byteLength(JSON.stringify(value.result), 'utf8') > 64 * 1024 ||
     !isRecord(value.authority) || Buffer.byteLength(JSON.stringify(value.authority), 'utf8') > 16 * 1024
   )
     throw new NativeCommerceOwnerWriteError('COMMERCE_OWNER_WRITE_INVALID', 503, 'The Commerce receipt envelope is invalid.');
   return {
-    operation: value.operation, requestHash: value.requestHash,
+    operation: value.operation, recordId: value.recordId, requestHash: value.requestHash,
     result: value.result, authority: value.authority,
   };
 }
@@ -222,7 +224,7 @@ export async function nativePostingCommit<Result extends Record<string, unknown>
   const prepared = await prepareOwnerCommandStatements(database, actor, key, operation, input, recordId, version, effects);
   const requestHash = await commandFingerprint(actor, operation, recordId, input);
   const envelope: CommerceReceiptEnvelope = {
-    operation, requestHash, result,
+    operation, recordId, requestHash, result: result as Record<string, unknown>,
     authority: {
       role: actor.role, assignmentId: actor.assignmentId, iam: actor.iam, ...actor.authority,
       companyId: actor.companyId, branchId: actor.branchId, departmentId: actor.departmentId,

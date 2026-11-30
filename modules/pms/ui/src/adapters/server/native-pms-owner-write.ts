@@ -111,7 +111,7 @@ async function executeNativePmsOwnerWrite(
 /** One deferred owner write. Nothing reaches the native route until `run()`
  * (or `await`) is called, so a command can keep its caller guards ahead of the
  * business write without any TypeScript fallback. */
-export type NativePmsOwnerWrite = PromiseLike<NativePmsOwnerWriteResult> &
+export type NativePmsOwnerWrite = Promise<NativePmsOwnerWriteResult> &
   Readonly<{ __pmsOwnerWrite: true; run(): Promise<NativePmsOwnerWriteResult> }>;
 
 export function nativePmsOwnerWrite(

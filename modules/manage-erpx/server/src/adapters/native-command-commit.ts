@@ -2,6 +2,7 @@ import 'server-only';
 import type { CommandActor } from '@erpx/workflow-server/public/commands-contract';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
+import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { financialConstraintError } from '@erpx/workflow-server/public/command-guards';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
@@ -40,6 +41,8 @@ export async function nativeManageCommit<Result>(
   void eventScope;
   const prior = await replayCommand<Result>(db, actor, key, operation, recordId, input);
   if (prior) return prior;
+  const requestHash = await sha256(JSON.stringify({actor: actor.userId, assignment: actor.assignmentId, role: actor.role, authority: actor.authority, company: actor.companyId, branch: actor.branchId, department: actor.departmentId, operation, recordId, input}));
+  const authority = {role: actor.role, assignmentId: actor.assignmentId, iam: actor.iam, ...actor.authority, companyId: actor.companyId, branchId: actor.branchId, departmentId: actor.departmentId};
   const prepared = await prepareOwnerCommandStatements(db, actor, key, operation, input, recordId, version, effects);
   try {
     await flushEffects(db, [

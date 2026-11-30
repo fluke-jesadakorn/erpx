@@ -112,7 +112,7 @@ async function fingerprint(actor: WorkContext, operation: string, recordId: stri
  * audit / outbox executes in Rust under the caller Idempotency-Key. No
  * TypeScript `executeCommand` fallback remains.
  */
-export async function nativeMarketingCommandCommit<Result extends Record<string, unknown>>(
+export async function nativeMarketingCommandCommit<Result>(
   db: SqlDatabase,
   actor: WorkContext,
   key: string,
@@ -177,7 +177,7 @@ export async function nativeMarketingCommandCommit<Result extends Record<string,
           operation,
           recordId,
           requestHash,
-          result,
+          result: result as Record<string, unknown>,
           authority,
         }),
         signal: controller.signal,

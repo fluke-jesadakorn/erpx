@@ -26,7 +26,8 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";import {eva
  * receipt envelope; the AI snapshot guard stays on the caller unit. No TS
  * writer or fallback remains.
  */
-async function nativeCommit<Result>(database:SqlDatabase,actor:WorkContext,key:string,operation:string,input:unknown,id:string,version:number,result:Result,effects:import("@erpx/platform-runtime-server/public/runtime/types").SqlStatement[]):Promise<Result>{
+async function nativeCommit<Result>(database:SqlDatabase,actor:WorkContext,key:string,operation:string,input:unknown,id:string,version:number,result:Result,effects:import("@erpx/platform-runtime-server/public/runtime/types").SqlStatement[],scope?:Pick<WorkContext,'companyId'|'branchId'|'departmentId'>):Promise<Result>{
+ if(scope)actor={...actor,...scope};
  if(!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))throw new BusinessRuleError(422,'COMMAND_KEY_REQUIRED','Use a valid Idempotency-Key for this action.');
  const prior=await replayCommand<Result>(database,actor,key,operation,id,input);if(prior)return prior;
  const prepared=await prepareOwnerCommandStatements(database,actor,key,operation,input,id,version,effects);
