@@ -53,3 +53,6 @@ pub mod native_lane_31;
 
 pub mod support_event_history;
 pub mod support_event_history_http;
+
+pub mod native_command_http;
+pub mod native_command_pg;

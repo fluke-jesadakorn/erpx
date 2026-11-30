@@ -34,6 +34,9 @@ pub(crate) mod support_auxiliary_pg;
 
 pub(crate) mod support_command_receipt;
 
+pub(crate) mod native_command_http;
+pub(crate) mod native_command_pg;
+
 pub(crate) mod support_http;
 
 pub(crate) mod ticket_portal_http;

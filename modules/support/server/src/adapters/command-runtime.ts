@@ -5,7 +5,8 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import { nativeSupportCommandCommit } from "./native-support-command";
 import { checkPurchasedCapability, purchaseCommandBoundary, purchaseCommandFailure, supportPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 
 import { supportCommandPurchase } from "@erpx/support-server/domain/package-commands";
@@ -22,13 +23,13 @@ export function nativeSupportRuntime(actor:WorkContext,supplied?:SqlDatabase){co
     commit: async (command, mutation) => {
       const write = await database(), mode = await supportPackageEnforcementMode();
       const scope = { companyId: command.actor.companyId, ...supportCommandPurchase(command.operation) };
-      // A receipt may win the race inside executeCommand. Require history here;
+      // A receipt may win the race inside the native commit. Require history here;
       // new effects alone execute the protected purchase guards in that batch.
       await checkPurchasedCapability(write, mode, { ...scope, purpose: "history" });
+      const boundary = purchaseCommandBoundary(write, mode, command.key, scope);
       try {
-        return await executeCommand(write, command.actor, command.key, command.operation, command.input, command.id,
-          command.version, command.result, mutation.native as SqlStatement[], command.scope,
-          purchaseCommandBoundary(write, mode, command.key, scope));
+        return await nativeSupportCommandCommit(write, command.actor, command.key, command.operation, command.input,
+          command.id, command.version, command.result, mutation.native as SqlStatement[], boundary, command.now);
       } catch (error) { throw purchaseCommandFailure(error) ?? error; }
     },
   };
