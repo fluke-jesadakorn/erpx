@@ -46,7 +46,8 @@ export type CommerceOwnerWriteKind =
   | 'settings.initialize' | 'billing-test.document' | 'billing-test.entry' | 'billing-test.line'
   | 'supplier.fulfillment-version' | 'supplier.order-version' | 'supplier.fulfillment-links'
   | 'mfg-existing-posting-confirmation' | 'goods-carrying' | 'order.posted-revision'
-  | 'product.create' | 'product.update';
+  | 'product.create' | 'product.update'
+  | 'command.receipt';
 
 /** Post with an explicit Host header; fetch forbids overriding Host. */
 function post(

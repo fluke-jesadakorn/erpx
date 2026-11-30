@@ -88,3 +88,64 @@ describe('Commerce read-tail r22 noop-delegation retirement', () => {
     expect(total).toBe(338);
   });
 });
+
+const families = [
+  { file: 'posting-setup.ts', operation: 'commerce.posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
+  { file: 'sales-goods-posting-setup.ts', operation: 'commerce.sales-goods-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
+  { file: 'pos-posting-setup.ts', operation: 'commerce.pos-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
+  { file: 'manufacturing-posting-setup.ts', operation: 'commerce.manufacturing-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
+  { file: 'expense-posting-setup.ts', operation: 'commerce.expense-posting-setup.initialize', kind: 'settings.initialize', status: 'configured' },
+  { file: 'manufacturing-existing-posting-setup.ts', operation: 'commerce.manufacturing-posting-setup.confirm-existing', kind: 'mfg-existing-posting-confirmation', status: 'confirmed-existing' },
+];
+const readAdapter = (file: string) => readFileSync(resolve(adapters, file), 'utf8');
+
+describe('Commerce posting setup native receipt migration', () => {
+  test('six families have no executeCommand writer or TS receipt fallback', () => {
+    for (const { file } of families) {
+      const source = readAdapter(file);
+      expect(source).not.toMatch(/executeCommand/);
+      expect(source).not.toMatch(/nativeSettingsWrite|nativeMfgProof/);
+      expect(norm(source)).toContain(norm('nativePostingCommit(database,actor,'));
+    }
+  });
+
+  test('each family commits its exact operation, result and native owner-write kind', () => {
+    for (const { file, operation, kind, status } of families) {
+      const source = readAdapter(file);
+      expect(source).toContain(`const operation='${operation}'`);
+      const commit = norm(source.slice(source.indexOf('nativePostingCommit(')));
+      expect(commit).toContain(norm(`'${kind}',[`));
+      expect(commit).toContain(norm(`status:'${status}' as const`));
+      expect(commit).toContain(norm('actor.companyId,1,{id:actor.companyId'));
+    }
+  });
+
+  test('envelope helper preserves workflow fingerprint, guards and receipt cleanup', () => {
+    const source = native();
+    expect(norm(source)).toContain(norm('export async function nativePostingCommit<Result extends Record<string, unknown>>('));
+    expect(source).toContain('sha256(JSON.stringify({');
+    expect(source).toContain('operation, recordId, input,');
+    expect(source).toContain('role: actor.role, assignmentId: actor.assignmentId, iam: actor.iam, ...actor.authority,');
+    expect(source).toContain('workContextGuards(database, actor, key)');
+    expect(source).toContain('iamMutationGuards(database, actor, key)');
+    expect(source).toContain('workflowAssignmentGuard(database, actor, key)');
+    expect(source).toContain('prepareOwnerCommandStatements(database, actor, key, operation, input, recordId, version, effects)');
+    expect(source).toContain('resolveNativeEffects(guards, {');
+    expect(source).toContain('now: Date.now(), db: database, companyId: actor.companyId, key,');
+    expect(source).toContain('await database.batch(resolved.statements)');
+    expect(source).toContain('nativeCommerceCommand(kind, values, recordId, actor.userId, key, actor.companyId, envelope)');
+    expect(source).toContain('clearWorkflowCommandAssertions(database, key).run()');
+  });
+
+  test('transport sends the bounded envelope on the owner-write body', () => {
+    const source = native();
+    expect(source).toContain('export type CommerceReceiptEnvelope');
+    expect(norm(source)).toContain(norm('kind, values, recordId, companyId, ...envelope(receipt),'));
+    expect(source).toContain("/^[0-9a-f]{64}$/.test(value.requestHash)");
+    expect(source).toContain("typeof value.data.id !== 'string'");
+  });
+
+  test('commerce.ts writer port uses the native caller-ledger commit', () => {
+    expect(commerce()).toContain('executeCommand: (...args) => nativeCommerceCommandCommit(db, ...args)');
+  });
+});

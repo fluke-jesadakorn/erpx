@@ -27,6 +27,7 @@ pub struct OwnerWrite {
 pub fn kind_spec(kind: &str) -> Option<(&'static str, usize, &'static str)> {
     Some(match kind {
         "settings.initialize" => ("settings_initialize", 12, "commerce_settings"),
+        "command.receipt" => ("command_receipt", 8, "commerce_settings"),
         "billing-test.document" => ("billing_test_document", 8, "billing_test_finance_documents"),
         "billing-test.entry" => ("billing_test_entry", 6, "billing_test_finance_entries"),
         "billing-test.line" => ("billing_test_line", 8, "billing_test_finance_lines"),

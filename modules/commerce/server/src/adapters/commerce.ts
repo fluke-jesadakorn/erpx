@@ -43,7 +43,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeCommerceCommandCommit} from "./native-commerce-commit";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import {snapshotMoney,snapshotMoneyReversal} from '@erpx/finance-server/public/company-money';
@@ -801,7 +802,7 @@ function unit(db: SqlDatabase, actor?:WorkContext): CommerceUnit<SqlStatement> {
         }, arg3: string, arg4: string) => supplierBillInvoiceHandoff(db, arg0, arg1, arg2, arg3, arg4),
         assertControlledThaiTaxPaymentOwner: (arg0: WorkContext, arg1: string) => assertControlledThaiTaxPaymentOwner(db, arg0, arg1),
         replayCommand: (...args) => replayCommand(db, ...args),
-        executeCommand: (...args) => executeCommand(db, ...args),
+        executeCommand: (...args) => nativeCommerceCommandCommit(db, ...args),
         pages: (actor, query) => commercePages(db, actor, query)
     };
 }

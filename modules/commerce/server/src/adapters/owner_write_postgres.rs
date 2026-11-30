@@ -22,6 +22,7 @@ fn conflict() -> BusinessError {
 
 fn kind_sql(kind: &str) -> &'static str {
     match kind {
+        "command_receipt" => "SELECT 1 WHERE $1||$2||$3||$4||$5||$6||$7||$8<>''",
         "settings_initialize" => {
             "INSERT INTO commerce_settings\
             (company_id,chart_id,currency,receivable_account_id,payable_account_id,revenue_account_id,\
