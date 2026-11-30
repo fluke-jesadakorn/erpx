@@ -357,7 +357,7 @@ mod tests {
         )
         .await;
         assert_eq!(response.0, 200);
-        assert_eq!(response.1["version"], 1);
+        assert_eq!(response.1["data"]["version"], 1);
         assert_eq!(seen.lock().unwrap().as_slice(), &["grant-key-1".to_owned()]);
         let forbidden = http(
             addr,
