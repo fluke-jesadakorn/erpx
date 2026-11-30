@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23680,
+    "revision": 23699,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -13505,11 +13505,11 @@
         "resources": [
           "owner:crm"
         ],
-        "status": "ready_for_integration",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "213fccf859788ae3c32a44bb4068c5501a8aea9a",
-        "implementedCommit": "2a89e96dca12dc149ce44a577ee59b1efcd0c3be",
-        "lastPushedSha": "2a89e96dca12dc149ce44a577ee59b1efcd0c3be",
+        "baseSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "implementedCommit": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "lastPushedSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
         "checks": [
           {
             "command": "cargo check -p erpx-server-crm",
@@ -13563,11 +13563,31 @@
             "before": 24,
             "after": 23,
             "note": "leads records() folded into r46 select-body head"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "before": 24,
+            "after": 23,
+            "note": "Re-baselined at the current full SHA and module-first path."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "24->23 committed; remaining 23 SELECT tokens need composition/presenter wiring for 20 native read kinds",
+        "blocker": null,
+        "nextAction": "Integrated re-baselined slice at be50507a11b7; residual work remains under linked retire tasks.",
         "handoff": {
           "runId": "run-20261127-e",
           "agentId": "worker-crm",
@@ -13580,7 +13600,8 @@
         "registeredPackage": "erpx-server-crm",
         "plannedPackage": "erpx-server-crm",
         "scopeRefinementRequired": false,
-        "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell."
+        "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
+        "retireTaskId": "retire.crm"
       },
       {
         "id": "inventory.marketing",
@@ -116585,7 +116606,7 @@
         "owner": "benefits",
         "title": "Benefits workspace native read port with compatibility barrel (87->80)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -116602,9 +116623,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "implementedCommit": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "lastPushedSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -116629,11 +116650,31 @@
             "command": "vitest benefits native read + transport (48)",
             "result": "passed",
             "sourceSha": "9cd2a74ff"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "before": 87,
+            "after": 25,
+            "note": "Re-baselined at the current full SHA and module-first path."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Existing evidence uses a short source SHA and stale packages path; re-baseline at the current full SHA before integration.",
+        "blocker": null,
+        "nextAction": "Integrated re-baselined slice at be50507a11b7; residual work remains under linked retire tasks.",
         "handoff": {
           "runId": "run-20261130-g5g",
           "agentId": "opencode-lead",
@@ -116642,7 +116683,8 @@
           "reason": "released with work preserved",
           "nextAction": "Existing evidence uses a short source SHA and stale packages path; re-baseline at the current full SHA before integration."
         },
-        "scopeRefinementRequired": false
+        "scopeRefinementRequired": false,
+        "retireTaskId": "retire.benefits.ts-commands"
       },
       {
         "id": "retire.identity_access.gpo-consumer-cutover",
@@ -116925,7 +116967,7 @@
         "owner": "field_service",
         "title": "Wire Field final-root lock/witness into Customer 360 timeline",
         "kind": "integration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -116944,9 +116986,9 @@
           "resource:composition"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "implementedCommit": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "lastPushedSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-field_service/src/**/*.ts'",
@@ -116966,18 +117008,38 @@
             "command": "cargo test -p erpx-service --features existing-business,private-development-api --test customer_360_final_root_timeline_postgres (1)",
             "result": "passed",
             "sourceSha": "10392da33"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/field_service/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "before": 19,
+            "after": 0,
+            "note": "Re-baselined at the current full SHA and module-first path."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/field_service/*.test.ts",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "9 files / 208 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-field_service-server --lib",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "25 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim/composition released",
+        "blocker": null,
+        "nextAction": "Integrated re-baselined slice at be50507a11b7; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wZ01",
-          "at": "2026-11-23T20:38:49.581Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim/composition released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:22:22.578Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Re-baselined at current full SHA; ready for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -117997,7 +118059,7 @@
         "owner": "quality",
         "title": "Mount Quality WorkContext read + switch 4 internal consumers (123->121)",
         "kind": "integration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118027,9 +118089,9 @@
           "resource:composition"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "implementedCommit": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "lastPushedSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -118054,20 +118116,41 @@
             "command": "vitest quality/collaboration/runtime/work_projection (209) + scoped tsc",
             "result": "passed",
             "sourceSha": "254ada4e1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "before": 121,
+            "after": 1,
+            "note": "Re-baselined at the current full SHA and module-first path."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; composition freed",
+        "blocker": null,
+        "nextAction": "Integrated re-baselined slice at be50507a11b7; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wBXqua",
-          "at": "2026-11-23T23:27:48.392Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; composition freed"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:22:23.912Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Re-baselined at current full SHA; ready for integration."
         },
-        "scopeRefinementRequired": false
+        "scopeRefinementRequired": false,
+        "retireTaskId": "retire.quality.workspace-detail-ts"
       },
       {
         "id": "retire.billing.read-tail-followup-2",
@@ -171485,7 +171568,7 @@
         "owner": "finance",
         "title": "finance native tax register read plans",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171498,9 +171581,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "implementedCommit": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+        "lastPushedSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -171527,6 +171610,26 @@
             "command": "vitest finance native read plan (62) + tsc finance",
             "result": "passed",
             "sourceSha": "84426a1d0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "before": 2038,
+            "after": 1561,
+            "note": "Re-baselined at the current full SHA and module-first path."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/finance/*.test.ts",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "85 files / 1382 tests passed (untracked oracle WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "be50507a11b7d648c539f17fb9de9bd00f8ca70a",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [
@@ -171537,17 +171640,18 @@
             "removalCondition": "Native reads for full register jsonb aggregate, reconciliation rows, missing sources count, workspace/entry/source-version facts, plus owner guards."
           }
         ],
-        "blocker": "released with work preserved",
-        "nextAction": "Verified handoff evidence; ready for lead integration.",
+        "blocker": null,
+        "nextAction": "Integrated re-baselined slice at be50507a11b7; residual work remains under linked retire tasks.",
         "handoff": {
           "runId": "run-20261130-g5g",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T13:19:23.347Z",
-          "previousStatus": "integrating",
+          "at": "2026-11-30T13:22:25.251Z",
+          "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Verified handoff evidence; ready for lead integration."
+          "nextAction": "Re-baselined at current full SHA; ready for integration."
         },
-        "scopeRefinementRequired": false
+        "scopeRefinementRequired": false,
+        "retireTaskId": "retire.finance.period-close-ts"
       },
       {
         "id": "retire.runtime.read-tail-r12",
@@ -259034,20 +259138,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1718,
+      "migratedPackets": 1721,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 155,
+        "ready_for_integration": 153,
         "integrating": 0,
-        "migrated": 1718,
-        "blocked": 616,
+        "migrated": 1721,
+        "blocked": 615,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:19:23.352Z",
+    "updatedAt": "2026-11-30T13:22:26.877Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
