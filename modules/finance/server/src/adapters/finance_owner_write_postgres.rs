@@ -12,6 +12,7 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
+    asset_disposal_insert_statement, asset_event_insert_statement, asset_retire_statement,
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
     finance_collection_prepare_statement, finance_company_tool_set_statement,
     finance_group_entity_statement, finance_intercompany_claim_statement,
@@ -20,8 +21,11 @@ use erpx_collaboration_server::public::notification_statement::{
     finance_intercompany_status_statement, finance_intercompany_transaction_statement,
     finance_tax_identity_decide_statement, instrument_edition_insert_statement,
     instrument_run_insert_statement, thai_doc_change_insert_statement,
-    finance_tax_identity_supersede_statement, finance_tax_identity_upsert_statement,
-    hospitality_tax_doc_decide_statement, hospitality_tax_doc_record_statement,
+    finance_refund_notification_statement, finance_tax_identity_supersede_statement,
+    finance_tax_identity_upsert_statement, hospitality_tax_doc_decide_statement,
+    hospitality_tax_doc_record_statement, refund_instruction_export_statement,
+    refund_instruction_resolve_statement, refund_obligation_approve_statement,
+    refund_obligation_bump2_statement,
     calc_run_approve_statement, calc_run_insert_statement, statutory_package_approve_statement,
     statutory_package_export_statement, statutory_package_file_statement,
     statutory_package_insert_statement, statutory_package_supersede_statement,
@@ -102,6 +106,8 @@ async fn collaboration_statements(
     connection: &mut PgConnection,
     company: &CompanyId,
     kind: &str,
+    key: &str,
+    now: i64,
     values: &[Value],
 ) -> Result<Option<Vec<NotificationStatement>>, BusinessError> {
     if !kind.starts_with("collab_") {
@@ -197,6 +203,130 @@ async fn collaboration_statements(
                 )
                 .await,
             );
+        }
+        "collab_asset_cancel" => {
+            if count != 12 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_retire_statement(connection, company, &statement(&values[..3], None, None)?)
+                    .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[3..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_asset_disposal_prepare" => {
+            if count != 24 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_disposal_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..15], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[15..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_refund_approve" => {
+            if count != 7 {
+                return Err(unavailable());
+            }
+            built.push(
+                refund_obligation_approve_statement(
+                    connection,
+                    company,
+                    &statement(values, None, None)?,
+                )
+                .await,
+            );
+            let actor = values[3].as_str().ok_or_else(unavailable)?;
+            let refund = values[6].as_str().ok_or_else(unavailable)?;
+            built.push(
+                finance_refund_notification_statement(
+                    connection,
+                    company,
+                    refund,
+                    key,
+                    "Refund approved: prepare and verify bank instructions",
+                    actor,
+                    "treasury",
+                )
+                .await,
+            );
+        }
+        "collab_refund_exception" => {
+            if count != 7 {
+                return Err(unavailable());
+            }
+            built.push(
+                refund_instruction_resolve_statement(
+                    connection,
+                    company,
+                    &statement(&values[..5], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                refund_obligation_bump2_statement(
+                    connection,
+                    company,
+                    &statement(&values[5..], None, None)?,
+                )
+                .await,
+            );
+            let outcome = values[0].as_str().ok_or_else(unavailable)?;
+            let actor = values[2].as_str().ok_or_else(unavailable)?;
+            let refund = values[6].as_str().ok_or_else(unavailable)?;
+            built.push(
+                finance_refund_notification_statement(
+                    connection,
+                    company,
+                    refund,
+                    key,
+                    "Refund bank exception updated: review source evidence before retrying",
+                    actor,
+                    if outcome == "unknown" { "review" } else { "treasury" },
+                )
+                .await,
+            );
+        }
+        "collab_refund_export" => {
+            if count < 2 {
+                return Err(unavailable());
+            }
+            let hash = values[0].as_str().ok_or_else(unavailable)?;
+            let rows = values[1].as_u64().ok_or_else(unavailable)? as usize;
+            if rows > 1000 || count != 2 + rows {
+                return Err(unavailable());
+            }
+            for index in 0..rows {
+                let id = values[2 + index].as_str().ok_or_else(unavailable)?;
+                built.push(
+                    refund_instruction_export_statement(
+                        connection,
+                        company,
+                        &statement(
+                            &[
+                                Value::String(hash.to_owned()),
+                                Value::String(key.to_owned()),
+                                Value::from(now),
+                                Value::from(now),
+                                Value::String(id.to_owned()),
+                            ],
+                            None,
+                            None,
+                        )?,
+                    )
+                    .await,
+                );
+            }
         }
         "collab_instrument_edition_insert" => built.push(
             instrument_edition_insert_statement(connection, company, &statement(values, None, None)?)
@@ -558,7 +688,7 @@ impl OwnerWriteRepository for PgFinanceOwnerWriteRepository<'_> {
             }
             validate(kind, &values)?;
             let collaboration =
-                collaboration_statements(&mut *self.connection, &self.company, kind, &values)
+                collaboration_statements(&mut *self.connection, &self.company, kind, key, now, &values)
                     .await?;
             let statements = match collaboration {
                 Some(statements) => statements,

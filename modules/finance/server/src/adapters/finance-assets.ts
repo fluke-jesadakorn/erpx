@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
@@ -96,7 +97,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         },
         commitCancel: async ({ actor, input, key, id, asset, now, result }) => {
             const write = await database(actor);
-            return executeCommand(write, actor, key, "finance.asset.cancel", input, id, result.version, result, [...assetGuards(write, actor, key, asset), await nativeFinanceAssets(write, actor.companyId).assetRetire([result.version, now, id]), await event(write, actor, key, id, result.version, "cancelled", input, now)]);
+            return nativeFinanceCommit(write, actor, key, "finance.asset.cancel", input, id, result.version, result, 'collab_asset_cancel', [result.version, now, id, `asset-event-${key}`, id, actor.companyId, "cancelled", result.version, key, JSON.stringify(input), actor.userId, now], assetGuards(write, actor, key, asset));
         },
         commitActivate: async ({ actor, input, key, id, asset, next, now, result, journalId, decisionId, decisionHash }) => {
             const write = await database(actor);
@@ -110,7 +111,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         },
         commitPrepareDisposal: async ({ actor, input, key, id, asset, disposalId, amount, now, result, policy }) => {
             const write = await database(actor);
-            return executeCommand(write, actor, key, "finance.asset.disposal.prepare", input, disposalId, 1, result, [...assetGuards(write, actor, key, asset), await nativeFinanceAssets(write, actor.companyId).disposalInsert([disposalId, id, actor.companyId, asset.version, input.periodId, input.entryDate, amount, input.proceedsAccountId ?? null, input.gainAccountId, input.lossAccountId, input.evidenceRef, actor.userId, now, now, policy.hash]), await event(write, actor, key, id, asset.version, "disposal_prepared", { ...input, disposalId }, now)]);
+            return nativeFinanceCommit(write, actor, key, "finance.asset.disposal.prepare", input, disposalId, 1, result, 'collab_asset_disposal_prepare', [disposalId, id, actor.companyId, asset.version, input.periodId, input.entryDate, amount, input.proceedsAccountId ?? null, input.gainAccountId, input.lossAccountId, input.evidenceRef, actor.userId, now, now, policy.hash, `asset-event-${key}`, id, actor.companyId, "disposal_prepared", asset.version, key, JSON.stringify({ ...input, disposalId }), actor.userId, now], assetGuards(write, actor, key, asset));
         },
         commitDisposal: async ({ actor, id, action, input, key, operation, disposal, asset, journalId, secondaryJournalIds, now, result, decisionId, decisionHash }) => {
             const write = await database(actor), steps = decisionSteps;
