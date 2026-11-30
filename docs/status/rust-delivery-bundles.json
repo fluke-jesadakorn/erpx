@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24198,
+    "revision": 24208,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -154907,7 +154907,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154919,7 +154919,14 @@
         "resources": [
           "owner:commerce"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:45.975Z",
+          "heartbeatAt": "2026-11-30T13:43:45.975Z",
+          "expiresAt": "2026-11-30T14:13:45.975Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -154940,7 +154947,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261123-i",
@@ -166104,7 +166111,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166116,7 +166123,14 @@
         "resources": [
           "owner:commercial"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:46.311Z",
+          "heartbeatAt": "2026-11-30T13:43:46.311Z",
+          "expiresAt": "2026-11-30T14:13:46.311Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -166137,7 +166151,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/commercial/server/src/adapters/commercial-read-tail-r6-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261123-k",
@@ -201573,7 +201587,7 @@
         "owner": "sales",
         "title": "sales scope tuple family",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -201585,7 +201599,14 @@
         "resources": [
           "owner:sales"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:44.468Z",
+          "heartbeatAt": "2026-11-30T13:43:44.468Z",
+          "expiresAt": "2026-11-30T14:13:44.468Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -201606,7 +201627,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/sales/server/src/adapters/read-tail-r29-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261124-c",
@@ -205473,7 +205494,7 @@
         "owner": "billing",
         "title": "billing point-read head consolidation",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205485,7 +205506,14 @@
         "resources": [
           "owner:billing"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:44.754Z",
+          "heartbeatAt": "2026-11-30T13:43:44.754Z",
+          "expiresAt": "2026-11-30T14:13:44.754Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -205506,7 +205534,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/billing/server/src/adapters/billing-read-tail-r35-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261124-d",
@@ -208310,7 +208338,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208322,7 +208350,14 @@
         "resources": [
           "owner:crm"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:44.171Z",
+          "heartbeatAt": "2026-11-30T13:43:44.171Z",
+          "expiresAt": "2026-11-30T14:13:44.171Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -208343,7 +208378,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/crm/server/src/adapters/read-tail-r42-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261125-a",
@@ -208867,7 +208902,7 @@
         "owner": "agent",
         "title": "agent read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208879,7 +208914,14 @@
         "resources": [
           "owner:agent"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:45.012Z",
+          "heartbeatAt": "2026-11-30T13:43:45.012Z",
+          "expiresAt": "2026-11-30T14:13:45.012Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -208900,7 +208942,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/agent/server/src/adapters/read-tail-r25-source-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261125-a",
@@ -216372,7 +216414,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -216384,7 +216426,14 @@
         "resources": [
           "owner:pos"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:45.610Z",
+          "heartbeatAt": "2026-11-30T13:43:45.610Z",
+          "expiresAt": "2026-11-30T14:13:45.610Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
         "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
@@ -216399,7 +216448,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/pos/server/src/adapters/read-tail-r43-scope-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261125-d",
@@ -217730,7 +217779,7 @@
         "owner": "support",
         "title": "support read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -217742,7 +217791,14 @@
         "resources": [
           "owner:support"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:43:45.311Z",
+          "heartbeatAt": "2026-11-30T13:43:45.311Z",
+          "expiresAt": "2026-11-30T14:13:45.311Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
         "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
@@ -217757,7 +217813,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Residual round-specific SQL remains: modules/support/server/src/adapters/read-tail-r43-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
         "handoff": {
           "runId": "run-20261125-d",
@@ -261425,7 +261481,7 @@
       },
       {
         "id": "migrate.people-payroll.execute-command-cut",
-        "owner": "people-payroll",
+        "owner": "people_payroll",
         "title": "Cut People Payroll TS executeCommand sites",
         "goalId": "G4",
         "kind": "migration",
@@ -261442,11 +261498,11 @@
         "resources": [
           "lane:people-payroll-execute-command"
         ],
-        "status": "ready_for_integration",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "0bb7d92e2dbe724f53611e787210e744b9b77e15",
-        "implementedCommit": "8a10436911963b7b9da4e85785e5ccc59752a043",
-        "lastPushedSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
+        "baseSha": "63cae03a99ff971feb27925c89f1f7a06eb0f1d2",
+        "implementedCommit": "63cae03a99ff971feb27925c89f1f7a06eb0f1d2",
+        "lastPushedSha": "63cae03a99ff971feb27925c89f1f7a06eb0f1d2",
         "checks": [
           {
             "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
@@ -261557,10 +261613,30 @@
             "result": "passed",
             "before": 17,
             "after": 9
+          },
+          {
+            "command": "retirement:ts-writes people-payroll.execute-command-cut",
+            "result": "passed",
+            "sourceSha": "63cae03a99ff971feb27925c89f1f7a06eb0f1d2",
+            "before": 17,
+            "after": 0,
+            "note": "Current ts-execution KPI reports people-payroll executeCommand callFiles/callSites/importFiles all 0; global TOTAL is also 0."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/people_payroll/*.test.ts",
+            "result": "passed",
+            "sourceSha": "63cae03a99ff971feb27925c89f1f7a06eb0f1d2",
+            "note": "92 files / 884 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "63cae03a99ff971feb27925c89f1f7a06eb0f1d2",
+            "note": "268 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261130-g5g",
           "agentId": "opencode-lead",
@@ -261569,7 +261645,7 @@
           "reason": "released with work preserved",
           "nextAction": "Blocked on ledger owner namespace: task owner is people-payroll but retire coverage is retire.people_payroll; after=9 cannot bind. Lead must repair owner metadata before integration."
         },
-        "nextAction": "Blocked on ledger owner namespace: task owner is people-payroll but retire coverage is retire.people_payroll; after=9 cannot bind. Lead must repair owner metadata before integration."
+        "nextAction": "Integrated at current full SHA: people-payroll executeCommand KPI 17->0, owner TS/Rust suites green; no TS business writer remains."
       },
       {
         "id": "migrate.legal.execute-command-cut",
@@ -262644,20 +262720,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1855,
+      "migratedPackets": 1856,
       "statusCounts": {
         "pending": 10,
-        "in_progress": 0,
-        "ready_for_integration": 19,
+        "in_progress": 8,
+        "ready_for_integration": 18,
         "integrating": 0,
-        "migrated": 1855,
-        "blocked": 615,
+        "migrated": 1856,
+        "blocked": 607,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:43:20.647Z",
+    "updatedAt": "2026-11-30T13:45:29.678Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
