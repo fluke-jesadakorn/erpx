@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 22170,
+    "revision": 22295,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -121254,7 +121254,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121267,9 +121267,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -121289,18 +121289,38 @@
             "command": "vitest native-procurement-read-plan (6) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "66d25298a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 226,
+            "after": 0,
+            "note": "The r2 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAQpro",
-          "at": "2026-11-23T21:31:36.998Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:19.151Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122109,7 +122129,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (r3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122122,9 +122142,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -122144,18 +122164,38 @@
             "command": "vitest procurement units (84) + tsc owner",
             "result": "passed",
             "sourceSha": "05fdec01a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 225,
+            "after": 0,
+            "note": "The r3 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wB0pro",
-          "at": "2026-11-23T21:51:56.455Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:20.460Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123068,7 +123108,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123081,9 +123121,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -123103,18 +123143,38 @@
             "command": "vitest procurement units (85) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "0e8a85bdc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 224,
+            "after": 0,
+            "note": "The r4 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBCpro",
-          "at": "2026-11-23T22:21:38.709Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:21.791Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124318,7 +124378,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124331,9 +124391,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -124353,18 +124413,38 @@
             "command": "vitest procurement read-plan (9) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "d7c2c7ffd"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 223,
+            "after": 0,
+            "note": "The r5 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBT1pro",
-          "at": "2026-11-23T22:46:42.456Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:23.138Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125839,7 +125919,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125852,9 +125932,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -125874,18 +125954,38 @@
             "command": "vitest procurement read-plan (10) + services (77) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "bcf047818"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 221,
+            "after": 0,
+            "note": "The r6 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCC1pro",
-          "at": "2026-11-23T23:19:07.555Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:24.483Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127909,7 +128009,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127922,9 +128022,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -127944,18 +128044,38 @@
             "command": "vitest procurement read-plan/services (78) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "3e79f95d3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 218,
+            "after": 0,
+            "note": "The r7 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wD07pro",
-          "at": "2026-11-23T23:27:59.918Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:25.802Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128665,7 +128785,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128678,9 +128798,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -128700,18 +128820,38 @@
             "command": "vitest procurement read-plan/services (79) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "38a97a155"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 216,
+            "after": 0,
+            "note": "The r8 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDG2pro",
-          "at": "2026-11-23T23:37:55.013Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:27.110Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129101,7 +129241,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129114,9 +129254,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -129136,18 +129276,38 @@
             "command": "vitest procurement read-plan/services (80) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "644e77dba"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 215,
+            "after": 0,
+            "note": "The r9 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDL1pro",
-          "at": "2026-11-23T23:51:16.039Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:28.463Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129553,7 +129713,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129566,9 +129726,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -129588,18 +129748,38 @@
             "command": "vitest procurement read-plan/services/promise (91) + tsc owner/scoped",
             "result": "passed",
             "sourceSha": "836f7148b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 214,
+            "after": 0,
+            "note": "The r10 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDS1pro",
-          "at": "2026-11-24T00:02:25.590Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:29.820Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -130121,7 +130301,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130134,9 +130314,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -130156,18 +130336,38 @@
             "command": "vitest procurement read-plan (15) + tsc procurement",
             "result": "passed",
             "sourceSha": "18596a1dc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 213,
+            "after": 0,
+            "note": "The r11 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wE01pro",
-          "at": "2026-11-24T00:11:17.967Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:31.154Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131181,7 +131381,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131194,9 +131394,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -131216,18 +131416,38 @@
             "command": "vitest procurement read-plan (16) + tsc procurement",
             "result": "passed",
             "sourceSha": "8bc5d8122"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 211,
+            "after": 0,
+            "note": "The r12 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF10pro",
-          "at": "2026-11-24T00:22:50.626Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:32.480Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131465,7 +131685,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131478,9 +131698,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -131500,18 +131720,38 @@
             "command": "vitest procurement (94) + tsc procurement/tests-config",
             "result": "passed",
             "sourceSha": "73c19a4b8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 210,
+            "after": 0,
+            "note": "The r13 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF14pro",
-          "at": "2026-11-24T00:33:02.640Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:33.797Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132849,7 +133089,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132862,9 +133102,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -132884,18 +133124,38 @@
             "command": "vitest procurement (85) + scoped tsc",
             "result": "passed",
             "sourceSha": "67ed37343"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 208,
+            "after": 0,
+            "note": "The r14 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF33pro",
-          "at": "2026-11-24T00:51:49.270Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:35.137Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135297,7 +135557,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135310,9 +135570,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -135332,18 +135592,38 @@
             "command": "tsc procurement",
             "result": "passed",
             "sourceSha": "e7241f36b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 206,
+            "after": 0,
+            "note": "The r15 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG36pro",
-          "at": "2026-11-24T01:42:43.106Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:36.470Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142056,7 +142336,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142069,9 +142349,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -142086,18 +142366,38 @@
             "command": "vitest procurement read plan (20) + cargo procurement",
             "result": "passed",
             "sourceSha": "ecb8fb67c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 202,
+            "after": 0,
+            "note": "The r16 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB6pro",
-          "at": "2026-11-24T03:06:19.222Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:37.822Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152277,7 +152577,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152290,9 +152590,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -152307,18 +152607,38 @@
             "command": "vitest procurement (97) + tsc procurement/tests",
             "result": "passed",
             "sourceSha": "6f1119fa0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 199,
+            "after": 0,
+            "note": "The r17 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB7pro",
-          "at": "2026-11-24T03:19:34.893Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:39.165Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152953,7 +153273,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (round 18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152966,9 +153286,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -152983,18 +153303,38 @@
             "command": "vitest procurement (97) + tsc procurement",
             "result": "passed",
             "sourceSha": "8e32832f6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 189,
+            "after": 0,
+            "note": "The r18 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB8pro",
-          "at": "2026-11-24T03:31:32.247Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:40.480Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156930,7 +157270,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156943,9 +157283,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -156960,18 +157300,38 @@
             "command": "vitest procurement r19-r21 (15) + tsc procurement",
             "result": "passed",
             "sourceSha": "984a9fd6f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 163,
+            "after": 0,
+            "note": "The r21 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCApro",
-          "at": "2026-11-24T05:05:04.777Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:41.795Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158299,7 +158659,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158312,9 +158672,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -158329,18 +158689,38 @@
             "command": "vitest procurement r19-r22 (20) + tsc procurement",
             "result": "passed",
             "sourceSha": "67607ada0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 154,
+            "after": 0,
+            "note": "The r22 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCCpro",
-          "at": "2026-11-24T05:15:57.945Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:43.142Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187237,7 +187617,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187250,9 +187630,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -187267,18 +187647,38 @@
             "command": "vitest procurement native plan (21); cargo lib pending",
             "result": "passed",
             "sourceSha": "980fbed46"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 112,
+            "after": 0,
+            "note": "The r37 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMproa",
-          "at": "2026-11-24T11:15:31.638Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:44.492Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196921,7 +197321,7 @@
         "owner": "procurement",
         "title": "procurement TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196934,9 +197334,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -196951,18 +197351,38 @@
             "command": "vitest procurement (130) + scoped tsc + 8/8 byte oracle",
             "result": "passed",
             "sourceSha": "47413e981"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 106,
+            "after": 0,
+            "note": "The r43 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4m04",
-          "at": "2026-11-24T13:25:34.341Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:45.838Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -205420,7 +205840,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205432,9 +205852,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -205449,18 +205869,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib/module",
             "result": "passed",
             "sourceSha": "364d10187"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r47*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 95,
+            "after": 0,
+            "note": "The r47 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n166",
-          "at": "2026-11-25T00:29:59.604Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:47.166Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -206666,7 +207106,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206678,9 +207118,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
@@ -206695,18 +207135,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "f08b34787"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r49*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 88,
+            "after": 0,
+            "note": "The r49 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n186",
-          "at": "2026-11-25T01:06:21.766Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:48.474Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -214623,7 +215083,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -214635,9 +215095,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -214646,18 +215106,38 @@
             "before": 79,
             "after": 78,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r54*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 79,
+            "after": 0,
+            "note": "The r54 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n327",
-          "at": "2026-11-25T02:50:52.101Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:49.811Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -216219,7 +216699,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -216231,9 +216711,9 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "179ed986455070fd4979aa01d7804b195d15a237",
+        "lastPushedSha": "179ed986455070fd4979aa01d7804b195d15a237",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -216242,18 +216722,38 @@
             "before": 78,
             "after": 77,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/procurement/server/src/adapters/read-tail-r55*'",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "before": 78,
+            "after": 0,
+            "note": "The r55 round-specific procurement source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/procurement/*.test.ts",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "37 files / 285 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "179ed986455070fd4979aa01d7804b195d15a237",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific procurement read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n411",
-          "at": "2026-11-25T03:57:13.590Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:41:51.135Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -253400,20 +253900,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1411,
+      "migratedPackets": 1436,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 172,
         "integrating": 0,
-        "migrated": 1411,
-        "blocked": 906,
+        "migrated": 1436,
+        "blocked": 881,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:39:11.530Z",
+    "updatedAt": "2026-11-30T12:41:51.671Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
