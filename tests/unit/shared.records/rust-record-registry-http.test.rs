@@ -1,11 +1,11 @@
 //! Actual owner-local HTTP router tests for the native Records registry read.
+use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_records_server::public::record_registry_http::{
     RecordsRegistryHttpBackend, RecordsRegistryHttpCommand, RecordsRegistryHttpFuture,
     RecordsRegistryHttpRequest, RecordsRegistryHttpResponse, RecordsRegistryHttpTarget,
     records_registry_http_router,
 };
-use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
 
 struct Probe {
@@ -973,4 +973,73 @@ async fn actual_router_forwards_transition_with_origin_and_idempotency() {
         response["error"]["code"],
         "RECORDS_REGISTRY_REQUEST_INVALID"
     );
+}
+
+#[tokio::test]
+async fn actual_router_plans_an_allow_listed_read_without_calling_the_backend() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = records_registry_http_router(vec![target(
+        "acme.example.test",
+        "acme",
+        seen.clone(),
+        false,
+    )])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let _server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    let path = "/api/v1/holdings/acme/records/command-plan";
+    let (status, body, headers) = http(
+        addr,
+        post(
+            path,
+            "acme.example.test",
+            "https://acme.example.test",
+            "records:plan-1",
+            r#"{"kind":"records_rd_legal_request_source_image","values":["request","company"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body["data"]["statements"][0]["values"],
+        serde_json::json!(["request", "company"])
+    );
+    assert!(
+        body["data"]["statements"][0]["sql"]
+            .as_str()
+            .unwrap()
+            .starts_with("SELECT ")
+    );
+    assert!(headers.contains("cache-control: private, no-store"));
+    assert!(seen.lock().unwrap().is_empty());
+
+    let (status, body, _) = http(
+        addr,
+        post(
+            path,
+            "acme.example.test",
+            "https://acme.example.test",
+            "records:plan-2",
+            r#"{"kind":"records_rd_unknown","values":[]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 422);
+    assert_eq!(body["error"]["code"], "RECORDS_REGISTRY_REQUEST_INVALID");
+
+    let (status, _, _) = http(
+        addr,
+        post(
+            path,
+            "acme.example.test",
+            "https://acme.example.test",
+            "records:plan-3",
+            r#"{"kind":"records_rd_legal_request_source_image","values":["request"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 422);
 }

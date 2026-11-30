@@ -22,15 +22,16 @@ describe('Records request_ai_usage monthly count head cutover', () => {
     expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
-  test('both retained consumers keep the same fixed SQL and no inlined literal remains', () => {
+  test('the live agent consumer keeps the fixed SQL; the dead beta reader is retired', () => {
     expect(ai).not.toMatch(/SELECT /);
     expect(ai).toContain("projectionColumnHeadSql(\n  'count(*)::int count',");
     expect(ai).toContain("' WHERE company_id=? AND month=?',");
     const beta = read('modules/records/server/src/adapters/beta-management-sources.ts');
     const agent = read('modules/records/server/src/adapters/agent-ai-usage-projection.ts');
-    expect(beta).toContain('requestAiUsageMonthlyCountSql');
+    expect(beta).not.toContain('requestAiUsageMonthlyCountSql');
     expect(agent).toContain('requestAiUsageMonthlyCountSql');
     expect(beta).not.toMatch(/SELECT /);
+    expect(beta).not.toContain('.prepare(');
     expect(agent).not.toMatch(/SELECT /);
   });
 
