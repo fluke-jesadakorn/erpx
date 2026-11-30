@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17480,
+    "revision": 17483,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5d",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T08:06:03.480Z",
-      "heartbeatAt": "2026-11-30T08:07:09.171Z",
-      "expiresAt": "2026-11-30T08:37:09.171Z",
+      "heartbeatAt": "2026-11-30T08:14:36.563Z",
+      "expiresAt": "2026-11-30T08:44:36.563Z",
       "generation": 243,
       "tokenHash": "dd74f8466b55e1cf847bf752beb528d9bf02a6afcfd279e70620244037c1c72b"
     },
@@ -118241,7 +118241,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118253,7 +118253,14 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T08:11:22.522Z",
+          "heartbeatAt": "2026-11-30T08:14:36.563Z",
+          "expiresAt": "2026-11-30T08:44:36.563Z",
+          "generation": 243
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -118279,8 +118286,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "test",
         "handoff": {
           "runId": "run-20261123-g",
           "agentId": "wAAfin",
@@ -234588,16 +234595,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 180,
+        "ready_for_integration": 181,
         "integrating": 0,
         "migrated": 472,
-        "blocked": 1837,
+        "blocked": 1836,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 243,
-    "updatedAt": "2026-11-30T08:10:32.543Z",
+    "updatedAt": "2026-11-30T08:14:36.567Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
