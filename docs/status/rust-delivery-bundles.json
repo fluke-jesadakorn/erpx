@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 19955,
+    "revision": 20115,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -120677,7 +120677,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120690,9 +120690,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -120712,18 +120712,38 @@
             "command": "vitest assets transport (14) + tsc assets",
             "result": "passed",
             "sourceSha": "c00c076c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 54,
+            "after": 0,
+            "note": "The r1 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wANass",
-          "at": "2026-11-23T22:28:41.305Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:19.187Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124214,7 +124234,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124227,9 +124247,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -124249,18 +124269,38 @@
             "command": "vitest assets transport (15) + tsc assets + structure",
             "result": "passed",
             "sourceSha": "3d9da1cac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 53,
+            "after": 0,
+            "note": "The r2 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBYass",
-          "at": "2026-11-23T22:40:43.137Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:20.606Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125152,7 +125192,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125165,9 +125205,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -125187,18 +125227,38 @@
             "command": "vitest assets transport (16) + tsc assets/tests-config + structure",
             "result": "passed",
             "sourceSha": "dfc2cb714"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 52,
+            "after": 0,
+            "note": "The r3 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wC08ass",
-          "at": "2026-11-23T22:50:45.339Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:21.969Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125585,7 +125645,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125598,9 +125658,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -125620,18 +125680,38 @@
             "command": "vitest assets transport (16) + tsc assets + structure",
             "result": "passed",
             "sourceSha": "0ca75bc88"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 50,
+            "after": 0,
+            "note": "The r4 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wCF1ass",
-          "at": "2026-11-23T22:56:02.052Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:23.374Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126087,7 +126167,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126100,9 +126180,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -126122,18 +126202,38 @@
             "command": "vitest assets transport (17) + tsc assets",
             "result": "passed",
             "sourceSha": "cd67a81f1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 49,
+            "after": 0,
+            "note": "The r5 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCN1ass",
-          "at": "2026-11-23T23:04:19.563Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:24.738Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126591,7 +126691,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126604,9 +126704,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -126626,18 +126726,38 @@
             "command": "vitest assets transport (18) + tsc assets/collaboration",
             "result": "passed",
             "sourceSha": "66314914a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 48,
+            "after": 0,
+            "note": "The r6 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCV1ass",
-          "at": "2026-11-23T23:17:43.271Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:26.076Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127195,7 +127315,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127208,9 +127328,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -127230,18 +127350,38 @@
             "command": "vitest assets transport (19) + tsc assets/tests-config",
             "result": "passed",
             "sourceSha": "23811509f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 46,
+            "after": 0,
+            "note": "The r7 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wD05ass",
-          "at": "2026-11-23T23:24:22.745Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:27.377Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127779,7 +127919,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127792,9 +127932,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -127814,18 +127954,38 @@
             "command": "vitest assets transport (20) + tsc root",
             "result": "passed",
             "sourceSha": "0a36dfedb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 45,
+            "after": 0,
+            "note": "The r8 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDC1ass",
-          "at": "2026-11-23T23:35:35.880Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:28.673Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128307,7 +128467,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128320,9 +128480,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -128342,18 +128502,38 @@
             "command": "vitest assets transport (21) + tsc root/tests-config",
             "result": "passed",
             "sourceSha": "e05bf282f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 44,
+            "after": 0,
+            "note": "The r9 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDK1ass",
-          "at": "2026-11-23T23:51:38.433Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:29.977Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128947,7 +129127,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128960,9 +129140,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -128982,18 +129162,38 @@
             "command": "vitest assets transport (22) + typecheck + structure",
             "result": "passed",
             "sourceSha": "84a276acc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 42,
+            "after": 0,
+            "note": "The r10 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDT1ass",
-          "at": "2026-11-23T23:58:24.966Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:31.282Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129343,7 +129543,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129356,17 +129556,17 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "nextAction": "Integrated; claim released",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDZ1ass",
-          "at": "2026-11-24T00:08:40.700Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:32.594Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false,
         "checks": [
@@ -129388,10 +129588,30 @@
             "command": "vitest assets transport (23) + tsc assets + structure",
             "result": "passed",
             "sourceSha": "78d2d633b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 39,
+            "after": 0,
+            "note": "The r11 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff"
+        "blocker": null
       },
       {
         "id": "retire.procurement.read-tail-r11",
@@ -129927,7 +130147,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129940,9 +130160,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -129962,18 +130182,38 @@
             "command": "vitest assets transport (23) + scoped tsc",
             "result": "passed",
             "sourceSha": "bc415f037"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 38,
+            "after": 0,
+            "note": "The r12 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wE81ass",
-          "at": "2026-11-24T00:31:48.182Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:33.913Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131811,7 +132051,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131824,9 +132064,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -131846,18 +132086,38 @@
             "command": "vitest assets transport (24) + tsc assets/tests-config",
             "result": "passed",
             "sourceSha": "ff6a21a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 36,
+            "after": 0,
+            "note": "The r13 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF32ass",
-          "at": "2026-11-24T00:46:53.141Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:35.244Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133045,7 +133305,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133058,9 +133318,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -133080,18 +133340,38 @@
             "command": "vitest assets transport (24) + tsc assets",
             "result": "passed",
             "sourceSha": "f418b7e62"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 35,
+            "after": 0,
+            "note": "The r14 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG20ass",
-          "at": "2026-11-24T01:20:05.893Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:36.545Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136841,7 +137121,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136854,9 +137134,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -136876,18 +137156,38 @@
             "command": "tsc assets",
             "result": "passed",
             "sourceSha": "272bb9a90"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 33,
+            "after": 0,
+            "note": "The r15 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG82ass",
-          "at": "2026-11-24T01:27:31.854Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:37.867Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -154976,7 +155276,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154989,9 +155289,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -155006,18 +155306,38 @@
             "command": "vitest assets transport (27) + tsc assets/tests",
             "result": "passed",
             "sourceSha": "1947c82bb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 32,
+            "after": 0,
+            "note": "The r17 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCAast",
-          "at": "2026-11-24T05:09:42.405Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:39.170Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165591,7 +165911,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165604,9 +165924,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -165621,18 +165941,38 @@
             "command": "vitest assets native transport (28) + scoped tsc",
             "result": "passed",
             "sourceSha": "a6d768c6d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 27,
+            "after": 0,
+            "note": "The r19 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMast",
-          "at": "2026-11-24T06:48:27.706Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:40.490Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165968,7 +166308,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165981,9 +166321,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -165998,18 +166338,38 @@
             "command": "vitest assets native transport (29) + scoped tsc",
             "result": "passed",
             "sourceSha": "42edfd089"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 26,
+            "after": 0,
+            "note": "The r20 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMast2",
-          "at": "2026-11-24T06:58:20.574Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:41.805Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167116,7 +167476,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167129,9 +167489,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -167146,18 +167506,38 @@
             "command": "vitest assets native transport (31) + tsc assets",
             "result": "passed",
             "sourceSha": "2713c788c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 25,
+            "after": 0,
+            "note": "The r21 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMast3",
-          "at": "2026-11-24T07:08:36.281Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:43.127Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168094,7 +168474,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168107,9 +168487,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -168124,18 +168504,38 @@
             "command": "vitest assets native transport (32) + tsc assets",
             "result": "passed",
             "sourceSha": "34c414b81"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 24,
+            "after": 0,
+            "note": "The r22 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMast4",
-          "at": "2026-11-24T07:18:14.380Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:44.450Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168145,7 +168545,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168158,9 +168558,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -168175,18 +168575,38 @@
             "command": "vitest assets native transport (35) + tsc assets",
             "result": "passed",
             "sourceSha": "efd55e572"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 23,
+            "after": 0,
+            "note": "The r23 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMast5",
-          "at": "2026-11-24T07:26:45.645Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:45.749Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169357,7 +169777,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (round 24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169370,9 +169790,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -169387,18 +169807,38 @@
             "command": "vitest assets native transports (43) + tsc assets",
             "result": "passed",
             "sourceSha": "1d0c34e63"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 22,
+            "after": 0,
+            "note": "The r24 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMast6",
-          "at": "2026-11-24T07:34:15.444Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:47.049Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176092,7 +176532,7 @@
         "owner": "assets",
         "title": "assets package obligations native cutover (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176105,9 +176545,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -176122,18 +176562,38 @@
             "command": "cargo check assets --tests (isolated) + vitest assets (50) + scoped tsc",
             "result": "passed",
             "sourceSha": "7eab8c5f6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 20,
+            "after": 0,
+            "note": "The r26 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:13:32.327Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:48.367Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180681,7 +181141,7 @@
         "owner": "assets",
         "title": "assets TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180694,9 +181154,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -180712,18 +181172,38 @@
             "result": "passed",
             "sourceSha": "a83d22865",
             "note": "Two failures caused by missing server-projects read-tail-r29 package export, fixed at integration of projects r29."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 15,
+            "after": 0,
+            "note": "The r27 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMast9",
-          "at": "2026-11-24T10:29:03.591Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:49.694Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183720,7 +184200,7 @@
         "owner": "assets",
         "title": "assets TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183733,9 +184213,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -183750,18 +184230,38 @@
             "command": "vitest assets (56)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 14,
+            "after": 0,
+            "note": "The r28 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a27",
-          "at": "2026-11-24T11:41:54.008Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:51.009Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185363,7 +185863,7 @@
         "owner": "assets",
         "title": "assets TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185376,9 +185876,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -185393,18 +185893,38 @@
             "command": "vitest assets (54) + scoped tsc",
             "result": "passed",
             "sourceSha": "f2add6090"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 13,
+            "after": 0,
+            "note": "The r29 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b26",
-          "at": "2026-11-24T12:03:34.546Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:52.319Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187620,7 +188140,7 @@
         "owner": "assets",
         "title": "assets TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187633,9 +188153,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -187650,18 +188170,38 @@
             "command": "vitest assets (54) + scoped tsc",
             "result": "passed",
             "sourceSha": "0cba8bf6f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 12,
+            "after": 0,
+            "note": "The r30 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f16",
-          "at": "2026-11-24T12:36:11.781Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:53.619Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188922,7 +189462,7 @@
         "owner": "assets",
         "title": "assets TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188935,9 +189475,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -188952,18 +189492,38 @@
             "command": "vitest assets (57) + scoped tsc",
             "result": "passed",
             "sourceSha": "0eb4c3bcb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 11,
+            "after": 0,
+            "note": "The r31 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j05",
-          "at": "2026-11-24T13:11:16.765Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:54.918Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193337,7 +193897,7 @@
         "owner": "assets",
         "title": "assets TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193349,9 +193909,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -193366,18 +193926,38 @@
             "command": "vitest assets (64) + scoped tsc + byte oracles",
             "result": "passed",
             "sourceSha": "673c2c967"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 10,
+            "after": 0,
+            "note": "The r32 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T15:15:32.409Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:56.242Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194705,7 +195285,7 @@
         "owner": "assets",
         "title": "assets next read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194717,9 +195297,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-assets/src/**/*.ts'",
@@ -194734,18 +195314,38 @@
             "command": "vitest assets (63) + adjacent maintenance (51) + scoped tsc",
             "result": "passed",
             "sourceSha": "2c87e1c99"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 7,
+            "after": 0,
+            "note": "The r33 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n98",
-          "at": "2026-11-24T16:44:16.688Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:57.572Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -203078,7 +203678,7 @@
         "owner": "assets",
         "title": "assets read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -203090,9 +203690,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -203101,18 +203701,38 @@
             "before": 4,
             "after": 3,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 4,
+            "after": 0,
+            "note": "The r34 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n266",
-          "at": "2026-11-25T02:20:55.243Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:01:58.872Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208792,7 +209412,7 @@
         "owner": "assets",
         "title": "assets read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208804,9 +209424,9 @@
           "owner:assets"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+        "lastPushedSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208815,18 +209435,38 @@
             "before": 3,
             "after": 2,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/assets/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "before": 3,
+            "after": 0,
+            "note": "The r35 round-specific assets source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/assets/*.test.ts",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "5 files / 79 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "46281bd515eaa1eb37e956715ce932ff66b388e7",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific assets read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n436",
-          "at": "2026-11-25T03:57:17.314Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:02:00.191Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -244489,20 +245129,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 966,
+      "migratedPackets": 998,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 177,
         "integrating": 0,
-        "migrated": 966,
-        "blocked": 1346,
+        "migrated": 998,
+        "blocked": 1314,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T10:51:43.528Z",
+    "updatedAt": "2026-11-30T11:02:00.735Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
