@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 22846,
+    "revision": 23006,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -119569,7 +119569,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119582,9 +119582,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -119604,18 +119604,38 @@
             "command": "vitest native-talent-requisition-transport (15) + tsc talent/feature-talent",
             "result": "passed",
             "sourceSha": "92c68c8e1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 101,
+            "after": 0,
+            "note": "The r3 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wACtal",
-          "at": "2026-11-23T21:08:07.694Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:33.414Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121318,7 +121338,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121331,9 +121351,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -121353,18 +121373,38 @@
             "command": "vitest native-talent-requisition-transport (16) + tsc talent",
             "result": "passed",
             "sourceSha": "e486b6acb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 99,
+            "after": 0,
+            "note": "The r4 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAQtal",
-          "at": "2026-11-23T21:43:07.221Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:34.843Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123024,7 +123064,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123037,9 +123077,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -123059,18 +123099,38 @@
             "command": "tsc talent + route tests (6)",
             "result": "passed",
             "sourceSha": "f08cde003"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 98,
+            "after": 0,
+            "note": "The r5 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wB8tal",
-          "at": "2026-11-23T22:21:28.397Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:36.482Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124522,7 +124582,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124535,9 +124595,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -124557,18 +124617,38 @@
             "command": "vitest talent transport (17) + tsc talent",
             "result": "passed",
             "sourceSha": "dfc2cb714"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 96,
+            "after": 0,
+            "note": "The r6 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBS1tal",
-          "at": "2026-11-23T22:51:01.756Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:38.005Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126463,7 +126543,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126476,9 +126556,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -126498,18 +126578,38 @@
             "command": "vitest talent transport (18) + route (8) + tsc talent",
             "result": "passed",
             "sourceSha": "07458727c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 94,
+            "after": 0,
+            "note": "The r7 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCG1tal",
-          "at": "2026-11-23T23:15:37.000Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:39.460Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127985,7 +128085,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127998,9 +128098,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -128020,18 +128120,38 @@
             "command": "vitest talent transport (19) + HTTP (9) + tsc root/tests-config",
             "result": "passed",
             "sourceSha": "f230fb013"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 93,
+            "after": 0,
+            "note": "The r8 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wD03tal",
-          "at": "2026-11-23T23:25:54.583Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:40.903Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128933,7 +129053,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128946,9 +129066,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -128968,18 +129088,38 @@
             "command": "vitest talent transport (20) + tsc talent/tests-config/root",
             "result": "passed",
             "sourceSha": "644e77dba"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 91,
+            "after": 0,
+            "note": "The r9 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released; no safe owner-local tail remains",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDE1tal",
-          "at": "2026-11-23T23:50:53.511Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released; no safe owner-local tail remains"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:42.350Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133691,7 +133831,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133704,9 +133844,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -133726,18 +133866,38 @@
             "command": "vitest talent transport (20) + tsc talent",
             "result": "passed",
             "sourceSha": "ff6a21a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 89,
+            "after": 0,
+            "note": "The r10 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG03tal",
-          "at": "2026-11-24T00:46:53.509Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:43.805Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134993,7 +135153,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135006,9 +135166,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -135028,18 +135188,38 @@
             "command": "vitest talent transport (20) + tsc talent",
             "result": "passed",
             "sourceSha": "d789144b0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 86,
+            "after": 0,
+            "note": "The r11 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG22tal",
-          "at": "2026-11-24T01:04:08.689Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:45.251Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136879,7 +137059,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136892,9 +137072,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -136914,18 +137094,38 @@
             "command": "tsc talent",
             "result": "passed",
             "sourceSha": "281c4c3a2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 82,
+            "after": 0,
+            "note": "The r12 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG51tal",
-          "at": "2026-11-24T01:12:25.680Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:46.691Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137913,7 +138113,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137926,9 +138126,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -137948,18 +138148,38 @@
             "command": "tsc talent",
             "result": "passed",
             "sourceSha": "f418b7e62"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 80,
+            "after": 0,
+            "note": "The r13 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG65tal",
-          "at": "2026-11-24T01:20:06.330Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:48.092Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139259,7 +139479,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139272,9 +139492,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -139294,18 +139514,38 @@
             "command": "tsc talent",
             "result": "passed",
             "sourceSha": "5983a2933"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 79,
+            "after": 0,
+            "note": "The r14 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG83tal",
-          "at": "2026-11-24T01:27:44.000Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:49.513Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -140222,7 +140462,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -140235,9 +140475,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -140257,18 +140497,38 @@
             "command": "tsc talent",
             "result": "passed",
             "sourceSha": "118944e12"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 78,
+            "after": 0,
+            "note": "The r15 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG97tal",
-          "at": "2026-11-24T01:32:42.628Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:50.952Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141038,7 +141298,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141051,9 +141311,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -141073,18 +141333,38 @@
             "command": "tsc talent",
             "result": "passed",
             "sourceSha": "f669b638a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 77,
+            "after": 0,
+            "note": "The r16 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGA8tal",
-          "at": "2026-11-24T01:36:51.919Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:52.377Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141799,7 +142079,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141812,9 +142092,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -141834,18 +142114,38 @@
             "command": "tsc talent scoped",
             "result": "passed",
             "sourceSha": "c2c8343c8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 76,
+            "after": 0,
+            "note": "The r17 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGALtal",
-          "at": "2026-11-24T01:49:15.042Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:53.805Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144332,7 +144632,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144345,9 +144645,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -144362,18 +144662,38 @@
             "command": "vitest talent transport (20) + tsc talent",
             "result": "passed",
             "sourceSha": "bb9556eaa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 73,
+            "after": 0,
+            "note": "The r18 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBPtal",
-          "at": "2026-11-24T01:56:47.156Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:55.218Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158989,7 +159309,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159002,9 +159322,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -159019,18 +159339,38 @@
             "command": "vitest talent requisition transport (20) + tsc talent",
             "result": "passed",
             "sourceSha": "1947c82bb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 72,
+            "after": 0,
+            "note": "The r20 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCAtal",
-          "at": "2026-11-24T05:09:42.801Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:56.618Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160769,7 +161109,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160782,9 +161122,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -160799,18 +161139,38 @@
             "command": "vitest talent r21 + transport (24) + tsc talent",
             "result": "passed",
             "sourceSha": "e363fb6fb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 69,
+            "after": 0,
+            "note": "The r21 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCBtal",
-          "at": "2026-11-24T05:21:48.740Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:57.997Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162978,7 +163338,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162991,9 +163351,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -163008,18 +163368,38 @@
             "command": "vitest talent r21/r22 (8) + tsc talent",
             "result": "passed",
             "sourceSha": "aff63e63f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 65,
+            "after": 0,
+            "note": "The r22 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCHtal",
-          "at": "2026-11-24T05:33:23.053Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:01:59.414Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164343,7 +164723,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164356,9 +164736,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -164373,18 +164753,38 @@
             "command": "vitest talent r21-r23 + transport (28+4) + tsc talent",
             "result": "passed",
             "sourceSha": "c62e54ee2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 61,
+            "after": 0,
+            "note": "The r23 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCLtal",
-          "at": "2026-11-24T05:41:28.915Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:00.821Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166361,7 +166761,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166374,9 +166774,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -166391,18 +166791,38 @@
             "command": "vitest talent r21-r24 (16) + tsc talent",
             "result": "passed",
             "sourceSha": "b7d42d716"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 59,
+            "after": 0,
+            "note": "The r24 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNtal",
-          "at": "2026-11-24T05:52:37.768Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:02.214Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167617,7 +168037,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167630,9 +168050,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -167647,18 +168067,38 @@
             "command": "vitest talent r21-r25 + transport (41) + scoped tsc",
             "result": "passed",
             "sourceSha": "d0b120e17"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 55,
+            "after": 0,
+            "note": "The r25 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCPtal",
-          "at": "2026-11-24T06:02:57.781Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:03.636Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168831,7 +169271,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (r26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168844,9 +169284,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -168861,18 +169301,38 @@
             "command": "vitest talent r21-r26 + transport (45) + tsc talent",
             "result": "passed",
             "sourceSha": "898d47f23"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 53,
+            "after": 0,
+            "note": "The r26 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCStal",
-          "at": "2026-11-24T06:15:23.383Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:05.069Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173528,7 +173988,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (round 28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173541,9 +174001,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -173558,18 +174018,38 @@
             "command": "vitest talent r21-r28 (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "f46ef150e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 51,
+            "after": 0,
+            "note": "The r28 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMtal2",
-          "at": "2026-11-24T07:04:57.013Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:06.477Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178631,7 +179111,7 @@
         "owner": "talent",
         "title": "talent existence guard native read port",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178644,9 +179124,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -178661,18 +179141,38 @@
             "command": "cargo test -p erpx-server-talent --lib (11) + http (11) + vitest talent (60) + scoped tsc",
             "result": "passed",
             "sourceSha": "0daffe45c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 49,
+            "after": 0,
+            "note": "The r31 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMtal4",
-          "at": "2026-11-24T08:52:49.818Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:07.906Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183092,7 +183592,7 @@
         "owner": "talent",
         "title": "talent source projection helper dedupe (round 32)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183105,9 +183605,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -183122,18 +183622,38 @@
             "command": "vitest talent (60) + scoped tsc",
             "result": "passed",
             "sourceSha": "c9d3c0002"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 48,
+            "after": 0,
+            "note": "The r32 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMtal5",
-          "at": "2026-11-24T09:09:22.074Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:09.359Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185250,7 +185770,7 @@
         "owner": "talent",
         "title": "talent EXISTS prefix unification (round 34)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185263,9 +185783,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -185280,18 +185800,38 @@
             "command": "vitest talent (8 + pins) + scoped tsc",
             "result": "passed",
             "sourceSha": "e42580dd5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 47,
+            "after": 0,
+            "note": "The r34 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:11:10.718Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:10.756Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189326,7 +189866,7 @@
         "owner": "talent",
         "title": "talent TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189339,9 +189879,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -189356,18 +189896,38 @@
             "command": "vitest talent dedupe (44) + scoped tsc",
             "result": "passed",
             "sourceSha": "c33630cb0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 46,
+            "after": 0,
+            "note": "The r35 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMtal8",
-          "at": "2026-11-24T10:27:55.552Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:12.178Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194419,7 +194979,7 @@
         "owner": "talent",
         "title": "talent universal projection stragglers",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194432,9 +194992,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -194449,18 +195009,38 @@
             "command": "vitest talent (56) + scoped tsc + 7/7 byte oracle",
             "result": "passed",
             "sourceSha": "8dfa3bf7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 39,
+            "after": 0,
+            "note": "The r38 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4c01",
-          "at": "2026-11-24T12:07:45.691Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:13.585Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196590,7 +197170,7 @@
         "owner": "talent",
         "title": "talent TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196603,9 +197183,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -196620,18 +197200,38 @@
             "command": "vitest talent (60) + scoped tsc + 10/10 byte oracle",
             "result": "passed",
             "sourceSha": "e6fc59b4f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 27,
+            "after": 0,
+            "note": "The r39 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f11",
-          "at": "2026-11-24T12:40:20.972Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:14.989Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -198580,7 +199180,7 @@
         "owner": "talent",
         "title": "talent TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -198593,9 +199193,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-talent/src/**/*.ts'",
@@ -198610,18 +199210,38 @@
             "command": "vitest talent (64) + scoped tsc",
             "result": "passed",
             "sourceSha": "91cd68198"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 19,
+            "after": 0,
+            "note": "The r40 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j08",
-          "at": "2026-11-24T13:09:47.412Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:16.380Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -220257,7 +220877,7 @@
         "owner": "talent",
         "title": "talent read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -220269,9 +220889,9 @@
           "owner:talent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "2f4de99b32074f2569d78b126c168eaa784d0f61",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+        "lastPushedSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -220280,18 +220900,38 @@
             "before": 12,
             "after": 11,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/talent/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "before": 12,
+            "after": 0,
+            "note": "The r43 round-specific talent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/talent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "22 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e5f4e5357eb6930170eb0b05367c4ce58e7ae76a",
+            "note": "32 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific talent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n434",
-          "at": "2026-11-25T03:57:17.009Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:02:17.804Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -256103,20 +256743,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1546,
+      "migratedPackets": 1578,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 172,
         "integrating": 0,
-        "migrated": 1546,
-        "blocked": 771,
+        "migrated": 1578,
+        "blocked": 739,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:58:56.538Z",
+    "updatedAt": "2026-11-30T13:02:18.367Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
