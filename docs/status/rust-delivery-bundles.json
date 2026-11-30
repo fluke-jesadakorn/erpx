@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24232,
+    "revision": 24264,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261130-g5g",
+      "runId": "run-20261130-g5h",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-30T12:11:17.148Z",
-      "heartbeatAt": "2026-11-30T14:05:18.167Z",
-      "expiresAt": "2026-11-30T14:35:18.167Z",
-      "generation": 246,
-      "tokenHash": "3562003c0767689528200b61b18798575a5aa771240e8dd89a7caa05c3db4a68"
+      "startedAt": "2026-11-30T14:37:07.280Z",
+      "heartbeatAt": "2026-11-30T14:37:07.280Z",
+      "expiresAt": "2026-11-30T15:07:07.280Z",
+      "generation": 247,
+      "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -20566,25 +20566,24 @@
           "ports.trade"
         ],
         "allowedPaths": [
-          "packages/server-commercial/src/**",
-          "packages/server-commercial/Cargo.toml",
-          "tests/unit/commercial/**",
-          "tests/integration/commercial/**",
+          "modules/commercial/server/src",
+          "tests/unit/commercial",
+          "tests/integration/commercial",
           "tests/catalogue/suite-manifest.json"
         ],
         "resources": [
           "owner:commercial"
         ],
-        "status": "blocked",
-        "nextAction": "Worker source review at be30e2e27; runtime gates not rerun. Prove native transaction and remove TS boundary writer only after caller and oracle cutover.",
+        "status": "migrated",
+        "nextAction": "Integrated native Commercial PurchaseCommandBoundary owner at current full SHA; PostgreSQL 10/10, Rust 41/41, TS 248/248. Lead route cutover remains in retire.commercial.purchase-command-boundary.",
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-commercial",
         "plannedPackage": "erpx-server-commercial",
         "scopeRefinementRequired": false,
         "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
-        "baseSha": "dbb5267714fb222c1665428fc0b7c9aec613e926",
-        "implementedCommit": "b2958ea9f51b44e4aecb1213a47c184cf9fd3350",
-        "lastPushedSha": "b2958ea9f51b44e4aecb1213a47c184cf9fd3350",
+        "baseSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+        "implementedCommit": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+        "lastPushedSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
         "checks": [
           {
             "command": "cargo check -p erpx-server-commercial --locked",
@@ -20637,18 +20636,44 @@
             "sourceSha": "dbb5267714fb222c1665428fc0b7c9aec613e926",
             "before": 48,
             "after": 47
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --test purchase_command_boundary_postgres",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "10/10 PostgreSQL boundary tests passed at current HEAD."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "41 Rust lib tests passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "before": 48,
+            "after": 9,
+            "note": "Current module-first cumulative Commercial SELECT KPI; native boundary owner implementation is verified. TS route retirement remains in retire.commercial.purchase-command-boundary."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "retireTaskId": "retire.commercial.purchase-boundary",
         "handoff": {
-          "runId": "run-20261123-codex",
-          "agentId": "hy4-commercial",
-          "at": "2026-11-23T15:54:36.053Z",
-          "previousStatus": "integrating",
-          "reason": "handoff",
-          "nextAction": "Worker source review at be30e2e27; runtime gates not rerun. Prove native transaction and remove TS boundary writer only after caller and oracle cutover."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:29:23.186Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Current PostgreSQL/Rust/TS evidence green; ready for integration."
         },
         "deliverables": [
           "Native reusable purchase-command-boundary API in packages/server-commercial.",
@@ -52979,14 +53004,14 @@
         "workflowIds": [],
         "workstream": "S16",
         "kind": "migration",
-        "title": "Close the remaining 29-owner TypeScript read tail (2392 SELECT statements)",
-        "scope": "G4 read-tail aggregate for the owners below 300 SELECT statements. Measured inventory at commit-time source: procurement:182, crm:164, operations:143, projects:141, manufacturing:122, billing:119, support:118, work_projection:103, quality:99, marketing:94, workflow:93, talent:92, learning:88, customer_authority:81, sales:77, agent:72, benefits:71, runtime:66, ecommerce:64, platform_administration:61, planning:56, maintenance:53, records:51, commercial:46, assets:39, brand:30, manage_erpx:28, customer_360:21, field_service:18. Total 2392 statements. Each read must move to its native owner port, or be retained with an explicit removalTaskId and removalCondition. Expiry: this task must be closed or re-split before integration.final.",
+        "title": "Keep G4 blocked until TypeScript SQL execution reaches zero",
+        "scope": "Strict G4 gate for remaining TypeScript SQL execution. The former 2392-SELECT literal inventory is superseded by the AST call-site audit covering prepare/query/execute/assertion and indirect SQL renderers. This task owns the audit tooling and registered fixture tests; owner implementation and deletion remain in the individual retire.* tasks. It stays blocked while reachable TypeScript SQL execution remains and must be closed or re-split before integration.final.",
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
-          "modules",
-          "tests",
-          "scripts/testing"
+          "scripts/testing/ts-sql-execution-audit.ts",
+          "tests/unit/shared.testing/ts-sql-execution-audit.test.ts",
+          "tests/catalogue/suite-manifest.json"
         ],
         "resources": [
           "shared-integration"
@@ -52996,17 +53021,26 @@
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
-        "checks": [],
+        "checks": [
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "6b17e817a5f2d02d694f3bae1c4fae6eb0d6edd4",
+            "before": 1768,
+            "after": 4371,
+            "note": "Expanded AST coverage now follows indirect SQL renderers, checks assertion SQL arguments, and includes prepare/query/execute call sites. 4371 static execution sites across 1054 server files remain; reachability requires entrypoint analysis. The increase is audit coverage, not new SQL."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Audit found JSON-backed SQL contracts still rendered and executed by TypeScript database.prepare/assertion callers. Literal relocation is not native execution. Inventory these call chains, migrate them to real Rust owner reads/commands, and keep the aggregate blocked until no reachable TS SQL execution remains.",
+        "nextAction": "Strict audit failed at 6b17e817a: 4371 static TypeScript SQL execution sites across 1054 server files after expanding AST coverage to indirect renderers, assertion SQL arguments and prepare/query/execute. Keep G4 blocked; triage reachability and migrate real owner execution/delete replaced TS in individual retire tasks. See scripts/testing/ts-sql-execution-audit.ts and .scratch/dev/rust-migration/ts-sql-execution-audit-current.txt.",
         "handoff": {
-          "runId": "run-20261123-codex",
-          "agentId": "hy4-refill-audit",
-          "at": "2026-11-23T16:04:37.093Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:48:24.656Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Audit at a741f2319 identified Files wave1b attachment/job, Finance journal-draft, and Manufacturing lot authority candidates. Verify live entrypoint and refine exact owner-specific files before dispatch; Manufacturing lot test already passed 13/13."
+          "nextAction": "Strict audit failed at 6b17e817a: 4371 static TypeScript SQL execution sites across 1054 server files after expanding AST coverage to indirect renderers, assertion SQL arguments and prepare/query/execute. Keep G4 blocked; triage reachability and migrate real owner execution/delete replaced TS in individual retire tasks. See scripts/testing/ts-sql-execution-audit.ts and .scratch/dev/rust-migration/ts-sql-execution-audit-current.txt."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -114018,28 +114052,21 @@
           "commercial.package-entitlement"
         ],
         "allowedPaths": [
-          "packages/server-commercial/src/adapters/purchase_command_boundary.rs",
-          "packages/server-commercial/src/adapters/postgres_purchase_after.rs",
-          "packages/server-commercial/src/adapters/purchased_capability_sql.rs",
-          "packages/server-commercial/src/public/purchase_command_boundary.rs",
-          "packages/server-commercial/Cargo.toml",
-          "packages/server-commercial/src/adapters/purchase-command-boundary.ts",
-          "packages/server-commercial/src/adapters/purchased-capability-sql.ts",
-          "packages/server-commercial/src/public/purchase-command-boundary.ts",
-          "packages/feature-admin/src/routes/api/v1/platform/commercial/[[...path]]/route.ts",
+          "modules/commercial/server/src/adapters/purchase-command-boundary.ts",
+          "modules/commercial/server/src/adapters/purchased-capability-sql.ts",
+          "modules/commercial/server/src/public/purchase-command-boundary.ts",
+          "platform/composition/src/commercial.rs",
+          "modules/feature-admin/src/routes/api/v1/platform/commercial/[[...path]]/route.ts",
           "apps/admin/src/app/api/v1/platform/commercial/[[...path]]/route.ts",
-          "src/composition/src/commercial.rs",
-          "tests/unit/commercial/rust-purchase-command-boundary.test.rs",
-          "tests/unit/commercial/rust-purchase-shadow-projection.test.rs",
-          "tests/integration/commercial/rust-purchase-command-boundary-postgres.test.rs",
+          "tests/unit/commercial",
+          "tests/integration/commercial",
           "tests/catalogue/suite-manifest.json"
         ],
         "resources": [
-          "owner:commercial",
-          "resource:composition"
+          "owner:commercial"
         ],
-        "status": "pending",
-        "nextAction": "Lead: add this task, then mount native PurchaseCommandBoundary::begin/complete in src/composition/src/commercial.rs, switch the two commercial platform routes to the native payload, delete the remaining TS before/after arrays, and close with the retirement check below. Do not mark accepted.",
+        "status": "blocked",
+        "nextAction": "Blocked on caller-unit native execution: PurchaseCommandBoundary begin/complete pin the current PgConnection/xact identity, so separate HTTP calls or SQL-text plans cannot preserve the unit. About 40 cross-owner callers still use the TS before/after arrays; actual Admin authority lives in products/admin/ui/provider-commercial.ts outside the old allowed paths. Requires whole-command Rust ownership or caller-unit transport plus cross-owner consumer cutover. See .scratch/dev/rust-migration/commercial-boundary-route-report.md; trial edits reverted, no net code changes.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
         "baseSha": null,
@@ -114061,8 +114088,15 @@
         "claim": null,
         "implementedCommit": null,
         "lastPushedSha": null,
-        "blocker": null,
-        "handoff": null
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:46:18.672Z",
+          "previousStatus": "blocked",
+          "reason": "handoff",
+          "nextAction": "Blocked on caller-unit native execution: PurchaseCommandBoundary begin/complete pin the current PgConnection/xact identity, so separate HTTP calls or SQL-text plans cannot preserve the unit. About 40 cross-owner callers still use the TS before/after arrays; actual Admin authority lives in products/admin/ui/provider-commercial.ts outside the old allowed paths. Requires whole-command Rust ownership or caller-unit transport plus cross-owner consumer cutover. See .scratch/dev/rust-migration/commercial-boundary-route-report.md; trial edits reverted, no net code changes."
+        }
       },
       {
         "id": "migrate.collaboration.social-page-consumers",
@@ -114601,27 +114635,29 @@
         "owner": "quality",
         "title": "Native quality workspace/detail read tail (4 SELECT -> 0)",
         "allowedPaths": [
-          "packages/server-quality/src/adapters/quality.ts",
-          "packages/server-quality/src/application/quality.ts",
-          "packages/server-quality/src/public/quality.ts",
-          "packages/server-runtime/src/adapters/executive/evidence.ts",
-          "packages/server-runtime/src/application/executive/evidence.ts",
-          "packages/server-commerce/src/adapters/commerce.ts",
-          "packages/server-commerce/src/application/commerce.ts",
-          "packages/server-work_projection/src/adapters/work-items.ts",
-          "packages/server-collaboration/src/adapters/staff-notifications.ts",
-          "packages/server-collaboration/src/application/staff-notifications.ts",
-          "tests/unit/quality/**",
-          "tests/integration/quality/**"
+          "modules/quality/server/src/adapters/quality.ts",
+          "modules/quality/server/src/adapters/native-quality-read.ts",
+          "modules/quality/ui/src/adapters/server/native-quality.ts",
+          "modules/quality/ui/src/adapters/server/native-quality-page.ts",
+          "modules/quality/ui/src/public/server.ts",
+          "tests/unit/quality",
+          "tests/integration/quality"
         ],
         "resources": [
           "owner:quality"
         ],
-        "nextAction": "Integrated; claim released; mount task queued behind composition",
+        "nextAction": "Re-verify the Quality workspace/detail read family at current module-first source. Prove the mounted Rust Quality handler executes sqlx and returns the complete typed payload consumed by native-quality-page/server, with no TypeScript SQL planning or fallback. Remove any residual replaced TS read branch in the allowed paths and update oracles; otherwise keep blocked with exact mount/client requirements.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T14:42:13.727Z",
+          "heartbeatAt": "2026-11-30T14:42:13.727Z",
+          "expiresAt": "2026-11-30T15:12:13.727Z",
+          "generation": 247
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -114647,7 +114683,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-g",
           "agentId": "wAJqua",
@@ -228772,7 +228808,7 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -228805,34 +228841,65 @@
             "command": "bunx vitest run --config .scratch/lanes/vitest-local.config.mts tests/unit/finance/finance-operations-attachment-policy.test.ts",
             "result": "passed",
             "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib attachment_version",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "14 owner tests passed; direct caller-PgConnection adapter remains atomic in isolation."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=finance.attachment_version_postgres.integration",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "5 PostgreSQL tests passed, including mounted_backend_runs_outside_the_callers_transaction, which disproves same-unit execution for the mounted HTTP backend."
+          },
+          {
+            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "9 Files attachment-command PostgreSQL tests passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "Global typecheck passed with the disproof test."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+            "note": "Structure check passed."
           }
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261126-h",
-          "agentId": "w-finance-attach",
-          "at": "2026-11-26T12:25:44.949Z",
-          "previousStatus": "ready_for_integration",
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T14:46:17.882Z",
+          "previousStatus": "blocked",
           "reason": "handoff",
-          "nextAction": "Finance attachment version guards moved to native owner port; router mounted; residual version-step switch pending."
+          "nextAction": "Blocked on atomic native execution: the mounted Finance guard/step HTTP backend opens a separate PgUnitOfWork, returns sequencing SQL, uses a namespaced step key and cannot see caller-uncommitted rows. Requires a composition-owned caller-PgConnection Finance port plus one whole-command Rust Files binding transaction, then deletion of the separate routes/TS descriptors. See .scratch/dev/rust-migration/finance-attachment-version-atomicity-report.md; PostgreSQL disproof test added."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.attachment-version-guard-cut",
         "owner": "finance",
         "title": "finance attachment version guard cutover",
         "allowedPaths": [
-          "packages/server-finance/src/**",
-          "packages/server-files/src/adapters/attachments/**",
-          "packages/server-files/src/application/attachments/**",
-          "tests/unit/finance/**",
-          "tests/unit/files/**"
+          "modules/finance/server/src",
+          "modules/files/server/src",
+          "tests/unit/finance",
+          "tests/unit/files",
+          "tests/integration/finance",
+          "tests/integration/files"
         ],
         "resources": [
           "owner:finance",
           "owner:files"
         ],
-        "nextAction": "Finance attachment version guards moved to native owner port; router mounted; residual version-step switch pending."
+        "nextAction": "Blocked on atomic native execution: the mounted Finance guard/step HTTP backend opens a separate PgUnitOfWork, returns sequencing SQL, uses a namespaced step key and cannot see caller-uncommitted rows. Requires a composition-owned caller-PgConnection Finance port plus one whole-command Rust Files binding transaction, then deletion of the separate routes/TS descriptors. See .scratch/dev/rust-migration/finance-attachment-version-atomicity-report.md; PostgreSQL disproof test added."
       },
       {
         "goalId": "G4",
@@ -259914,23 +259981,33 @@
         "requiredPorts": [],
         "allowedPaths": [
           "modules/records/server/src",
-          "fixtures",
-          "tests",
-          "scripts"
+          "tests/unit/shared.records",
+          "tests/unit/records",
+          "tests/integration/shared.records",
+          "fixtures/records",
+          "scripts/testing"
         ],
         "resources": [
           "owner:records"
         ],
-        "status": "pending",
+        "status": "blocked",
         "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "TS save/act application is still imported by 49 files (fixtures, integration tests, legal/commerce/work-projection adapters). Removing it requires moving those consumers to the native harness or retiring them.",
-        "handoff": null,
-        "nextAction": "After attachments/list/detail/AI are native, move the 49 importers off the TS employee-request application, then delete application/adapters/public files and their source-text tests."
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:37:30.257Z",
+          "previousStatus": "blocked",
+          "reason": "handoff",
+          "nextAction": "Blocked on real native execution: no native override/handoff/quotation-source transaction exists, and existing native request routes require Account-session transport while current adapters are called with SqlDatabase/WorkContext by out-of-path owners. Requires composition-owned override/handoff/upload-policy ports plus consumer rewiring before deleting application/employee-requests.ts. See .scratch/dev/rust-migration/remove-records-employee-request-ts-report.md; no code changes."
+        },
+        "nextAction": "Blocked on real native execution: no native override/handoff/quotation-source transaction exists, and existing native request routes require Account-session transport while current adapters are called with SqlDatabase/WorkContext by out-of-path owners. Requires composition-owned override/handoff/upload-policy ports plus consumer rewiring before deleting application/employee-requests.ts. See .scratch/dev/rust-migration/remove-records-employee-request-ts-report.md; no code changes.",
+        "scopeRefinementRequired": false
       },
       {
         "id": "migrate.records.request-ai-drain-job",
@@ -262792,6 +262869,65 @@
         },
         "nextAction": "Integrated verified slice at e7aa6aef49f0; residual work remains under the linked retire/next-family tasks.",
         "retireTaskId": "retire.finance.period-close-ts"
+      },
+      {
+        "id": "migrate.files.finance-attachment-command",
+        "goalId": "G2",
+        "planRef": "docs/production-plan.md#rust-migration-current",
+        "owner": "files",
+        "workflowIds": [],
+        "workstream": "S02",
+        "kind": "migration",
+        "title": "Prepare a caller-unit Finance attachment binding command",
+        "scope": "Owner-local preparation for the atomic Finance/Files attachment command blocked by retire.finance.attachment-version-guard-cut. Define a Files-owned typed port for Finance attachment version assert/bump on a caller-provided PgConnection, and implement/test the whole binding sequence (guard, set/link bind, version bump, result/envelope) without opening a pool, returning SQL, or using a separate idempotency key. Composition will inject the Finance port, mount the command, write the shared receipt/audit/outbox in the same unit, and retire the separate HTTP guard/step routes plus TypeScript descriptors.",
+        "dependsOn": [],
+        "requiredPorts": [
+          "ports.trade"
+        ],
+        "allowedPaths": [
+          "modules/files/server/src/application",
+          "modules/files/server/src/adapters",
+          "modules/files/server/src/public",
+          "modules/files/server/Cargo.toml",
+          "modules/finance/server/src/public/attachment_version.rs",
+          "tests/unit/files",
+          "tests/unit/finance",
+          "tests/integration/files",
+          "tests/integration/finance"
+        ],
+        "resources": [
+          "owner:files",
+          "owner:finance"
+        ],
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T14:51:14.773Z",
+          "heartbeatAt": "2026-11-30T14:51:14.773Z",
+          "expiresAt": "2026-11-30T15:21:14.773Z",
+          "generation": 247
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Implement the Files-owned typed caller-PgConnection Finance version port and whole binding command. Reuse existing Files binding primitives; do not open a pool, return SQL, or create a second receipt identity. Add direct PostgreSQL proof and report the exact composition mount/ledger wiring required.",
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "cutover": {
+          "nativeOwner": false,
+          "clientParity": false,
+          "routeAuthority": false,
+          "presenterParity": false
+        },
+        "deliverables": [
+          "Files-owned typed Finance attachment version port takes a caller PgConnection and never opens a pool or returns SQL.",
+          "Files command orchestrates version guard, attachment set/link binding, version bump and typed result in one caller unit.",
+          "Direct PostgreSQL tests prove commit/rollback, stale-version behavior and one command identity; no separate-transaction HTTP path is used."
+        ]
       }
     ],
     "migrationProgress": {
@@ -262800,21 +262936,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2506,
-      "migratedPackets": 1862,
+      "totalPackets": 2507,
+      "migratedPackets": 1863,
       "statusCounts": {
-        "pending": 10,
-        "in_progress": 0,
-        "ready_for_integration": 12,
+        "pending": 9,
+        "in_progress": 2,
+        "ready_for_integration": 11,
         "integrating": 0,
-        "migrated": 1862,
+        "migrated": 1863,
         "blocked": 615,
         "deferred": 7,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T14:25:14.219Z",
+    "lastCoordinatorGeneration": 247,
+    "updatedAt": "2026-11-30T14:51:14.778Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -262822,10 +262958,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261130-g5f",
-      "runId": "run-20261130-g5g",
-      "at": "2026-11-30T12:11:17.149Z",
-      "reason": "Coordinator lease expired after work session; WIP preserved; committed milestones pushed; no task-level claims remain.",
+      "previousRunId": "run-20261130-g5g",
+      "runId": "run-20261130-g5h",
+      "at": "2026-11-30T14:37:07.281Z",
+      "reason": "Coordinator lease expired during source review; no competing coordination CLI or live ledger mutex remained. Reviewed dirty WIP, preserved unrelated edits, and retained the active Commercial worker session while re-establishing central coordination.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
