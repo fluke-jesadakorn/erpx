@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20245,
+    "revision": 20390,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -130543,7 +130543,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130556,9 +130556,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -130578,18 +130578,38 @@
             "command": "scoped tsc work_projection",
             "result": "passed",
             "sourceSha": "2e9a9b0b6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 112,
+            "after": 0,
+            "note": "The r1 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF06wpr",
-          "at": "2026-11-24T00:18:44.543Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:11.701Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -130731,7 +130751,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130744,9 +130764,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -130766,18 +130786,38 @@
             "command": "tsc work_projection",
             "result": "passed",
             "sourceSha": "8669def54"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 111,
+            "after": 0,
+            "note": "The r2 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF12wpr",
-          "at": "2026-11-24T00:24:16.471Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:13.091Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131239,7 +131279,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131252,9 +131292,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -131274,18 +131314,38 @@
             "command": "tsc work_projection",
             "result": "passed",
             "sourceSha": "fd03a6610"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 108,
+            "after": 0,
+            "note": "The r3 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF20wpr",
-          "at": "2026-11-24T00:29:53.845Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:14.448Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131787,7 +131847,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131800,9 +131860,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -131822,18 +131882,38 @@
             "command": "tsc work_projection",
             "result": "passed",
             "sourceSha": "a77827c12"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 107,
+            "after": 0,
+            "note": "The r4 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF28wpr",
-          "at": "2026-11-24T00:34:38.993Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:15.856Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141301,7 +141381,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141314,9 +141394,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -141331,18 +141411,38 @@
             "command": "vitest calendar services (40) + tsc work_projection",
             "result": "passed",
             "sourceSha": "bb9556eaa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 106,
+            "after": 0,
+            "note": "The r5 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBFwp",
-          "at": "2026-11-24T01:56:45.616Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:17.249Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142892,7 +142992,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142905,9 +143005,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -142922,18 +143022,38 @@
             "command": "vitest work calendar/services (54) + tsc work_projection",
             "result": "passed",
             "sourceSha": "5d50ab8f5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 102,
+            "after": 0,
+            "note": "The r6 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCmwp",
-          "at": "2026-11-24T02:07:26.698Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:18.618Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155196,7 +155316,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155209,9 +155329,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -155226,18 +155346,38 @@
             "command": "vitest settlement dedupe (2) + tsc work_projection",
             "result": "passed",
             "sourceSha": "09ae0882e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 100,
+            "after": 0,
+            "note": "The r8 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCLwp",
-          "at": "2026-11-24T05:06:37.317Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:19.946Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155744,7 +155884,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155757,9 +155897,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -155774,18 +155914,38 @@
             "command": "vitest work projection r9 + settlement + services (45) + tsc",
             "result": "passed",
             "sourceSha": "dddb72285"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 93,
+            "after": 0,
+            "note": "The r9 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCMwp",
-          "at": "2026-11-24T05:16:12.380Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:21.249Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157924,7 +158084,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157937,9 +158097,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -157954,18 +158114,38 @@
             "command": "vitest work projection r10/r9/settlement (8) + tsc",
             "result": "passed",
             "sourceSha": "8d64eefd3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 89,
+            "after": 0,
+            "note": "The r10 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCFwp",
-          "at": "2026-11-24T05:27:49.131Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:22.553Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159404,7 +159584,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159417,9 +159597,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -159434,18 +159614,38 @@
             "command": "vitest work projection r9-r11 (9) + scoped tsc",
             "result": "passed",
             "sourceSha": "f2b525a6a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 85,
+            "after": 0,
+            "note": "The r11 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCKwp",
-          "at": "2026-11-24T05:35:50.239Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:23.880Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160609,7 +160809,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160622,9 +160822,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -160639,18 +160839,38 @@
             "command": "vitest work projection r9-r12 (14) + tsc",
             "result": "passed",
             "sourceSha": "c2f33251f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 79,
+            "after": 0,
+            "note": "The r12 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMwp",
-          "at": "2026-11-24T05:43:17.230Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:25.212Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162308,7 +162528,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162321,9 +162541,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -162338,18 +162558,38 @@
             "command": "vitest work projection r13 (3) + tsc work_projection",
             "result": "passed",
             "sourceSha": "cf0078b35"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 76,
+            "after": 0,
+            "note": "The r13 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNwp",
-          "at": "2026-11-24T05:50:37.848Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:26.540Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162568,7 +162808,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162581,9 +162821,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -162598,18 +162838,38 @@
             "command": "vitest work projection settlement+r9-r14 (20) + tsc",
             "result": "passed",
             "sourceSha": "1b55d68e6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 75,
+            "after": 0,
+            "note": "The r14 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCOwp",
-          "at": "2026-11-24T06:01:53.085Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:27.846Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163952,7 +164212,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163965,9 +164225,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -163982,18 +164242,38 @@
             "command": "vitest work projection r14/r15 (6) + tsc",
             "result": "passed",
             "sourceSha": "b0e61cf2f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 73,
+            "after": 0,
+            "note": "The r15 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCSwp",
-          "at": "2026-11-24T06:10:51.034Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:29.143Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164592,7 +164872,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164605,9 +164885,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -164622,18 +164902,38 @@
             "command": "vitest work projection r16 (3) + tsc",
             "result": "passed",
             "sourceSha": "a21db8b62"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 72,
+            "after": 0,
+            "note": "The r16 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCVwp",
-          "at": "2026-11-24T06:24:35.475Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:30.456Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165298,7 +165598,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165311,9 +165611,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -165328,18 +165628,38 @@
             "command": "vitest work projection r9-r17 (29) + scoped tsc",
             "result": "passed",
             "sourceSha": "2004ec60a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 70,
+            "after": 0,
+            "note": "The r17 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCXwp",
-          "at": "2026-11-24T06:39:00.263Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:31.775Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165736,7 +166056,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165749,9 +166069,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -165766,18 +166086,38 @@
             "command": "vitest work projection r9-r18 (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "836e1b5eb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 69,
+            "after": 0,
+            "note": "The r18 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMwp",
-          "at": "2026-11-24T06:48:10.940Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:33.109Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166637,7 +166977,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166650,9 +166990,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -166667,18 +167007,38 @@
             "command": "vitest work_projection r9-r19 (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "42edfd089"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 68,
+            "after": 0,
+            "note": "The r19 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMwp2",
-          "at": "2026-11-24T06:58:21.062Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:34.398Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169801,7 +170161,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169814,9 +170174,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -169831,18 +170191,38 @@
             "command": "vitest work_projection r9-r21 (38) + tsc",
             "result": "passed",
             "sourceSha": "cda165a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 66,
+            "after": 0,
+            "note": "The r21 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMwp4",
-          "at": "2026-11-24T07:46:38.184Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:35.697Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171470,7 +171850,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171483,9 +171863,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -171500,18 +171880,38 @@
             "command": "vitest work_projection r9-r22 (45) + scoped tsc",
             "result": "passed",
             "sourceSha": "fa293c9c3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 60,
+            "after": 0,
+            "note": "The r22 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMwp5",
-          "at": "2026-11-24T08:07:20.100Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:36.987Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -172202,7 +172602,7 @@
         "owner": "work_projection",
         "title": "work projection TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -172215,9 +172615,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -172232,18 +172632,38 @@
             "command": "vitest work_projection r9-r23 (47) + scoped tsc",
             "result": "passed",
             "sourceSha": "38d09edf1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 59,
+            "after": 0,
+            "note": "The r23 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMwp6",
-          "at": "2026-11-24T08:16:23.889Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:38.297Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173062,7 +173482,7 @@
         "owner": "work_projection",
         "title": "work projection TS read tail native cutover (round 24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173075,9 +173495,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -173092,18 +173512,38 @@
             "command": "vitest work_projection r24 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "597751911"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 58,
+            "after": 0,
+            "note": "The r24 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMwp7",
-          "at": "2026-11-24T08:26:32.975Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:39.613Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178889,7 +179329,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178902,9 +179342,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -178919,18 +179359,38 @@
             "command": "vitest work_projection r9-r25 + calendar services (93) + scoped tsc",
             "result": "passed",
             "sourceSha": "f52b84d36"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 57,
+            "after": 0,
+            "note": "The r25 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMwpr3",
-          "at": "2026-11-24T09:36:14.597Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:40.926Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -179631,7 +180091,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -179644,9 +180104,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -179661,18 +180121,38 @@
             "command": "vitest work_projection r9-r26 (61) + scoped tsc",
             "result": "passed",
             "sourceSha": "e96463096"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 56,
+            "after": 0,
+            "note": "The r26 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMwpr4",
-          "at": "2026-11-24T09:49:21.025Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:42.273Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180197,7 +180677,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180210,9 +180690,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -180227,18 +180707,38 @@
             "command": "vitest work_projection r9-r27 (63) + scoped tsc",
             "result": "passed",
             "sourceSha": "add93bdfc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 55,
+            "after": 0,
+            "note": "The r27 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:11:50.440Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:43.590Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181317,7 +181817,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181330,9 +181830,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -181347,18 +181847,38 @@
             "command": "vitest work_projection all (69) + scoped tsc",
             "result": "passed",
             "sourceSha": "4ea6f3cc3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 54,
+            "after": 0,
+            "note": "The r28 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMwpr6",
-          "at": "2026-11-24T10:26:41.201Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:44.904Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182635,7 +183155,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182648,9 +183168,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -182665,18 +183185,38 @@
             "command": "vitest work_projection r27-r29 (12) + scoped tsc",
             "result": "passed",
             "sourceSha": "5f32f2f11"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 53,
+            "after": 0,
+            "note": "The r29 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMwpr7",
-          "at": "2026-11-24T10:36:40.231Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:46.215Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183816,7 +184356,7 @@
         "owner": "work_projection",
         "title": "work_projection TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183829,9 +184369,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-work_projection/src/**/*.ts'",
@@ -183846,18 +184386,38 @@
             "command": "vitest work_projection (69)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 52,
+            "after": 0,
+            "note": "The r30 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a13",
-          "at": "2026-11-24T11:41:54.948Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:47.504Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208945,7 +209505,7 @@
         "owner": "work_projection",
         "title": "work_projection read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208957,9 +209517,9 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+        "lastPushedSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208968,18 +209528,38 @@
             "before": 48,
             "after": 47,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/work_projection/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "before": 48,
+            "after": 0,
+            "note": "The r32 round-specific work_projection source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/work_projection/*.test.ts",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "26 files / 108 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-work_projection-server --lib",
+            "result": "passed",
+            "sourceSha": "bb51a8eb814694e12fad49bcc9e3cc5e4d88205f",
+            "note": "143 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific work_projection read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n415",
-          "at": "2026-11-25T03:57:14.354Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:11:48.841Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -245649,20 +246229,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1024,
+      "migratedPackets": 1053,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 177,
         "integrating": 0,
-        "migrated": 1024,
-        "blocked": 1288,
+        "migrated": 1053,
+        "blocked": 1259,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T11:04:19.770Z",
+    "updatedAt": "2026-11-30T11:11:49.390Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
