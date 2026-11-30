@@ -15,11 +15,42 @@ const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeFollowup {
+    pub kind: String,
+    pub values: Vec<Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NativeCommand {
     pub kind: String,
     pub values: Vec<Value>,
     #[serde(default)]
     pub now: i64,
+    /// Workflow-compatible receipt envelope. Optional for plain statements;
+    /// mandatory when this command is admitted through `to_ledger_command`.
+    #[serde(default)]
+    pub operation: Option<String>,
+    #[serde(default)]
+    pub record_id: Option<String>,
+    #[serde(default)]
+    pub request_hash: Option<String>,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub authority: Option<Value>,
+    #[serde(default)]
+    pub statements: Vec<NativeFollowup>,
+}
+
+impl NativeCommand {
+    /// Validate this wire command as a ledger-bearing owner write. The domain
+    /// parser enforces the receipt envelope and the bounded follow-up family;
+    /// the application admits each kind and bind arity before any I/O.
+    pub fn to_ledger_command(&self) -> Result<crate::domain::native_command::NativeLedgerCommand, BusinessError> {
+        let raw = serde_json::to_value(self).map_err(|_| invalid())?;
+        crate::domain::native_command::NativeLedgerCommand::parse(&raw)
+    }
 }
 
 pub type NativeCommandHttpFuture<'a> =
@@ -138,6 +169,17 @@ fn decode(raw: Value) -> Result<NativeCommand, BusinessError> {
         || !crate::adapters::native_command_sql::supported(&c.kind)
     {
         return Err(invalid());
+    }
+    // A command that carries replay identity is a ledger-bearing write: fail
+    // closed at ingress on a malformed envelope or follow-up family.
+    if c.operation.is_some()
+        || c.record_id.is_some()
+        || c.request_hash.is_some()
+        || c.result.is_some()
+        || c.authority.is_some()
+        || !c.statements.is_empty()
+    {
+        c.to_ledger_command()?;
     }
     Ok(c)
 }

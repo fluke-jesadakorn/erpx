@@ -170,6 +170,43 @@ pub(crate) fn replay(
     Ok(Some(receipt))
 }
 
+/// Replay a Workflow-compatible receipt or the earlier native receipt, never
+/// accepting an unrecognized fingerprint. The caller supplies a current actor
+/// from its protected transaction and has already checked its authority.
+pub(crate) fn replay_staged(
+    stored: Option<StoredSupplierPromiseReceipt>,
+    actor: &SupplierPromiseCommandActor,
+    record_id: &str,
+    key: &CommandKey,
+    expected_version: i64,
+    canonical: &str,
+    native: &str,
+) -> Result<Option<SupplierPromiseRecordReceipt>, BusinessError> {
+    let Some(stored) = stored else { return Ok(None) };
+    if stored.request_fingerprint == native {
+        let receipt = replay(Some(stored), actor, record_id, native)?;
+        return require_replay_result(receipt, key, expected_version);
+    }
+    if stored.operation != OPERATION || stored.actor_id != actor.user_id
+        || stored.record_id != record_id || stored.request_fingerprint != canonical {
+        return Err(idempotency_conflict());
+    }
+    let result = stored.result_json.ok_or_else(incomplete_receipt)?;
+    let receipt: SupplierPromiseRecordReceipt = serde_json::from_str(&result).map_err(|_| invalid_receipt())?;
+    if receipt.id != record_id { return Err(invalid_receipt()); }
+    require_replay_result(Some(receipt), key, expected_version)
+}
+
+fn require_replay_result(
+    receipt: Option<SupplierPromiseRecordReceipt>, key: &CommandKey, expected_version: i64,
+) -> Result<Option<SupplierPromiseRecordReceipt>, BusinessError> {
+    let Some(receipt) = receipt else { return Ok(None) };
+    if receipt.promise_id != promise_id(key) || expected_version.checked_add(1) != Some(receipt.version) {
+        return Err(invalid_receipt());
+    }
+    Ok(Some(receipt))
+}
+
 pub async fn record_supplier_promise<R: SupplierPromiseCommandRepository>(
     actor: &SupplierPromiseCommandActor,
     repository: &mut R,
@@ -278,4 +315,58 @@ pub async fn record_supplier_promise<R: SupplierPromiseCommandRepository>(
 /// Public helper for owner HTTP adapters that only need an exact line identity.
 pub fn promise_line_id(promise_id: &str, ordinal: i64) -> String {
     line_id(promise_id, ordinal)
+}
+
+#[cfg(test)]
+mod staged_receipt_tests {
+    use super::*;
+    use erpx_platform_shared_server::public::RecordId;
+
+    fn actor() -> SupplierPromiseCommandActor {
+        SupplierPromiseCommandActor {
+            user_id: "owner".into(), assignment_id: "assignment".into(),
+            company_id: CompanyId::new("company").unwrap(),
+            branch_id: Some(RecordId::new("branch").unwrap()), department_id: None,
+            revision: 1, assignment_version: 1, permissions: vec![], modules: vec![], expires_at: 10,
+        }
+    }
+    fn receipt(hash: &str, result: &str, authority: Option<String>) -> StoredSupplierPromiseReceipt {
+        StoredSupplierPromiseReceipt {
+            operation: OPERATION.into(), actor_id: "owner".into(), record_id: "order-1".into(),
+            request_fingerprint: hash.into(), authority_json: authority, result_json: Some(result.into()),
+        }
+    }
+    #[test]
+    fn historical_schema_accepts_evidence_duplicates_before_fresh_policy() {
+        let input = RecordSupplierPromiseCommand {
+            expected_version: 1, kind: "confirmed".into(), confirmation_date: "2026-10-25".into(),
+            supplier_reference: "REF-1".into(), evidence: "proof text".into(),
+            attachment_set_ids: vec!["set-1".into(), "set-1".into()],
+            lines: vec![crate::domain::supplier_promise_command::SupplierPromiseLineCommand {
+                order_line_id: "line".into(), quantity: "0".into(), promised_date: "2026-10-26".into(),
+            }],
+        };
+        assert!(input.validate_schema().is_ok());
+        assert!(input.validate_for_stage(true).is_err());
+        assert!(input.validate_for_stage(false).is_err());
+    }
+    #[test]
+    fn staged_replay_accepts_known_hashes_only_and_validates_receipt_identity() {
+        let actor = actor();
+        let key = CommandKey::new("command-key-1").unwrap();
+        let result = r#"{"id":"order-1","promiseId":"supplier-promise-command-key-1","version":2}"#;
+        let authority = serde_json::to_string(&SupplierPromiseAuthority::from_actor(&actor)).unwrap();
+        for saved in [receipt("canonical", result, None), receipt("native", result, Some(authority.clone()))] {
+            assert!(replay_staged(Some(saved), &actor, "order-1", &key, 1, "canonical", "native").unwrap().is_some());
+        }
+        for saved in [receipt("other", result, None), receipt("canonical", r#"{"id":"other","promiseId":"supplier-promise-command-key-1","version":2}"#, None), receipt("canonical", r#"{"id":"order-1","promiseId":"supplier-promise-other","version":2}"#, None), receipt("canonical", r#"{"id":"order-1","promiseId":"supplier-promise-command-key-1","version":3}"#, None), receipt("native", result, None)] {
+            assert!(replay_staged(Some(saved), &actor, "order-1", &key, 1, "canonical", "native").is_err());
+        }
+        let mut foreign = receipt("canonical", result, None);
+        foreign.actor_id = "another-user".into();
+        assert!(replay_staged(Some(foreign), &actor, "order-1", &key, 1, "canonical", "native").is_err());
+        let mut wrong_operation = receipt("canonical", result, None);
+        wrong_operation.operation = "other.command".into();
+        assert!(replay_staged(Some(wrong_operation), &actor, "order-1", &key, 1, "canonical", "native").is_err());
+    }
 }

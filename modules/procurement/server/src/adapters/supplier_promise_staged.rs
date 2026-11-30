@@ -1,19 +1,21 @@
-//! Unmounted staged native supplier-promise prerequisite. This does not
-//! implement legacy TS receipt compatibility, complete evidence parity, or
-//! purchase policy. The evidence stage is unmounted and has extra lock behavior.
+//! Unmounted staged native supplier-promise prerequisite. This does not prove
+//! complete evidence, wire-format or purchase-policy parity. The evidence stage
+//! is unmounted and has extra lock behavior.
 use crate::adapters::supplier_promise_command::PgSupplierPromiseCommand;
 use crate::application::supplier_promise_command::{
-    SupplierPromiseCommandRepository, SupplierPromiseCommitPlan, replay,
+    SupplierPromiseCommandRepository, SupplierPromiseCommitPlan,
 };
 use crate::domain::supplier_promise_command::{
-    OPERATION, PreparedSupplierPromise, RecordSupplierPromiseCommand, SupplierPromiseAuthority,
+    OPERATION, PreparedSupplierPromise, RecordSupplierPromiseCommand,
     SupplierPromiseCommandActor, SupplierPromiseRecordReceipt, ValidatedSupplierPromise,
-    fingerprint, idempotency_conflict, invalid_receipt, not_found, prepare_supplier_promise,
+    idempotency_conflict, invalid_receipt, not_found, prepare_supplier_promise,
     promise_id, source_changed, validate_readback,
 };
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
+use erpx_identity_access_server::public::{command_metadata::project_command_iam, work_context::WorkScopeKind};
+use erpx_workflow_server::public::commands::{CommandActor, CommandField, CommandJson, WorkAuthority};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, CommandKey, RecordId, TimestampMillis};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, TimestampMillis};
 use sqlx::{Connection, PgConnection};
 type Error = PgTransactionError<BusinessError>;
 type Unit = (String, i32, String, String);
@@ -49,6 +51,21 @@ fn actor(current: &AuthorizedWorkContext) -> SupplierPromiseCommandActor {
         expires_at: current.expires_at(),
     }
 }
+fn workflow_actor(current: &AuthorizedWorkContext) -> Result<CommandActor, BusinessError> {
+    let selection = current.selection();
+    let workspace = selection.workspace();
+    let assignment = selection.assignment();
+    Ok(CommandActor {
+        user_id: current.user_id().clone(), assignment_id: assignment.id.clone(),
+        role: assignment.role.clone(), company_id: workspace.company_id.clone(),
+        branch_id: workspace.branch_id.as_ref().map(|v| CommandField::Value(v.as_str().into())).unwrap_or(CommandField::Null),
+        department_id: workspace.department_id.as_ref().map(|v| CommandField::Value(v.as_str().into())).unwrap_or(CommandField::Null),
+        authority: CommandField::Value(WorkAuthority { session_id: current.session_id().as_str().into(), revision: selection.revision(), assignment_version: assignment.version }),
+        iam: CommandField::Value(CommandJson::from_serializable(&project_command_iam(current)?)?),
+        assignment_scope_kind: match assignment.scope_kind { WorkScopeKind::Holding => "holding", WorkScopeKind::Branch => "branch", WorkScopeKind::Department => "department" }.into(),
+        assignment_scope_node_id: assignment.scope_node_id.as_ref().map(|v| v.as_str().into()),
+    })
+}
 fn same(
     current: &AuthorizedWorkContext,
     prior: &SupplierPromiseCommandActor,
@@ -81,13 +98,14 @@ pub struct PreparedSupplierPromiseStage {
     prepared: PreparedSupplierPromise,
     plan: SupplierPromiseCommitPlan,
     fingerprint: String,
+    workflow_actor: CommandActor,
     evidence_sets: Vec<String>,
 }
 pub struct InsertedSupplierPromiseStage {
     inner: PreparedSupplierPromiseStage,
 }
-/// Native-only replay before any fresh Commerce source read. This is not the
-/// TypeScript historical receipt or schema compatibility boundary.
+/// Replay before any fresh Commerce source read. Full historical wire-format
+/// and PostgreSQL compatibility still require integration proof.
 pub enum SupplierPromiseBegin {
     Replay(SupplierPromiseRecordReceipt),
     Fresh(PendingSupplierPromiseStage),
@@ -100,9 +118,11 @@ pub struct PendingSupplierPromiseStage {
     order: String,
     expected_version: i64,
     fingerprint: String,
+    workflow_actor: CommandActor,
     now: TimestampMillis,
     evidence_sets: Vec<String>,
 }
+
 pub async fn begin_supplier_promise_stage(
     c: &mut PgConnection,
     current: &AuthorizedWorkContext,
@@ -135,36 +155,18 @@ async fn begin(
     now: TimestampMillis,
     allow_evidence: bool,
 ) -> Result<SupplierPromiseBegin, Error> {
-    let unit = unit(c).await?;
+    let _unit = unit(c).await?;
     let actor = actor(current);
     actor.require_record(now)?;
-    let validated = input.validate_for_stage(allow_evidence)?;
-    let key = CommandKey::new(key)?;
-    let order = RecordId::new(order_id)
-        .map_err(|_| not_found())?
-        .as_str()
-        .to_owned();
-    let digest = fingerprint(&actor, &order, input)?;
-    let mut repository = PgSupplierPromiseCommand::new(&mut *c);
-    if let Some(result) = replay(
-        repository.receipt(key.as_str()).await?,
-        &actor,
-        &order,
-        &digest,
-    )? {
-        return Ok(SupplierPromiseBegin::Replay(result));
-    }
-    Ok(SupplierPromiseBegin::Fresh(PendingSupplierPromiseStage {
-        unit,
-        actor,
-        validated,
-        key,
-        order,
-        expected_version: input.expected_version,
-        fingerprint: digest,
-        now,
-        evidence_sets: input.attachment_set_ids.clone(),
-    }))
+    input.validate_schema()?;
+    let _ = (order_id, key, allow_evidence);
+    // Do not even look up a receipt before purchase admission: distinguishing
+    // a fresh key from an existing key would disclose receipt existence.
+    Err(BusinessError::new(
+        erpx_platform_shared_server::public::FailureKind::Unavailable,
+        "SUPPLIER_PROMISE_PURCHASE_AUTHORITY_REQUIRED",
+        "Supplier confirmation requires current purchase authority.",
+    ).into())
 }
 impl PendingSupplierPromiseStage {
     pub async fn prepare(
@@ -177,6 +179,7 @@ impl PendingSupplierPromiseStage {
             return Err(source_changed().into());
         }
         same(current, &self.actor, now)?;
+        if workflow_actor(current)? != self.workflow_actor { return Err(source_changed().into()); }
         let mut repository = PgSupplierPromiseCommand::new(&mut *c);
         let source = repository
             .source(&self.actor, &self.order)
@@ -219,6 +222,7 @@ impl PendingSupplierPromiseStage {
             prepared,
             plan,
             fingerprint: self.fingerprint,
+            workflow_actor: self.workflow_actor,
             evidence_sets: self.evidence_sets,
         })
     }
@@ -247,6 +251,7 @@ impl PendingSupplierPromiseStage {
             return Err(source_changed().into());
         }
         same(current, &self.actor, now)?;
+        if workflow_actor(current)? != self.workflow_actor { return Err(source_changed().into()); }
         if source.mode() != SupplierPromiseSourceMode::Enabled {
             return Err(source_changed().into());
         }
@@ -341,6 +346,7 @@ impl PreparedSupplierPromiseStage {
             return Err(source_changed().into());
         }
         same(current, &self.actor, now)?;
+        if workflow_actor(current)? != self.workflow_actor { return Err(source_changed().into()); }
         PgSupplierPromiseCommand::new(c)
             .insert_promise(&self.plan)
             .await?;
@@ -399,6 +405,7 @@ impl InsertedSupplierPromiseStage {
             return Err(source_changed().into());
         }
         same(current, &p.actor, now)?;
+        if workflow_actor(current)? != p.workflow_actor { return Err(source_changed().into()); }
         if commerce.company() != p.plan.company_id.as_str()
             || commerce.order_id() != p.plan.order_id
             || commerce.version()
@@ -420,8 +427,7 @@ impl InsertedSupplierPromiseStage {
                 .ok_or_else(source_changed)?,
         };
         let result = serde_json::to_string(&receipt).map_err(|_| invalid_receipt())?;
-        let authority = serde_json::to_string(&SupplierPromiseAuthority::from_actor(&p.actor))
-            .map_err(|_| invalid_receipt())?;
+        let authority = p.workflow_actor.receipt_authority()?.as_str().to_owned();
         let mut r = PgSupplierPromiseCommand::new(c);
         let read = r
             .readback(&p.actor.company_id, &p.plan.order_id, &p.plan.promise_id)

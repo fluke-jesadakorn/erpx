@@ -31,7 +31,3 @@ export const approvedRequestExists = (
  * extra predicates render verbatim after it. No binds, locks or writes added. */
 export const supplierBillPointGuard = (tail: string) =>
   `EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=?${tail})`;
-/** RFQ master read by scope. The WHERE body (id equality or the scope/order tail)
- * renders verbatim. */
-export const rfqScopedRead = (where: string) =>
-  `SELECT r.* FROM procurement_rfqs r WHERE ${where}`;

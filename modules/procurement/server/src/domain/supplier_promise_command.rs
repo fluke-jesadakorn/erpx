@@ -198,7 +198,7 @@ fn valid_quantity(value: &str) -> Option<i64> {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct SupplierPromiseLineCommand {
     pub order_line_id: String,
     pub quantity: String,
@@ -206,7 +206,7 @@ pub struct SupplierPromiseLineCommand {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct RecordSupplierPromiseCommand {
     pub expected_version: i64,
     pub kind: String,
@@ -236,6 +236,31 @@ pub struct ValidatedSupplierPromise {
 }
 
 impl RecordSupplierPromiseCommand {
+    /// The retained Zod schema runs before receipt lookup. Business rules and
+    /// evidence binding apply only to fresh commands after replay is resolved.
+    pub(crate) fn validate_schema(&self) -> Result<(), BusinessError> {
+        let quantity_syntax = |value: &str| {
+            let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+            !whole.is_empty() && whole.len() <= 12 && whole.bytes().all(|b| b.is_ascii_digit())
+                && fraction.len() <= 3 && fraction.bytes().all(|b| b.is_ascii_digit())
+                && (!value.contains('.') || !fraction.is_empty())
+        };
+        if !(1..=MAX_SAFE).contains(&self.expected_version)
+            || !matches!(self.kind.as_str(), "confirmed" | "withdrawn")
+            || !valid_date(&self.confirmation_date)
+            || !valid_length(js_trim(&self.supplier_reference), 3, REFERENCE_LIMIT)
+            || !valid_length(js_trim(&self.evidence), 5, EVIDENCE_LIMIT)
+            || self.attachment_set_ids.len() > MAX_ATTACHMENTS
+            || self.attachment_set_ids.iter().any(String::is_empty)
+            || self.lines.len() > MAX_LINES
+            || self.lines.iter().any(|line| line.order_line_id.is_empty()
+                || !quantity_syntax(&line.quantity) || !valid_date(&line.promised_date))
+        {
+            return Err(invalid("SUPPLIER_PROMISE_INPUT_INVALID", "Use a valid supplier confirmation."));
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<ValidatedSupplierPromise, BusinessError> {
         self.validate_for_stage(false)
     }
@@ -598,11 +623,16 @@ pub fn fingerprint(
 ) -> Result<String, BusinessError> {
     let authority = serde_json::to_string(&SupplierPromiseAuthority::from_actor(actor))
         .map_err(|_| invalid_receipt())?;
+    let normalized = normalized_input(input);
+    let input = serde_json::to_string(&normalized).map_err(|_| invalid_receipt())?;
+    Ok(format!("{OPERATION}\n{order_id}\n{authority}\n{input}"))
+}
+
+pub(crate) fn normalized_input(input: &RecordSupplierPromiseCommand) -> RecordSupplierPromiseCommand {
     let mut normalized = input.clone();
     normalized.supplier_reference = js_trim(&input.supplier_reference).to_owned();
     normalized.evidence = js_trim(&input.evidence).to_owned();
-    let input = serde_json::to_string(&normalized).map_err(|_| invalid_receipt())?;
-    Ok(format!("{OPERATION}\n{order_id}\n{authority}\n{input}"))
+    normalized
 }
 
 pub fn promise_id(key: &CommandKey) -> String {

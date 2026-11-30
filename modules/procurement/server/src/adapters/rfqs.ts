@@ -12,12 +12,13 @@ import {requirePermission} from "@erpx/identity-access-server/public/iam-permiss
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeProcurementCommit} from "./native-procurement-commit";
 import {requestQuotationSource,requestVersionGuard} from '@erpx/records-server/public/employee-requests';
 import {serviceAuthoritySnapshot} from "@erpx/support-server/public/service-access";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {nativeRfqNotification} from "./native-rfq-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST} from "./native-procurement-read";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createRfqApplication,type RfqPorts,type RfqMutation} from "@erpx/procurement-server/application/rfqs";
 import type {RfqRow as Row,RfqOrderInput} from "@erpx/procurement-server/domain/rfqs";
@@ -28,7 +29,7 @@ import {versionStatusScopeGuard,activeMasterLookup} from './read-tail-r30';
 import {pointVersionGuard} from './read-tail-r19';
 import {eligiblePurchaseCount,memberScopeExclusion} from './read-tail-r24';
 import {settingsRead} from './read-tail-r27';
-import {approvedRequestExists,rfqScopedRead} from './read-tail-r34';
+import {approvedRequestExists} from './read-tail-r34';
 export {rfqCreateSchema,rfqActionSchema} from "@erpx/procurement-server/domain/rfqs";
 type Evidence=Awaited<ReturnType<typeof prepareAttachmentBinding>>;
 type Authority=SqlStatement[];
@@ -42,14 +43,14 @@ function application(a:WorkContext,provided?:SqlDatabase){
  const ports:RfqPorts<Evidence,Authority,SqlStatement>={clock:{now:()=>Date.now()},canRead:hasPermission(a,'commerce.read'),canPurchase:hasPermission(a,'commerce.purchase'),canApprove:hasPermission(a,'commerce.approve'),samePerson:(id)=>samePerson(a,id),
  async authorizeRead(){requirePermission(a,'commerce.read');},async authorizePurchase(){requirePermission(a,'commerce.purchase');},async authorizeApprove(){requirePermission(a,'commerce.approve');},
  replay:async(key,operation,id,input)=>replayCommand(await database(),a,key,operation,id,input),
- rfq:async(id)=>(await database()).prepare(rfqScopedRead(`r.id=? AND ${scope}`)).bind(id,...args(a)).first<Row>(),
+ rfq:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_SCOPED_DETAIL,[id,...args(a)],await database()),
  detail:async(id)=>{const write=await database();const [lines,offers,offerLines,events]=await Promise.all([
  write.prepare(orderedRead('*','procurement_rfq_lines','rfq_id=?','ordinal')).bind(id).all<Row>(),
  write.prepare(orderedRead('o.*,p.name supplier_name',`procurement_rfq_offers o JOIN (${financePlatformSources.finance_parties}) p ON p.id=o.supplier_id`,'o.rfq_id=?','o.rfq_version DESC')).bind(id).all<Row>(),
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_OFFER_LINES,[id],write),
  write.prepare(orderedRead('*','procurement_rfq_events','rfq_id=?','version DESC')).bind(id).all<Row>()]);return {lines:lines.results,offers:offers.results,offerLines:offerLines.results,events:events.results};},
  workspace:async()=>{const write=await database();const [rfqs,products,warehouses,suppliers,config]=await Promise.all([
- write.prepare(rfqScopedRead(`${scope} ORDER BY r.updated_at DESC LIMIT 100`)).bind(...args(a)).all<Row>(),
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_SCOPED_LIST,args(a),write),
  write.prepare(activeMasterLookup('id,sku,name,unit',`${commercePlatformSources.commerce_products}`,'commerce_products','sku')).bind(a.companyId).all<Row>(),
  write.prepare(activeMasterLookup('id,name,branch_id',`${commercePlatformSources.commerce_warehouses}`,'commerce_warehouses','name',''," AND (?::text IS NULL OR branch_id=?)")).bind(a.companyId,a.branchId,a.branchId).all<Row>(),
  write.prepare(activeMasterLookup('id,name',`${financePlatformSources.finance_parties}`,'finance_parties','name'," AND kind='supplier'")).bind(a.companyId).all<Row>(),
@@ -98,7 +99,7 @@ async function commit<Result>(write:SqlDatabase,a:WorkContext,m:RfqMutation<Evid
  else if(m.input.action==='return')steps.push(nativeProcurementStatement('procurement_stmt_19', { now: Date.now() }).bind(id));
  steps.push(nativeProcurementStatement('procurement_stmt_20', { now: Date.now() }).bind(m.status,now,id),event(write,a,id,key,version,m.input.action,m.evidence,m.offerId,now),await nativeRfqNotification(write,a,id,key));
  }
- try{return await executeCommand(write,a,key,operation,input,id,version,result,steps,{companyId:a.companyId,branchId,departmentId});}catch(error){if(m.kind==='create'&&String(error).includes('RFQ_REQUEST_OVERALLOCATED'))throw new ApiError(409,'RFQ_REQUEST_OVERALLOCATED','Another quotation request allocated this demand. Refresh and use only the remaining approved quantity.');throw error;}
+ try{return await nativeProcurementCommit(write,a,key,operation,input,id,version,result,steps,{companyId:a.companyId,branchId,departmentId});}catch(error){if(m.kind==='create'&&String(error).includes('RFQ_REQUEST_OVERALLOCATED'))throw new ApiError(409,'RFQ_REQUEST_OVERALLOCATED','Another quotation request allocated this demand. Refresh and use only the remaining approved quantity.');throw error;}
 }
 async function invoke<T>(call:()=>Promise<T>):Promise<T>{try{return await call();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 async function readPurchase(a:WorkContext){const database=(await holdingResources(a.holdingId)).write;return requireProcurementPurchasedRead(database,a);}

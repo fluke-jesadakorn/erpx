@@ -21,7 +21,8 @@ import {samePerson} from "@erpx/identity-access-ui/lib/iam";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeProcurementCommit} from "./native-procurement-commit";
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {authorityGuard,companyAuthority} from "@erpx/operations-server/public/staff-policy";
@@ -183,9 +184,9 @@ async function commit<Result>(write:SqlDatabase,actor:WorkContext,m:BillMutation
   }
   for (const line of prepared) steps.push(nativeProcurementStatement('procurement_stmt_6', { now: Date.now() }).bind(`${id}-${line.index}`, id, line.line.id, line.quantity, line.line.quantity_milli, line.price, line.taxBps, line.line.subtotal_minor, line.subtotal, line.tax));
   steps.push(event(write, actor, id, key, 1, "capture", input.evidence,now), await nativeSupplierBillNotification(write, actor, id, key));
-  return executeCommand(write, actor, key, operation, input, id, 1, result, steps, { companyId: actor.companyId, branchId: String(order.branch_id), departmentId: order.department_id ? String(order.department_id) : null });
+  return nativeProcurementCommit(write, actor, key, operation, input, id, 1, result, steps, { companyId: actor.companyId, branchId: String(order.branch_id), departmentId: order.department_id ? String(order.department_id) : null });
  }
- if(m.kind==='policy'){const input=m.input;return executeCommand(write,actor,key,operation,input,id,m.version,result,[
+ if(m.kind==='policy'){const input=m.input;return nativeProcurementCommit(write,actor,key,operation,input,id,m.version,result,[
  authorityGuard(write,key,actor,'finance.approve'),
  assertion(write,key,'policy-version',policyVersionGuard(input.expectedVersion===0),input.expectedVersion===0?[actor.companyId]:[actor.companyId,input.expectedVersion]),
  nativeProcurementStatement('procurement_stmt_7', { now: Date.now() }).bind(actor.companyId,input.matchingMode,m.version,actor.userId,now),
@@ -197,7 +198,7 @@ async function commit<Result>(write:SqlDatabase,actor:WorkContext,m:BillMutation
  if(returnDraft)steps.push(...await stageSupplierBillDraftVoid(write,actor.companyId,{invoiceId:String(bill.invoice_id),invoiceVersion:Number(bill.invoice_version),matchId:id},key,now),stageSupplierBillReceiptLinks(write,id,null));
  if(status==='returned')steps.push(nativeProcurementStatement('procurement_stmt_9', { now: Date.now() }).bind(id));
  steps.push(nativeProcurementStatement('procurement_stmt_10', { now: Date.now() }).bind(status,actor.userId,input.reason,input.action==='approve'&&variance?input.varianceAccountId??null:bill.variance_account_id??null,now,id),event(write,actor,id,key,input.expectedVersion+1,returnDraft?'return-ap-draft':input.action,input.reason,now),await nativeSupplierBillNotification(write,actor,id,key));
- return executeCommand(write,actor,key,operation,input,id,input.expectedVersion+1,result,steps,{companyId:actor.companyId,branchId:String(bill.branch_id),departmentId:bill.department_id?String(bill.department_id):null});
+ return nativeProcurementCommit(write,actor,key,operation,input,id,input.expectedVersion+1,result,steps,{companyId:actor.companyId,branchId:String(bill.branch_id),departmentId:bill.department_id?String(bill.department_id):null});
 }
 async function invoke<T>(call:()=>Promise<T>):Promise<T>{try{return await call();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 export const getSupplierBill=(a:WorkContext,id:string,provided?:SqlDatabase)=>withSupplierBillPurchasedRead(a,db=>invoke(()=>application(a,db).get(id)),provided,id);

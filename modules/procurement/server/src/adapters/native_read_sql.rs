@@ -365,6 +365,54 @@ const READ_RFQ_OFFER_LINES: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `read-tail-r34` `rfqScopedRead`
+/// detail statement. The owner plans the exact `SELECT r.*` master read; the
+/// caller executes it on its open unit with the same
+/// `[id, company, branch, branch, department, department]` binds.
+pub const RD_RFQ_SCOPED_DETAIL: &str = "procurement_rd_rfq_scoped_detail";
+const SQL_RFQ_SCOPED_DETAIL: &str = "SELECT r.* FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)";
+const READ_RFQ_SCOPED_DETAIL: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_SCOPED_DETAIL,
+    sql: SQL_RFQ_SCOPED_DETAIL,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `read-tail-r34` `rfqScopedRead` list
+/// statement. Same owner literal and `[company, branch, branch, department,
+/// department]` binds, including the retained `updated_at DESC` order and
+/// 100-row limit.
+pub const RD_RFQ_SCOPED_LIST: &str = "procurement_rd_rfq_scoped_list";
+const SQL_RFQ_SCOPED_LIST: &str = "SELECT r.* FROM procurement_rfqs r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) ORDER BY r.updated_at DESC LIMIT 100";
+const READ_RFQ_SCOPED_LIST: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_SCOPED_LIST,
+    sql: SQL_RFQ_SCOPED_LIST,
+    bind_count: 5,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript RFQ attachment source-image read
+/// (`read-tail-r45` outer frame, `read-tail-r55` ARRAY heads and the
+/// `command-source` RFQ image). The statement projects only Procurement owner
+/// tables, so the retired literal is recorded here byte-identically. The caller
+/// executes it on its open unit with the same `[id, companyId]` binds and keeps
+/// the Commerce/Finance source-image calls outside this statement.
+pub const RD_ATTACHMENT_RFQ_SOURCE_IMAGE: &str = "procurement_rd_attachment_rfq_source_image";
+const SQL_ATTACHMENT_RFQ_SOURCE_IMAGE: &str = concat!(
+    "SELECT (jsonb_build_object('record',to_jsonb(r),\n",
+    " 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n",
+    " 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n",
+    " 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n",
+    " 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n",
+    " 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
+);
+const READ_ATTACHMENT_RFQ_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_RFQ_SOURCE_IMAGE,
+    sql: SQL_ATTACHMENT_RFQ_SOURCE_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
@@ -392,6 +440,9 @@ const READS: &[NativeReadStatement] = &[
     READ_PROMISE_SCHEDULE_BY_ORDER,
     READ_OPEN_PROMISE_LINES_BY_ORDER,
     READ_RFQ_OFFER_LINES,
+    READ_RFQ_SCOPED_DETAIL,
+    READ_RFQ_SCOPED_LIST,
+    READ_ATTACHMENT_RFQ_SOURCE_IMAGE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -436,6 +487,9 @@ mod tests {
         assert!(is_read(RD_PROMISE_SCHEDULE_BY_ORDER));
         assert!(is_read(RD_OPEN_PROMISE_LINES_BY_ORDER));
         assert!(is_read(RD_RFQ_OFFER_LINES));
+        assert!(is_read(RD_RFQ_SCOPED_DETAIL));
+        assert!(is_read(RD_RFQ_SCOPED_LIST));
+        assert!(is_read(RD_ATTACHMENT_RFQ_SOURCE_IMAGE));
         assert!(!is_read("procurement_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
@@ -551,6 +605,13 @@ mod tests {
                 RD_OPEN_PROMISE_LINES_BY_ORDER,
                 1usize,
                 "procurement_open_promise_lines",
+            ),
+            (RD_RFQ_SCOPED_DETAIL, 6usize, "procurement_rfqs"),
+            (RD_RFQ_SCOPED_LIST, 5usize, "procurement_rfqs"),
+            (
+                RD_ATTACHMENT_RFQ_SOURCE_IMAGE,
+                2usize,
+                "procurement_rfqs",
             ),
         ] {
             let read = read_statement(kind).expect("read kind");
@@ -892,6 +953,51 @@ mod tests {
         assert_eq!(read.sql.matches('?').count(), 1);
         assert_eq!(read.scope, "holding");
         assert!(is_read(RD_RFQ_OFFER_LINES));
+        assert!(!is_read("procurement_stmt_1"));
+    }
+
+    #[test]
+    fn rfq_scoped_reads_match_retired_typescript_literals() {
+        let detail = read_statement(RD_RFQ_SCOPED_DETAIL).expect("read kind");
+        assert_eq!(
+            detail.sql,
+            "SELECT r.* FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)"
+        );
+        assert_eq!(detail.bind_count, 6);
+        assert_eq!(detail.sql.matches('?').count(), 6);
+        assert_eq!(detail.scope, "holding");
+        assert!(is_read(RD_RFQ_SCOPED_DETAIL));
+
+        let list = read_statement(RD_RFQ_SCOPED_LIST).expect("read kind");
+        assert_eq!(
+            list.sql,
+            "SELECT r.* FROM procurement_rfqs r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) ORDER BY r.updated_at DESC LIMIT 100"
+        );
+        assert_eq!(list.bind_count, 5);
+        assert_eq!(list.sql.matches('?').count(), 5);
+        assert_eq!(list.scope, "holding");
+        assert!(is_read(RD_RFQ_SCOPED_LIST));
+        assert!(!is_read("procurement_stmt_1"));
+    }
+
+    #[test]
+    fn attachment_rfq_source_image_matches_retired_typescript_literal() {
+        let read = read_statement(RD_ATTACHMENT_RFQ_SOURCE_IMAGE).expect("read kind");
+        assert_eq!(
+            read.sql,
+            concat!(
+                "SELECT (jsonb_build_object('record',to_jsonb(r),\n",
+                " 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n",
+                " 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n",
+                " 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n",
+                " 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n",
+                " 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
+            )
+        );
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
+        assert_eq!(read.scope, "holding");
+        assert!(is_read(RD_ATTACHMENT_RFQ_SOURCE_IMAGE));
         assert!(!is_read("procurement_stmt_1"));
     }
 }
