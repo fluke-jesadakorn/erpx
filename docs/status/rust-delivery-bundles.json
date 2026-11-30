@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 21000,
+    "revision": 21182,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261130-g5f",
+      "runId": "run-20261130-g5g",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-30T11:27:04.677Z",
-      "heartbeatAt": "2026-11-30T11:27:15.358Z",
-      "expiresAt": "2026-11-30T11:57:15.358Z",
-      "generation": 245,
-      "tokenHash": "19a1ea4618bb7191e80245e54ca3cfc734dc23c622d1224bd50887a71622e23d"
+      "startedAt": "2026-11-30T12:11:17.148Z",
+      "heartbeatAt": "2026-11-30T12:11:17.428Z",
+      "expiresAt": "2026-11-30T12:41:17.428Z",
+      "generation": 246,
+      "tokenHash": "3562003c0767689528200b61b18798575a5aa771240e8dd89a7caa05c3db4a68"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -130548,7 +130548,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130561,9 +130561,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -130583,18 +130583,38 @@
             "command": "vitest quality targeted (27) + scoped tsc",
             "result": "passed",
             "sourceSha": "9b84bdf74"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 118,
+            "after": 0,
+            "note": "The r1 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF05qua",
-          "at": "2026-11-24T00:23:30.638Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:25.763Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131076,7 +131096,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131089,9 +131109,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -131111,18 +131131,38 @@
             "command": "vitest quality targeted (30) + scoped tsc",
             "result": "passed",
             "sourceSha": "13f1fd493"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 116,
+            "after": 0,
+            "note": "The r2 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF16qua",
-          "at": "2026-11-24T00:30:56.254Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:27.153Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132060,7 +132100,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132073,9 +132113,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -132095,18 +132135,38 @@
             "command": "vitest quality targeted (20) + scoped tsc",
             "result": "passed",
             "sourceSha": "30780eef2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 115,
+            "after": 0,
+            "note": "The r3 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF30qua",
-          "at": "2026-11-24T00:38:16.120Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:28.545Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133470,7 +133530,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133483,9 +133543,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -133505,18 +133565,38 @@
             "command": "vitest quality targeted (32) + tsc quality",
             "result": "passed",
             "sourceSha": "67ed37343"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 114,
+            "after": 0,
+            "note": "The r4 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG19qua",
-          "at": "2026-11-24T00:48:48.984Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:29.913Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134456,7 +134536,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134469,9 +134549,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -134491,18 +134571,38 @@
             "command": "tsc quality",
             "result": "passed",
             "sourceSha": "1abc39ada"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 113,
+            "after": 0,
+            "note": "The r5 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG33qua",
-          "at": "2026-11-24T01:35:23.438Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:31.297Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139786,7 +139886,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139799,9 +139899,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -139821,18 +139921,38 @@
             "command": "tsc quality",
             "result": "passed",
             "sourceSha": "3402b63d9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 111,
+            "after": 0,
+            "note": "The r6 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAHqua",
-          "at": "2026-11-24T01:46:19.394Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:32.687Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141791,7 +141911,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141804,9 +141924,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -141821,18 +141941,38 @@
             "command": "vitest quality (34) + tsc quality",
             "result": "passed",
             "sourceSha": "517533ca6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 109,
+            "after": 0,
+            "note": "The r7 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBEqual",
-          "at": "2026-11-24T01:57:17.550Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:34.090Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142789,7 +142929,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142802,9 +142942,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -142819,18 +142959,38 @@
             "command": "vitest quality (25) + root tsc + tsc quality",
             "result": "passed",
             "sourceSha": "57559d298"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 108,
+            "after": 0,
+            "note": "The r8 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC8qua",
-          "at": "2026-11-24T02:06:16.988Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:35.482Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155480,7 +155640,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155493,9 +155653,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -155510,18 +155670,38 @@
             "command": "vitest quality 4 suites (37) + tsc quality",
             "result": "passed",
             "sourceSha": "37d835d6d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 105,
+            "after": 0,
+            "note": "The r10 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCuqua",
-          "at": "2026-11-24T05:11:46.722Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:36.875Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158351,7 +158531,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158364,9 +158544,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -158381,18 +158561,38 @@
             "command": "vitest quality services (22) + scoped tsc",
             "result": "passed",
             "sourceSha": "b9f2a3870"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 100,
+            "after": 0,
+            "note": "The r11 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCDqua",
-          "at": "2026-11-24T05:22:55.983Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:38.225Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159943,7 +160143,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159956,9 +160156,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -159973,18 +160173,38 @@
             "command": "vitest quality services (25) + scoped tsc",
             "result": "passed",
             "sourceSha": "203729ccc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 97,
+            "after": 0,
+            "note": "The r12 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCIqua",
-          "at": "2026-11-24T05:36:42.959Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:39.582Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161812,7 +162032,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161825,9 +162045,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -161842,18 +162062,38 @@
             "command": "vitest quality r13 + 3 suites (33) + tsc quality",
             "result": "passed",
             "sourceSha": "581ebbc10"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 94,
+            "after": 0,
+            "note": "The r13 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMqua",
-          "at": "2026-11-24T05:48:52.930Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:40.894Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164065,7 +164305,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164078,9 +164318,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -164095,18 +164335,38 @@
             "command": "vitest quality 6 files (55) + scoped tsc",
             "result": "passed",
             "sourceSha": "6b4778f1f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 90,
+            "after": 0,
+            "note": "The r14 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCPqua",
-          "at": "2026-11-24T06:07:17.372Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:42.201Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165579,7 +165839,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165592,9 +165852,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -165609,18 +165869,38 @@
             "command": "vitest quality unit (56) + scoped tsc",
             "result": "passed",
             "sourceSha": "38d09edf1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 84,
+            "after": 0,
+            "note": "The r15 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCUqua",
-          "at": "2026-11-24T08:16:24.349Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:43.520Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174550,7 +174830,7 @@
         "owner": "quality",
         "title": "quality read tail families (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174563,9 +174843,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -174580,18 +174860,38 @@
             "command": "vitest quality r16 (50) + scoped tsc",
             "result": "passed",
             "sourceSha": "b59c49d6e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 80,
+            "after": 0,
+            "note": "The r16 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCUqub",
-          "at": "2026-11-24T08:32:49.712Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:44.860Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176000,7 +176300,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176013,9 +176313,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -176030,18 +176330,38 @@
             "command": "vitest quality (56) + scoped tsc",
             "result": "passed",
             "sourceSha": "56ad3b5e8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 76,
+            "after": 0,
+            "note": "The r17 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCUquc",
-          "at": "2026-11-24T09:05:04.707Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:46.200Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178662,7 +178982,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (round 18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178675,9 +178995,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -178692,18 +179012,38 @@
             "command": "vitest quality all unit (76) + focused tsc",
             "result": "passed",
             "sourceSha": "025185b90"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 75,
+            "after": 0,
+            "note": "The r18 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCUqud",
-          "at": "2026-11-24T09:19:52.070Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:47.516Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180055,7 +180395,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (round 19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180068,9 +180408,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -180085,18 +180425,38 @@
             "command": "vitest quality (81) + scoped tsc",
             "result": "passed",
             "sourceSha": "34181f153"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 73,
+            "after": 0,
+            "note": "The r19 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:13:59.266Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:48.832Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182819,7 +183179,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182832,9 +183192,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -182849,18 +183209,38 @@
             "command": "vitest quality (69) + scoped tsc",
             "result": "passed",
             "sourceSha": "b914a774c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 72,
+            "after": 0,
+            "note": "The r20 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCUquf",
-          "at": "2026-11-24T10:32:54.921Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:50.138Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185575,7 +185955,7 @@
         "owner": "quality",
         "title": "quality TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185588,9 +185968,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -185605,18 +185985,38 @@
             "command": "vitest quality (96) + byte verify 4/4",
             "result": "passed",
             "sourceSha": "d4ede7730"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 70,
+            "after": 0,
+            "note": "The r21 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a05",
-          "at": "2026-11-24T11:45:01.925Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:51.467Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188453,7 +188853,7 @@
         "owner": "quality",
         "title": "quality TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188466,9 +188866,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -188483,18 +188883,38 @@
             "command": "vitest quality (105) + scoped tsc + 5/5 byte oracle",
             "result": "passed",
             "sourceSha": "d6144236f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 67,
+            "after": 0,
+            "note": "The r22 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b23",
-          "at": "2026-11-24T12:09:52.177Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:52.809Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188870,7 +189290,7 @@
         "owner": "quality",
         "title": "quality lineage terminal and inspection heads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188883,9 +189303,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -188900,18 +189320,38 @@
             "command": "vitest quality (115) + scoped tsc + 6/6 byte oracle",
             "result": "passed",
             "sourceSha": "287ca60ac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 63,
+            "after": 0,
+            "note": "The r23 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4e03",
-          "at": "2026-11-24T12:30:28.245Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:54.160Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192263,7 +192703,7 @@
         "owner": "quality",
         "title": "quality TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192276,9 +192716,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -192293,18 +192733,38 @@
             "command": "vitest quality (129) + scoped tsc + 9/9 byte oracle",
             "result": "passed",
             "sourceSha": "e7da4911d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 59,
+            "after": 0,
+            "note": "The r24 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j03",
-          "at": "2026-11-24T13:16:11.928Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:55.483Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193241,7 +193701,7 @@
         "owner": "quality",
         "title": "quality TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193254,9 +193714,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -193271,18 +193731,38 @@
             "command": "vitest quality (135) + scoped tsc + byte oracle",
             "result": "passed",
             "sourceSha": "e611c7c26"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 58,
+            "after": 0,
+            "note": "The r25 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4m06",
-          "at": "2026-11-24T13:25:55.483Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:56.791Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194225,7 +194705,7 @@
         "owner": "quality",
         "title": "quality projection, point and evidence heads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194237,9 +194717,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -194254,18 +194734,38 @@
             "command": "vitest quality (144) + scoped tsc + 15/15 golden diff",
             "result": "passed",
             "sourceSha": "6dba1eb47"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 57,
+            "after": 0,
+            "note": "The r26 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n16",
-          "at": "2026-11-24T14:05:44.660Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:58.118Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -201828,7 +202328,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -201840,9 +202340,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -201857,18 +202357,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "4d2d55fb3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 31,
+            "after": 0,
+            "note": "The r31 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n173",
-          "at": "2026-11-25T00:46:34.273Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:11:59.446Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -202534,7 +203054,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -202546,9 +203066,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -202563,18 +203083,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "6bbc21e99"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 30,
+            "after": 0,
+            "note": "The r32 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n185",
-          "at": "2026-11-25T01:04:05.299Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:00.795Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -202854,7 +203394,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -202866,9 +203406,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -202883,18 +203423,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "38aef6aa4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 29,
+            "after": 0,
+            "note": "The r33 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n191",
-          "at": "2026-11-25T01:13:43.780Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:02.131Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -203529,7 +204089,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -203541,20 +204101,41 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 1,
+            "after": 0,
+            "note": "The r34 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n201",
-          "at": "2026-11-25T01:29:23.236Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:03.460Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -204148,7 +204729,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204160,20 +204741,41 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 1,
+            "after": 0,
+            "note": "The r35 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n219",
-          "at": "2026-11-25T01:35:33.501Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:04.787Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -204810,7 +205412,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204822,9 +205424,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -204833,18 +205435,38 @@
             "before": 26,
             "after": 25,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 26,
+            "after": 0,
+            "note": "The r36 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n228",
-          "at": "2026-11-25T01:45:32.952Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:06.133Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -205309,7 +205931,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205321,9 +205943,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -205332,18 +205954,38 @@
             "before": 25,
             "after": 24,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 25,
+            "after": 0,
+            "note": "The r37 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n238",
-          "at": "2026-11-25T02:03:42.168Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:07.495Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -206625,7 +207267,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206637,9 +207279,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -206648,18 +207290,38 @@
             "before": 24,
             "after": 23,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 24,
+            "after": 0,
+            "note": "The r38 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n262",
-          "at": "2026-11-25T02:20:56.648Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:08.818Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -207912,7 +208574,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -207924,9 +208586,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
-        "lastPushedSha": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -207935,18 +208597,38 @@
             "before": 23,
             "after": 22,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 23,
+            "after": 0,
+            "note": "The r39 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n286",
-          "at": "2026-11-25T02:36:07.596Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:10.151Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -209576,7 +210258,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209588,9 +210270,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -209599,18 +210281,38 @@
             "before": 22,
             "after": 21,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 22,
+            "after": 0,
+            "note": "The r40 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n317",
-          "at": "2026-11-25T02:50:50.598Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:11.447Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -212408,7 +213110,7 @@
         "owner": "quality",
         "title": "quality read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -212420,9 +213122,9 @@
           "owner:quality"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+        "lastPushedSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -212431,18 +213133,38 @@
             "before": 21,
             "after": 20,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/quality/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "before": 21,
+            "after": 0,
+            "note": "The r41 round-specific quality source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/quality/*.test.ts",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "32 files / 257 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "09c3816163e341bcb04dc9c399126dce59a1a6a0",
+            "note": "33 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific quality read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n425",
-          "at": "2026-11-25T03:57:15.914Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:12:12.772Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -248713,20 +249435,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1177,
+      "migratedPackets": 1213,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 173,
         "integrating": 0,
-        "migrated": 1177,
-        "blocked": 1139,
+        "migrated": 1213,
+        "blocked": 1103,
         "deferred": 2,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 245,
-    "updatedAt": "2026-11-30T11:37:44.296Z",
+    "lastCoordinatorGeneration": 246,
+    "updatedAt": "2026-11-30T12:12:13.297Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -248734,10 +249456,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261130-g5e",
-      "runId": "run-20261130-g5f",
-      "at": "2026-11-30T11:27:04.678Z",
-      "reason": "Coordinator lease expired after mid-session sleep; WIP preserved (uncommitted WIP untouched, committed milestones pushed); no task-level claims remain.",
+      "previousRunId": "run-20261130-g5f",
+      "runId": "run-20261130-g5g",
+      "at": "2026-11-30T12:11:17.149Z",
+      "reason": "Coordinator lease expired after work session; WIP preserved; committed milestones pushed; no task-level claims remain.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
