@@ -131,7 +131,7 @@ describe('Files read-tail r52 audit-head fold', () => {
       const after = src(rel);
       expect(sqlLiterals(render(after))).toEqual(sqlLiterals(base));
       for (const needle of [
-        '.bind(', 'nativeWrite(', 'native', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
+        '.bind(', 'nativeWrite(', 'nativeRecordCustomerPortalFileAccess', 'FOR UPDATE', 'FOR SHARE', 'FOR KEY SHARE',
         'LOCK TABLE', 'IN SHARE MODE', 'pg_advisory_xact_lock', 'ORDER BY',
       ]) {
         expect(count(after, needle)).toBe(count(base, needle));

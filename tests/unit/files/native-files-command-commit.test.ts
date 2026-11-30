@@ -59,7 +59,7 @@ describe('native Files document commit ledger', () => {
   it('posts the ledger-only kind with the eight receipt facts and caller envelope', () => {
     expect(commit).toContain("'files_command_receipt'");
     expect(commit).toMatch(/\[operation, recordId, requestHash, JSON\.stringify\(result\), JSON\.stringify\(authority\), String\(version\), actor\.userId, key\]/);
-    expect(commit).toMatch(/\{ operation, recordId, requestHash, result, authority \}/);
+    expect(commit).toMatch(/\{ operation, recordId, requestHash, result: result as Record<string, unknown>, authority \}/);
     expect(transport).toContain('filesNativeCommandReceipt');
     for (const header of [
       "'x-erpx-context-company': actor.companyId",
