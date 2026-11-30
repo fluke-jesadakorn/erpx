@@ -125,8 +125,8 @@ mod tests {
         let source = include_str!("expense-routing.ts");
         assert!(source.contains("'organization',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'status',status,'parent',parent_id,'branch',branch_id))"));
         assert!(source.contains("'assignments',(SELECT erpx_json_array_agg(jsonb_build_object('id',id,'user',user_id,'role',role,'scope',scope_kind,'node',scope_node_id))"));
-        let caller = include_str!("../../../../records/server/src/application/employee-requests.ts");
-        assert!(caller.contains("spendingSnapshot.guard(key, \"purchase-approval-authority\")"));
+        let caller = include_str!("expense-workflow.ts");
+        assert!(caller.contains("authority: actor => expenseAuthoritySnapshot(write, actor.companyId)"));
         assert_eq!(EXPENSE_AUTHORITY_SNAPSHOT_SQL.matches('?').count(), 7);
         assert_eq!(expense_authority_condition().matches('?').count(), 8);
         assert!(EXPENSE_AUTHORITY_SNAPSHOT_SQL.contains(ORG_NODES));

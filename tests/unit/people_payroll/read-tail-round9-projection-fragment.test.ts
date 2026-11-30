@@ -51,6 +51,6 @@ describe('People Payroll round-9 quoted projection fragment family', () => {
     walk(root);
     const total = files.reduce((n, path) => n + (readFileSync(path, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1138);
-    expect(total).toBeLessThanOrEqual(1137);
+    expect(total).toBeLessThanOrEqual(1134);
   });
 });
