@@ -53,7 +53,8 @@ use erpx_collaboration_server::public::notification_statement::{
     tax_entry_insert_statement, tax_package_event_statement,
     vat_correction_decision_statement, vat_correction_insert_statement,
     wh_assessment_decision_statement, wh_assessment_insert_statement,
-    wh_income_line_insert_statement, wh_payment_withholding_statement,
+    wh_income_line_insert_statement, wh_package_decision_statement,
+    wh_package_insert_statement, wh_payment_withholding_statement,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
@@ -333,6 +334,44 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_ai_policy" => {
+            if count != 19 {
+                return Err(unavailable());
+            }
+            for (kind, start, end, arity) in [
+                ("ai_stmt_4", 0, 11, 11),
+                ("ai_stmt_1", 11, 19, 8),
+            ] {
+                let sql = statement_sql(kind, arity).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..end].to_vec(),
+                }));
+            }
+        }
+        "collab_ai_dismiss" => {
+            if count != 10 {
+                return Err(unavailable());
+            }
+            for (kind, start, end, arity) in [
+                ("ai_stmt_13", 0, 2, 2),
+                ("ai_stmt_1", 2, 10, 8),
+            ] {
+                let sql = statement_sql(kind, arity).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..end].to_vec(),
+                }));
+            }
+        }
+        "collab_wh_package_insert" => built.push(
+            wh_package_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_wh_package_decision" => built.push(
+            wh_package_decision_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
         "collab_payment_allocate" => {
             if count != 18 {
                 return Err(unavailable());

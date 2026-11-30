@@ -17,6 +17,7 @@ import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-confi
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { captureJobAuthority, requireJobAuthority } from "@erpx/identity-access-server/public/iam-jobs";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -55,11 +56,9 @@ return async()=>{clearInterval(renewal);if(renewing)await renewing;};},generate:
 existing:async(actor,input,snapshot,provider,policy)=>nativeFinanceReadFirst<FinanceAiProposal>(FINANCE_RD_AI_PROPOSAL_EXACT, [actor.companyId, input.kind, input.sourceId, snapshot.hash, JSON.stringify(provider), policy.version], db),
 quota:async(actor,month,businessDate)=>db.prepare(`SELECT ${financeAiQuotaSql} used,${financeAiCompanyAllowanceSql} allowance,(SELECT count(*) FROM (SELECT company_id,business_date,month FROM finance_ai_usage UNION ALL ${financeAiExpenseDatedReservationsSql(financePolicyTimezoneSql)}) reservations WHERE company_id=? AND business_date=?) daily,(SELECT count(*) FROM (${AI_USAGE_MONTH_SQL} UNION ALL ${financeAiExpenseMonthlyReservationsSql}) reservations WHERE company_id=? AND month=?) monthly`).bind(actor.companyId, month, actor.companyId, actor.companyId, businessDate, actor.companyId, month).first<{ used: number; allowance: number; daily: number; monthly: number }>(),
 claim:async(id,token,now)=>(await nativeFinanceOwnerWriteSystem(db, 'system', 'ai_stmt_3', [token, now + 120000, now, id, now])).first<FinanceAiProposal>(),
-savePolicy:async(facts)=>{const {actor,key,operation,input,version,delegate,now}=facts;return executeCommand(db, actor, key, operation, input, actor.companyId, version, { id: actor.companyId, version, enabled: input.enabled }, [
+savePolicy:async(facts)=>{const {actor,key,operation,input,version,delegate,now}=facts;return nativeFinanceCommit(db, actor, key, operation, input, actor.companyId, version, { id: actor.companyId, version, enabled: input.enabled }, 'collab_ai_policy', [actor.companyId, input.enabled, version, JSON.stringify(input.kinds), input.timezone, input.dailyLimit, input.monthlyLimit, JSON.stringify(delegate), input.reason, actor.userId, now, crypto.randomUUID(), actor.companyId, null, "policy", actor.userId, key, JSON.stringify({ enabled: input.enabled, kinds: input.kinds, version, reason: input.reason, ownerAssignment: actor.assignmentId }), now], [
     ...productionFeatureGuard(db, key, actor.companyId, "finance"),
     assertion(db, key, "finance-ai-policy-version", "COALESCE((SELECT version FROM finance_ai_policies WHERE company_id=?),0)=?", [actor.companyId, input.expectedVersion]),
-    await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'ai_stmt_4', [actor.companyId, input.enabled, version, JSON.stringify(input.kinds), input.timezone, input.dailyLimit, input.monthlyLimit, JSON.stringify(delegate), input.reason, actor.userId, now]),
-    await event(db, actor, null, "policy", { enabled: input.enabled, kinds: input.kinds, version, reason: input.reason, ownerAssignment: actor.assignmentId }, key),
   ]);},
 reuseProposal:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,provider}=facts;return executeCommand(db, actor, key, operation, input, input.sourceId, snapshot.version, { id: old.id, state: old.state }, [policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider)]);},
 reserve:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,provider,now,month,businessDate,id,usageId,queuedActor}=facts;return executeCommand(db, actor, key, operation, input, input.sourceId, snapshot.version, { id, state: "queued" }, [
@@ -95,10 +94,8 @@ exhausted:async(now)=>{return db.batch([
 proposals:async(actor)=>(await db.prepare(financeReferenceListSql('finance_ai_proposals','company_id=?','updated_at DESC,id LIMIT 30')).bind(actor.companyId).all<FinanceAiProposal>()).results,
 events:async(actor)=>(await nativeFinanceReadAll<{proposal_id:string;action:string;evidence_json:string;created_at:number}>(FINANCE_RD_AI_EVENTS, [actor.companyId], db)).results,
 proposal:async(actor,id)=>db.prepare(financeAiProposalPointSql('')).bind(id, actor.companyId).first<FinanceAiProposal>(),
-dismiss:async(facts)=>{const {actor,key,input,id,row}=facts;return executeCommand(db, actor, key, "finance.ai.dismiss", input, id, input.expectedVersion + 1, { id, state: "dismissed", version: input.expectedVersion + 1 }, [
+dismiss:async(facts)=>{const {actor,key,input,id,row}=facts;return nativeFinanceCommit(db, actor, key, "finance.ai.dismiss", input, id, input.expectedVersion + 1, { id, state: "dismissed", version: input.expectedVersion + 1 }, 'collab_ai_dismiss', [Date.now(), id, crypto.randomUUID(), actor.companyId, id, "dismiss", actor.userId, key, JSON.stringify({ reason: input.reason, sourceHash: row.source_hash }), Date.now()], [
     assertion(db, key, "finance-ai-proposal", "EXISTS(SELECT 1 FROM finance_ai_proposals WHERE id=? AND company_id=? AND version=? AND state<>'applied')", [id, actor.companyId, input.expectedVersion]),
-    await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'ai_stmt_13', [Date.now(), id]),
-    await event(db, actor, id, "dismiss", { reason: input.reason, sourceHash: row.source_hash }, key),
   ]);},
 draftProposal:async(actor,id,invoiceId)=>db.prepare(financeAiProposalPointSql(" AND kind='invoice_review' AND source_id=?")).bind(id, actor.companyId, invoiceId).first<FinanceAiProposal>(),
 invoiceProposal:async(actor,id)=>db.prepare(financeAiProposalPointSql(" AND kind='invoice_review'")).bind(id, actor.companyId).first<FinanceAiProposal>(),
