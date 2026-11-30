@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24282,
+    "revision": 24286,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -127571,7 +127571,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127585,39 +127585,180 @@
         ],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
-        "lastPushedSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
+        "implementedCommit": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
+        "lastPushedSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
         "checks": [
+          {
+            "command": "retirement:ts-statements grep -r --include=*.ts -o 'SELECT ' modules/operations/server/src",
+            "result": "passed",
+            "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
+            "before": 41,
+            "after": 40,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/workforce-actor-scope-source.ts",
+                "writes": 7,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read invoked on the caller serializable unit plus typed cross-owner IAM/Records/People ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+                "writes": 4,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with Commercial purchasedCapability and IAM ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/task-delegation-source.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with Projects membership and Workflow ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with Records visibleSourceRecord and Commercial ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with People hrPeople port."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/executive-metric-projections.ts",
+                "writes": 5,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Mounted native executive-metric read with Organization, Collaboration, Projects, Workflow and Commercial purchase-history ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/read-tail-r58-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Retained canonical head folds into the executive-metric native read; no TS rendering remains."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/staff-policy.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Native staff-people read on the caller unit (native_staff_settings is write-only today)."
+              },
+              {
+                "path": "modules/operations/server/src/public/field-outbox-predicate.generated.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed fragment port accepted by the consuming owners instead of composed TS SQL."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/identity-snapshot-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with Identity Access and Collaboration."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-package-obligation-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with Work Projection and Commercial."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-cache-deadlines.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with People Payroll and Collaboration."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/read-tail-r53-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with the consuming owner."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/read-tail-r55-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with the consuming owner."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/read-tail-r56-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with the consuming owner."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/read-tail-r57-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with the consuming owner."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/read-tail-r61-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Zero-copy typed row port with the consuming owner."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/handover.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with IAM samePerson/assignmentActive."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/project-task-record-policy.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with Projects taskOwner and Records ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/task-approver-access-source.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with Workflow approvalParticipants."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/staff-task-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with IAM and Commercial ports."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-task-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.caller-unit-ports",
+                "removalCondition": "Owner-local Rust read on the caller unit with Commercial purchasedCapability."
+              }
+            ]
+          },
           {
             "command": "cargo test -p erpx-operations-server",
             "result": "passed",
             "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
-            "note": "Suite totals 110/13/2/3/7/6/6/6/4/3/4/11 passed, including the new native_exception_candidates_are_owner_scoped_and_sqlx_executed real-PostgreSQL test."
+            "note": "All suites passed, including native_exception_candidates_are_owner_scoped_and_sqlx_executed against real PostgreSQL (ERPX_TEST_ADMIN_URL from .env.local, never printed)."
           },
           {
-            "command": "bun scripts/testing/test.ts unit <20 modified Operations suites>",
+            "command": "bun scripts/testing/test.ts unit (20 modified Operations suites)",
             "result": "passed",
             "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
             "tests": 251,
             "note": "251 passed; the registered engineering case title was restored after the cut."
           },
           {
-            "command": "retirement:ts-statements modules/operations/server/src 41->40",
+            "command": "bun run typecheck",
             "result": "passed",
             "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
-            "note": "The owner candidate SELECT is gone; the alias head now renders from the canonical owner projection helper."
+            "note": "Passed at this commit for the Operations files; concurrent Files/Finance attachment WIP was re-checked separately."
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Rust native execution: 1 GET route (/api/v1/holdings/{holding_slug}/operations/lane28/exception-candidates) plus PgExceptionCandidateRead sqlx reads merged into the already-mounted lane-28 router, no composition edit. Next bounded Operations families per .scratch/dev/rust-migration/operations-read-tail-r10-report.md; TS SQL execution in this owner remains for the plan-facade families and needs the same owner-local route pattern.",
+        "nextAction": "Migrated at 6b4c99f5f: the Operations exception-candidate workspace read is executed by Rust sqlx on the already-mounted lane-28 route (GET /operations/lane28/exception-candidates) and the TS prepare is deleted; owner SELECT literals 41->40 with the remaining 40 classified into retire.operations.caller-unit-ports. Next bounded family: that task.",
         "handoff": {
           "runId": "run-20261130-g5h",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T16:07:42.114Z",
-          "previousStatus": "in_progress",
-          "reason": "integrated",
-          "nextAction": "Rust native execution: 1 GET route (/api/v1/holdings/{holding_slug}/operations/lane28/exception-candidates) plus PgExceptionCandidateRead sqlx reads merged into the already-mounted lane-28 router, no composition edit. Next bounded Operations families per .scratch/dev/rust-migration/operations-read-tail-r10-report.md; TS SQL execution in this owner remains for the plan-facade families and needs the same owner-local route pattern."
+          "at": "2026-11-30T16:14:16.347Z",
+          "previousStatus": "integrating",
+          "reason": "integrated and migrated",
+          "nextAction": "Migrated at 6b4c99f5f: the Operations exception-candidate workspace read is executed by Rust sqlx on the already-mounted lane-28 route (GET /operations/lane28/exception-candidates) and the TS prepare is deleted; owner SELECT literals 41->40 with the remaining 40 classified into retire.operations.caller-unit-ports. Next bounded family: that task."
         },
         "scopeRefinementRequired": false
       },
@@ -262833,6 +262974,36 @@
           "Files command orchestrates version guard, attachment set/link binding, version bump and typed result in one caller unit.",
           "Direct PostgreSQL tests prove commit/rollback, stale-version behavior and one command identity; no separate-transaction HTTP path is used."
         ]
+      },
+      {
+        "id": "retire.operations.caller-unit-ports",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Owner-local Rust reads on the caller serializable unit for the Operations transaction-bound heads",
+        "kind": "migration",
+        "status": "pending",
+        "workflowIds": [],
+        "dependsOn": [],
+        "requiredPorts": [],
+        "allowedPaths": [
+          "modules/operations/server/src",
+          "platform/composition/src",
+          "tests/unit/operations",
+          "tests/integration/operations"
+        ],
+        "resources": [
+          "owner:operations",
+          "shared-integration"
+        ],
+        "nextAction": "Families blocked at 40 owner SELECT literals: (1) 23 transaction-bound owner predicates (workforce-actor-scope-source, work-task-alert-purchases, work-task-purchases, task-delegation-source, people-evaluation-work-facts, project-task-record-policy, task-approver-access-source, staff-task-read, handover, record-purchases) need owner-local Rust reads invoked on the caller's existing serializable unit plus typed cross-owner ports (IAM samePerson/assignmentActive, Commercial purchasedCapability, PMS scheduledFeature, Projects taskOwner/membership, Collaboration socialOrigin/readablePost, Workflow approvalParticipants, Records visibleSourceRecord, People hrPeople); (2) 6 executive-metric/retained-head literals need a mounted native executive-metric read with Organization, Collaboration, Projects, Workflow, Commercial purchase-history ports; (3) 1 staff-policy point read needs a native staff-people read on the caller unit (native_staff_settings is write-only today); (4) 10 cross-owner snapshot/slice heads need zero-copy typed row ports accepted by Collaboration, Work Projection, People Payroll, PMS, Field Service and Identity Access. No separate-transaction HTTP facade may be counted as native; an HTTP read that opens its own unit cannot see caller-uncommitted rows.",
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "claim": null,
+        "handoff": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null
       }
     ],
     "migrationProgress": {
@@ -262841,21 +263012,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2507,
+      "totalPackets": 2508,
       "migratedPackets": 1863,
       "statusCounts": {
-        "pending": 9,
-        "in_progress": 3,
+        "pending": 10,
+        "in_progress": 1,
         "ready_for_integration": 10,
         "integrating": 1,
         "migrated": 1863,
-        "blocked": 614,
+        "blocked": 616,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T15:48:52.247Z",
+    "updatedAt": "2026-11-30T16:13:10.602Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
