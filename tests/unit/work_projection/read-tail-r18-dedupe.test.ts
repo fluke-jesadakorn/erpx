@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 const src = (name: string) =>
   new URL(`../../../modules/work-projection/server/src/adapters/${name}`, import.meta.url);
 
-const lock =
-  'SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=? FOR UPDATE';
+const nativeWrite =
+  "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]";
 const version =
   'SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=?';
 const written =
@@ -19,7 +19,7 @@ describe('work_projection read-tail r18 dedupe', () => {
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).not.toContain('COALESCE((SELECT version FROM staff_daily_plans');
     expect(daily).not.toContain('EXISTS(SELECT 1 FROM staff_daily_plans');
-    expect(daily.split('dailyPlanSql(')).toHaveLength(3); // import + two assertion callers
+    expect(daily.split('dailyPlanSql(')).toHaveLength(1); // the TypeScript ledger is retired
   });
 
   it('emits the original byte-identical SQL for both assertion callers', async () => {
@@ -40,7 +40,7 @@ describe('work_projection read-tail r18 dedupe', () => {
       expect(shared).toContain(`export const ${helper} =`);
     }
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
-    expect(daily).toContain(lock);
+    expect(daily).toContain(nativeWrite);
     expect(daily).toContain('wp_daily_plan_read');
     expect(daily).toContain('wp_daily_plan_write');
   });

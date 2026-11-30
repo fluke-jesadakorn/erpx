@@ -35,12 +35,12 @@ describe('work_projection read-tail r12 dedupe', () => {
     );
   });
 
-  it('leaves the calendar and daily-plan lock statements untouched', async () => {
+  it('leaves the calendar lock untouched and retires the daily-plan lock', async () => {
     expect(await readFile(src('calendar/purchases.ts'), 'utf8')).toContain(
       'calendarManualSourceReadLocks',
     );
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
-      'SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=? FOR UPDATE',
+      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
     );
     expect(await readFile(src('page-layouts.ts'), 'utf8')).toContain(
       'SELECT pg_advisory_xact_lock(hashtextextended(?,0))',

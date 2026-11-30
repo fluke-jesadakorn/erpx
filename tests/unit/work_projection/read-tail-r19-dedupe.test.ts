@@ -50,7 +50,7 @@ describe('work_projection read-tail r19 dedupe', () => {
     expect(purchases).toContain('nativeClearCommandAssertions');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).toContain(
-      'SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=? FOR UPDATE'
+      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]"
     );
     expect(daily).toContain('wp_daily_plan_read');
     expect(daily).toContain('wp_daily_plan_write');

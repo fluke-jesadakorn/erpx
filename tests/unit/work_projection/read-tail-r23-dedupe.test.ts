@@ -67,7 +67,7 @@ describe('work_projection read-tail r23 dedupe', () => {
     expect(purchases).toContain('commandReceiptSql(');
     expect(purchases).toContain('calendarManualSourceReadLocks');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
-    expect(daily).toContain('SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=? FOR UPDATE');
+    expect(daily).toContain("nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]");
     const pageLayouts = await readFile(src('page-layouts.ts'), 'utf8');
     expect(pageLayouts).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
   });
@@ -89,8 +89,9 @@ describe('work_projection read-tail r23 dedupe', () => {
 
 /** r34 native cutover: READ_67/61/63/64 replace the three retired SQL literals.
  * Lane 29 then moved byAppointmentIds and the conflict probes to its native
- * owner route, so the final owner SELECT count is 45 (50 -> 48 at r34,
- * 48 -> 46 then 46 -> 45 at lane 29). */
+ * owner route, so the final owner SELECT count is 36 (50 -> 48 at r34,
+ * 48 -> 46 then 46 -> 45 at lane 29, 40 -> 37 across r68/r69, 37 -> 36 at the
+ * r33 reminder-binding read cut). */
 const retiredSql = {
   authorization: 'SELECT * FROM calendar_reminder_execution_authorizations WHERE appointment_id=? AND company_id=? AND recipient_id=? ORDER BY source_version DESC,created_at DESC,command_id DESC LIMIT 1',
   response: 'SELECT response FROM calendar_occurrence_responses WHERE appointment_id=? AND company_id=? AND occurrence_key=? AND user_id=?',
@@ -243,6 +244,6 @@ describe('work_projection native read r34 cutover', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(37);
+    expect(count).toBe(36);
   });
 });

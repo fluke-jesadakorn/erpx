@@ -36,7 +36,7 @@ describe('work_projection read-tail r13 dedupe', () => {
     expect(fence).toContain("FROM work_cache_revisions WHERE table_name <> 'legal_runtime_health'");
     expect(fence).toContain('NOT EXISTS (SELECT 1 FROM work_cache_revisions r WHERE r.table_name=t.tablename)');
     expect(await readFile(src('daily-plan.ts'), 'utf8')).toContain(
-      'SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=? FOR UPDATE',
+      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
     );
   });
 });

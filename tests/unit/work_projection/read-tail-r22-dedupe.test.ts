@@ -20,7 +20,8 @@ describe('work_projection read-tail r22 dedupe', () => {
     const purchases = await readFile(src('calendar/purchases.ts'), 'utf8');
     const reminders = await readFile(src('calendar/reminder-authority.ts'), 'utf8');
     expect(purchases).toContain('commandReceiptSql(');
-    expect(reminders).toContain('commandReceiptSql(');
+    expect(reminders).not.toContain('commandReceiptSql(');
+    expect(reminders).toContain('wp_cal_reminder_receipt_read');
     expect(purchases).not.toContain('FROM command_receipts WHERE');
     expect(reminders).not.toContain('FROM command_receipts r WHERE');
   });
@@ -58,7 +59,7 @@ describe('work_projection read-tail r22 dedupe', () => {
     expect(purchases).toContain('appointmentChildImageSql(');
     const daily = await readFile(src('daily-plan.ts'), 'utf8');
     expect(daily).toContain(
-      'SELECT version FROM staff_daily_plans WHERE company_id=? AND user_id=? AND plan_date=? FOR UPDATE',
+      "nativeOwnerWrite('wp_daily_plan_write',[companyId,userId,date,items,version,key,now,expected]",
     );
     expect(daily).toContain('wp_daily_plan_read');
     expect(daily).toContain('wp_daily_plan_write');
