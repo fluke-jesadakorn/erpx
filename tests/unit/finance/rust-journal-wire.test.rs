@@ -5,7 +5,7 @@ use erpx_platform_shared_server::public::{CommandKey, RecordId};
 fn every_actual_b0_node_body_schema_result_matches_exact_normalized_values_and_errors() {
     let oracle: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/finance/rust-journal-wire/conformance.v1.json"
+        "/../../../fixtures/finance/rust-journal-wire/conformance.v1.json"
     )))
     .unwrap();
     let cases = oracle["cases"].as_array().unwrap();

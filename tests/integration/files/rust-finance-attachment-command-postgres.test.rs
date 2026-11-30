@@ -1,15 +1,17 @@
-//! Actual PostgreSQL proof of the Files-owned atomic Finance attachment command.
+//! Actual PostgreSQL proof of the exact function the mounted composition route
+//! calls: `execute_on_unit` on the caller's serializable connection.
 //!
 //! The test Finance port calls the real Finance owner functions on the caller's
-//! connection. The set is still `draft` when the guard runs and already `bound`
-//! when the version step runs, so the guard, the Files bind and the step share
-//! one caller unit. One command key writes one receipt and one bound set.
+//! connection, exactly as `platform/composition/src/finance_attachment_binding.rs`
+//! does. The set is still `draft` when the guard runs and already `bound` when
+//! the version step runs, so the guard, the Files bind and the step share one
+//! caller unit. One command key writes one receipt and one bound set.
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 
 use erpx_files_server::public::finance_attachment_command::{
     FinanceAttachmentActor, FinanceAttachmentCommand, FinanceAttachmentVersionPort,
-    FinanceVersionStep, bind_finance_attachment,
+    FinanceVersionStep, execute_on_unit,
 };
 use erpx_finance_server::public::attachment_version::{
     AttachmentVersionActor, assert_attachment_version, bump_attachment_version,
@@ -244,7 +246,13 @@ async fn guard_bind_bump_commit_and_one_command_identity() {
         let result = run(&pool, {
             let port = port.clone();
             let input = input.clone();
-            move |c| Box::pin(async move { bind_finance_attachment(c, &port, &input.view()).await })
+            move |c| {
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &input.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
+            }
         })
         .await
         .unwrap();
@@ -328,7 +336,13 @@ async fn replay_reuses_the_one_key_and_skips_guard_and_bind() {
         run(&pool, {
             let port = port.clone();
             let first = first.clone();
-            move |c| Box::pin(async move { bind_finance_attachment(c, &port, &first.view()).await })
+            move |c| {
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &first.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
+            }
         })
         .await
         .unwrap();
@@ -339,7 +353,11 @@ async fn replay_reuses_the_one_key_and_skips_guard_and_bind() {
             let port = port.clone();
             let replay = replay.clone();
             move |c| {
-                Box::pin(async move { bind_finance_attachment(c, &port, &replay.view()).await })
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &replay.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
             }
         })
         .await
@@ -386,7 +404,13 @@ async fn stale_guard_and_unsupported_target_write_nothing() {
         let result = run(&pool, {
             let port = port.clone();
             let stale = stale.clone();
-            move |c| Box::pin(async move { bind_finance_attachment(c, &port, &stale.view()).await })
+            move |c| {
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &stale.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
+            }
         })
         .await;
         assert_eq!(denied(&result), "ATTACHMENT_TARGET_CHANGED");
@@ -396,9 +420,11 @@ async fn stale_guard_and_unsupported_target_write_nothing() {
             let port = port.clone();
             let unsupported = unsupported.clone();
             move |c| {
-                Box::pin(
-                    async move { bind_finance_attachment(c, &port, &unsupported.view()).await },
-                )
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &unsupported.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
             }
         })
         .await;
@@ -446,7 +472,9 @@ async fn caller_rollback_stages_no_files_or_finance_effect() {
             let input = input.clone();
             move |c| {
                 Box::pin(async move {
-                    bind_finance_attachment(c, &port, &input.view()).await?;
+                    execute_on_unit(c, &port, &input.view())
+                        .await
+                        .map_err(PgTransactionError::Business)?;
                     Err(BusinessError::new(
                         FailureKind::Conflict,
                         "FORCED_ROLLBACK",

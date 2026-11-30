@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { attachmentPolicy } from "@erpx/files-server/public/attachments/policy";
 import { assertSanitizedEvidenceMetadata, financeOperationsAttachmentPolicies } from "@erpx/files-server/public/attachments/finance-operations-policy";
@@ -52,7 +53,7 @@ it("rejects dangerous filenames and labels even when their generic MIME is other
   });
 });
 
-describe("finance attachment version guard cutover (retire.finance.attachment-version-guard-cut oracle)", () => {
+describe("finance attachment version guard cutover (single Rust command)", () => {
   const financeTable: Record<string, string> = {
     finance_billing_correction: "finance_billing_corrections",
     finance_business_bill: "finance_business_billing_runs",
@@ -85,13 +86,6 @@ describe("finance attachment version guard cutover (retire.finance.attachment-ve
     finance_refund_obligation: "finance_refund_obligations",
     finance_supplier_batch: "finance_supplier_batches",
   };
-  const actor = {
-    companyId: "company-1",
-    userId: "user-1",
-    assignmentId: "assignment-1",
-    role: "finance.manager",
-    assignmentScope: "holding",
-  } as never;
 
   function stubDb() {
     const prepared: string[] = [];
@@ -110,69 +104,34 @@ describe("finance attachment version guard cutover (retire.finance.attachment-ve
     return { db, prepared };
   }
 
-  it("routes every finance target guard to the native owner with no local SQL", async () => {
+  it("keeps all 30 Finance targets plus the service targets in the Rust allow-list", () => {
     expect(Object.keys(financeTable)).toHaveLength(30);
-    for (const targetType of Object.keys(financeTable)) {
-      const { db, prepared } = stubDb();
-      const guard = FinanceAttachmentFinanceFacts(db).versionGuard(
-        "command-1", targetType, "target-1", "company-1", 2, 0, actor,
-      ) as { __nativeWrite?: boolean; query?: string } | null;
-      expect(guard, `${targetType} guard`).not.toBeNull();
-      expect(guard!.__nativeWrite).toBe(true);
-      expect(guard!.query, `${targetType} must author no assertion SQL`).toBeUndefined();
-      await expect((guard as { run: () => Promise<unknown> }).run()).rejects.toThrow(
-        "The native Finance owner write is unavailable.",
-      );
-      expect(prepared, `${targetType} must prepare no local SQL`).toHaveLength(0);
-    }
+    const source = readFileSync("modules/finance/server/src/domain/attachment_version.rs", "utf8");
+    for (const targetType of Object.keys(financeTable))
+      expect(source, targetType).toContain(`"${targetType}"`);
+    expect(source).toContain('"invoice_payment"');
+    expect(source).toContain('"supplier_bill"');
   });
 
-  it("routes every finance version step to the mounted native port with no local SQL", async () => {
-    for (const targetType of Object.keys(financeTable)) {
-      const { db, prepared } = stubDb();
-      const step = FinanceAttachmentFinanceFacts(db).versionStep(
-        targetType, "target-1", 2, 77, { actor, commandId: "command-1" },
-      ) as { __nativeWrite?: boolean; query?: string; run: () => Promise<unknown> } | null;
-      expect(step, `${targetType} step`).not.toBeNull();
-      expect(step!.__nativeWrite).toBe(true);
-      expect(step!.query, `${targetType} must author no step SQL`).toBeUndefined();
-      await expect(step!.run(), `${targetType} native delegation`).rejects.toThrow(
-        "The native Finance owner write is unavailable.",
-      );
-      expect(prepared, `${targetType} must prepare no local SQL`).toHaveLength(0);
-    }
-  });
-
-  it("fails closed when a version step has no authorized actor", () => {
-    const { db } = stubDb();
-    expect(() => FinanceAttachmentFinanceFacts(db).versionStep("finance_journal", "target-1", 2, 77))
-      .toThrow("requires an authorized actor");
-  });
-
-  it("fails closed for unknown finance targets without touching the native guard", () => {
+  it("leaves only owner-read facts in the Finance TypeScript adapters", () => {
     const { db, prepared } = stubDb();
-    const facts = FinanceAttachmentFinanceFacts(db);
-    for (const targetType of ["finance_unknown", "finance_journal; DROP TABLE finance_journals", "", "invoice_payment"])
-      expect(facts.versionGuard("command-1", targetType, "target-1", "company-1", 1, 0, actor)).toBeNull();
+    expect(Object.keys(FinanceAttachmentFinanceFacts(db))).toEqual(["readOwner1"]);
+    expect(Object.keys(attachmentServiceFinanceFacts(db))).toEqual([]);
     expect(prepared).toHaveLength(0);
   });
 
-  it("routes invoice-payment and supplier-bill guards to the native owner only", async () => {
-    const { db, prepared } = stubDb();
-    const facts = attachmentServiceFinanceFacts(db);
-    for (const targetType of ["invoice_payment", "supplier_bill"]) {
-      const guard = facts.versionGuard("command-1", targetType, "target-1", actor, 4, 1) as {
-        __nativeWrite?: boolean;
-        query?: string;
-        run: () => Promise<unknown>;
-      } | null;
-      expect(guard, `${targetType} guard`).not.toBeNull();
-      expect(guard!.__nativeWrite).toBe(true);
-      expect(guard!.query).toBeUndefined();
-      await expect(guard!.run()).rejects.toThrow("The native Finance owner write is unavailable.");
-      expect(prepared).toHaveLength(0);
+  it("retires every TypeScript guard/step descriptor and SQL facade", () => {
+    for (const file of [
+      "modules/finance/server/src/adapters/native-finance-owner-write.ts",
+      "modules/finance/server/src/adapters/attachments-finance-facts.ts",
+      "modules/finance/server/src/adapters/attachments-service-facts.ts",
+    ]) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toContain("versionGuard");
+      expect(source, file).not.toContain("versionStep");
+      expect(source, file).not.toContain("__nativeWrite");
+      expect(source, file).not.toContain("attachment-version/guard");
+      expect(source, file).not.toContain("attachment-version/step");
     }
-    for (const targetType of ["finance_journal", "invoice_payment; DROP TABLE finance_invoices", ""])
-      expect(facts.versionGuard("command-1", targetType, "target-1", actor, 1, 0)).toBeNull();
   });
 });

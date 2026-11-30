@@ -10,10 +10,6 @@ use erpx_finance_server::public::attachment_version::{
     AttachmentVersionActor, AttachmentVersionStep, assert_attachment_version,
     bump_attachment_version,
 };
-use erpx_finance_server::public::attachment_version_http::{
-    AttachmentVersionBackend, AttachmentVersionOperation, AttachmentVersionRequest,
-    PgAttachmentVersionBackend,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
@@ -24,7 +20,8 @@ use sqlx::Row;
 type Error = PgTransactionError<BusinessError>;
 
 async fn seed(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -342,66 +339,6 @@ async fn receipt_audit_and_outbox_share_the_callers_unit() {
         .await
         .unwrap();
         assert_eq!(committed, (1, 1, 1));
-    })
-    .await;
-}
-
-/// Evidence for the atomicity blocker: the **mounted** backend (the one the TS
-/// Files service calls over HTTP) is not the caller's unit. A row the caller
-/// has inserted but not committed is invisible to the guard because
-/// `PgAttachmentVersionBackend::execute` opens a fresh `PgUnitOfWork` on its
-/// own pool connection. When caller-unit propagation lands, invert this
-/// assertion: the mounted guard must see the row and succeed.
-#[tokio::test]
-async fn mounted_backend_runs_outside_the_callers_transaction() {
-    fixture::with_database(4, |pool| async move {
-        seed(&pool).await;
-        let backend = std::sync::Arc::new(PgAttachmentVersionBackend::new(pool.clone()));
-        let outcome = PgUnitOfWork::new(pool.clone())
-            .run(TransactionOptions::default(), move |connection| {
-                let backend = backend.clone();
-                Box::pin(async move {
-                    sqlx::query(
-                        "INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,memo,status,created_by,created_at,updated_at) \
-                         VALUES('atomicity-probe-journal','co','chart','period','J-PROBE','2026-11-23','THB','Atomicity probe','draft','user-1',10,10)",
-                    )
-                    .execute(&mut *connection)
-                    .await?;
-                    let request = AttachmentVersionRequest {
-                        operation: AttachmentVersionOperation::Assert,
-                        actor: actor(),
-                        command: CommandKey::new("atomicity-probe-key")
-                            .map_err(PgTransactionError::Business)?,
-                        company_id: "co".to_owned(),
-                        target_type: "finance_journal".to_owned(),
-                        target_id: "atomicity-probe-journal".to_owned(),
-                        expected_version: 1,
-                        now: 400,
-                    };
-                    Ok::<_, Error>(backend.execute(request).await)
-                })
-            })
-            .await;
-        let guard = outcome.expect("the caller unit itself commits");
-        assert_eq!(
-            guard.unwrap_err().code,
-            "ATTACHMENT_TARGET_NOT_FOUND",
-            "the mounted guard cannot see the caller's uncommitted row: it runs in a separate transaction"
-        );
-        let version: i64 = sqlx::query_scalar(
-            "SELECT version FROM finance_journals WHERE id='atomicity-probe-journal'",
-        )
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
-        assert_eq!(version, 1);
-        let receipts: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM command_receipts WHERE command_id='atomicity-probe-key'",
-        )
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
-        assert_eq!(receipts, 0);
     })
     .await;
 }

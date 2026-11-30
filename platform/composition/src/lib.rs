@@ -139,6 +139,8 @@ pub mod ecommerce_listing;
 pub mod executive_connections;
 pub mod files;
 pub mod files_wave1b;
+#[cfg(any(feature = "existing-business", feature = "field-service"))]
+pub mod finance_attachment_binding;
 #[cfg(any(feature = "existing-business", feature = "finance-field-read"))]
 pub mod finance_bank_http;
 #[cfg(any(feature = "existing-business", feature = "finance-field-read"))]

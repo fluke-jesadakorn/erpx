@@ -3,97 +3,80 @@ import { readFileSync } from "node:fs";
 const { nativeRequest, replayCommand } = vi.hoisted(() => ({ nativeRequest: vi.fn(), replayCommand: vi.fn() }));
 vi.mock("@erpx/platform-runtime-server/public/native-http", () => ({ nativeRequest }));
 vi.mock("@erpx/workflow-server/public/commands", () => ({ replayCommand }));
-import { nativeFinanceAttachmentVersionStep } from "../../../modules/finance/server/src/adapters/native-finance-owner-write";
 import { nativeFinanceCommand, nativeFinanceCommit } from "../../../modules/finance/ui/src/adapters/server/native-finance-owner-envelope";
+
+const src = (relative: string): string =>
+  readFileSync(new URL(`../../../${relative}`, import.meta.url), "utf8");
+
+const transport = src("modules/files/server/src/adapters/native-files-command.ts");
+const ownerWrite = src("modules/finance/server/src/adapters/native-finance-owner-write.ts");
+const financeFacts = src("modules/finance/server/src/adapters/attachments-finance-facts.ts");
+const serviceFacts = src("modules/finance/server/src/adapters/attachments-service-facts.ts");
+const application = src("modules/files/server/src/application/attachments/service.ts");
+const mounts = src("platform/composition/src/native_lane_mounts.rs");
+const composition = src("platform/composition/src/finance_attachment_binding.rs");
 
 const KEY = "ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG";
 const original = process.env[KEY];
 
-const input = {
-  companyId: "company-1",
-  targetType: "finance_journal",
-  targetId: "journal-1",
-  expectedVersion: 2,
-  now: 77,
-  userId: "user-1",
-  assignmentId: "assignment-1",
-  role: "finance.manager",
-  scopeKind: "company",
-  key: "command-1",
-} as const;
-
-describe("native Finance attachment version step port", () => {
-  beforeEach(() => {
-    delete process.env[KEY];
-    nativeRequest.mockReset();
-  });
-  afterEach(() => {
-    if (original === undefined) delete process.env[KEY];
-    else process.env[KEY] = original;
-  });
-
-  it("is a SQL-free native descriptor that fails closed without a transport", async () => {
-    const step = nativeFinanceAttachmentVersionStep(input);
-    expect(step.__nativeWrite).toBe(true);
-    expect((step as unknown as {query?:unknown}).query).toBeUndefined();
-    await expect(step.run()).rejects.toThrow("The native Finance owner write is unavailable.");
+describe("native Finance attachment binding cutover", () => {
+  it("posts typed facts to the one whole-command route with no SQL or fallback", () => {
+    expect(transport).toContain("export async function nativeFinanceAttachmentBinding(");
+    expect(transport).toContain("/files/finance-attachment-binding");
+    expect(transport).toContain("'idempotency-key': key");
+    for (const header of [
+      "'x-erpx-context-company': actor.companyId",
+      "'x-erpx-context-user': actor.userId",
+      "'x-erpx-context-assignment': actor.assignmentId",
+    ]) expect(transport).toContain(header);
+    for (const field of [
+      "targetType: input.targetType",
+      "targetId: input.targetId",
+      "expectedVersion: input.expectedVersion",
+      "linkIds: input.linkIds",
+      "userId: actor.userId",
+      "assignmentId: actor.assignmentId",
+      "role: actor.role",
+      "scopeKind: actor.assignmentScope",
+      "now: input.now",
+    ]) expect(transport).toContain(field);
+    expect(transport).toMatch(/\['sql', 'statements', 'sequencing', 'plan'\]/);
+    expect(transport).toMatch(/NATIVE_FILES_UNAVAILABLE/);
   });
 
-  it("posts typed actor facts to the mounted step route and accepts the bounded reply", async () => {
-    process.env[KEY] = JSON.stringify({
-      privateBaseUrl: "http://127.0.0.1:4100",
-      timeoutMs: 1000,
-      holdings: [{ origin: "https://acme.jesadakorn.com", holdingSlug: "acme", holdingId: "h001" }],
-    });
-    nativeRequest.mockResolvedValueOnce(new Response(
-      JSON.stringify({ data: {
-        ok: true,
-        targetType: input.targetType,
-        targetId: input.targetId,
-        version: input.expectedVersion + 1,
-        changed: true,
-        sequencing: { sql: "SELECT 1", values: [] },
-      } }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    ));
-    const step = nativeFinanceAttachmentVersionStep(input);
-    const result = await step.run();
-    expect(result.success).toBe(true);
-    expect(result.results).toEqual([]);
-    expect(nativeRequest).toHaveBeenCalledTimes(1);
-    const [url, init, timeoutMs] = nativeRequest.mock.calls[0]! as unknown as [URL, Record<string, unknown>, number];
-    expect(String(url)).toBe("http://127.0.0.1:4100/api/v1/companies/company-1/finance/attachment-version/step");
-    expect(init.method).toBe("POST");
-    expect(timeoutMs).toBe(1000);
-    const headers = init.headers as Record<string, string>;
-    expect(headers["content-type"]).toBe("application/json");
-    expect(headers["x-erpx-context-company"]).toBe("company-1");
-    expect(headers["idempotency-key"]).toMatch(/^fow-finance_attachment_step-[0-9a-f]{8}$/);
-    expect(JSON.parse(init.body as string)).toEqual({
-      targetType: input.targetType,
-      targetId: input.targetId,
-      expectedVersion: input.expectedVersion,
-      userId: input.userId,
-      assignmentId: input.assignmentId,
-      role: input.role,
-      scopeKind: input.scopeKind,
-      now: input.now,
-    });
+  it("deletes the guard/step descriptors and dispatch in the Finance owner", () => {
+    for (const removed of [
+      "nativeFinanceAttachmentVersionGuard",
+      "nativeFinanceAttachmentVersionStep",
+      "dispatchGuard",
+      "dispatchStep",
+      "__nativeWrite",
+      "finance_attachment_step",
+    ]) expect(ownerWrite, removed).not.toContain(removed);
   });
 
-  it("rejects an unbounded reply without invoking a TypeScript fallback", async () => {
-    process.env[KEY] = JSON.stringify({
-      privateBaseUrl: "http://127.0.0.1:4100",
-      timeoutMs: 1000,
-      holdings: [{ origin: "https://acme.jesadakorn.com", holdingSlug: "acme", holdingId: "h001" }],
-    });
-    nativeRequest.mockResolvedValueOnce(new Response(
-      JSON.stringify({ data: { ok: false } }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    ));
-    await expect(nativeFinanceAttachmentVersionStep(input).run()).rejects.toThrow(
-      "The native Finance owner write is unavailable.",
-    );
+  it("removes typed guard/step facts from both Finance adapters", () => {
+    for (const source of [financeFacts, serviceFacts]) {
+      expect(source).not.toContain("versionGuard");
+      expect(source).not.toContain("versionStep");
+      expect(source).not.toContain("nativeFinanceAttachmentVersion");
+    }
+  });
+
+  it("branches the Files binding service to the single native command", () => {
+    expect(application).toContain("bindFinanceAttachment?(actor:WorkContext");
+    expect(application).toContain("isFinanceAttachmentVersionTarget(set.target_type)");
+    expect(application).toContain("tx.bindFinanceAttachment!(actor,commandId");
+    expect(application).toContain("skipVersionGuard");
+  });
+
+  it("retires the separate guard/step HTTP backend and its mount", () => {
+    expect(mounts).not.toContain("attachment_version_router");
+    expect(mounts).not.toContain("PgAttachmentVersionBackend");
+    expect(composition).toContain("FinanceVersionPort");
+    expect(composition).toContain("execute_on_unit(connection, &port, &command)");
+    expect(composition).toContain("assert_attachment_version(");
+    expect(composition).toContain("bump_attachment_version(");
   });
 });
 
@@ -134,7 +117,13 @@ describe("native Finance owner-write receipt envelope", () => {
   }
 
   beforeEach(() => {
+    nativeRequest.mockReset();
     replayCommand.mockReset();
+  });
+
+  afterEach(() => {
+    if (original === undefined) delete process.env[KEY];
+    else process.env[KEY] = original;
   });
 
   it("posts the exact operation, record, fingerprint, result and authority", async () => {

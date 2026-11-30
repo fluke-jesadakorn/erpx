@@ -19,10 +19,10 @@ pub(crate) mod money_snapshot;
 pub(crate) mod postgres_journal;
 pub(crate) mod postgres_journal_facts;
 pub(crate) mod postgres_journal_review;
-pub(crate) mod records_search_policy;
 pub(crate) mod raw_field_invoice_marker;
 pub(crate) mod raw_field_journal_marker;
 pub(crate) mod raw_field_payment_allocation_marker;
+pub(crate) mod records_search_policy;
 pub(crate) mod sales_defaults;
 pub(crate) mod sales_invoice_create;
 pub(crate) mod sales_invoice_edit;
@@ -33,8 +33,8 @@ pub(crate) mod supplier_bill;
 
 pub(crate) mod postgres_inventory_consumption;
 
-pub(crate) mod journal_review_wire;
 pub(crate) mod journal_batch_wire;
+pub(crate) mod journal_review_wire;
 pub(crate) mod postgres_journal_batch;
 
 pub(crate) mod postgres_journal_detail;
@@ -106,10 +106,10 @@ pub(crate) mod payment_correction;
 pub(crate) mod bank_reconciliation;
 pub(crate) mod bank_workspace;
 
-pub mod period_close;
-pub(crate) mod expansion_close_http;
 pub(crate) mod company_money_read;
 pub(crate) mod company_money_read_http;
+pub(crate) mod expansion_close_http;
+pub mod period_close;
 
 pub mod pos_journal;
 pub mod pos_sources;
@@ -123,10 +123,10 @@ pub(crate) mod commerce_reservation_party;
 
 pub(crate) mod portal_commerce_locks;
 
-pub(crate) mod attachment_version_http;
 pub(crate) mod finance_owner_write;
 pub(crate) mod finance_owner_write_http;
 pub(crate) mod finance_owner_write_postgres;
+pub mod finance_root_aggregate;
 pub(crate) mod native_finance_read_sql;
 pub mod native_lane_1;
 pub mod native_lane_2;
@@ -135,7 +135,6 @@ pub mod native_lane_4;
 pub mod native_lane_5;
 pub mod native_lane_6;
 pub mod native_lane_7;
-pub mod finance_root_aggregate;
 
 pub mod pos_setup;
 

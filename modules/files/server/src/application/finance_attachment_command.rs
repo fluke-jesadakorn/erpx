@@ -217,6 +217,7 @@ mod tests {
     fn command<'a>(
         key: &'a CommandKey,
         actor: &'a FinanceAttachmentActor,
+        links: &'a [String],
     ) -> FinanceAttachmentCommand<'a> {
         FinanceAttachmentCommand {
             actor,
@@ -225,7 +226,7 @@ mod tests {
             target_type: "finance_journal",
             target_id: "journal-1",
             expected_version: 3,
-            link_ids: &["link-1".to_owned()],
+            link_ids: links,
             now: 100,
         }
     }
@@ -241,46 +242,47 @@ mod tests {
 
     #[test]
     fn validate_accepts_a_bounded_command() {
-        let actor = actor();
+        let a = actor();
         let key = CommandKey::new("finance-attachment-0001").unwrap();
-        assert!(validate(&command(&key, &actor)).is_ok());
+        let links = vec!["link-1".to_owned()];
+        assert!(validate(&command(&key, &a, &links)).is_ok());
     }
 
     #[test]
     fn validate_rejects_foreign_scope_empty_links_and_bad_identifiers() {
-        let actor = actor();
+        let a = actor();
         let key = CommandKey::new("finance-attachment-0001").unwrap();
-        let mut command = command(&key, &actor);
-        command.company_id = "other";
+        let links = vec!["link-1".to_owned()];
+        let mut foreign = command(&key, &a, &links);
+        foreign.company_id = "other";
         assert_eq!(
-            validate(&command).unwrap_err().code,
+            validate(&foreign).unwrap_err().code,
             "FINANCE_ATTACHMENT_COMMAND_INVALID"
         );
 
-        let actor = actor();
-        let mut command = command(&key, &actor);
-        command.link_ids = &[];
-        assert!(validate(&command).is_err());
+        let mut empty = command(&key, &a, &[]);
+        assert!(validate(&empty).is_err());
 
-        let mut actor = actor();
-        actor.scope_kind = "system".into();
-        assert!(validate(&command(&key, &actor)).is_err());
+        let mut bad_actor = actor();
+        bad_actor.scope_kind = "system".into();
+        assert!(validate(&command(&key, &bad_actor, &links)).is_err());
     }
 
     #[test]
     fn accept_step_fences_stale_and_foreign_results() {
-        let actor = actor();
+        let a = actor();
         let key = CommandKey::new("finance-attachment-0001").unwrap();
-        let command = command(&key, &actor);
-        assert!(accept_step(&step(4), &command).is_ok());
-        assert!(accept_step(&step(3), &command).is_err());
-        assert!(accept_step(&step(5), &command).is_err());
+        let links = vec!["link-1".to_owned()];
+        let cmd = command(&key, &a, &links);
+        assert!(accept_step(&step(4), &cmd).is_ok());
+        assert!(accept_step(&step(3), &cmd).is_err());
+        assert!(accept_step(&step(5), &cmd).is_err());
         let mut stale = step(4);
         stale.changed = false;
-        assert!(accept_step(&stale, &command).is_err());
+        assert!(accept_step(&stale, &cmd).is_err());
         let mut foreign = step(4);
         foreign.target_id = "journal-2".into();
-        assert!(accept_step(&foreign, &command).is_err());
+        assert!(accept_step(&foreign, &cmd).is_err());
     }
 
     #[test]

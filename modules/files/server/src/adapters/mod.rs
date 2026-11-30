@@ -11,18 +11,19 @@ pub mod preview_engine;
 #[cfg(feature = "preview-provider")]
 pub mod preview_process;
 
+pub mod asset_descriptor_binding;
 pub mod attachment_command_postgres;
 pub mod attachment_content_postgres;
 pub mod attachment_content_use_cases;
 pub mod attachment_http;
-pub mod finance_attachment_command;
-pub mod files_wave1b_postgres;
-pub mod files_wave1b_http;
 pub mod attachment_read_postgres;
 pub mod attachment_read_use_cases;
 pub mod document_derivative_http;
 pub mod document_derivative_postgres;
-pub mod asset_descriptor_binding;
+pub mod files_wave1b_http;
+pub mod files_wave1b_postgres;
+pub mod finance_attachment_binding_http;
+pub mod finance_attachment_command;
 pub mod portal_attachment_http;
 pub mod postgres_attachment_scan;
 pub mod support_attachment_http;
@@ -90,8 +91,8 @@ pub(crate) mod field_attachment_ancestry;
 
 pub(crate) mod field_attachment_routing;
 
-pub(crate) mod learning_evidence;
 pub(crate) mod employee_request_attachment;
+pub(crate) mod learning_evidence;
 
 pub(crate) mod benefit_evidence;
 
@@ -102,11 +103,11 @@ pub(crate) mod messaging_files;
 pub(crate) mod social_draft_uploads;
 pub(crate) mod staff_task_attachments;
 
-pub(crate) mod rfq_request_attachments;
-pub(crate) mod supplier_promise_binding;
 pub mod native_lane_21;
 pub mod native_lane_22;
 pub mod native_media_publications;
-pub mod native_r3_link_set;
 pub mod native_r3_attestation;
+pub mod native_r3_link_set;
 pub mod native_r3_media_commands;
+pub(crate) mod rfq_request_attachments;
+pub(crate) mod supplier_promise_binding;

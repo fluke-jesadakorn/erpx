@@ -2,7 +2,6 @@ pub mod asset_acquisition_money;
 pub mod asset_purchase_source;
 pub mod attachment_target_source;
 pub mod attachment_version;
-pub mod attachment_version_http;
 pub mod commerce_goods_journal;
 pub mod commerce_order_money;
 pub mod commerce_order_party_guard;
@@ -12,9 +11,9 @@ pub mod field_history_candidates;
 pub mod field_history_money_lines;
 pub mod field_work;
 pub mod initial_history_marker_roots;
-pub mod journal_review;
 pub mod journal_batch;
 pub mod journal_batch_wire;
+pub mod journal_review;
 pub mod money_snapshot;
 pub mod raw_field_invoice_marker;
 pub mod raw_field_journal_marker;
@@ -150,10 +149,10 @@ pub mod payment_correction;
 pub mod bank_reconciliation;
 pub mod bank_workspace;
 
-pub mod period_close;
-pub mod expansion_close_http;
 pub mod company_money;
 pub mod company_money_http;
+pub mod expansion_close_http;
+pub mod period_close;
 
 pub mod pos_journal;
 pub mod pos_sources;
@@ -171,6 +170,7 @@ pub mod finance_owner_write_adapter;
 pub mod finance_owner_write_application;
 pub mod finance_owner_write_http;
 pub mod finance_owner_write_postgres;
+pub mod finance_root_aggregate;
 pub mod native_finance_read;
 pub mod native_lane_1;
 pub mod native_lane_2;
@@ -179,7 +179,6 @@ pub mod native_lane_4;
 pub mod native_lane_5;
 pub mod native_lane_6;
 pub mod native_lane_7;
-pub mod finance_root_aggregate;
 
 pub mod pos_setup;
 

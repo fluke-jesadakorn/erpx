@@ -310,6 +310,115 @@ export async function filesNativeCommandReceipt(
   return data;
 }
 
+export type NativeFinanceAttachmentBindingInput = Readonly<{
+  targetType: string;
+  targetId: string;
+  expectedVersion: number;
+  linkIds: readonly string[];
+  now: number;
+}>;
+
+export type NativeFinanceAttachmentBindingResult = Readonly<{
+  setId: string;
+  linkIds: string[];
+  targetType: string;
+  targetId: string;
+  version: number;
+  changed: boolean;
+  replay: boolean;
+  commandId: string;
+}>;
+
+/**
+ * The ONE whole-command Finance attachment binding. Guard, Files set/link bind
+ * and the Finance version step execute in a single serializable Rust unit on
+ * the mounted route; this transport carries typed facts only, never SQL, and
+ * uses the caller's one Idempotency-Key as the command identity. A missing or
+ * malformed reply fails closed with no TypeScript fallback.
+ */
+export async function nativeFinanceAttachmentBinding(
+  actor: WorkContext,
+  key: string,
+  input: NativeFinanceAttachmentBindingInput,
+): Promise<NativeFinanceAttachmentBindingResult> {
+  const config = configuration();
+  const holding = (actor.holdingId && actor.holdingSlug)
+    ? config.holdings.find(h => h.holdingId === actor.holdingId && h.holdingSlug === actor.holdingSlug)
+    : config.holdings.find(h => h.companyId === actor.companyId);
+  if (!holding || !/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
+    throw new ApiError(503, 'NATIVE_FILES_COMMAND_INVALID', 'The native Finance attachment binding key is invalid.');
+  if (
+    !/^[a-z0-9_]{1,96}$/.test(input.targetType) ||
+    !/^[A-Za-z0-9:._-]{1,400}$/.test(input.targetId) ||
+    !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion <= 0 ||
+    !Number.isSafeInteger(input.now) || input.now <= 0 ||
+    !Array.isArray(input.linkIds) || input.linkIds.length < 1 || input.linkIds.length > 100 ||
+    !input.linkIds.every(id => typeof id === 'string' && /^[A-Za-z0-9:._-]{1,400}$/.test(id)) ||
+    !actor.userId || !actor.assignmentId || !actor.role || !actor.assignmentScope
+  )
+    throw new ApiError(503, 'NATIVE_FILES_COMMAND_INVALID', 'The native Finance attachment binding is invalid.');
+  const headers: Record<string, string> = {
+    host: new URL(holding.origin).host,
+    origin: holding.origin,
+    'idempotency-key': key,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-user': actor.userId,
+    'x-erpx-context-assignment': actor.assignmentId,
+  };
+  const body = JSON.stringify({
+    targetType: input.targetType,
+    targetId: input.targetId,
+    expectedVersion: input.expectedVersion,
+    linkIds: input.linkIds,
+    userId: actor.userId,
+    assignmentId: actor.assignmentId,
+    role: actor.role,
+    scopeKind: actor.assignmentScope,
+    now: input.now,
+  });
+  let response: { status: number; value: unknown };
+  try {
+    response = await post(
+      new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/files/finance-attachment-binding`, config.privateBaseUrl),
+      headers,
+      body,
+      config.timeoutMs,
+    );
+  } catch {
+    throw new ApiError(503, 'NATIVE_FILES_UNAVAILABLE', 'The native Files service is unavailable.');
+  }
+  const payload = response.value as {
+    data?: Record<string, unknown>;
+    error?: { code?: string; message?: string };
+  } | null;
+  const data = response.status === 200 ? payload?.data : undefined;
+  if (
+    !data || data.ok !== true ||
+    typeof data.setId !== 'string' || !data.setId ||
+    !Array.isArray(data.linkIds) || !data.linkIds.every(id => typeof id === 'string') ||
+    typeof data.targetType !== 'string' || typeof data.targetId !== 'string' ||
+    !Number.isSafeInteger(data.version) || (data.version as number) <= 0 ||
+    typeof data.changed !== 'boolean' || typeof data.replay !== 'boolean' ||
+    data.commandId !== key ||
+    Object.keys(data).some(field => ['sql', 'statements', 'sequencing', 'plan'].includes(field))
+  )
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'NATIVE_FILES_RESPONSE_INVALID',
+      payload?.error?.message ?? 'The native Finance attachment binding reply was invalid.',
+    );
+  return {
+    setId: data.setId as string,
+    linkIds: data.linkIds as string[],
+    targetType: data.targetType as string,
+    targetId: data.targetId as string,
+    version: data.version as number,
+    changed: data.changed as boolean,
+    replay: data.replay as boolean,
+    commandId: data.commandId as string,
+  };
+}
+
 function result<T>(rows: number, row?: unknown): SqlResult<T> {
   return { results: row === undefined ? [] : [row as T], success: true, meta: { changes: rows, duration: 0 } };
 }

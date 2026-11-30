@@ -15,7 +15,6 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind};
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Merge every ready native lane router into the private API router.
@@ -1539,27 +1538,8 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_AGENT_ASSISTANT_SOURCES_INVALID")?,
     );
 
-    // Finance: attachment-version guard/step port keyed by Company.
-    let mut attachment_versions = BTreeMap::new();
-    for (i, holding) in config.holdings.iter().enumerate() {
-        if let Some(company) = config.holding_company(&holding.registration.holding_id) {
-            attachment_versions.entry(company).or_insert_with(|| {
-                std::sync::Arc::new(
-                    erpx_finance_server::public::attachment_version_http::PgAttachmentVersionBackend::new(
-                        pools[i + 1].clone(),
-                    ),
-                ) as std::sync::Arc<dyn erpx_finance_server::public::attachment_version_http::AttachmentVersionBackend>
-            });
-        }
-    }
-    if !attachment_versions.is_empty() {
-        router = router.merge(
-            erpx_finance_server::public::attachment_version_http::attachment_version_router(
-                attachment_versions.into_iter().collect(),
-            )
-            .map_err(|_| "PRIVATE_API_FINANCE_ATTACHMENT_VERSION_INVALID")?,
-        );
-    }
+    // Finance attachment-version guard/step were replaced by the single
+    // whole-command binding route mounted with the Files command router.
 
     // Operations: routine-template list read.
     router = router.merge(

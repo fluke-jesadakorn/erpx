@@ -32,9 +32,10 @@ function unit(db: SqlDatabase): FinanceAttachmentUnit<SqlStatement> {
     overtime: (actor, id) => getOvertime(actor, id, db),
     versionGuard: (...args) => {
       const a = args as Parameters<FinanceAttachmentUnit<SqlStatement>["versionGuard"]>;
+      // Finance targets are bound by the single whole-command route; the
+      // remaining owner facts keep their original version guard.
       const base = a.slice(0, 6) as Parameters<ReturnType<typeof FinanceAttachmentPosFacts>["versionGuard"]>;
-      return FinanceAttachmentFinanceFacts(db).versionGuard(...a)
-        ?? FinanceAttachmentPosFacts(db).versionGuard(...base)
+      return FinanceAttachmentPosFacts(db).versionGuard(...base)
         ?? FinanceAttachmentPmsFacts(db).versionGuard(...base)
         ?? FinanceAttachmentPeoplePayrollFacts(db).versionGuard(...base)
         ?? FinanceAttachmentOrganizationFacts(db).versionGuard(...base)
@@ -44,11 +45,8 @@ function unit(db: SqlDatabase): FinanceAttachmentUnit<SqlStatement> {
     },
     versionStep: (...args) => {
       const a = args as Parameters<FinanceAttachmentUnit<SqlStatement>["versionStep"]>;
-      // Only the Finance owner consumes the authorized actor context. The
-      // remaining owner facts keep their original four-argument signature.
       const base = a.slice(0, 4) as Parameters<ReturnType<typeof FinanceAttachmentPosFacts>["versionStep"]>;
-      return (FinanceAttachmentFinanceFacts(db).versionStep(...a)
-        ?? FinanceAttachmentPosFacts(db).versionStep(...base)
+      return (FinanceAttachmentPosFacts(db).versionStep(...base)
         ?? FinanceAttachmentPmsFacts(db).versionStep(...base)
         ?? FinanceAttachmentPeoplePayrollFacts(db).versionStep(...base)
         ?? FinanceAttachmentOrganizationFacts(db).versionStep(...base)
@@ -61,7 +59,5 @@ function unit(db: SqlDatabase): FinanceAttachmentUnit<SqlStatement> {
 const service = createFinanceAttachmentPolicy<SqlStatement>({ clock: { now: () => Date.now() }, error: (status, code, message) => new ApiError(status, code, message) });
 export const financeOperationsAttachmentPolicies = service.financeOperationsAttachmentPolicies, forbiddenAttachmentPurposeKeys = service.forbiddenAttachmentPurposeKeys;
 export async function authorizeFinanceOperationsAttachmentTarget(db: SqlDatabase, actor: WorkContext, policy: AttachmentPolicy, targetId: string, operation: AttachmentOperation) { const scope=await service.authorizeFinanceOperationsAttachmentTarget(unit(db),actor,policy,targetId,operation);if(scope)await authorizeFinanceAttachmentPurchase(db,actor,policy.targetType,targetId,operation);return scope; }
-export function financeOperationsAttachmentTargetVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, companyId: string, version: number, index: number, actor?: WorkContext) { return service.financeOperationsAttachmentTargetVersionGuard(unit(db), commandId, targetType, targetId, companyId, version, index, actor); }
-export function financeOperationsAttachmentRecordVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number, context?: { actor: WorkContext; commandId: string }) { return service.financeOperationsAttachmentRecordVersionStep(unit(db), targetType, targetId, expectedVersion, now, context); }
 export function requiresSanitizedEvidenceAttestation(targetType: string) { return service.requiresSanitizedEvidenceAttestation(targetType); }
 export function assertSanitizedEvidenceMetadata(policy: AttachmentPolicy, filename: string, caption: string | null) { return service.assertSanitizedEvidenceMetadata(policy, filename, caption); }

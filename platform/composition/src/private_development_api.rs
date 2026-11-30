@@ -3880,6 +3880,7 @@ async fn assemble_checked(
         let mut procurement_command_targets = Vec::new();
         let mut procurement_bill_command_targets = Vec::new();
         let mut files_command_targets = Vec::new();
+        let mut finance_attachment_binding_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut projects_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -4284,6 +4285,27 @@ async fn assemble_checked(
             Arc::new(
                 crate::files_wave1b::FilesCommandPools::new(by_company)
                     .with_default(pools.get(1).cloned().unwrap_or_else(|| pools[0].clone())),
+            )
+        };
+        // One whole-command binding route: one serializable Holding unit owns
+        // the Finance guard, the Files set/link bind and the version step.
+        let finance_attachment_binding_backend = {
+            let mut by_company = std::collections::BTreeMap::new();
+            for (i, holding) in config.holdings.iter().enumerate() {
+                for company in config
+                    .operations_companies
+                    .get(&holding.registration.holding_id)
+                    .into_iter()
+                    .flatten()
+                {
+                    by_company.insert(company.as_str().to_owned(), pools[i + 1].clone());
+                }
+            }
+            Arc::new(
+                crate::finance_attachment_binding::FinanceAttachmentBindingBackendImpl::new(
+                    by_company,
+                    Some(pools.get(1).cloned().unwrap_or_else(|| pools[0].clone())),
+                ),
             )
         };
         for (i, holding) in config.holdings.iter().enumerate() {
@@ -5213,6 +5235,13 @@ async fn assemble_checked(
                             holding.registration.slug.clone(),
                             format!("https://{}", holding.host),
                         ),
+                );
+                finance_attachment_binding_targets.push(
+                    finance_attachment_binding_backend.clone().target(
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        format!("https://{}", holding.host),
+                    ),
                 );
                 procurement_bill_command_targets.push(
                     erpx_procurement_server::public::supplier_bill_command_http::SupplierBillCommandHttpTarget {
@@ -8984,6 +9013,14 @@ async fn assemble_checked(
                     records_requests_targets,
                 )
                 .map_err(|_| "PRIVATE_API_RECORDS_REQUESTS_CONFIGURATION_INVALID")?,
+            );
+        }
+        if !finance_attachment_binding_targets.is_empty() {
+            router = router.merge(
+                crate::finance_attachment_binding::mounted_router(
+                    finance_attachment_binding_targets,
+                )
+                .map_err(|_| "PRIVATE_API_FINANCE_ATTACHMENT_BINDING_INVALID")?,
             );
         }
         if !records_details_targets.is_empty() {

@@ -411,6 +411,22 @@ pub async fn bind_finance_attachment<P: FinanceAttachmentVersionPort>(
     Ok(result(command, prepared.set_id, &step, false))
 }
 
+/// Execute one whole-command Finance attachment binding on the caller's unit.
+/// This is the exact entrypoint the mounted composition route invokes: the
+/// serializable unit is opened once by the caller and the guard/bind/step all
+/// run through the injected Finance port on that connection. No receipt is
+/// written here; the Finance version step writes the one receipt under the
+/// caller's command key inside this same unit.
+pub async fn execute_on_unit<P: FinanceAttachmentVersionPort>(
+    c: &mut PgConnection,
+    finance: &P,
+    command: &FinanceAttachmentCommand<'_>,
+) -> Result<FinanceAttachmentResult, BusinessError> {
+    bind_finance_attachment(c, finance, command)
+        .await
+        .map_err(unit_error)
+}
+
 /// Map a unit error at the composition boundary without exposing SQL.
 pub fn unit_error(error: Error) -> BusinessError {
     match error {
