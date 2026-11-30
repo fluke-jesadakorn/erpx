@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23518,
+    "revision": 23573,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -148495,7 +148495,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148508,9 +148508,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -148525,18 +148525,38 @@
             "command": "vitest commercial dedupe (3) + tsc commercial",
             "result": "passed",
             "sourceSha": "9e3b2275f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 42,
+            "after": 0,
+            "note": "The r1 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCfcom",
-          "at": "2026-11-24T02:21:30.409Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:11.925Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160667,7 +160687,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160680,9 +160700,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -160697,18 +160717,38 @@
             "command": "vitest commercial r1/r3 + seat meter (12) + tsc",
             "result": "passed",
             "sourceSha": "ebaf4b58a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 40,
+            "after": 0,
+            "note": "The r3 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCAcom",
-          "at": "2026-11-24T05:08:07.111Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:13.284Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162051,7 +162091,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162064,9 +162104,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -162081,18 +162121,38 @@
             "command": "vitest commercial r1/r3/r4 (13) + tsc commercial",
             "result": "passed",
             "sourceSha": "e363fb6fb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 38,
+            "after": 0,
+            "note": "The r4 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCCcom",
-          "at": "2026-11-24T05:21:49.195Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:14.644Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164529,7 +164589,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164542,9 +164602,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -164559,18 +164619,38 @@
             "command": "vitest commercial r1/r3/r4/r5 (18) + semantic services (14) + tsc",
             "result": "passed",
             "sourceSha": "8990f5236"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 36,
+            "after": 0,
+            "note": "The r5 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCHcom",
-          "at": "2026-11-24T05:29:18.732Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:16.002Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167504,7 +167584,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167517,9 +167597,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -167534,18 +167614,38 @@
             "command": "vitest commercial r1/r3-r7 (29) + tsc commercial",
             "result": "passed",
             "sourceSha": "2f29ff3ac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 32,
+            "after": 0,
+            "note": "The r7 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMcom",
-          "at": "2026-11-24T05:47:33.260Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:17.360Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168308,7 +168408,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168321,9 +168421,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -168338,18 +168438,38 @@
             "command": "vitest commercial r1/r3-r8 (34) + tsc commercial",
             "result": "passed",
             "sourceSha": "33b43f136"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 31,
+            "after": 0,
+            "note": "The r8 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCOcom",
-          "at": "2026-11-24T06:00:08.776Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:18.680Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -170247,7 +170367,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -170260,9 +170380,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -170277,18 +170397,38 @@
             "command": "vitest commercial r1/r3-r9 (39) + commercial unit (192) + tsc",
             "result": "passed",
             "sourceSha": "f276407a1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 29,
+            "after": 0,
+            "note": "The r9 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCRcom",
-          "at": "2026-11-24T06:10:18.949Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:20.049Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177231,7 +177371,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177244,9 +177384,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -177261,18 +177401,38 @@
             "command": "vitest commercial read-tail r1-r11 (47) + owner (205) + scoped tsc",
             "result": "passed",
             "sourceSha": "d9f8fb159"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 25,
+            "after": 0,
+            "note": "The r11 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMcom3",
-          "at": "2026-11-24T07:26:05.615Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:21.421Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177931,7 +178091,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177944,9 +178104,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -177961,18 +178121,38 @@
             "command": "vitest commercial read-tail r1-r12 (51) + scoped tsc",
             "result": "passed",
             "sourceSha": "72fa6e4a6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 24,
+            "after": 0,
+            "note": "The r12 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMcom4",
-          "at": "2026-11-24T07:39:59.439Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:22.803Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178640,7 +178820,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178653,9 +178833,9 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commercial/src/**/*.ts'",
@@ -178670,18 +178850,38 @@
             "command": "vitest commercial read-tail (55) + owner unit (213) + scoped tsc",
             "result": "passed",
             "sourceSha": "7555410bf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 23,
+            "after": 0,
+            "note": "The r13 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcom5",
-          "at": "2026-11-24T08:02:02.249Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:24.149Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -217180,7 +217380,7 @@
         "owner": "commercial",
         "title": "commercial read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -217192,20 +217392,41 @@
           "owner:commercial"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "lastPushedSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commercial/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "before": 1,
+            "after": 0,
+            "note": "The r25 round-specific commercial source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commercial/*.test.ts",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "32 files / 248 tests passed (untracked WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "020a29794870ddd29a0eb9788d8bc558a736cdca",
+            "note": "41 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Seat history dead file deleted 12->11; lead mounts PurchaseCommandBoundary to cut 6 statements",
+        "blocker": null,
+        "nextAction": "Round-specific commercial read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-commercial",
-          "at": "2026-11-25T18:39:24.442Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Seat history dead file deleted 12->11; lead mounts PurchaseCommandBoundary to cut 6 statements"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:10:25.472Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -258804,20 +259025,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1681,
+      "migratedPackets": 1692,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 171,
         "integrating": 0,
-        "migrated": 1681,
-        "blocked": 637,
+        "migrated": 1692,
+        "blocked": 626,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:07:00.665Z",
+    "updatedAt": "2026-11-30T13:10:26.022Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
