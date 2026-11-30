@@ -5,7 +5,6 @@ import {nativeQualityHoldDetail,nativeQualityWork} from '../../../ui/src/public/
 import type {NativeQualityWorkContextHold} from '../../../ui/src/public/server';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 
@@ -54,9 +53,9 @@ export async function getQualityHold(actor:WorkContext,id:string,_provided?:SqlD
   return holdRow(detail.hold);
 }
 /** Native Work projection. The owner returns the complete WorkItem payload with
- * its source gate already applied; no TypeScript projection is retained. */
+ * permission, Company/branch scope, same-person visibility, department gate and
+ * purchase source gate already applied; no TypeScript branch is retained. */
 export async function qualityWork(actor:WorkContext){
-  if(!hasPermission(actor,"quality.read")||actor.departmentId)return [];
   return (await nativeQualityWork(actor)).items;
 }
 /** Original protective receiving/return effects compose under the full named

@@ -1,6 +1,11 @@
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {describe,it,expect,vi} from 'vitest';
+import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 vi.mock('server-only',()=>({}));
+vi.mock('next/headers',()=>({headers:async()=>new Headers({host:'acme.example.com',cookie:'__Host-erpx-product=session',origin:'https://acme.example.com'})}));
 import {createNativeQualityReader} from '../../../modules/quality/ui/src/adapters/server/native-quality';
+import {createNativeQualityWorkContextReader} from '../../../modules/quality/ui/src/adapters/server/native-quality-context-read';
 import {qualityHistorySessionKey,mergeQualityHistory,beginQualityHistoryRequest,finishQualityHistoryRequest} from '../../../modules/quality/ui/src/lib/quality-cancellation-history';
 import {QualityCancellationHistory} from '../../../modules/quality/ui/src/components/quality-cancellation-history';
 import {canonicalDestinationLinks} from '@erpx/work-projection-ui/lib/destination-links';
@@ -306,4 +311,130 @@ describe('native Quality transport',()=>{
   expect(body).toBeUndefined();
  });
 
+});
+
+/** G4 / retire.quality.workspace-read: the mounted Axum reads execute sqlx in
+ * Rust and return complete typed JSON. These witnesses pin the native
+ * work-context transport, the exact mounted paths, the absence of a SQL plan or
+ * TypeScript fallback branch, and the already-native workplace presenters. */
+describe('Quality workspace/detail work-context cutover',()=>{
+  const root=resolve(process.cwd()),read=(path:string)=>readFileSync(resolve(root,path),'utf8');
+  const workContextConfig=JSON.stringify({privateBaseUrl:'http://127.0.0.1:44992',timeoutMs:1000,holdings:[{origin:'https://acme.example.com',holdingSlug:'acme'}]});
+  const workContextOk=(value:unknown)=>new Response(JSON.stringify(value),{status:200,headers:{'content-type':'application/json'}});
+  const snapshot={
+    holdingId:'h1',userId:'inspector',companyId:'company',branchId:null,departmentId:null,
+    branchSlug:null,departmentSlug:null,assignmentId:'assignment',assignmentVersion:3,revision:7,
+    role:'quality_manager',assignmentScopeKind:'holding',modules:['quality'],
+    permissions:['quality.read','quality.inspect'],expiresAt:Date.now()+60_000,
+  };
+  const wcActor={
+    userId:'inspector',companyId:'company',branchId:null,departmentId:null,holdingId:'h1',
+    holdingSlug:'acme',assignmentId:'assignment',role:'quality_manager',
+    scope:{kind:'holding',holdingId:'h1',holdingSlug:'acme',holdingName:'Acme',companyId:'company'},
+    assignmentScope:'holding',modules:['quality'],
+    authority:{sessionId:'session',revision:7,assignmentVersion:3},
+    iam:{roleRevision:1,identityVersion:1,permissions:snapshot.permissions,grantablePermissions:[]},
+  } as unknown as WorkContext;
+  const wcWorkItem={
+    id:'hold-a',type:'quality_hold',
+    source:{kind:'quality_hold',id:'hold-a',href:'/quality/hold-a',label:'Quality hold',version:1},
+    actionKind:'work',title:'Quality hold · Product',detail:'Warehouse',href:'/quality/hold-a',
+    status:'held',updatedAt:1,queue:'todo',canAct:true,dueAt:null,
+    responsibleQueue:'Quality inspection team',nextAction:'Inspect stock and record evidence',
+    blocker:null,relationships:['team'],
+  };
+  const wcHold={
+    id:'hold-a',companyId:'company',branchId:'branch',warehouseId:'warehouse',productId:'product',
+    lotId:null,reason:'Inspect damaged packaging',dueDate:'2026-11-10',status:'held',createdBy:'maker',
+    lastInspector:null,lastResult:null,releasedBy:null,releaseReason:null,releasedAt:null,version:1,
+    createdAt:1,updatedAt:1,specId:null,specVersion:null,quantityScope:'whole',heldQuantityMilli:1000,
+    sourceType:'manual',sourceId:null,cancelRequestedBy:null,cancelReason:null,cancelledBy:null,
+    cancelledAt:null,dispositionKind:null,dispositionReason:null,dispositionRequestedBy:null,
+    dispositionCountId:null,dispositionQuantityMilli:null,disposedBy:null,disposedAt:null,
+    inspectionCount:0,productName:'Product',productUnit:'unit',trackingMode:'none',
+    warehouseName:'Warehouse',lotCode:null,serialNumber:null,expiryDate:null,eligibleCount:2,
+    nextAction:'Inspect stock and record evidence',
+  };
+  const wcCore={hold:wcHold,inspections:[],measurements:[],dispositions:[],specMetrics:[],alerts:[],cancellationHistory:'paged'};
+
+  it('reads the complete owner Work payload from the work-context path with no SQL',async()=>{
+    const transport=vi.fn().mockResolvedValue(workContextOk({data:{items:[wcWorkItem]},context:snapshot}));
+    const result=await createNativeQualityWorkContextReader(workContextConfig,transport).work(wcActor);
+    expect(result.items).toEqual([wcWorkItem]);
+    const [url,headers]=transport.mock.calls[0];
+    expect(url.pathname).toBe('/api/v1/holdings/acme/quality/work-context/work');
+    expect(headers.get('x-erpx-context-company')).toBe('company');
+    expect(headers.get('x-erpx-context-assignment')).toBe('assignment');
+    expect(headers.get('cookie')).toBe('__Host-erpx-product=session');
+    expect(result).not.toHaveProperty('sql');
+    expect(result).not.toHaveProperty('statements');
+  });
+
+  it('reads the complete owner detail-core payload from the work-context path with no SQL',async()=>{
+    const transport=vi.fn().mockResolvedValue(workContextOk({data:wcCore,context:snapshot}));
+    const result=await createNativeQualityWorkContextReader(workContextConfig,transport).detailCore(wcActor,'hold-a');
+    expect(result.hold).toEqual(wcHold);
+    expect(result.cancellationHistory).toBe('paged');
+    expect(transport.mock.calls[0][0].pathname).toBe('/api/v1/holdings/acme/quality/work-context/holds/hold-a/detail-core');
+    expect(result).not.toHaveProperty('sql');
+    expect(result).not.toHaveProperty('statements');
+  });
+
+  it('fails closed when the returned WorkContext snapshot differs',async()=>{
+    const transport=vi.fn().mockResolvedValue(workContextOk({data:{items:[wcWorkItem]},context:{...snapshot,companyId:'foreign'}}));
+    await expect(createNativeQualityWorkContextReader(workContextConfig,transport).work(wcActor))
+      .rejects.toMatchObject({status:409,code:'WORK_CONTEXT_CHANGED'});
+    expect(()=>createNativeQualityWorkContextReader(undefined,transport))
+      .toThrow(expect.objectContaining({code:'NATIVE_QUALITY_WORK_CONTEXT_UNAVAILABLE'}));
+  });
+
+  it('mounts exactly two sqlx-backed work-context reads and four page reads',()=>{
+    const workContext=read('platform/composition/src/quality_work_context_read.rs');
+    const privateApi=read('platform/composition/src/private_development_api.rs');
+    const qualityHttp=read('modules/quality/server/src/adapters/quality_http.rs');
+    const qualityRead=read('modules/quality/server/src/adapters/quality_read.rs');
+    const compositionQuality=read('platform/composition/src/quality.rs');
+    expect(workContext.match(/\.route\(/g)).toHaveLength(2);
+    expect(workContext).toContain('"/api/v1/holdings/{holding_slug}/quality/work-context/work"');
+    expect(workContext).toContain('"/api/v1/holdings/{holding_slug}/quality/work-context/holds/{id}/detail-core"');
+    expect(privateApi).toContain('crate::quality_work_context_read::quality_work_context_router(');
+    expect(workContext).toContain('PgQualityRead { connection }');
+    expect(compositionQuality).toContain('PgQualityRead { connection }');
+    expect(qualityHttp).toContain('get(read_workspace).post(create_hold)');
+    expect(qualityHttp).toContain('get(read_alert_queue)');
+    expect(qualityHttp).toContain('get(read_history)');
+    expect(qualityHttp).toContain('"/api/v1/holdings/{holding_slug}/quality/{id}/detail-core"');
+    expect(qualityHttp).toContain('get(read_detail_core)');
+    expect(qualityRead).toContain('pub async fn read_quality_workspace(');
+    expect(qualityRead).toContain('pub async fn read_quality_detail_core(');
+    expect(qualityRead.match(/sqlx::query\(/g)!.length).toBeGreaterThanOrEqual(4);
+    expect(qualityRead).toContain('fetch_all(&mut *c)');
+  });
+
+  it('deletes the TypeScript read branch and keeps the page presenters native',()=>{
+    const adapter=read('modules/quality/server/src/adapters/quality.ts');
+    const barrel=read('modules/quality/ui/src/public/server.ts');
+    const page=read('modules/quality/ui/src/adapters/server/native-quality-page.ts');
+    const contextClient=read('modules/quality/ui/src/adapters/server/native-quality-context-read.ts');
+    const pageClient=read('modules/quality/ui/src/adapters/server/native-quality.ts');
+    const workspaceScreen=read('platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/quality/screen.tsx');
+    const detailScreen=read('platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/quality/[id]/screen.tsx');
+    for(const text of [adapter,barrel,page,contextClient,pageClient]){
+      expect(text).not.toContain('SELECT ');
+      expect(text).not.toContain('/quality/read-plan');
+      expect(text).not.toContain('nativeQualityReadSql');
+    }
+    for(const text of [barrel,page,contextClient,pageClient])expect(text).not.toContain('statements');
+    expect(adapter).not.toContain('hasPermission');
+    expect(adapter).toContain('return (await nativeQualityWork(actor)).items;');
+    expect(adapter).toContain('return holdRow(detail.hold);');
+    expect(barrel).toContain('nativeQualityWork');
+    expect(barrel).toContain('nativeQualityHoldDetail');
+    expect(page).toContain('native.workspace(await headers(), holdingSlug)');
+    expect(page).toContain('native.detailCore(await headers(), holdingSlug, id)');
+    expect(page).toContain('native.alertQueue(await headers(), holdingSlug)');
+    expect(page).toContain('native.cancellationHistory(await headers(), holdingSlug, id, cursor)');
+    expect(workspaceScreen).toContain('nativeQualityWorkspace(actor.holdingSlug)');
+    expect(detailScreen).toContain('nativeQualityDetailCore(holdingSlug, id)');
+  });
 });
