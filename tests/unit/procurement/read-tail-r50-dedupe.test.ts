@@ -119,13 +119,11 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     expect(sha(src('read-tail-r28.ts'))).toBe('d9a93d385847a379c5e470da3add3fd5e504558ec2a1e9c9fb94043efeab94d0');
     expect(sha(src('read-tail-r31.ts'))).toBe('d6d1fa0a6b3499731d60d8cb9aad71f2f9bfde5f19b77ea354d4016aae432ce1');
     expect(sha(src('read-tail-r44.ts'))).toBe('f5dc17c41403aded63b04458839a97a5db2ad0025139f88390478638f45239be');
-    expect(sha(src('read-tail-r45.ts'))).toBe('7e85a1f2555ab7d26ef18662380522a8db6d4f78cac5f5be0a27a9d1f3b120ec');
     expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
     expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
     expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
-    expect(src('read-tail-r45.ts')).toContain('export const procurementAttachmentReadOuterFrame =');
     expect(src('read-tail-r47.ts')).toContain("export { quotedProjection as procurementSettlementFactSelect } from './read-tail-r33';");
     expect(src('read-tail-r48.ts')).toContain('export const supplierDetailSelect =');
     expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
@@ -149,6 +147,6 @@ describe('Procurement read-tail r50 bill-receipt head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(85);
-    expect(total).toBe(73); // r51: two jsonb_agg heads (-2 +1 helper) 82 -> 81; r52: two by-id EXISTS heads (-2 +1 helper) 81 -> 80; r53: two EXISTS/FROM/WHERE heads (-2 +1 helper) 80 -> 79; r54: two columns/FROM/WHERE heads (-2 +1 helper) 79 -> 78; r55: two ARRAY heads (-2 +1 helper) 78 -> 77.
+    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
   });
 });

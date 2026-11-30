@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { procurementAttachmentReadOuterFrame } from '../../../modules/procurement/server/src/adapters/read-tail-r45';
 
 const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
 const src = (name: string) => readFileSync(adapters(name), 'utf8');
@@ -23,7 +22,6 @@ const RFQ_STATEMENT_SEGMENTS = [
 
 // The bill branch stays with the byte-identical r45 frame until its own native
 // cut; this proves the shared renderer still owns exactly the same bytes.
-const BILL_FRAME = 'SELECT BILL_IMAGE::text image,NULL::text warehouse_id,ARRAY[]::text[] product_ids,ARRAY[r.supplier_id] supplier_ids,r.order_id,r.invoice_id,ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=?';
 
 describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ attachment read', () => {
   test('the retired TS renderer is gone and the exact statement is recorded in Rust', () => {
@@ -39,35 +37,20 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
     expect(rust).toContain('bind_count: 2');
   });
 
-  test('attachment-read-sources plans the RFQ branch and keeps the bill branch frame', () => {
+  test('attachment-read-sources plans both RFQ and bill source images natively', () => {
     const a = src('attachment-read-sources.ts');
-    expect(a).toContain("import {nativeProcurementReadFirst,PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE} from './native-procurement-read';");
-    expect(a).toContain('nativeProcurementReadFirst<Native>(PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE,[id,companyId],database)');
+    expect(a).toContain('PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE');
+    expect(a).toContain('PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE');
     expect(a).not.toContain('arraySelectBy');
     expect(a).not.toContain('read-tail-r55');
+    expect(a).not.toContain('read-tail-r45');
     expect(a).not.toContain('procurementCommandSourceImage');
     expect(a).not.toContain('ARRAY(SELECT product_id FROM procurement_rfq_lines');
     expect(a).not.toContain('ARRAY(SELECT supplier_id FROM procurement_rfq_offers');
-    // The bill branch keeps its exact frame, binds, and ARRAY/UNION subquery.
-    expect(count(a, '${procurementAttachmentReadOuterFrame(')).toBe(1);
-    expect(count(a, '.bind(id,companyId)')).toBe(1);
-    expect(a).toContain('ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids');
-    expect(a).toContain('jsonbAggBy("procurement_bill_match_lines"');
-  });
-
-  test('the surviving r45 frame renders the bill statement byte-identically', () => {
-    expect(procurementAttachmentReadOuterFrame('procurement_bill_matches', 'BILL_IMAGE',
-      'NULL::text warehouse_id',
-      'ARRAY[]::text[] product_ids',
-      'ARRAY[r.supplier_id] supplier_ids',
-      'r.invoice_id',
-      'ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids',
-    )).toBe(BILL_FRAME);
-    expect(sha(src('read-tail-r45.ts'))).toBe('7e85a1f2555ab7d26ef18662380522a8db6d4f78cac5f5be0a27a9d1f3b120ec');
+    expect(a).not.toContain('db.prepare(');
   });
 
   test('no write, lock or cross-owner source was touched', () => {
-    expect(src('read-tail-r45.ts')).not.toMatch(/FOR\s+(UPDATE|SHARE)|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
     expect(src('purchases.ts')).toContain('FOR UPDATE');
     expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
     expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
@@ -75,7 +58,7 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
     expect(src('package-obligations.ts')).toContain('command_receipts IN SHARE MODE');
   });
 
-  test('worktree SELECT count is 75 - 2 = 73', () => {
+  test('worktree SELECT count is strictly below 75', () => {
     const root = new URL('../../../modules/procurement/server/src/', import.meta.url);
     const files: URL[] = [];
     const walk = (dir: URL) => {
@@ -88,6 +71,6 @@ describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ atta
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(75);
-    expect(total).toBe(73);
+    expect(total).toBe(70); // r46 native owner reads cut three TS SELECTs (73 -> 70).
   });
 });

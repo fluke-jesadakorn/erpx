@@ -36,6 +36,10 @@ import {
   PROCUREMENT_RD_RFQ_SCOPED_DETAIL,
   PROCUREMENT_RD_RFQ_SCOPED_LIST,
   PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE,
+  PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE,
+  PROCUREMENT_RD_RFQ_DETAIL_LINES,
+  PROCUREMENT_RD_RFQ_DETAIL_EVENTS,
+  PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
 } from '../../../modules/procurement/server/src/adapters/native-procurement-read';
 import { procurementInvoiceMatchForFinance } from '../../../modules/procurement/server/src/adapters/finance-entrypoint-queries';
 import { requestQuotation } from '../../../modules/procurement/server/src/adapters/people-app-entrypoint-facts';
@@ -76,6 +80,10 @@ const planned = {
   [PROCUREMENT_RD_RFQ_OFFER_LINES]: 'SELECT l.* FROM procurement_rfq_offer_lines l JOIN procurement_rfq_offers o ON o.id=l.offer_id WHERE o.rfq_id=?',
   [PROCUREMENT_RD_RFQ_SCOPED_DETAIL]: 'SELECT r.* FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)',
   [PROCUREMENT_RD_RFQ_SCOPED_LIST]: 'SELECT r.* FROM procurement_rfqs r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) ORDER BY r.updated_at DESC LIMIT 100',
+  [PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE]: "SELECT jsonb_build_object('match',to_jsonb(r),'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM procurement_bill_match_lines l WHERE l.match_id=r.id),'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM procurement_bill_match_receipts receipt WHERE receipt.match_id=r.id),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM procurement_bill_match_events e WHERE e.match_id=r.id))::text image,NULL::text warehouse_id,ARRAY[]::text[] product_ids,ARRAY[r.supplier_id] supplier_ids,r.order_id,r.invoice_id,ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=?",
+  [PROCUREMENT_RD_RFQ_DETAIL_LINES]: 'SELECT * FROM procurement_rfq_lines WHERE rfq_id=? ORDER BY ordinal',
+  [PROCUREMENT_RD_RFQ_DETAIL_EVENTS]: 'SELECT * FROM procurement_rfq_events WHERE rfq_id=? ORDER BY version DESC',
+  [PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR]: 'SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM procurement_rfqs WHERE id=? AND company_id=?',
   [PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE]: "SELECT (jsonb_build_object('record',to_jsonb(r),\n 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),\n 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),\n 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),\n 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),\n 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
 };
 const stubFetch = (payload: unknown, status = 200) => {
@@ -152,7 +160,11 @@ describe('native Procurement caller-unit read plan', () => {
     expect(PROCUREMENT_RD_RFQ_SCOPED_DETAIL).toBe('procurement_rd_rfq_scoped_detail');
     expect(PROCUREMENT_RD_RFQ_SCOPED_LIST).toBe('procurement_rd_rfq_scoped_list');
     expect(PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE).toBe('procurement_rd_attachment_rfq_source_image');
-    for (const kind of [PROCUREMENT_RD_INVOICE_MATCH_FOR_FINANCE, PROCUREMENT_RD_REQUEST_QUOTATION, PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH, PROCUREMENT_RD_DOCUMENT_POSTING_MATCHED_BILL, PROCUREMENT_RD_BILL_MATCH_RECEIPTS, PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT, PROCUREMENT_RD_REQUEST_ALLOCATIONS, PROCUREMENT_RD_REQUEST_ORDER_LINK, PROCUREMENT_RD_BILL_MATCH_VARIANCE, PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY, PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED, PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS, PROCUREMENT_RD_RECORD_RFQ_EXISTS, PROCUREMENT_RD_BILL_MATCH_EVENTS, PROCUREMENT_RD_BILL_MATCH_LINES_FOR_INVOICE, PROCUREMENT_RD_POSTED_BILL_MATCH_FOR_INVOICE, PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION, PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION, PROCUREMENT_RD_PROGRESS_REQUEST_RFQS, PROCUREMENT_RD_RFQ_BY_ORDER, PROCUREMENT_RD_BILL_BY_INVOICE, PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT, PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER, PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER, PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER, PROCUREMENT_RD_RFQ_OFFER_LINES, PROCUREMENT_RD_RFQ_SCOPED_DETAIL, PROCUREMENT_RD_RFQ_SCOPED_LIST, PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE]) {
+    expect(PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE).toBe('procurement_rd_attachment_bill_source_image');
+    expect(PROCUREMENT_RD_RFQ_DETAIL_LINES).toBe('procurement_rd_rfq_detail_lines');
+    expect(PROCUREMENT_RD_RFQ_DETAIL_EVENTS).toBe('procurement_rd_rfq_detail_events');
+    expect(PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR).toBe('procurement_rd_attachment_policy_rfq_descriptor');
+    for (const kind of [PROCUREMENT_RD_INVOICE_MATCH_FOR_FINANCE, PROCUREMENT_RD_REQUEST_QUOTATION, PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH, PROCUREMENT_RD_DOCUMENT_POSTING_MATCHED_BILL, PROCUREMENT_RD_BILL_MATCH_RECEIPTS, PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT, PROCUREMENT_RD_REQUEST_ALLOCATIONS, PROCUREMENT_RD_REQUEST_ORDER_LINK, PROCUREMENT_RD_BILL_MATCH_VARIANCE, PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY, PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED, PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS, PROCUREMENT_RD_RECORD_RFQ_EXISTS, PROCUREMENT_RD_BILL_MATCH_EVENTS, PROCUREMENT_RD_BILL_MATCH_LINES_FOR_INVOICE, PROCUREMENT_RD_POSTED_BILL_MATCH_FOR_INVOICE, PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION, PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION, PROCUREMENT_RD_PROGRESS_REQUEST_RFQS, PROCUREMENT_RD_RFQ_BY_ORDER, PROCUREMENT_RD_BILL_BY_INVOICE, PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT, PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER, PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER, PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER, PROCUREMENT_RD_RFQ_OFFER_LINES, PROCUREMENT_RD_RFQ_SCOPED_DETAIL, PROCUREMENT_RD_RFQ_SCOPED_LIST, PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE, PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE, PROCUREMENT_RD_RFQ_DETAIL_LINES, PROCUREMENT_RD_RFQ_DETAIL_EVENTS, PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR]) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     }
   });
@@ -688,6 +700,49 @@ describe('native Procurement caller-unit read plan', () => {
       new URL('../../../modules/procurement/server/src/adapters/read-tail-r55.ts', import.meta.url),
       'utf8',
     )).toThrow();
+  });
+
+  it('plans the r46 attachment, RFQ detail and policy descriptor reads', async () => {
+    const cases = [
+      [PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE, ['bill-1', 'company'], [{ image: '{}', supplier_ids: ['supplier-1'] }]],
+      [PROCUREMENT_RD_RFQ_DETAIL_LINES, ['rfq-1'], [{ id: 'line-1' }]],
+      [PROCUREMENT_RD_RFQ_DETAIL_EVENTS, ['rfq-1'], [{ id: 'event-1' }]],
+      [PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR, ['rfq-1', 'company'], [{ version: 3 }]],
+    ] as const;
+    for (const [kind, values, rows] of cases) {
+      const fetchMock = stubFetch({ data: { statements: [{ sql: planned[kind], values }] } });
+      const { db, prepared, bound } = fakeDb([...rows]);
+      const result = await nativeProcurementReadAll<Record<string, unknown>>(kind, values, db as never);
+      expect(result.results).toEqual([...rows]);
+      expect(prepared).toEqual([planned[kind]]);
+      expect(bound).toEqual([[...values]]);
+      const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+      const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
+      expect(body.kind).toBe(kind);
+      expect(body.values).toEqual([...values]);
+      expect(JSON.stringify(body)).not.toContain('SELECT');
+    }
+
+    const attachments = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/attachment-read-sources.ts', import.meta.url),
+      'utf8',
+    );
+    expect(attachments).toContain('PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE');
+    expect(attachments).not.toContain('procurementAttachmentReadOuterFrame');
+    const rfqs = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/rfqs.ts', import.meta.url),
+      'utf8',
+    );
+    expect(rfqs).toContain('PROCUREMENT_RD_RFQ_DETAIL_LINES');
+    expect(rfqs).toContain('PROCUREMENT_RD_RFQ_DETAIL_EVENTS');
+    expect(rfqs).not.toContain("orderedRead('*','procurement_rfq_lines'");
+    expect(rfqs).not.toContain("orderedRead('*','procurement_rfq_events'");
+    const policy = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/attachments-policy-facts.ts', import.meta.url),
+      'utf8',
+    );
+    expect(policy).toContain('PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR');
+    expect(policy).not.toContain('pointRead(');
   });
 
   it('fails closed when the native transport is not configured', async () => {

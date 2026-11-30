@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { attachmentVersionWitness } from '../../../modules/procurement/server/src/adapters/read-tail-r28';
-import { procurementAttachmentReadOuterFrame } from '../../../modules/procurement/server/src/adapters/read-tail-r45';
 import { commandReceiptMissing } from '../../../modules/procurement/server/src/adapters/read-tail-r44';
 
 const src = (name: string) => readFileSync(
@@ -17,10 +16,8 @@ const RETURNED_WITNESS =
   '   JOIN (STEPS) binding ON binding.previous_version=versions.version AND binding.company_id=returned.company_id\n' +
   "   AND binding.target_type='commerce_return' AND binding.target_id=returned.id WHERE binding.next_version<=returned.version)\n" +
   '   SELECT 1 FROM versions WHERE version=returned.version)';
-const RFQ_FRAME = 'SELECT (RFQ_IMAGE)::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?';
-const BILL_FRAME = 'SELECT BILL_IMAGE::text image,NULL::text warehouse_id,ARRAY[]::text[] product_ids,ARRAY[r.supplier_id] supplier_ids,r.order_id,r.invoice_id,ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=?';
 
-describe('Procurement read-tail r45 byte-exact delegation', () => {
+describe('Procurement read-tail r45 native attachment source-image cut', () => {
   test('r28 defaults still render the RFQ and supplier-bill witnesses byte-identically', () => {
     expect(attachmentVersionWitness(STEPS, 'r', 'procurement_rfq')).toBe(
       '  AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT event.version UNION SELECT binding.next_version FROM versions\n' +
@@ -38,7 +35,6 @@ describe('Procurement read-tail r45 byte-exact delegation', () => {
 
   test('parameterized seed renders the RETURNED command-receipt witness byte-identically', () => {
     expect(attachmentVersionWitness(STEPS, 'returned', 'commerce_return', SEED)).toBe(RETURNED_WITNESS);
-    // The r44 NOT EXISTS wrapper still renders the delegated witness byte-for-byte.
     expect(commandReceiptMissing('command', `command.record_id=returned.id AND ${RETURNED_WITNESS}`)).toBe(
       `NOT EXISTS(SELECT 1 FROM command_receipts command WHERE command.record_id=returned.id AND ${RETURNED_WITNESS})`,
     );
@@ -56,46 +52,26 @@ describe('Procurement read-tail r45 byte-exact delegation', () => {
     expect(count(o, '${commandReceiptMissing(')).toBe(4);
   });
 
-  test('outer-frame builder renders both attachment-read frames byte-identically', () => {
-    expect(procurementAttachmentReadOuterFrame('procurement_rfqs', '(RFQ_IMAGE)',
-      'r.warehouse_id',
-      'ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids',
-      'ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids',
-      'NULL::text invoice_id',
-      'ARRAY[]::text[] receipt_ids',
-    )).toBe(RFQ_FRAME);
-    expect(procurementAttachmentReadOuterFrame('procurement_bill_matches', 'BILL_IMAGE',
-      'NULL::text warehouse_id',
-      'ARRAY[]::text[] product_ids',
-      'ARRAY[r.supplier_id] supplier_ids',
-      'r.invoice_id',
-      'ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids',
-    )).toBe(BILL_FRAME);
-  });
-
-  test('attachment-read-sources keeps the bill branch frame and plans the RFQ branch natively', () => {
+  test('attachment-read-sources plans both attachment source images natively', () => {
     const a = src('attachment-read-sources.ts');
-    expect(a).toContain("import {procurementAttachmentReadOuterFrame} from './read-tail-r45';");
-    expect(count(a, '${procurementAttachmentReadOuterFrame(')).toBe(1);
-    expect(count(a, '.bind(id,companyId)')).toBe(1);
-    expect(a).toContain('nativeProcurementReadFirst<Native>(PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE,[id,companyId],database)');
+    expect(a).toContain("import {nativeProcurementReadFirst,PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE,PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE} from './native-procurement-read';");
+    expect(a).toContain("target==='procurement_rfq'?PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE:PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE");
+    expect(a).not.toContain('read-tail-r45');
+    expect(a).not.toContain('procurementAttachmentReadOuterFrame');
     expect(a).not.toContain('arraySelectBy');
-    expect(a).not.toContain('read-tail-r55');
     expect(a).not.toContain('procurementCommandSourceImage');
-    expect(a).toContain('ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids');
-    expect(a).not.toContain('SELECT (${procurementCommandSourceImage');
-    expect(a).not.toContain('SELECT jsonb_build_object(');
+    expect(a).not.toContain('jsonbAggBy');
+    expect(a).not.toContain('db.prepare(');
   });
 
-  test('writes, locks, native readers and r17-r44 helpers stay untouched', () => {
+  test('the r45 SQL helper is deleted while writes, locks and native readers stay untouched', () => {
+    expect(readdirSync(new URL('../../../modules/procurement/server/src/adapters/', import.meta.url)).includes('read-tail-r45.ts')).toBe(false);
     expect(src('read-tail-sql.ts')).toContain('SELECT 1 FROM command_receipts WHERE command_id=?');
     expect(src('read-tail-sql.ts')).toContain('export const pointRead =');
     expect(src('package-obligations.ts')).toContain('command_receipts IN SHARE MODE');
     expect(src('purchases.ts')).toContain('FOR UPDATE');
     expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
     expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
-    // The skipped bill-match fulfillments JOIN frame (write path) is unchanged.
-    expect(src('bill-purchases.ts')).toContain('procurement_bill_matches m JOIN commerce_fulfillments primary_receipt ON primary_receipt.id=m.fulfillment_id');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptMissing =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
     for (const [n, e] of [
@@ -109,7 +85,7 @@ describe('Procurement read-tail r45 byte-exact delegation', () => {
     ] as const) expect(src(`read-tail-${n}.ts`)).toContain(`export const ${e} =`);
   });
 
-  test('worktree SELECT count is 99 - 3 - 1 = 95', () => {
+  test('worktree SELECT count is strictly lower than the recorded BEFORE=73', () => {
     const root = new URL('../../../modules/procurement/server/src/', import.meta.url);
     const files: URL[] = [];
     const walk = (dir: URL) => {
@@ -121,7 +97,7 @@ describe('Procurement read-tail r45 byte-exact delegation', () => {
     };
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
-    expect(total).toBeLessThan(95);
-    expect(total).toBe(73); // r47: 95 -> 90; r48: three detail heads (-3 +1 helper) 90 -> 88; r49: three read heads (-3) 88 -> 85; r50: four bill-receipt heads (-4 +1 helper) 85 -> 82; r51: two jsonb_agg heads (-2 +1 helper) 82 -> 81; r52: two by-id EXISTS heads (-2 +1 helper) 81 -> 80; r53: two EXISTS/FROM/WHERE heads (-2 +1 helper) 80 -> 79; r54: two columns/FROM/WHERE heads (-2 +1 helper) 79 -> 78; r55: two ARRAY heads (-2 +1 helper) 78 -> 77.
+    expect(total).toBeLessThan(73);
+    expect(total).toBe(70); // r46: native bill source image (-2 inline/helper) and policy descriptor (-1) retired.
   });
 });

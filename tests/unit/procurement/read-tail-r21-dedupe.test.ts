@@ -25,7 +25,8 @@ describe('Procurement read-tail r21 byte-identical / parameterized dedupe', () =
     expect(po).not.toContain('SELECT jsonb_agg(to_jsonb');
     expect(ar).not.toContain('SELECT jsonb_agg(to_jsonb');
     expect(po.match(/jsonbAggBy\(/g)?.length).toBe(7);
-    expect(ar.match(/jsonbAggBy\(/g)?.length).toBe(3);
+    expect(ar.match(/jsonbAggBy\(/g)?.length ?? 0).toBe(0);
+    expect(ar).toContain('PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE');
   });
 
   test('no write, lock, command_receipts or r17/r18/r19/r20 helper was touched', () => {

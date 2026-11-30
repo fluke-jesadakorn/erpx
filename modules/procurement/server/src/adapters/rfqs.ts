@@ -18,7 +18,7 @@ import {requestQuotationSource,requestVersionGuard} from '@erpx/records-server/p
 import {serviceAuthoritySnapshot} from "@erpx/support-server/public/service-access";
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {nativeRfqNotification} from "./native-rfq-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_RFQ_BY_ORDER,PROCUREMENT_RD_RFQ_OFFER_LINES,PROCUREMENT_RD_RFQ_SCOPED_DETAIL,PROCUREMENT_RD_RFQ_SCOPED_LIST,PROCUREMENT_RD_RFQ_DETAIL_LINES,PROCUREMENT_RD_RFQ_DETAIL_EVENTS} from "./native-procurement-read";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createRfqApplication,type RfqPorts,type RfqMutation} from "@erpx/procurement-server/application/rfqs";
 import type {RfqRow as Row,RfqOrderInput} from "@erpx/procurement-server/domain/rfqs";
@@ -45,10 +45,10 @@ function application(a:WorkContext,provided?:SqlDatabase){
  replay:async(key,operation,id,input)=>replayCommand(await database(),a,key,operation,id,input),
  rfq:async(id)=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_RFQ_SCOPED_DETAIL,[id,...args(a)],await database()),
  detail:async(id)=>{const write=await database();const [lines,offers,offerLines,events]=await Promise.all([
- write.prepare(orderedRead('*','procurement_rfq_lines','rfq_id=?','ordinal')).bind(id).all<Row>(),
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_DETAIL_LINES,[id],write),
  write.prepare(orderedRead('o.*,p.name supplier_name',`procurement_rfq_offers o JOIN (${financePlatformSources.finance_parties}) p ON p.id=o.supplier_id`,'o.rfq_id=?','o.rfq_version DESC')).bind(id).all<Row>(),
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_OFFER_LINES,[id],write),
- write.prepare(orderedRead('*','procurement_rfq_events','rfq_id=?','version DESC')).bind(id).all<Row>()]);return {lines:lines.results,offers:offers.results,offerLines:offerLines.results,events:events.results};},
+ nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_DETAIL_EVENTS,[id],write)]);return {lines:lines.results,offers:offers.results,offerLines:offerLines.results,events:events.results};},
  workspace:async()=>{const write=await database();const [rfqs,products,warehouses,suppliers,config]=await Promise.all([
  nativeProcurementReadAll<Row>(PROCUREMENT_RD_RFQ_SCOPED_LIST,args(a),write),
  write.prepare(activeMasterLookup('id,sku,name,unit',`${commercePlatformSources.commerce_products}`,'commerce_products','sku')).bind(a.companyId).all<Row>(),

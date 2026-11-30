@@ -46,6 +46,10 @@ export const PROCUREMENT_RD_RFQ_OFFER_LINES = 'procurement_rd_rfq_offer_lines';
 export const PROCUREMENT_RD_RFQ_SCOPED_DETAIL = 'procurement_rd_rfq_scoped_detail';
 export const PROCUREMENT_RD_RFQ_SCOPED_LIST = 'procurement_rd_rfq_scoped_list';
 export const PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE = 'procurement_rd_attachment_rfq_source_image';
+export const PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE = 'procurement_rd_attachment_bill_source_image';
+export const PROCUREMENT_RD_RFQ_DETAIL_LINES = 'procurement_rd_rfq_detail_lines';
+export const PROCUREMENT_RD_RFQ_DETAIL_EVENTS = 'procurement_rd_rfq_detail_events';
+export const PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR = 'procurement_rd_attachment_policy_rfq_descriptor';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PROCUREMENT_NATIVE_READ_UNAVAILABLE', 'The native Procurement read service is unavailable.');

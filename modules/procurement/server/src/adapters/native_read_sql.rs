@@ -413,6 +413,64 @@ const READ_ATTACHMENT_RFQ_SOURCE_IMAGE: NativeReadStatement = NativeReadStatemen
     scope: "holding",
 };
 
+/// Native successor of the TypeScript `attachment-read-sources` supplier-bill
+/// source image. The owner plans this exact statement; the caller executes it
+/// on its open unit with the same `[id, companyId]` binds and keeps the
+/// Commerce/Finance source-image calls outside this statement.
+pub const RD_ATTACHMENT_BILL_SOURCE_IMAGE: &str = "procurement_rd_attachment_bill_source_image";
+const SQL_ATTACHMENT_BILL_SOURCE_IMAGE: &str = concat!(
+    "SELECT jsonb_build_object('match',to_jsonb(r),",
+    "'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM procurement_bill_match_lines l WHERE l.match_id=r.id),",
+    "'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM procurement_bill_match_receipts receipt WHERE receipt.match_id=r.id),",
+    "'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM procurement_bill_match_events e WHERE e.match_id=r.id))::text image,",
+    "NULL::text warehouse_id,ARRAY[]::text[] product_ids,ARRAY[r.supplier_id] supplier_ids,r.order_id,r.invoice_id,",
+    "ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids",
+    " FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=?",
+);
+const READ_ATTACHMENT_BILL_SOURCE_IMAGE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_BILL_SOURCE_IMAGE,
+    sql: SQL_ATTACHMENT_BILL_SOURCE_IMAGE,
+    bind_count: 2,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` detail demand-lines read. The
+/// owner plans this exact statement; the caller executes it on its open unit
+/// with the same `[rfqId]` bind.
+pub const RD_RFQ_DETAIL_LINES: &str = "procurement_rd_rfq_detail_lines";
+const SQL_RFQ_DETAIL_LINES: &str = "SELECT * FROM procurement_rfq_lines WHERE rfq_id=? ORDER BY ordinal";
+const READ_RFQ_DETAIL_LINES: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_DETAIL_LINES,
+    sql: SQL_RFQ_DETAIL_LINES,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `rfqs` detail event-history read. Same
+/// owner literal and `[rfqId]` bind, with the original version ordering.
+pub const RD_RFQ_DETAIL_EVENTS: &str = "procurement_rd_rfq_detail_events";
+const SQL_RFQ_DETAIL_EVENTS: &str = "SELECT * FROM procurement_rfq_events WHERE rfq_id=? ORDER BY version DESC";
+const READ_RFQ_DETAIL_EVENTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_RFQ_DETAIL_EVENTS,
+    sql: SQL_RFQ_DETAIL_EVENTS,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `attachments-policy-facts` RFQ
+/// descriptor read. The owner plans this exact statement; the caller executes
+/// it on its open unit with the same `[id, companyId]` binds.
+pub const RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR: &str =
+    "procurement_rd_attachment_policy_rfq_descriptor";
+const SQL_ATTACHMENT_POLICY_RFQ_DESCRIPTOR: &str =
+    "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM procurement_rfqs WHERE id=? AND company_id=?";
+const READ_ATTACHMENT_POLICY_RFQ_DESCRIPTOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
+    sql: SQL_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
+    bind_count: 2,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
@@ -443,6 +501,10 @@ const READS: &[NativeReadStatement] = &[
     READ_RFQ_SCOPED_DETAIL,
     READ_RFQ_SCOPED_LIST,
     READ_ATTACHMENT_RFQ_SOURCE_IMAGE,
+    READ_ATTACHMENT_BILL_SOURCE_IMAGE,
+    READ_RFQ_DETAIL_LINES,
+    READ_RFQ_DETAIL_EVENTS,
+    READ_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -490,6 +552,10 @@ mod tests {
         assert!(is_read(RD_RFQ_SCOPED_DETAIL));
         assert!(is_read(RD_RFQ_SCOPED_LIST));
         assert!(is_read(RD_ATTACHMENT_RFQ_SOURCE_IMAGE));
+        assert!(is_read(RD_ATTACHMENT_BILL_SOURCE_IMAGE));
+        assert!(is_read(RD_RFQ_DETAIL_LINES));
+        assert!(is_read(RD_RFQ_DETAIL_EVENTS));
+        assert!(is_read(RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR));
         assert!(!is_read("procurement_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
@@ -610,6 +676,18 @@ mod tests {
             (RD_RFQ_SCOPED_LIST, 5usize, "procurement_rfqs"),
             (
                 RD_ATTACHMENT_RFQ_SOURCE_IMAGE,
+                2usize,
+                "procurement_rfqs",
+            ),
+            (
+                RD_ATTACHMENT_BILL_SOURCE_IMAGE,
+                2usize,
+                "procurement_bill_matches",
+            ),
+            (RD_RFQ_DETAIL_LINES, 1usize, "procurement_rfq_lines"),
+            (RD_RFQ_DETAIL_EVENTS, 1usize, "procurement_rfq_events"),
+            (
+                RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
                 2usize,
                 "procurement_rfqs",
             ),
@@ -999,5 +1077,41 @@ mod tests {
         assert_eq!(read.scope, "holding");
         assert!(is_read(RD_ATTACHMENT_RFQ_SOURCE_IMAGE));
         assert!(!is_read("procurement_stmt_1"));
+    }
+
+    #[test]
+    fn r46_owner_read_plans_match_retired_typescript_literals() {
+        for (kind, sql) in [
+            (
+                RD_ATTACHMENT_BILL_SOURCE_IMAGE,
+                concat!(
+                    "SELECT jsonb_build_object('match',to_jsonb(r),",
+                    "'lines',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM procurement_bill_match_lines l WHERE l.match_id=r.id),",
+                    "'receipts',(SELECT jsonb_agg(to_jsonb(receipt) ORDER BY receipt.id) FROM procurement_bill_match_receipts receipt WHERE receipt.match_id=r.id),",
+                    "'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM procurement_bill_match_events e WHERE e.match_id=r.id))::text image,",
+                    "NULL::text warehouse_id,ARRAY[]::text[] product_ids,ARRAY[r.supplier_id] supplier_ids,r.order_id,r.invoice_id,",
+                    "ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids",
+                    " FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=?",
+                ),
+            ),
+            (
+                RD_RFQ_DETAIL_LINES,
+                "SELECT * FROM procurement_rfq_lines WHERE rfq_id=? ORDER BY ordinal",
+            ),
+            (
+                RD_RFQ_DETAIL_EVENTS,
+                "SELECT * FROM procurement_rfq_events WHERE rfq_id=? ORDER BY version DESC",
+            ),
+            (
+                RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR,
+                "SELECT company_id,branch_id AS branch_id,department_id AS department_id,version AS version FROM procurement_rfqs WHERE id=? AND company_id=?",
+            ),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, sql.matches('?').count());
+            assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+        }
     }
 }
