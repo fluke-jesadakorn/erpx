@@ -40,6 +40,7 @@ function app(repository: Partial<ExecutiveEvidencePorts['repository']> = {}, ove
     clock: { now: () => 77 },
     digest: async () => 'evidence-query',
     repository: strict(repository),
+    qualityEvidenceRows: (...args: unknown[]) => native.rows(...args),
     currentAuthority: async () => {},
     metricCatalogFor: async () => [{ id: 'inspection-pass-rate', available: true, label: 'Inspections', description: 'Inspections', unit: 'count', dateBasis: 'event' }],
     assertProductionModuleEnabled: async () => {},
@@ -87,9 +88,12 @@ describe('executive inspection evidence uses the strict native transport', () =>
     const consumer = read('platform/runtime/server/src/application/executive/evidence.ts');
     expect(consumer).not.toContain('r.factsSearchQualityInspectionEvidence');
     expect(consumer).toContain('nativeQualityEvidenceRows');
-    expect(read('modules/quality/server/src/adapters/quality-evidence-client.ts')).toContain('ERPX_NATIVE_QUALITY_EVIDENCE_CONFIG');
+    expect(read('platform/runtime/server/src/public/executive/quality-evidence-client.ts')).toContain('ERPX_NATIVE_QUALITY_EVIDENCE_CONFIG');
+    const publicEvidence = read('modules/quality/server/src/public/quality-evidence.ts');
+    expect(publicEvidence).toContain('nativeQualityEvidenceRows');
+    expect(publicEvidence).toContain('@erpx/platform-runtime-server/public/executive/quality-evidence-client');
     const pkg = JSON.parse(read('modules/quality/server/package.json')) as { exports: Record<string, string> };
-    expect(pkg.exports['./adapters/quality-evidence-client']).toBe('./src/adapters/quality-evidence-client.ts');
     expect(pkg.exports['./public/quality-evidence']).toBe('./src/public/quality-evidence.ts');
+    expect(pkg.exports['./adapters/quality-evidence-client']).not.toBeDefined();
   });
 });

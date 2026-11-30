@@ -28,7 +28,6 @@
     "./adapters/purchase-sources": "./src/adapters/purchase-sources.ts",
     "./adapters/purchases": "./src/adapters/purchases.ts",
     "./adapters/quality": "./src/adapters/quality.ts",
-    "./adapters/quality-evidence-client": "./src/adapters/quality-evidence-client.ts",
     "./adapters/quality-scope-sql": "./src/adapters/quality-scope-sql.ts",
     "./adapters/quality-work-scope-sql": "./src/adapters/quality-work-scope-sql.ts",
     "./adapters/record-purchases": "./src/adapters/record-purchases.ts",
