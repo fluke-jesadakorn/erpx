@@ -314,6 +314,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -337,6 +338,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -439,6 +441,7 @@ async fn acts_on_simple_request_actions_with_events_and_notifications() {
                 purchase_order_id: None,
                 override_decision: false,
                 approver_user_id: None,
+                attachment_set_ids: vec![],
             },
             key("act:assign-1"),
         ).await.unwrap();
@@ -512,6 +515,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key("act:submit-equipment-head"),
             )
@@ -542,6 +546,7 @@ async fn submits_equipment_to_a_seated_department_head() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key("act:repair-equipment-head"),
             )
@@ -657,6 +662,7 @@ async fn decides_saved_department_approvals_natively() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -748,6 +754,7 @@ async fn repairs_service_requests_as_company_owner() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -773,6 +780,7 @@ async fn repairs_service_requests_as_company_owner() {
                 purchase_order_id: None,
                 override_decision: false,
                 approver_user_id: None,
+                attachment_set_ids: vec![],
             },
             key("repair:denied"),
         ).await.unwrap_err();
@@ -829,6 +837,7 @@ async fn links_approved_purchase_orders_natively() {
                     purchase_order_id: Some(order.into()),
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -866,6 +875,7 @@ async fn links_approved_purchase_orders_natively() {
                 purchase_order_id: Some("order-2".into()),
                 override_decision: false,
                 approver_user_id: None,
+                attachment_set_ids: vec![],
             },
             key("link:forbidden"),
         ).await.unwrap_err();
@@ -969,6 +979,7 @@ async fn overrides_department_steps_for_superiors() {
                     purchase_order_id: None,
                     override_decision: true,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -1061,6 +1072,7 @@ async fn submits_purchase_requests_through_the_expense_route() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: None,
+                    attachment_set_ids: vec![],
                 },
                 key(command),
             )
@@ -1098,6 +1110,7 @@ async fn submits_purchase_requests_through_the_expense_route() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: Some("head-user".into()),
+                    attachment_set_ids: vec![],
                 },
                 key("purchase:repair-1"),
             )
@@ -1125,6 +1138,7 @@ async fn submits_purchase_requests_through_the_expense_route() {
                     purchase_order_id: None,
                     override_decision: false,
                     approver_user_id: Some("other-user".into()),
+                    attachment_set_ids: vec![],
                 },
                 key("purchase:repair-ineligible"),
             )
@@ -1140,6 +1154,164 @@ async fn submits_purchase_requests_through_the_expense_route() {
         let blocked_approval: String = sqlx::query_scalar("SELECT approval_json FROM employee_requests WHERE id='request-purchase-blocked'").fetch_one(pool.raw()).await.unwrap();
         let blocked_approval: serde_json::Value = serde_json::from_str(&blocked_approval).unwrap();
         assert_eq!(blocked_approval["route"]["blockedReason"], "Appoint a department head or publish an acting flow.");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn native_submit_and_resolve_bind_employee_request_attachments_in_the_same_unit() {
+    review::account::with_system(|system| async move {
+        let (p, service) = setup(system).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(
+            "INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) \
+             VALUES('attachment-team','company','IT attachments',1,1,'{}','fixture-a',0,0);\
+             INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) \
+             VALUES('company','attachment-team','fixture-a','lead');\
+             INSERT INTO service_team_coverage(company_id,team_id,category,scope_kind,scope_node_id) \
+             VALUES('company','attachment-team','it','holding','company');\
+             INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,impact,items_json,currency,state,team_id,assignee_user_id,requester_user_id,created_by,version,evidence_version,created_at,updated_at) \
+             VALUES('request-attachment-submit','company','service','it','Bind submission','Attach proof','Office','normal','[]','','draft',NULL,NULL,'fixture-a','fixture-a',1,1,0,0),\
+             ('request-attachment-resolve','company','service','it','Bind fulfillment','Attach completion','Office','normal','[]','','in_progress','attachment-team','fixture-a','other-user','fixture-a',3,1,0,0);\
+             INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at) \
+             VALUES('attachment-upload-submit','employee_request','request-attachment-submit','request_evidence','proof.png','image/png',10,'attachment-staging-submit','ready','fixture-a',4102444800000,0,0),\
+             ('attachment-upload-resolve','employee_request','request-attachment-resolve','fulfillment','done.png','image/png',10,'attachment-staging-resolve','ready','fixture-a',4102444800000,0,0);\
+             INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,source_state,scanned_at,scanner_definition_at) \
+             VALUES('attachment-file-submit','attachment-upload-submit','employee_request','request-attachment-submit','request_evidence','attachment-object-submit',1,'proof.png','image/png',10,repeat('a',64),'fixture-a',0,'company','image/png','available',1,1),\
+             ('attachment-file-resolve','attachment-upload-resolve','employee_request','request-attachment-resolve','fulfillment','attachment-object-resolve',1,'done.png','image/png',10,repeat('b',64),'fixture-a',0,'company','image/png','available',1,1);\
+             INSERT INTO attachment_sets(id,company_id,branch_id,department_id,target_type,target_id,component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at) \
+             VALUES('attachment-set-submit','company',NULL,NULL,'employee_request','request-attachment-submit','action','request:submit','request_evidence',1,1,'confidential','[]',1,2,'draft','fixture-a',0,0),\
+             ('attachment-set-resolve','company',NULL,NULL,'employee_request','request-attachment-resolve','action','request:resolve','fulfillment',3,1,'confidential','[]',1,2,'draft','fixture-a',0,0);\
+             INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at) \
+             VALUES('attachment-link-submit','attachment-set-submit','attachment-file-submit','draft','fixture-a',0,4102444800000),\
+             ('attachment-link-resolve','attachment-set-resolve','attachment-file-resolve','draft','fixture-a',0,4102444800000)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let submit = service
+            .submit_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                "request-attachment-submit".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "submit".into(),
+                    expected_version: 1,
+                    note: String::new(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: false,
+                    approver_user_id: None,
+                    attachment_set_ids: vec!["attachment-set-submit".into()],
+                },
+                key("request:attachment-submit"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(submit.0.as_str(), json!({"id":"request-attachment-submit","version":2,"state":"queued"}).to_string());
+        let submit_binding: (String, String) = sqlx::query_as(
+            "SELECT state,bound_command_id FROM attachment_sets WHERE id='attachment-set-submit'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(submit_binding, ("bound".into(), "request:attachment-submit".into()));
+        let submit_link: (String, String, String) = sqlx::query_as(
+            "SELECT state,binding_type,binding_id FROM attachment_links WHERE id='attachment-link-submit'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(submit_link, ("bound".into(), "request_submission".into(), "request-attachment-submit:submit:2".into()));
+        let submit_event: String = sqlx::query_scalar(
+            "SELECT evidence_json FROM employee_request_events WHERE request_id='request-attachment-submit' AND action='submit'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        let submit_event: serde_json::Value = serde_json::from_str(&submit_event).unwrap();
+        assert_eq!(submit_event["attachmentSetIds"], json!(["attachment-set-submit"]));
+
+        let replay = service
+            .submit_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                "request-attachment-submit".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "submit".into(),
+                    expected_version: 1,
+                    note: String::new(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: false,
+                    approver_user_id: None,
+                    attachment_set_ids: vec!["attachment-set-submit".into()],
+                },
+                key("request:attachment-submit"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(replay.0.as_str(), submit.0.as_str());
+        let submit_events: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM employee_request_events WHERE request_id='request-attachment-submit' AND action='submit'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(submit_events, 1);
+
+        let resolve = service
+            .act_employee_request_with_context(
+                "acme.example.test",
+                p.maker.clone(),
+                { let selection = p.maker_selection.clone(); move || Ok(selection) },
+                "request-attachment-resolve".to_owned(),
+                ActEmployeeRequestInput {
+                    action: "resolve".into(),
+                    expected_version: 3,
+                    note: "Completed".into(),
+                    asset_reference: String::new(),
+                    assignee_user_id: None,
+                    team_id: None,
+                    purchase_order_id: None,
+                    override_decision: false,
+                    approver_user_id: None,
+                    attachment_set_ids: vec!["attachment-set-resolve".into()],
+                },
+                key("request:attachment-resolve"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resolve.0.as_str(), json!({"id":"request-attachment-resolve","version":4,"state":"resolved"}).to_string());
+        let resolve_binding: (String, String) = sqlx::query_as(
+            "SELECT state,bound_command_id FROM attachment_sets WHERE id='attachment-set-resolve'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(resolve_binding, ("bound".into(), "request:attachment-resolve".into()));
+        let resolve_link: (String, String, String) = sqlx::query_as(
+            "SELECT state,binding_type,binding_id FROM attachment_links WHERE id='attachment-link-resolve'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(resolve_link, ("bound".into(), "request_fulfillment".into(), "request-attachment-resolve:resolve:4".into()));
+        let resolve_event: String = sqlx::query_scalar(
+            "SELECT evidence_json FROM employee_request_events WHERE request_id='request-attachment-resolve' AND action='resolve'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        let resolve_event: serde_json::Value = serde_json::from_str(&resolve_event).unwrap();
+        assert_eq!(resolve_event["attachmentSetIds"], json!(["attachment-set-resolve"]));
     })
     .await;
 }

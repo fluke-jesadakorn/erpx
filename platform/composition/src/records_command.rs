@@ -22,7 +22,11 @@ use erpx_records_server::public::record_social::{
     parse_proposed_value, parse_sources, plan_mention, plan_suggestion_request,
     suggestion_conflict, suggestion_unavailable, validate_mention_input,
 };
+use erpx_files_server::public::employee_request_attachment::PgEmployeeRequestAttachment;
 use erpx_files_server::public::rfq_request_attachments::read_rfq_request_attachments;
+use erpx_records_server::public::employee_request_attachment::{
+    EmployeeRequestAttachmentRequest, attachment_evidence, prepare_employee_request_attachment,
+};
 use erpx_records_server::public::record_write::{
     ArchiveRecordInput, CreateRecordInput, MAX_REFERENCES, MAX_SAFE, RecordFieldInput,
     ReferenceRecordInput, TRANSITION_ACTIONS, TransitionRecordInput, UpdateRecordInput,
@@ -2877,6 +2881,8 @@ pub struct ActEmployeeRequestInput {
     pub override_decision: bool,
     #[serde(default)]
     pub approver_user_id: Option<String>,
+    #[serde(default)]
+    pub attachment_set_ids: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -3468,6 +3474,28 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
         if changed != 1 {
             return Err(request_changed().into());
         }
+        let attachment = EmployeeRequestAttachmentRequest::new(
+            &self.input.action,
+            self.input.attachment_set_ids.clone(),
+            plan.id.clone(),
+            plan.version - 1,
+            self.key.to_owned(),
+        )?;
+        let prepared_attachment = if let Some(request) = attachment {
+            let mut port = PgEmployeeRequestAttachment::new(
+                &mut *connection,
+                actor.company_id.clone(),
+                actor.user_id.as_str().to_owned(),
+                plan.scope.branch_id.clone(),
+                plan.scope.department_id.clone(),
+                TimestampMillis::new(now),
+            );
+            prepare_employee_request_attachment(&mut port, request)
+                .await
+                .map_err(PgEmployeeRequestAttachment::business)?
+        } else {
+            None
+        };
         if let Some((order, quotation)) = plan.link.as_ref() {
             sqlx::query(
                 "INSERT INTO procurement_request_orders(request_id,order_id,rfq_id,\
@@ -3489,6 +3517,12 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
             "from": plan.from,
             "to": plan.to,
         });
+        if prepared_attachment.is_some() {
+            let extra = attachment_evidence(&self.input.attachment_set_ids);
+            if let (Some(evidence), Some(extra)) = (evidence.as_object_mut(), extra.as_object()) {
+                evidence.extend(extra.clone());
+            }
+        }
         if self.input.action == "resolve" && plan.kind == "equipment" {
             evidence["handover"] = serde_json::from_str(&handover_json)
                 .unwrap_or(serde_json::Value::Null);
@@ -3587,6 +3621,19 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for ActEffects<'_, C> {
                 };
             }
             query.execute(&mut *connection).await?;
+        }
+        if let Some(prepared) = prepared_attachment.as_ref() {
+            let mut port = PgEmployeeRequestAttachment::new(
+                &mut *connection,
+                actor.company_id.clone(),
+                actor.user_id.as_str().to_owned(),
+                plan.scope.branch_id.clone(),
+                plan.scope.department_id.clone(),
+                TimestampMillis::new(now),
+            );
+            port.require_current(prepared)
+                .await
+                .map_err(PgEmployeeRequestAttachment::business)?;
         }
         Ok(())
     }
@@ -4618,11 +4665,39 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
         if changed != 1 {
             return Err(request_changed().into());
         }
-        let evidence = serde_json::json!({
+        let attachment = EmployeeRequestAttachmentRequest::new(
+            "submit",
+            self.input.attachment_set_ids.clone(),
+            plan.id.clone(),
+            plan.version - 1,
+            self.key.to_owned(),
+        )?;
+        let prepared_attachment = if let Some(request) = attachment {
+            let mut port = PgEmployeeRequestAttachment::new(
+                &mut *connection,
+                actor.company_id.clone(),
+                actor.user_id.as_str().to_owned(),
+                plan.scope.branch_id.clone(),
+                plan.scope.department_id.clone(),
+                TimestampMillis::new(now),
+            );
+            prepare_employee_request_attachment(&mut port, request)
+                .await
+                .map_err(PgEmployeeRequestAttachment::business)?
+        } else {
+            None
+        };
+        let mut evidence = serde_json::json!({
             "routing": serde_json::from_str::<serde_json::Value>(&plan.routing_json).unwrap_or(serde_json::Value::Null),
             "from": plan.from,
             "to": plan.to,
         });
+        if prepared_attachment.is_some() {
+            let extra = attachment_evidence(&self.input.attachment_set_ids);
+            if let (Some(evidence), Some(extra)) = (evidence.as_object_mut(), extra.as_object()) {
+                evidence.extend(extra.clone());
+            }
+        }
         sqlx::query(
             "INSERT INTO employee_request_events(id,company_id,request_id,request_version,\
              action,actor_id,note,evidence_json,created_at) \
@@ -4695,6 +4770,19 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for SubmitEffects<'_, C> {
                 };
             }
             query.execute(&mut *connection).await?;
+        }
+        if let Some(prepared) = prepared_attachment.as_ref() {
+            let mut port = PgEmployeeRequestAttachment::new(
+                &mut *connection,
+                actor.company_id.clone(),
+                actor.user_id.as_str().to_owned(),
+                plan.scope.branch_id.clone(),
+                plan.scope.department_id.clone(),
+                TimestampMillis::new(now),
+            );
+            port.require_current(prepared)
+                .await
+                .map_err(PgEmployeeRequestAttachment::business)?;
         }
         Ok(())
     }

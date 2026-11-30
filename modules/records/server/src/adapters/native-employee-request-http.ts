@@ -155,6 +155,8 @@ type ActInput = Readonly<{
   purchaseOrderId?: string | null;
   override?: boolean;
   approverUserId?: string | null;
+  /** File sets bound by the native submit/resolve owner when supplied. */
+  attachmentSetIds?: readonly string[];
 }>;
 
 /** Apply one simple employee-request action in its owner Axum route. */
@@ -206,6 +208,9 @@ export async function nativeEmployeeRequestAct(
         purchaseOrderId: input.purchaseOrderId ?? null,
         override: input.override ?? false,
         approverUserId: input.approverUserId ?? null,
+        ...(input.attachmentSetIds === undefined
+          ? {}
+          : { attachmentSetIds: [...input.attachmentSetIds] }),
       }),
       redirect: 'error',
       cache: 'no-store',

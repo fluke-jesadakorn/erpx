@@ -8,8 +8,12 @@ mod fixture;
 use erpx_files_server::public::business_evidence::{
     PgBusinessEvidenceFiles, PreparedBusinessEvidence, evidence_context, policy_fact,
 };
+use erpx_files_server::public::employee_request_attachment::PgEmployeeRequestAttachment;
 use erpx_records_server::public::business_evidence::{
     BusinessEvidenceRequest, prepare_business_evidence,
+};
+use erpx_records_server::public::employee_request_attachment::{
+    EmployeeRequestAttachmentRequest, attachment_evidence, prepare_employee_request_attachment,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
@@ -469,6 +473,237 @@ async fn require_current_rejects_binding_drift_and_keeps_unit_guards() {
             }
             other => panic!("expected FILES_SERIALIZABLE_REQUIRED, got {other:?}"),
         }
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Native Records submit/resolve commands invoke the Files owner port inside
+/// their serializable unit. This case proves that port path binds the exact
+/// scanned sets, writes the request evidence event, re-reads the bound image,
+/// and fails closed on wrong action/context/scope.
+#[tokio::test]
+async fn employee_request_submit_and_resolve_bind_through_native_owner_ports() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO employee_requests(id,company_id,kind,category,title,description,location,requester_user_id,created_by,state,version,created_at,updated_at) \
+             VALUES('request-1','company','service','it','Fix laptop','Broken screen','office','actor','actor','draft',1,0,0),\
+             ('request-2','company','service','it','Network access','No connection','office','actor','actor','in_progress',3,0,0);\
+             INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at) \
+             VALUES('rupload-1','employee_request','request-1','request_evidence','proof.png','image/png',10,'rstaging-1','ready','fixture',4102444800000,0,0),\
+             ('rupload-2','employee_request','request-2','fulfillment','done.png','image/png',10,'rstaging-2','ready','fixture',4102444800000,0,0);\
+             INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,source_state,scanned_at,scanner_definition_at) \
+             VALUES('rattachment-1','rupload-1','employee_request','request-1','request_evidence','roriginal-1',1,'proof.png','image/png',10,repeat('a',64),'fixture',0,'company','image/png','available',1,1),\
+             ('rattachment-2','rupload-2','employee_request','request-2','fulfillment','roriginal-2',1,'done.png','image/png',10,repeat('b',64),'fixture',0,'company','image/png','available',1,1);\
+             INSERT INTO attachment_sets(id,company_id,branch_id,department_id,target_type,target_id,component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at) \
+             VALUES('request-set-1','company',NULL,NULL,'employee_request','request-1','action','request:submit','request_evidence',1,1,'confidential','[]',1,2,'draft','fixture',0,0),\
+             ('request-set-2','company',NULL,NULL,'employee_request','request-2','action','request:resolve','fulfillment',3,1,'confidential','[]',1,2,'draft','fixture',0,0);\
+             INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at) \
+             VALUES('request-link-1','request-set-1','rattachment-1','draft','fixture',0,4102444800000),\
+             ('request-link-2','request-set-2','rattachment-2','draft','fixture',0,4102444800000);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        assert!(EmployeeRequestAttachmentRequest::new(
+            "approve",
+            vec!["request-set-1".to_owned()],
+            "request-1".to_owned(),
+            1,
+            "key-approve".to_owned(),
+        )
+        .is_err());
+        assert!(EmployeeRequestAttachmentRequest::new(
+            "submit",
+            Vec::new(),
+            "request-1".to_owned(),
+            1,
+            "key-empty".to_owned(),
+        )
+        .unwrap()
+        .is_none());
+
+        let mut tx = pool.raw().begin().await.unwrap();
+        serial(&mut tx).await;
+        let mut port = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            company(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        let submit = EmployeeRequestAttachmentRequest::new(
+            "submit",
+            vec!["request-set-1".to_owned()],
+            "request-1".to_owned(),
+            1,
+            "request-submit-0001".to_owned(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            attachment_evidence(&submit.attachment_set_ids),
+            serde_json::json!({"attachmentSetIds": ["request-set-1"]})
+        );
+        let prepared = prepare_employee_request_attachment(&mut port, submit)
+            .await
+            .unwrap()
+            .unwrap();
+        drop(port);
+        assert_eq!(prepared.target_type, "employee_request");
+        assert_eq!(prepared.binding_type, "request_submission");
+        assert_eq!(prepared.binding_id, "request-1:submit:2");
+        assert_eq!(prepared.set_ids, ["request-set-1"]);
+        assert_eq!(prepared.link_ids, ["request-link-1"]);
+        let state: Vec<(String, String)> = sqlx::query_as(
+            "SELECT state,bound_command_id FROM attachment_sets WHERE id='request-set-1'",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(state, [("bound".into(), "request-submit-0001".into())]);
+        let link: (String, String, String) = sqlx::query_as(
+            "SELECT state,binding_type,binding_id FROM attachment_links WHERE id='request-link-1'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(
+            link,
+            ("bound".into(), "request_submission".into(), "request-1:submit:2".into())
+        );
+        let details: String = sqlx::query_scalar(
+            "SELECT details_json FROM attachment_events WHERE set_id='request-set-1' AND action='set.bound'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let event: serde_json::Value = serde_json::from_str(&details).unwrap();
+        assert_eq!(event["bindingType"], "request_submission");
+        assert_eq!(event["bindingId"], "request-1:submit:2");
+        let mut witness = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            company(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        witness.require_current(&prepared).await.unwrap();
+        drop(witness);
+        let mut drifted = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            CompanyId::new("foreign").unwrap(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        assert!(drifted.require_current(&prepared).await.is_err());
+        drop(drifted);
+        tx.rollback().await.unwrap();
+        let restored: String = sqlx::query_scalar(
+            "SELECT state FROM attachment_sets WHERE id='request-set-1'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(restored, "draft");
+
+        // Resolve binds only fulfillment-purpose files for the current version.
+        let mut tx = pool.raw().begin().await.unwrap();
+        serial(&mut tx).await;
+        let mut port = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            company(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        let resolve = EmployeeRequestAttachmentRequest::new(
+            "resolve",
+            vec!["request-set-2".to_owned()],
+            "request-2".to_owned(),
+            3,
+            "request-resolve-0001".to_owned(),
+        )
+        .unwrap()
+        .unwrap();
+        let prepared = prepare_employee_request_attachment(&mut port, resolve)
+            .await
+            .unwrap()
+            .unwrap();
+        drop(port);
+        assert_eq!(prepared.binding_type, "request_fulfillment");
+        assert_eq!(prepared.binding_id, "request-2:resolve:4");
+        let mut witness = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            company(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        witness.require_current(&prepared).await.unwrap();
+        drop(witness);
+        let bound: (String, String) = sqlx::query_as(
+            "SELECT state,coalesce(binding_type,'') FROM attachment_links WHERE id='request-link-2'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(bound, ("bound".into(), "request_fulfillment".into()));
+        tx.rollback().await.unwrap();
+
+        // A submit-purpose set cannot be reused for resolve, and a foreign
+        // Company cannot reach the set through the Files port.
+        let mut tx = pool.raw().begin().await.unwrap();
+        serial(&mut tx).await;
+        let mut port = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            company(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        let mismatched = EmployeeRequestAttachmentRequest::new(
+            "resolve",
+            vec!["request-set-1".to_owned()],
+            "request-1".to_owned(),
+            1,
+            "request-resolve-0002".to_owned(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(prepare_employee_request_attachment(&mut port, mismatched)
+            .await
+            .is_err());
+        drop(port);
+        let mut foreign = PgEmployeeRequestAttachment::new(
+            &mut tx,
+            CompanyId::new("foreign").unwrap(),
+            "actor".into(),
+            None,
+            None,
+            TimestampMillis::new(NOW),
+        );
+        let submit = EmployeeRequestAttachmentRequest::new(
+            "submit",
+            vec!["request-set-1".to_owned()],
+            "request-1".to_owned(),
+            1,
+            "request-submit-0002".to_owned(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(prepare_employee_request_attachment(&mut foreign, submit)
+            .await
+            .is_err());
         tx.rollback().await.unwrap();
     })
     .await;

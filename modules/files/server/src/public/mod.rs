@@ -54,6 +54,7 @@ pub mod field_attachment_ancestry;
 pub mod field_attachment_routing;
 
 pub mod learning_evidence;
+pub mod employee_request_attachment;
 
 pub mod benefit_evidence;
 
