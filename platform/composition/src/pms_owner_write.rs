@@ -11,7 +11,7 @@ use erpx_pms_server::public::pms_owner_write::{
     pms_owner_write_company_router, pms_owner_write_router,
 };
 use erpx_pms_server::public::pms_command::{
-    PmsCommandBackend, PmsCommandFuture, PmsCommandRequest, PmsCommandTarget, PgPmsCommandLedger,
+    PmsCommandBackend, PmsCommandHttpFuture, PmsCommandRequest, PmsCommandTarget, PgPmsCommandLedger,
     commit_pms_command, pms_command_router,
 };
 use erpx_platform_runtime_server::public::http_support::Router;
@@ -143,7 +143,7 @@ impl PmsCommandLedgerBackend {
 }
 
 impl PmsCommandBackend for PmsCommandLedgerBackend {
-    fn commit<'a>(&'a self, request: PmsCommandRequest<'a>) -> PmsCommandFuture<'a, Value> {
+    fn commit<'a>(&'a self, request: PmsCommandRequest<'a>) -> PmsCommandHttpFuture<'a, Value> {
         Box::pin(async move {
             let command = request.command.clone();
             let pool = self.pool.clone();

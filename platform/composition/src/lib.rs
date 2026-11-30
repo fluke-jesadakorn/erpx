@@ -47,6 +47,8 @@ pub mod http_scope;
 #[cfg(feature = "private-field-api")]
 pub mod native_lane_mounts;
 #[cfg(feature = "private-field-api")]
+pub mod platform_layouts_r3;
+#[cfg(feature = "private-field-api")]
 pub mod private_development_api;
 #[cfg(feature = "private-field-api")]
 mod records_search;
@@ -71,6 +73,12 @@ pub mod benefits;
 pub mod billing;
 #[cfg(feature = "private-field-api")]
 pub mod billing_r3;
+#[cfg(feature = "private-field-api")]
+pub mod attestation_r3;
+#[cfg(feature = "private-field-api")]
+pub mod finance_root_r3;
+#[cfg(feature = "private-field-api")]
+pub mod media_r3;
 #[cfg(feature = "existing-business")]
 pub mod files_link_set;
 // Wave-1 native axum command composition (mounted by private_development_api).
@@ -193,6 +201,8 @@ pub mod pms;
 #[cfg(feature = "existing-business")]
 pub mod pms_import_http;
 #[cfg(feature = "existing-business")]
+pub mod pms_owner_write;
+#[cfg(feature = "existing-business")]
 pub mod portal_enrollment;
 pub mod pos;
 #[cfg(feature = "existing-business")]
@@ -253,14 +263,6 @@ pub mod records_command;
 pub mod records_requests_http;
 pub mod records_request_ai;
 pub mod records_request_ai_provider;
-#[cfg(feature = "private-field-api")]
-pub mod finance_root_r3;
-#[cfg(feature = "private-field-api")]
-pub mod platform_layouts_r3;
-#[cfg(feature = "private-field-api")]
-pub mod attestation_r3;
-#[cfg(feature = "private-field-api")]
-pub mod media_r3;
 pub mod staff_settings;
 pub mod routine_commands;
 pub mod routine_editor_staff;
