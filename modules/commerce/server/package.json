@@ -238,7 +238,8 @@
     "./public/workflow-final-owner-projections": "./src/public/workflow-final-owner-projections.ts",
     "./public/workflow-flow-routing-facts": "./src/public/workflow-flow-routing-facts.ts",
     "./public/workflow-purchases": "./src/public/workflow-purchases.ts",
-    "./public/workflow-read-sources": "./src/public/workflow-read-sources.ts"
+    "./public/workflow-read-sources": "./src/public/workflow-read-sources.ts",
+    "./application/commerce-order-read": "./src/application/commerce-order-read.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

@@ -23,6 +23,7 @@ import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 import { createFinanceResourcePolicy } from '@erpx/finance-server/application/access';
 
 import { createFinanceReads } from '@erpx/finance-server/application/finance-reads';
+import { financeChartListNative } from './native-lane-6/client';
 
 import { type FinanceRow } from '@erpx/finance-server/domain/finance';
 import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
@@ -42,7 +43,7 @@ export function financeReadService(provided?:SqlDatabase,historyOnly=false) {
     let pending: Promise<SqlDatabase> | undefined;
     let currentActor: WorkContext | undefined;
     const db = (actor: WorkContext) => pending ??= provided ? (createFinanceResourcePolicy({error:(...args)=>new ApiError(...args),hasPermission})(actor,true),Promise.resolve(provided)) : resources(actor, true).then(r => r.write);
-    return createFinanceReads({ error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { currentActor = actor; await db(actor); }, currentLines: async (companyId, id, revision) => salesInvoiceLines(await pending!, currentActor!, companyId, id, revision), reportCharts: async (actor) => (await nativeFinanceReadAll<{
+    return createFinanceReads({ financeChartListNative, error: (...args) => new ApiError(...args), authorize: requirePermission, ready: async (actor) => { currentActor = actor; await db(actor); }, currentLines: async (companyId, id, revision) => salesInvoiceLines(await pending!, currentActor!, companyId, id, revision), reportCharts: async (actor) => (await nativeFinanceReadAll<{
             id: string;
         }>(FINANCE_RD_INVOICE_REPORT_CHARTS, [actor.companyId], await db(actor))).results, reportChart: async (actor, id) => !!await (await db(actor)).prepare(CHART_EXISTS_BY_COMPANY_SQL).bind(id, actor.companyId).first(), reportPeriod: async (actor, id) => !!await (await db(actor)).prepare(PERIOD_EXISTS_BY_ID_SQL).bind(id, actor.companyId).first(), reportPeriodDates: async (actor, id) => (await db(actor)).prepare(PERIOD_DATES_SQL).bind(id, actor.companyId).first<{
             start_date: string;

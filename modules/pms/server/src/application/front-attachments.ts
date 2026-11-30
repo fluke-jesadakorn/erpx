@@ -1,11 +1,6 @@
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {
-    createNativeAttachmentCommandClient,
-    nativeAttachmentCommandConfiguration,
-    nativeAttachmentCommandFailure,
-    type NativeAttachmentPageContext,
-} from "@erpx/files-server/public/native-attachments";
+import type { NativeAttachmentPageContext } from "@erpx/files-server/public/native-attachments";
 type DropDatabase<Fn> = Fn extends (database: infer _Database, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
 type DropStorage<Fn> = Fn extends (database: infer _Database, storage: infer _Storage, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
 export type FrontPmsFileContent = Awaited<ReturnType<typeof import("@erpx/files-server/public/attachments/service").attachmentContent>>;
@@ -37,6 +32,7 @@ export function createFrontPmsAttachments<Reply>(ports: {
     readBody: typeof import("@erpx/files-server/public/attachments/upload").readBoundedUploadBody;
     reply(data: unknown, status: number): Reply;
     content(result: FrontPmsFileContent): Reply;
+    attachmentCommand: Readonly<{ raw: string | undefined; create(raw: string): { withdraw(headers: Pick<Headers, 'get'>, page: NativeAttachmentPageContext, holdingSlug: string, linkId: string, body: { reason: string; key: string }, signal?: AbortSignal): Promise<unknown> }; failure(error: unknown): { status: number; code: string; message: string } | null }>;
 }) {
     const target = z.enum(['pms_task', 'pms_guest', 'pms_reservation', 'pms_stay', 'pms_lost_property']);
     const create = z.object({ targetType: target, targetId: z.string().min(1).max(180), componentKind: z.enum(['record', 'action']), componentRef: z.string().max(180).optional(), purposeKey: z.string().min(1).max(80), expectedTargetVersion: z.number().int().positive() });
@@ -48,13 +44,13 @@ export function createFrontPmsAttachments<Reply>(ports: {
         return { userId: actor.userId, holdingId: String(actor.holdingId), holdingSlug: actor.holdingSlug, companyId: actor.companyId, branchId: actor.branchId, departmentId: actor.departmentId, assignmentId: actor.assignmentId, role: actor.role, assignmentScope: actor.assignmentScope, scope, authority: { revision: actor.authority.revision, assignmentVersion: actor.authority.assignmentVersion }, modules: actor.modules, iam: { permissions: actor.iam.permissions } };
     }
     async function nativeWithdraw(request: Request, actor: WorkContext, linkId: string, reason: string, key: string) {
-        const raw = process.env.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG;
+        const raw = ports.attachmentCommand.raw;
         if (raw === undefined) throw ports.error(503, 'NATIVE_ATTACHMENT_WRITER_UNAVAILABLE', 'The native file writer is unavailable.');
         try {
-            const client = createNativeAttachmentCommandClient(nativeAttachmentCommandConfiguration(raw));
+            const client = ports.attachmentCommand.create(raw);
             return await client.withdraw(request.headers, nativePageContext(actor), actor.holdingSlug, linkId, { reason, key });
         } catch (error) {
-            const mapped = nativeAttachmentCommandFailure(error);
+            const mapped = ports.attachmentCommand.failure(error);
             if (mapped) throw ports.error(mapped.status, mapped.code, mapped.message);
             throw error;
         }

@@ -1,1 +1,1 @@
-export {qualityEvidenceDescriptors} from '@erpx/files-server/adapters/quality-evidence-descriptors';
+export {qualityEvidenceDescriptors,qualityEvidenceForActor} from '@erpx/files-server/adapters/quality-evidence-descriptors';

@@ -4,7 +4,6 @@ import { num, str, scopeRow as domainScopeRow, type PosRow } from "@erpx/pos-ser
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { businessDate as evaluateBusinessDate } from "@erpx/pos-server/domain/pos";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
-import { nativePosCustomerSearch } from "@erpx/pos-server/adapters/native_customer_search/client";
 export type PosReceiptSnapshot = {
     schema: 1;
     saleId: string;
@@ -189,6 +188,7 @@ export function createPosDay<Effect extends PosReadEffect>(ports: {
     require(actor: WorkContext, permission: string): void;
     error(status: number, code: string, message: string): Error;
     forActor(actor: WorkContext): Promise<PosDayUnit<Effect>>;
+    nativePosCustomerSearch(actor: WorkContext, query: string): Promise<Array<Record<string, string | number | null>>>;
 }) {
     const businessDate = (timezone = "Asia/Bangkok", date = new Date(ports.clock.now())) => evaluateBusinessDate(timezone, date);
     function fail(code: string, message: string, status = 409): never { throw ports.error(status, code, message); }
@@ -208,7 +208,7 @@ export function createPosDay<Effect extends PosReadEffect>(ports: {
         ports.require(actor, 'pos.read');
         if (actor.departmentId)
             fail('POS_BRANCH_REQUIRED', 'Select a Company or Branch', 403);
-        return nativePosCustomerSearch(actor, query.trim().slice(0, 100));
+        return ports.nativePosCustomerSearch(actor, query.trim().slice(0, 100));
     }
     async function createPosCustomer(db: PosDayUnit<Effect>, actor: WorkContext, input: unknown) {
         const p = z.object({ name: z.string().trim().min(1).max(200), phone: z.string().trim().max(50).default(''), email: z.union([z.email(), z.literal('')]).default(''), address: z.object({ line1: z.string().trim().max(200), line2: z.string().trim().max(200).default(''), city: z.string().trim().max(100), region: z.string().trim().max(100).default(''), postalCode: z.string().trim().max(30), countryCode: z.literal('TH').default('TH') }).nullable().default(null) }).parse(input);

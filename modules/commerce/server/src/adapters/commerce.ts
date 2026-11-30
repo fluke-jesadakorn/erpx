@@ -3,6 +3,7 @@ import {COMMERCE_RETURN_REQUESTED_VERSION_GUARD_SQL, commerceFulfillmentGuardSql
 import {COMMERCE_FULFILLMENT_ORDER_ID_SQL} from "./projection-source-dedupe-sql";
 
 import { COMMERCE_OWNER_WRITE_NOOP_SQL, nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
+import { nativeWarehouseSave } from "@erpx/commerce-server/adapters/native-wave2";
 import { ApiError as NativeApiError } from "@erpx/platform-runtime-server/public/http";
 async function nativeOrder(kind: any, values: readonly unknown[], recordId: string, key: string, actorId: string, companyId: string) {
   try { await nativeCommerceOwnerWrite(kind, values, recordId, actorId, key, companyId); }
@@ -807,7 +808,7 @@ function unit(db: SqlDatabase, actor?:WorkContext): CommerceUnit<SqlStatement> {
     };
 }
 type ManufacturingStockMasterMoneyCapture={money:import("@erpx/finance-server/public/manufacturing-initial-physical-stock-master-sources").ManufacturingInitialPhysicalStockProductMoney|null;errorCode?:string};
-function applicationFor(owner?:SqlDatabase,masterCapture?:ManufacturingStockMasterMoneyCapture){return createCommerceApplication<SqlStatement>({clock:{now:()=>Date.now()},require:requirePermission,error:(status,code,message)=>new ApiError(status,code,message),hash:sha256,forActor:async actor=>{
+function applicationFor(owner?:SqlDatabase,masterCapture?:ManufacturingStockMasterMoneyCapture){return createCommerceApplication<SqlStatement>({clock:{now:()=>Date.now()},nativeOwnerWrite:nativeCommerceOwnerWrite,nativeWarehouseSave:nativeWarehouseSave as never,require:requirePermission,error:(status,code,message)=>new ApiError(status,code,message),hash:sha256,forActor:async actor=>{
  const original=unit(owner??(await holdingResources(actor.holdingId)).write,actor);
  if(!masterCapture)return original;
  return {...original,snapshotMoney:async(quoteActor,input)=>{const plan=await original.snapshotMoney(quoteActor,input);if(masterCapture.money)throw new ApiError(409,masterCapture.errorCode??'MANUFACTURING_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','The original product command produced more than one price capture.');masterCapture.money={input:{...input},amountUnits:plan.amountUnits,usdUnits:plan.usdUnits,currencyScale:plan.currencyScale,rateId:plan.rateId,usedLatestFallback:plan.usedLatestFallback};return plan;}};

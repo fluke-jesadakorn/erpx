@@ -14,8 +14,6 @@ import { quantityMilli, lineAmounts, scaledAmount } from "@erpx/commerce-ui/lib/
 import { convertUnits } from "@erpx/finance-ui/lib/company-money";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
-import { nativeWarehouseSave, NativeCommerceWave2Error } from "@erpx/commerce-server/adapters/native-wave2";
-import { nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
 import {orderSchema,transitionSchema,fulfillmentSchema,invoiceFromDeliverySchema,settlementSchema,returnRequestSchema,returnDecisionSchema,returnCompleteSchema,productSchema,partyMasterSchema,warehouseSchema,stockReservationSchema,roles,commercePermissions} from "@erpx/commerce-server/domain/commerce";
 export type Row = Record<string, string | number | null>;
 export type CommerceRows<Row> = {
@@ -1312,6 +1310,8 @@ export function createCommerceApplication<Effect, Context = unknown>(ports: {
     require(actor: WorkContext, permission: string): WorkContext;
     error(status: number, code: string, message: string): Error;
     hash(value: string): Promise<string>;
+    nativeOwnerWrite(kind: string, values: readonly unknown[], recordId: string, actorId: string, key: string, companyId?: string): Promise<{ id: string; kind: string }>;
+    nativeWarehouseSave(facts: { id: string | null; record: string; companyId: string; branchId: string | null; code: string; name: string; status: string; now: number; actorId: string }, key: string): Promise<void>;
     forActor(actor: WorkContext): Promise<CommerceUnit<Effect>>;
     forContext(context: Context): Promise<CommerceUnit<Effect>>;
     attachmentReadable(): boolean;
@@ -2020,9 +2020,9 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
             if (id)
                 steps.push(write.guardRule40({ key: key, guardId: "master", values: [id, actor.companyId, v.expectedVersion ?? 0] }));
             try {
-                if (id) await nativeCommerceOwnerWrite('product.update', [v.sku, v.name, v.unit, v.trackingMode, v.itemType, decimalToMinor(v.price), v.taxBps, v.status, id], id, actor.userId, key, actor.companyId);
-                else await nativeCommerceOwnerWrite('product.create', [record, actor.companyId, v.sku, v.name, v.unit, v.trackingMode, v.itemType, decimalToMinor(v.price), v.taxBps, v.status], record, actor.userId, key, actor.companyId);
-            } catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw ports.error(error.status, error.code, error.message); throw error; }
+                if (id) await ports.nativeOwnerWrite('product.update', [v.sku, v.name, v.unit, v.trackingMode, v.itemType, decimalToMinor(v.price), v.taxBps, v.status, id], id, actor.userId, key, actor.companyId);
+                else await ports.nativeOwnerWrite('product.create', [record, actor.companyId, v.sku, v.name, v.unit, v.trackingMode, v.itemType, decimalToMinor(v.price), v.taxBps, v.status], record, actor.userId, key, actor.companyId);
+            } catch (error) { const e=error as {status?:unknown;code?:unknown;message?:unknown}; if(typeof e?.status==='number'&&typeof e?.code==='string'&&typeof e?.message==='string') throw ports.error(e.status,e.code,e.message); throw error; }
         }
         else if (kind === "parties") {
             const v = partyMasterSchema.parse(input);
@@ -2048,9 +2048,9 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
                     steps.push(write.guardRule44({ key: key, guardId: "stock-empty", values: [id] }));
             }
             try {
-                if (id) await nativeWarehouseSave({ id, record, companyId: actor.companyId, branchId: v.branchId, code: v.code, name: v.name, status: v.status, now: ports.clock.now(), actorId: actor.userId }, key);
-                else await nativeWarehouseSave({ id: null, record, companyId: actor.companyId, branchId: v.branchId, code: v.code, name: v.name, status: v.status, now: ports.clock.now(), actorId: actor.userId }, key);
-            } catch (error) { if (error instanceof NativeCommerceWave2Error) throw ports.error(error.status, error.code, error.message); throw error; }
+                if (id) await ports.nativeWarehouseSave({ id, record, companyId: actor.companyId, branchId: v.branchId, code: v.code, name: v.name, status: v.status, now: ports.clock.now(), actorId: actor.userId }, key);
+                else await ports.nativeWarehouseSave({ id: null, record, companyId: actor.companyId, branchId: v.branchId, code: v.code, name: v.name, status: v.status, now: ports.clock.now(), actorId: actor.userId }, key);
+            } catch (error) { const e=error as {status?:unknown;code?:unknown;message?:unknown}; if(typeof e?.status==='number'&&typeof e?.code==='string'&&typeof e?.message==='string') throw ports.error(e.status,e.code,e.message); throw error; }
         }
         return write.executeCommand(actor, key, `commerce.${kind}.${id ? "update" : "create"}`, input, record, version, { id: record, version }, steps);
     }
@@ -2089,65 +2089,6 @@ const{getOrder,allowed,scope,orderRow}=createCommerceOrderRead<Effect>({...ports
 }
 
 export type CommerceOrderReadUnit<Effect>=Pick<CommerceUnit<Effect>,"readCommerceOrders1"|"readInventoryActiveReservations2"|"readCommerceFulfillments1"|"readCommerceReturns1"|"readHrPeople1"|"readCommerceOrders4"|"readInventoryOrderReservations1"|"readInventoryQualityHolds1"|"readCommerceReturnLotAllocations1"|"readCommerceReturnLotAllocations2"|"readInventoryQualityHolds2"|"readCommerceFulfillmentEvidence1"|"readAttachments1"|"readCommerceCustomerNotifications1"|"readCommerceCustomerNotificationSettings1">;
-export function createCommerceOrderRead<Effect>(ports:{require(actor:WorkContext,permission:string):WorkContext;error(status:number,code:string,message:string):Error;forActor(actor:WorkContext):Promise<CommerceOrderReadUnit<Effect>>;readReturnLines(actor:WorkContext,id:string):Promise<Row[]>}){
-function allowed(actor: WorkContext, kind: keyof typeof roles) {
-        return ports.require(actor, roles[kind]);
-    }
-function scope(actor: WorkContext) { return { args: [actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId] }; }
-async function orderRow(db: CommerceOrderReadUnit<Effect>, actor: WorkContext, id: string) {
-        const s = scope(actor);
-        const row = await db.readCommerceOrders1({ id: id, fact1: s.args });
-        if (!row)
-            throw ports.error(404, "ORDER_NOT_FOUND", "Order not found in this workspace.");
-        return row;
-    }
-async function getOrder(actor: WorkContext, id: string, ownerWrite?: CommerceOrderReadUnit<Effect>) {
-        actor = allowed(actor, "read");
-        const write = ownerWrite ?? await ports.forActor(actor);
-        const order = await orderRow(write, actor, id);
-        // A composed owner command shares one PostgreSQL client. Defer each read
-        // until the prior one completes while normal pooled page reads stay parallel.
-        let readQueue: Promise<unknown> = Promise.resolve();
-        const read = <T>(query: () => Promise<T>): Promise<T> => {
-            if (!ownerWrite)
-                return query();
-            const result = readQueue.then(query);
-            readQueue = result;
-            return result;
-        };
-        const [lines, fulfillments, returnLines, returns, history, children, reservations, lots, lotAllocations, returnLotAllocations, returnQualityHolds, fulfillmentEvidence, pendingDeliveryEvidence, customerNotifications, customerNotificationSettings] = await Promise.all([
-            read(() => write.readInventoryActiveReservations2({ id: id })),
-            read(() => write.readCommerceFulfillments1({ id: id })),
-            read(() => ports.readReturnLines(actor, id)),
-            read(() => write.readCommerceReturns1({ id: id })),
-            read(() => write.readHrPeople1({ id: id })),
-            read(() => write.readCommerceOrders4({ id: id })),
-            read(() => write.readInventoryOrderReservations1({ id: id })),
-            read(() => write.readInventoryQualityHolds1({ id: id, warehouse_id: order.warehouse_id })),
-            read(() => write.readCommerceReturnLotAllocations1({ id: id })),
-            read(() => write.readCommerceReturnLotAllocations2({ id: id })),
-            read(() => write.readInventoryQualityHolds2({ id: id })),
-            read(() => write.readCommerceFulfillmentEvidence1({ id: id })),
-            read(() => write.readAttachments1({ id: id })),
-            read(() => write.readCommerceCustomerNotifications1({ id: id })),
-            read(() => write.readCommerceCustomerNotificationSettings1({ companyId: actor.companyId })),
-        ]);
-        return {
-            order,
-            lines: lines.results,
-            fulfillments: fulfillments.results,
-            fulfillmentLines: returnLines,
-            returns: returns.results,
-            history: history.results,
-            children: children.results,
-            reservations: reservations.results,
-            lots: lots.results,
-            lotAllocations: lotAllocations.results,
-            returnLotAllocations: returnLotAllocations.results,
-            returnQualityHolds: returnQualityHolds.results,
-            fulfillmentEvidence: fulfillmentEvidence.results,
-            pendingDeliveryEvidence: pendingDeliveryEvidence.results,
-            customerNotifications: customerNotifications.results,
-            customerNotificationSettings: customerNotificationSettings ?? { company_id: actor.companyId, adapter: 'disabled', version: 0 },
-        };
-    }return{getOrder,allowed,scope,orderRow};}
+import { createCommerceOrderRead } from "./commerce-order-read";
+export { createCommerceOrderRead } from "./commerce-order-read";
+

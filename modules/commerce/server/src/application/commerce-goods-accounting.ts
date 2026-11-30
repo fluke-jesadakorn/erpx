@@ -1,14 +1,14 @@
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 
-import { nativeCommerceOwnerWrite, NativeCommerceOwnerWriteError } from "@erpx/commerce-server/adapters/native-owner-write";
+type NativeOwnerWrite = (kind: string, values: readonly unknown[], recordId: string, actorId: string, key: string, companyId?: string) => Promise<{ id: string; kind: string }>;
 
-async function nativeGoodsCarrying(facts: any, key: string) {
+async function nativeGoodsCarrying(facts: any, key: string, nativeOwnerWrite: NativeOwnerWrite) {
   const values = [facts.id, facts.companyId, facts.chartId, facts.currency, facts.debit_account_id,
     facts.fxRateMicros, facts.fact6, facts.fact7, facts.fact8, facts.fact9, facts.fact10, facts.sourceJson,
     facts.receiptBase, facts.invoiceBase, facts.difference, facts.fact15, facts.fact16, facts.fact17,
     facts.userId, facts.fact19];
-  try { return await nativeCommerceOwnerWrite('goods-carrying', values, facts.id, facts.userId, key, facts.companyId); }
-  catch (error) { if (error instanceof NativeCommerceOwnerWriteError) throw new Error(error.code + ': ' + error.message); throw error; }
+  try { return await nativeOwnerWrite('goods-carrying', values, facts.id, facts.userId, key, facts.companyId); }
+  catch (error) { const e = error as { code?: unknown; message?: unknown }; if (typeof e?.code === 'string' && typeof e?.message === 'string') throw new Error(e.code + ': ' + e.message); throw error; }
 }
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { AttachmentManifestItem } from "@erpx/files-server/public/attachments/types";
@@ -169,6 +169,7 @@ export function createCommerceGoodsApplication<Effect, Context = unknown>(ports:
     require(actor: WorkContext, permission: string): WorkContext;
     error(status: number, code: string, message: string): Error;
     hash(value: string): Promise<string>;
+    nativeOwnerWrite: NativeOwnerWrite;
     forActor(actor: WorkContext): Promise<CommerceGoodsUnit<Effect>>;
     forContext(context: Context): Promise<CommerceGoodsUnit<Effect>>;
     attachmentReadable(): boolean;
@@ -257,7 +258,7 @@ export function createCommerceGoodsApplication<Effect, Context = unknown>(ports:
           invoiceBase: invoiceBase, difference: difference, fact15: input.gainAccountId ?? null,
           fact16: input.lossAccountId ?? null, fact17: fx?.result.id ?? null, userId: actor.userId,
           fact19: ports.clock.now(),
-        }, input.key);
+        }, input.key, ports.nativeOwnerWrite);
         return { steps, fxJournalId: fx?.result.id ?? null };
     }
     /** Goods returns reverse original stock separately from original invoice-date credit. */

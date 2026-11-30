@@ -3,7 +3,6 @@ import { record, records, type Snapshot } from "@erpx/pms-server/domain/pms";
 import { executePms } from "@erpx/pms-ui/lib/pms-engine";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { refundRequestContext } from "@erpx/pms-server/adapters/native-refund-context";
 import type { Effects } from "@erpx/pms-ui/lib/pms-engine";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 import type { BookingPaymentRow, BookingEnv } from "@erpx/pms-server/public/pms-booking";
@@ -188,6 +187,7 @@ export type PmsBookingRefundPorts = {
     stripeCall: typeof import("@erpx/pos-server/public/pos-stripe").stripeCall;
     verifiedStripePaymentTime: typeof import("@erpx/pos-server/public/stripe-payment-time").verifiedStripePaymentTime;
     bookingEnv: typeof import("@erpx/pms-server/public/pms-booking").bookingEnv;
+    refundRequestContext(incoming: Pick<Headers, 'get'>, holdingId: string, id: string): Promise<{ state: string; provider_id: string | null; requested_by: string; property_id: string; livemode: boolean; account_id: string; generation: number; payment_id: string } | null>;
 };
 export type Part = {
     stayId: string;
@@ -408,7 +408,7 @@ export function createPmsBookingRefund(ports: PmsBookingRefundPorts) {
     async function retryBookingRefund(db: PmsBookingRefundRepository, actor: WorkContext, id: string, reason: string, incoming: Pick<Headers, 'get'>) {
         ports.require(actor, 'pms.approve');
         if (actor.departmentId || reason.trim().length < 3) throw ports.error(422,'PMS_REFUND_RETRY_INPUT','Use PMS and enter a recovery reason');
-        const found = await refundRequestContext(incoming, actor.holdingId, id);
+        const found = await ports.refundRequestContext(incoming, actor.holdingId, id);
         if (!found || found.state !== 'failed' || !found.provider_id || samePerson(actor, found.requested_by))
             throw ports.error(409, 'PMS_REFUND_RETRY_UNAVAILABLE', 'An independent PMS reviewer must select a failed provider refund');
         const purchase: PmsPropertyPurchase = { propertyId: found.property_id, purpose: "settle-existing", actor, permission: "pms.approve" };

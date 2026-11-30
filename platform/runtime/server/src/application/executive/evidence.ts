@@ -22,9 +22,9 @@ import type { Clock } from '@erpx/platform-shared-server/index';
 import type { currentAuthority } from "@erpx/platform-runtime-server/public/executive/access";
 import type { metricCatalogFor } from "@erpx/platform-runtime-server/public/executive/metrics";
 import type { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
+import type { nativeQualityEvidenceRows } from "@erpx/platform-runtime-server/public/executive/quality-evidence-client";
 import type { getSupplierBill } from "@erpx/procurement-server/public/supplier-bill-matching";
 import type { getQualityHold } from "@erpx/quality-server/public/quality";
-import { nativeQualityEvidenceRows } from "@erpx/quality-server/public/quality-evidence";
 import type { productionDetail } from "@erpx/manufacturing-server/public/production";
 import type { maintenanceDowntimeEvidenceRows } from "@erpx/maintenance-server/public/asset-maintenance";
 import type {getSupportIncident} from '@erpx/support-server/public/support-incident-read';
@@ -836,6 +836,7 @@ export interface ExecutiveEvidencePorts {
     currentAuthority(...args: Tail<Parameters<typeof currentAuthority>>): ReturnType<typeof currentAuthority>;
     metricCatalogFor(...args: Tail<Parameters<typeof metricCatalogFor>>): ReturnType<typeof metricCatalogFor>;
     assertProductionModuleEnabled(...args: Tail<Parameters<typeof assertProductionModuleEnabled>>): ReturnType<typeof assertProductionModuleEnabled>;
+    qualityEvidenceRows(...args: Parameters<typeof nativeQualityEvidenceRows>): ReturnType<typeof nativeQualityEvidenceRows>;
     getSupplierBill(actor: WorkContext, id: string): ReturnType<typeof getSupplierBill>;
     getQualityHold(actor: WorkContext, id: string): ReturnType<typeof getQualityHold>;
     productionDetail(actor: WorkContext, id: string): ReturnType<typeof productionDetail>;
@@ -1504,7 +1505,7 @@ export function createExecutiveEvidenceApplication(ports: ExecutiveEvidencePorts
         await requireQualityEvidence(actor, input.metric);
         if (input.metric !== "inspection-pass-rate")
             return searchQualityHoldEvidence(actor, input);
-        const rows = await nativeQualityEvidenceRows(
+        const rows = await ports.qualityEvidenceRows(
             {
                 holdingId: actor.holdingId,
                 holdingSlug: actor.holdingSlug,

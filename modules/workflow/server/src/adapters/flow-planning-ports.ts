@@ -27,7 +27,6 @@ import { createFlowRoutingSourceRepository as identity_access_flow_routing } fro
 import { stageWorkflowNotification } from '@erpx/collaboration-server/public/native/native-workflow-notification';
 import { stageWorkflowInvoicingNotification } from '@erpx/collaboration-server/public/native/native-workflow-invoicing-notification';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { stageWorkflowPostedOrderRevision } from '@erpx/commerce-server/public/workflow-command-effects';
 import { workflowRecord } from '@erpx/workflow-server/adapters/document-sources';
 import {approvalView} from '@erpx/workflow-server/public/approval-planning';
 import {canOverrideEmployeeRequest,readRequestForOverride} from '@erpx/records-server/public/request-override-read';
@@ -36,6 +35,7 @@ import { hasPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-r
 import { currentPersonPrincipals, personIdentityIds } from "@erpx/identity-access-server/public/iam-person";
 
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
+import { nativeOwnerWriteStatement } from '@erpx/platform-runtime-server/public/native/owner-write';
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { FlowKind } from "@erpx/platform-shared-ui/lib/flow";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
@@ -58,7 +58,7 @@ async function flowAfterEffects(db: SqlDatabase, actor: StaffActor, key: string,
     // Rust owns the per-kind statement; this adapter only binds it.
     after.push(db.prepare(flowAdvanceStatement(kind)).bind(kind, key, actor.companyId, id));
     if (kind === 'journal')
-        after.unshift(stageWorkflowPostedOrderRevision(Date.now(), id, actor.companyId, actor.userId, key));
+        after.unshift(nativeOwnerWriteStatement('ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG', 'commerce', 'order.posted-revision', [Date.now(), id, actor.companyId], id, actor.userId, key, actor.companyId));
     if (kind === 'journal')
         after.push(await stageWorkflowInvoicingNotification(db, actor as WorkContext, crypto.randomUUID(), Date.now(), id));
     return after;

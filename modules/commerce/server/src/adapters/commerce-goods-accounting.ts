@@ -12,6 +12,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { returnCompletionValues } from "@erpx/commerce-server/public/commerce-return-accounting";
 import { attachmentsV2Readable } from "@erpx/files-server/public/attachments/feature";
 import { CommerceGoodsFinanceFacts } from "@erpx/finance-server/public/commerce-goods-accounting-facts";
+import { nativeCommerceOwnerWrite } from "@erpx/commerce-server/adapters/native-owner-write";
 function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
     return {
         readFinanceAccounts1: facts => CommerceGoodsFinanceFacts(db).readFinanceAccounts1(facts),
@@ -74,7 +75,7 @@ function unit(db: SqlDatabase): CommerceGoodsUnit<SqlStatement> {
         }, arg2: string, arg3: "posted" | "draft") => prepareJournal(db, arg0, arg1, arg2, arg3)
     };
 }
-const application = createCommerceGoodsApplication<SqlStatement>({ clock: { now: () => Date.now() }, require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), hash: sha256, forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write), forContext: async () => { throw new Error("No registry context for this service"); }, attachmentReadable: attachmentsV2Readable, returnCompletionValues });
+const application = createCommerceGoodsApplication<SqlStatement>({ clock: { now: () => Date.now() }, require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), hash: sha256, forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write), forContext: async () => { throw new Error("No registry context for this service"); }, attachmentReadable: attachmentsV2Readable, returnCompletionValues, nativeOwnerWrite: nativeCommerceOwnerWrite as never });
 export function prepareCommerceInvoiceGoods(db: SqlDatabase, actor: WorkContext, input: {
     invoice: Row;
     journal: Awaited<ReturnType<typeof prepareJournal>>;

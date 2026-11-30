@@ -3721,7 +3721,6 @@
 @source "../../../../modules/quality/server/src/adapters/quality-alert-recipient-sql.ts";
 @source "../../../../modules/quality/server/src/adapters/quality-attachment-source-select-sql.ts";
 @source "../../../../modules/quality/server/src/adapters/quality-child-agg-sql.ts";
-@source "../../../../modules/quality/server/src/adapters/quality-evidence-client.ts";
 @source "../../../../modules/quality/server/src/adapters/quality-lineage-recursion-sql.ts";
 @source "../../../../modules/quality/server/src/adapters/quality-lineage-terminal-sql.ts";
 @source "../../../../modules/quality/server/src/adapters/quality-scope-sql.ts";

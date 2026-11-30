@@ -6,7 +6,6 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import type { PersistedInvoiceLine, FinanceError } from '@erpx/finance-server/domain/invoice-line-revision';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { financeChartListNative } from '../adapters/native-lane-6/client';
 export type BankWorkspace = {
     accounts: FinanceRow[];
     statements: FinanceRow[];
@@ -17,6 +16,7 @@ export type BankWorkspace = {
     selectedTransaction: FinanceRow | null;
 };
 export interface FinanceReadPorts {
+    financeChartListNative(actor: WorkContext): Promise<unknown>;
     error: FinanceError;
     authorize(actor: WorkContext, permission: string): WorkContext;
     ready(actor: WorkContext): Promise<void>;
@@ -206,7 +206,7 @@ export function createFinanceReads(ports: FinanceReadPorts) {
         actor = ports.authorize(actor, "finance.read");
         await ports.ready(actor);
         const [charts, accounts, parties, invoices, periods] = await Promise.all([
-            financeChartListNative(actor), (await ports.workspaceAccounts({ actor })),
+            ports.financeChartListNative(actor), (await ports.workspaceAccounts({ actor })),
             (await ports.workspaceParties({ actor })), listInvoices(actor),
             (await ports.workspacePeriods({ actor })),
         ]);

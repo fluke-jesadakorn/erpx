@@ -15,6 +15,7 @@ function requireNativeDayClose(): never {
 }
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
+import { nativePosCustomerSearch } from "@erpx/pos-server/adapters/native_customer_search/client";
 import { createPosDay, type PosDayUnit, type PosReceiptSnapshot } from "@erpx/pos-server/application/pos-daily";
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -114,7 +115,7 @@ function unit(db: SqlDatabase): PosDayUnit<SqlStatement> {
         writePosDayCloses2: () => requireNativeDayClose(), batch: effects => db.batch(effects)
     };
 }
-const application = createPosDay<SqlStatement>({ clock: { now: () => Date.now() }, uuid: randomUUID, hash: value => createHash("sha256").update(value).digest("hex"), environment: key => process.env[key], require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write) });
+const application = createPosDay<SqlStatement>({ clock: { now: () => Date.now() }, uuid: randomUUID, hash: value => createHash("sha256").update(value).digest("hex"), environment: key => process.env[key], require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write), nativePosCustomerSearch: nativePosCustomerSearch as never });
 export function capturePosReceipt(db: SqlDatabase, saleId: string) { return application.capturePosReceipt(unit(db), saleId); }
 export async function posCustomers(db: SqlDatabase, actor: WorkContext, query = '') { requirePermission(actor, "pos.read"); await requirePosPurchased(db, actor); return application.posCustomers(unit(db), actor, query); }
 export function createPosCustomer(db: SqlDatabase, actor: WorkContext, input: unknown) { return application.createPosCustomer(unit(db), actor, input); }
