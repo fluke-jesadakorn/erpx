@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16977,
+    "revision": 16980,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -15194,11 +15194,11 @@
         "resources": [
           "owner:collaboration"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "8af0ff8a2c601bda592f4ffb57c5da1d81a82ab7",
-        "lastPushedSha": "8af0ff8a2c601bda592f4ffb57c5da1d81a82ab7",
+        "baseSha": "15d78fcf842c8d5ae0512b86ca0127e299f37823",
+        "implementedCommit": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+        "lastPushedSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
         "checks": [
           {
             "command": "retirement:ts-writes packages/server-collaboration dead field-service notification shim",
@@ -15338,18 +15338,58 @@
             "command": "cargo test lib 176 + vitest 123/123",
             "result": "passed",
             "sourceSha": "9424e4e90159ee8d0e1826ef976540069cbe838f"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "cargo check -p erpx-collaboration-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "cargo test -p erpx-collaboration-server --lib native_command",
+            "result": "passed",
+            "detail": "12/12"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "collaboration unit suites (semantic-services, work-social-api, handbook, native-inbox-read, native-agent-read, native-messaging-attachment)",
+            "result": "passed",
+            "detail": "170/170"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "POST /api/v1/holdings/acme/collaboration/native-command",
+            "result": "passed",
+            "detail": "422 COLLABORATION_NATIVE_COMMAND_INVALID"
+          },
+          {
+            "sourceSha": "056c35e1bd3a4b45acf9e0cf61c4a1998c09d968",
+            "command": "retirement:ts-writes collaboration.native-command",
+            "result": "passed",
+            "before": 7,
+            "after": 0
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Worker source review at be30e2e27; runtime gates not rerun. Verify three native routers and non-overlay response in composition before dropping TS barrels.",
+        "blocker": "released with work preserved",
+        "nextAction": "Real Collaboration native command envelope mounted (holding route); collaboration 7->0. Company-keyed route remains unmounted; no caller yet.",
         "handoff": {
-          "runId": "run-20261123-codex",
-          "agentId": "hy4-wave-2",
-          "at": "2026-11-23T15:54:35.723Z",
-          "previousStatus": "integrating",
-          "reason": "handoff",
-          "nextAction": "Worker source review at be30e2e27; runtime gates not rerun. Verify three native routers and non-overlay response in composition before dropping TS barrels."
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T01:58:26.965Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Real Collaboration native command envelope mounted (holding route); collaboration 7->0. Company-keyed route remains unmounted; no caller yet."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-collaboration",
@@ -232566,16 +232606,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 173,
+        "ready_for_integration": 174,
         "integrating": 0,
         "migrated": 383,
-        "blocked": 1933,
+        "blocked": 1932,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T01:37:10.593Z",
+    "updatedAt": "2026-11-30T01:58:26.970Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
