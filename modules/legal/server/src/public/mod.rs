@@ -124,6 +124,8 @@ pub mod legal_portal_purchases_sources;
 pub mod legal_purchases_sources;
 pub mod legal_runtime_gate_sources;
 pub mod legal_service_sources;
+pub mod native_command_http;
+pub mod native_command_pg;
 pub mod package_obligation_read;
 pub mod queued_purchases;
 pub mod trust_http;

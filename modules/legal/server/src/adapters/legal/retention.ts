@@ -8,7 +8,8 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards,lock} from "@erpx/legal-server/adapters/legal/access";
 import {legalDestructionManifest} from "@erpx/legal-server/adapters/legal/destruction-sources";
 import {createLegalRetentionApplication} from "@erpx/legal-server/application/retention";
@@ -49,7 +50,7 @@ async changeDestruction(facts){return stage(await nativeRet.changeDestruction(fa
 async advanceRecord(facts){return stage(await nativeRet.advanceRecord({now:facts.now,itemId:facts.id}));},
 requireRetentionPolicyVersion:(key,values)=>stage(assertion(db,key,"retention-policy-version",legalVersionExistsSql("legal_retention_policies"),values)),
 requireRetentionNoHold:(key,values)=>stage(assertion(db,key,"retention-no-hold",legalHoldGuardPrefix+"?"+legalHoldGuardSuffix,values)),
-guardChanges:(id,version,key,edit,allowFrozen)=>guards(db,a,id,version,key,edit,allowFrozen).map(stage),companyLock:()=>stage(lock(db,a.companyId)),event:async(id,action,note,version,identifier,now)=>stage(await nativeRet.event({id,action,note,version,identifier,now})),replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),commit:async(key,operation,input,id,version,result,writes)=>{const receipt=await executeCommand(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_RETENTION_REPOSITORY_MISMATCH");return statement;}));await recordLegalRetentionExecution(db,a,key,operation,input);return receipt;},
+guardChanges:(id,version,key,edit,allowFrozen)=>guards(db,a,id,version,key,edit,allowFrozen).map(stage),companyLock:()=>stage(lock(db,a.companyId)),event:async(id,action,note,version,identifier,now)=>stage(await nativeRet.event({id,action,note,version,identifier,now})),replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),commit:async(key,operation,input,id,version,result,writes)=>{const receipt=await nativeLegalCommandCommit(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_RETENTION_REPOSITORY_MISMATCH");return statement;}));await recordLegalRetentionExecution(db,a,key,operation,input);return receipt;},
 }});}
 export async function retentionView(db:SqlDatabase,a:WorkContext,id?:string){requirePermission(a,"legal.read");if(await legalPackageEnforcementMode()!=="disabled"){if(id)await requireLegalItemPurchasedRead(db,a,await access(db,a,id),["legal.obligations"]);else if((await legalPurchaseControls(db,a))?.["legal.obligations"]?.history===false)throw new ApiError(403,"PACKAGE_REQUIRED","Legal obligations history is required.");}const view=await nativeLegalAuxiliaryRead<LegalRetentionRead>(a,'retention',id);return application(db,a,view).retentionView(id);}
 export async function retentionCommand(db:SqlDatabase,a:WorkContext,raw:unknown,key:string){

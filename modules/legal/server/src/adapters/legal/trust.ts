@@ -6,7 +6,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeLegalCommandCommit} from "../native-legal-command";
 import { lock } from "@erpx/legal-server/adapters/legal/access";
 import { hash } from "@erpx/legal-server/adapters/legal/service";
 import type { LegalWrite } from "@erpx/legal-server/application/service";
@@ -30,7 +31,7 @@ function application(db: SqlDatabase, a: WorkContext) {const native=legalTrustPr
     material: async id => nativeLegalTrustMaterial(a, id ?? '') as Promise<LegalTrustMaterial | null>,
     addition: async (key, input, content, checksum, now) => [assertion(db, key, "trust-limit", `${legalRateCountPrefix}trust_material WHERE company_id=? AND state!='retired')<100`, [a.companyId]), await native.addition({ key, kind: input.kind, name: input.name, source: input.source, content, checksum, now })].map(stage),
     decision: async (key, row, state) => [assertion(db, key, "trust-version", legalVersionExistsSql("legal_trust_material"), [row.id, row.version]), await native.decision({ key, state, id: row.id, version: row.version })].map(stage),
-    commit: (key, operation, raw, writes) => executeCommand(db, a, key, operation, raw, a.companyId, 1, { id: a.companyId, version: 1 }, writes.map(write => { const statement = statements.get(write); if (!statement) throw new Error("LEGAL_WRITE_REPOSITORY_MISMATCH"); return statement; })),
+    commit: (key, operation, raw, writes) => nativeLegalCommandCommit(db, a, key, operation, raw, a.companyId, 1, { id: a.companyId, version: 1 }, writes.map(write => { const statement = statements.get(write); if (!statement) throw new Error("LEGAL_WRITE_REPOSITORY_MISMATCH"); return statement; })),
   } });
 }
 export function trustView(db: SqlDatabase, a: WorkContext) { return application(db, a).trustView(); }

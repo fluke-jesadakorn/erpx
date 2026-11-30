@@ -10,7 +10,8 @@ import {access,eligible,guards,personGuard} from "@erpx/legal-server/adapters/le
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {legalLaterApprovalGuardSql} from "../legal-read-tail-r15-sources";
 import {legalDisposedDocumentPrefix} from "../legal-read-tail-r20-sources";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeLegalCommandCommit} from "../native-legal-command";
 import {nativeExecutedCopiesRead,nativeLane26Scope,type NativeExecutedCopyRead} from '../native-lane-26/client';
 import type {ExecutedCopy} from "@erpx/legal-server/domain/model";
 import {createExecutedCopyApplication,type ExecutedCopySource} from "@erpx/legal-server/application/executed-copies";
@@ -29,7 +30,7 @@ function application(db:SqlDatabase,a:WorkContext){
  samePerson:author=>legalEvidenceSamePerson(db,a.companyId,a.userId,author),
  approval:async id=>(await readFor(id)).approval,
  commit:async(x,item,e,authors,state,now,event,key)=>{
-   return executeCommand(db,a,key,"legal.executed.review",x,item.id,item.version+1,{id:item.id,version:item.version+1,state,executedCopyId:e.id,executedCopyState:x.decision==="confirm"?"confirmed":"changes_required"},[
+   return nativeLegalCommandCommit(db,a,key,"legal.executed.review",x,item.id,item.version+1,{id:item.id,version:item.version+1,state,executedCopyId:e.id,executedCopyState:x.decision==="confirm"?"confirmed":"changes_required"},[
      ...guards(db,a,item.id,item.version,key),
      personGuard(db,a,key,a.userId,item,"legal.approve"),
      assertion(db,key,"legal-executed-reviewer",legalMembershipExistsSql,[item.id,a.userId]),

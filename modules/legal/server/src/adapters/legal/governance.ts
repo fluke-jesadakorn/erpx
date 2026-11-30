@@ -7,7 +7,8 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards,eligible,personGuard,lock} from "@erpx/legal-server/adapters/legal/access";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalGovernanceApplication} from "@erpx/legal-server/application/governance";
@@ -46,7 +47,7 @@ requireAuthorityCurrent:(key,values)=>stage(assertion(db,key,"authority-current"
 guardChanges:(id,version,key,edit)=>guards(db,a,id,version,key,edit).map(stage),companyLock:()=>stage(lock(db,a.companyId)),personGuard:(key,id,item,permission)=>stage(personGuard(db,a,key,id,item,permission)),
 async event(id,action,note,version,identifier,now){return stage(await nativeGov.event({id,action,note,version,identifier,now}));},
 replay:(key,operation,id,input)=>replayCommand(db,a,key,operation,id,input),
-commit:(key,operation,input,id,version,result,writes)=>executeCommand(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_REPOSITORY_MISMATCH");return statement;})),
+commit:(key,operation,input,id,version,result,writes)=>nativeLegalCommandCommit(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_REPOSITORY_MISMATCH");return statement;})),
 }});}
 export async function governanceView(db:SqlDatabase,a:WorkContext,id?:string){if(await legalPackageEnforcementMode()==="disabled"){const view=await nativeLegalAuxiliaryRead<LegalGovernanceRead>(a,'governance',id);return application(db,a,view).governanceView(id);}if(id)await requireLegalItemPurchasedRead(db,a,await access(db,a,id),["legal.access","legal.documents"]);const purchases=await legalPurchaseControls(db,a),view=await nativeLegalAuxiliaryRead<LegalGovernanceRead>(a,'governance',id),data=await application(db,a,view).governanceView(id);return {...data,...(purchases?.["legal.matters"]?.history===false?{forms:[]}:{}),purchases};}
 export async function governanceCommand(db:SqlDatabase,a:WorkContext,raw:unknown,key:string){

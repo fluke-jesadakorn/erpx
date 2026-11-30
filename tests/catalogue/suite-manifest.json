@@ -154714,6 +154714,31 @@
       "packages": []
     },
     {
+      "id": "legal.native-command-commit.unit",
+      "lane": "unit",
+      "owner": "legal",
+      "modules": [
+        "legal"
+      ],
+      "files": [
+        "tests/unit/legal/native-legal-command-commit.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Legal commits must route the workflow receipt through the native owner ledger with replay, purchase guards and all effect ordering intact and no TypeScript executeCommand."
+      },
+      "framework": "vitest",
+      "apps": [
+        "legal"
+      ],
+      "packages": []
+    },
+    {
       "id": "support.clock.unit",
       "lane": "unit",
       "owner": "support",

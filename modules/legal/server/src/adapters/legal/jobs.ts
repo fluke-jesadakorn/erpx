@@ -8,7 +8,7 @@ import {loadIamAuthority} from "@erpx/identity-access-server/public/iam-store";
 import {legalAiActorFacts} from "@erpx/identity-access-server/public/legal-ai-actor-facts";
 import type {BetaEnvironment} from "@erpx/manage-erpx-server/public/beta-config";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand} from "@erpx/workflow-server/public/commands";
+import {nativeLegalCommandCommit} from "../native-legal-command";
 import {resolveAiProvider,aiUsageStatement} from "@erpx/agent-server/public/ai-providers";
 import {generateProviderJson,withAiGatewayScope} from "@erpx/agent-server/public/ai-transport";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
@@ -48,7 +48,7 @@ enabledAfterGeneration:(facts:{companyId:string;})=>db.prepare(aiEnabledSql).bin
 complete:async (facts:{fact0:"proposed" | "conflicted";fact1:string;id:string;})=>withLegalQueuedCompletion(db,"legal_ai_proposals",facts.id,async owner=>{await (await legalWave3Statement(owner,{kind:'system'},'legal_ai_complete',[facts.fact0,facts.fact1,facts.id],`legal-ai-complete:${facts.id}`,Date.now())).run();}),
 failed:async (facts:{fact0:string;id:string;})=>{await (await legalWave3Statement(db,{kind:'system'},'legal_ai_fail',[facts.fact0,facts.id],`legal-ai-fail:${facts.id}`,Date.now())).run();},
 requireAiLimit:(key,values)=>stage(assertion(db,key,"legal-ai-limit",`${legalRateCountPrefix}ai_proposals p JOIN legal_items i ON i.id=p.item_id WHERE i.company_id=? AND p.created_at>?)<10`,values)),
-guardChanges:(id,version,key)=>guards(db,actor(),id,version,key).map(stage),commit:(key,operation,input,id,version,result,writes)=>executeCommand(db,actor(),key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_AI_REPOSITORY_MISMATCH");return statement;})),
+guardChanges:(id,version,key)=>guards(db,actor(),id,version,key).map(stage),commit:(key,operation,input,id,version,result,writes)=>nativeLegalCommandCommit(db,actor(),key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_AI_REPOSITORY_MISMATCH");return statement;})),
 }});}
 export function queueLegalAi(db:SqlDatabase,a:WorkContext,raw:unknown,key:string){const input=(raw&&typeof raw==="object"?raw:{}) as Record<string,unknown>;return withLegalPurchasedCommand(db,a,{key,id:typeof input.id==="string"?input.id:undefined,operation:"legal.ai.queue",purpose:"new-work",permission:"legal.ai",additional:["legal.documents"]},tx=>application(tx,a).queueLegalAi(raw,key));}
 export function legalAiHistory(db:SqlDatabase,a:WorkContext,id:string){return application(db,a).legalAiHistory(id);}

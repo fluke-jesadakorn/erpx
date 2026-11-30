@@ -1345,6 +1345,33 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_SUPPORT_NATIVE_COMMAND_INVALID")?,
     );
 
+    // Legal: ledger-only native workflow receipt. The caller verifies replay,
+    // purchase and all guard effects; the owner stores the receipt/audit/outbox
+    // in one serializable Holding unit with no business write.
+    router = router.merge(
+        erpx_legal_server::public::native_command_http::native_legal_command_router(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    erpx_legal_server::public::native_command_http::NativeLegalCommandTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(
+                            erpx_legal_server::public::native_command_pg::PgLegalNativeCommandBackend::new(
+                                pools[i + 1].clone(),
+                                Arc::new(SystemAccountClock),
+                            ),
+                        ),
+                    }
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_LEGAL_NATIVE_COMMAND_INVALID")?,
+    );
+
     // Platform Administration: native release command envelope.
     router = router.merge(
         erpx_platform_administration_server::public::release_command::native_release_command_router(

@@ -5,7 +5,8 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeLegalCommandCommit} from "../native-legal-command";
 import {legalCorpusSourceFacts} from "@erpx/files-server/public/legal-corpus-source-facts";
 import {access,guards} from "@erpx/legal-server/adapters/legal/access";
 import {documentAccess} from "@erpx/legal-server/adapters/legal/documents";
@@ -66,7 +67,7 @@ requireLawRevisionCurrent:(key:string,values:string[])=>stage(assertion(db,key,"
 requireLawApplicabilityCurrent:(key:string,values:(string | number)[])=>stage(assertion(db,key,"law-applicability-current",`EXISTS(${legalLawApplicabilityCurrentSql()})`,values)),
 requireLawReviewCurrent:(key:string,reviewKind:"law"|"document",retiring:boolean,values:(string | number)[])=>stage(assertion(db,key,"law-review-current",`EXISTS(${legalLawReviewCurrentSql(reviewTables[reviewKind].table,retiring)})`,values)),
 sources:async()=>view?.sources??[],revisions:async()=>view?.revisions??[],applicabilityList:async()=>view?.applicability??[],textReviews:async()=>view?.textReviews??[],checks:async()=>view?.checks??[],impacts:async()=>view?.impacts??[],chunks:async()=>view?.chunks??[],recordReads:async()=>{}, // native `laws` read owns corpus access events
-guardChanges:(id,version,key,edit,allowFrozen,preparation)=>guards(db,a,id,version,key,edit,allowFrozen,preparation).map(stage),event:async(id,action,note,version,identifier,now)=>stage(await nativeCorpus.event({id,action,note,version,identifier,now})),replay:<Result extends object=Record<string,unknown>>(key:string,operation:string,id:string,input:unknown)=>replayCommand<Result>(db,a,key,operation,id,input),commit:(key,operation,input,id,version,result,writes)=>executeCommand(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_CORPUS_REPOSITORY_MISMATCH");return statement;})),
+guardChanges:(id,version,key,edit,allowFrozen,preparation)=>guards(db,a,id,version,key,edit,allowFrozen,preparation).map(stage),event:async(id,action,note,version,identifier,now)=>stage(await nativeCorpus.event({id,action,note,version,identifier,now})),replay:<Result extends object=Record<string,unknown>>(key:string,operation:string,id:string,input:unknown)=>replayCommand<Result>(db,a,key,operation,id,input),commit:(key,operation,input,id,version,result,writes)=>nativeLegalCommandCommit(db,a,key,operation,input,id,version,result,writes.map(write=>{const statement=nativeWrites.get(write);if(!statement)throw new Error("LEGAL_CORPUS_REPOSITORY_MISMATCH");return statement;})),
 }});}
 export function lawCorpusCommand(db:SqlDatabase,a:WorkContext,raw:unknown,key:string){return application(db,a).lawCorpusCommand(raw,key);}
 export async function lawCorpusView(db:SqlDatabase,a:WorkContext,ruleId?:string){requirePermission(a,"legal.read");const view=await nativeLegalAuxiliaryRead<LawCorpusView>(a,'laws',ruleId);return application(db,a,view).lawCorpusView(ruleId);}
