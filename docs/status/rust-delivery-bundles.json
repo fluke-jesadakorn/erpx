@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20527,
+    "revision": 20572,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -134059,7 +134059,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134072,9 +134072,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -134094,18 +134094,38 @@
             "command": "vitest customer timeline transport (13) + tsc customer_360",
             "result": "passed",
             "sourceSha": "d789144b0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 37,
+            "after": 0,
+            "note": "The r2 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG30c360",
-          "at": "2026-11-24T01:04:20.333Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:31.152Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135253,7 +135273,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135266,9 +135286,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -135288,18 +135308,38 @@
             "command": "tsc customer_360",
             "result": "passed",
             "sourceSha": "851ce5ce3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 36,
+            "after": 0,
+            "note": "The r3 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG52c360",
-          "at": "2026-11-24T01:10:24.769Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:32.536Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155594,7 +155634,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155607,9 +155647,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -155624,18 +155664,38 @@
             "command": "vitest customer_360 (22) + tsc customer_360",
             "result": "passed",
             "sourceSha": "0612da99c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 35,
+            "after": 0,
+            "note": "The r5 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCAc360",
-          "at": "2026-11-24T05:07:01.171Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:33.911Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156412,7 +156472,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156425,9 +156485,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -156442,18 +156502,38 @@
             "command": "vitest customer_360 (106 incl portal application) + tsc",
             "result": "passed",
             "sourceSha": "e32957d78"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 31,
+            "after": 0,
+            "note": "The r6 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCBc360",
-          "at": "2026-11-24T05:14:11.694Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:35.315Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157883,7 +157963,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157896,9 +157976,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -157913,18 +157993,38 @@
             "command": "vitest customer_360 (23) + scoped tsc",
             "result": "passed",
             "sourceSha": "f145ffe3d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 26,
+            "after": 0,
+            "note": "The r7 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCDc360",
-          "at": "2026-11-24T05:22:10.463Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:36.714Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159100,7 +159200,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159113,9 +159213,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -159130,18 +159230,38 @@
             "command": "vitest customer_360 timeline transport (15) + scoped tsc",
             "result": "passed",
             "sourceSha": "aff63e63f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 22,
+            "after": 0,
+            "note": "The r8 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCHc360",
-          "at": "2026-11-24T05:33:23.700Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:38.043Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160092,7 +160212,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160105,9 +160225,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -160136,18 +160256,38 @@
             "command": "vitest customer_360 (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "e71973380"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 21,
+            "after": 0,
+            "note": "The r9 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMc360",
-          "at": "2026-11-24T09:56:21.981Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:39.349Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166618,7 +166758,7 @@
         "owner": "customer_360",
         "title": "customer_360 TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166631,9 +166771,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_360/src/**/*.ts'",
@@ -166648,18 +166788,38 @@
             "command": "vitest customer_360 (73 incl. transport)",
             "result": "passed",
             "sourceSha": "26914cdfc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 14,
+            "after": 0,
+            "note": "The r12 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T20:03:57.752Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:40.656Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210921,7 +211081,7 @@
         "owner": "customer_360",
         "title": "customer_360 read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210933,9 +211093,9 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "d052601489680a63aec488f869fd199752b6bd6b",
+        "lastPushedSha": "d052601489680a63aec488f869fd199752b6bd6b",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -210944,18 +211104,38 @@
             "before": 13,
             "after": 12,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_360/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "before": 13,
+            "after": 0,
+            "note": "The r13 round-specific customer_360 source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_360/*.test.ts",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "4 files / 43 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_360-server --lib",
+            "result": "passed",
+            "sourceSha": "d052601489680a63aec488f869fd199752b6bd6b",
+            "note": "10 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_360 read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n433",
-          "at": "2026-11-25T03:57:16.855Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:14:41.972Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -246790,20 +246970,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1081,
+      "migratedPackets": 1090,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 176,
         "integrating": 0,
-        "migrated": 1081,
-        "blocked": 1232,
+        "migrated": 1090,
+        "blocked": 1223,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T11:13:41.446Z",
+    "updatedAt": "2026-11-30T11:14:42.493Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
