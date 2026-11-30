@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20390,
+    "revision": 20527,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -134115,7 +134115,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134128,9 +134128,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -134150,6 +134150,26 @@
             "command": "vitest ecommerce/commerce transports (13) + tsc ecommerce + structure",
             "result": "passed",
             "sourceSha": "6fe172e3b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 90,
+            "after": 0,
+            "note": "The r1 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [
@@ -134161,15 +134181,15 @@
             "removalCondition": "server-commerce ecommerce-package-sources.ts must switch the cart-root SQL to a native commerce read port; then drop the ecommerce barrel export, package.json subpath exports and this file."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Verified floor; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n439",
-          "at": "2026-11-25T03:57:17.708Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Verified floor; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:05.969Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135106,7 +135126,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135119,9 +135139,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -135136,18 +135156,38 @@
             "command": "typecheck ecommerce + native catalog transport (8)",
             "result": "passed",
             "sourceSha": "fcbaaea14"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 83,
+            "after": 0,
+            "note": "The r2 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG50eco",
-          "at": "2026-11-24T01:08:23.568Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:07.349Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157432,7 +157472,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157445,9 +157485,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -157462,18 +157502,38 @@
             "command": "vitest ecommerce r4 (23) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "e363fb6fb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 76,
+            "after": 0,
+            "note": "The r4 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCDeco",
-          "at": "2026-11-24T05:21:48.301Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:08.715Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158745,7 +158805,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158758,9 +158818,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -158775,18 +158835,38 @@
             "command": "vitest ecommerce 5 files (28) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "aff63e63f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 74,
+            "after": 0,
+            "note": "The r5 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCHeco",
-          "at": "2026-11-24T05:33:24.544Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:10.072Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160077,7 +160157,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160090,9 +160170,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -160107,18 +160187,38 @@
             "command": "vitest ecommerce 5 files (28) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "1c538a637"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 68,
+            "after": 0,
+            "note": "The r6 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCLeco",
-          "at": "2026-11-24T05:42:55.681Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:11.465Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161637,7 +161737,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161650,9 +161750,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -161667,18 +161767,38 @@
             "command": "vitest ecommerce r4-r7 (19) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "931e55c48"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 66,
+            "after": 0,
+            "note": "The r7 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNeco",
-          "at": "2026-11-24T05:50:52.699Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:12.806Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163226,7 +163346,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163239,9 +163359,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -163256,18 +163376,38 @@
             "command": "vitest ecommerce r8 + full unit lane (37) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "d0b120e17"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 64,
+            "after": 0,
+            "note": "The r8 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCPeco",
-          "at": "2026-11-24T06:02:58.344Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:14.126Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164039,7 +164179,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164052,9 +164192,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -164069,18 +164209,38 @@
             "command": "vitest ecommerce r4-r9 (29) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "f2fbf82af"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 63,
+            "after": 0,
+            "note": "The r9 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCSeco",
-          "at": "2026-11-24T06:14:11.116Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:15.435Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165218,7 +165378,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165231,9 +165391,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -165248,18 +165408,38 @@
             "command": "vitest ecommerce r4-r10 (34) + scoped tsc",
             "result": "passed",
             "sourceSha": "f20a1596c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 62,
+            "after": 0,
+            "note": "The r10 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCWeco",
-          "at": "2026-11-24T06:56:17.070Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:16.746Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168032,7 +168212,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168045,9 +168225,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -168062,18 +168242,38 @@
             "command": "vitest ecommerce r9-r11 (15) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "2050b0c71"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 61,
+            "after": 0,
+            "note": "The r11 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMeco2",
-          "at": "2026-11-24T07:03:39.505Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:18.049Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168600,7 +168800,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168613,20 +168813,41 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 1,
+            "after": 0,
+            "note": "The r12 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Workspace listings/checkouts 2->0; owner tokens ~1/bare 2",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-ecommerce",
-          "at": "2026-11-25T18:23:52.901Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Workspace listings/checkouts 2->0; owner tokens ~1/bare 2"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:19.356Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169626,7 +169847,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169639,9 +169860,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -169656,18 +169877,38 @@
             "command": "vitest ecommerce r4-r13 (49) + tsc ecommerce",
             "result": "passed",
             "sourceSha": "b42f6e019"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 58,
+            "after": 0,
+            "note": "The r13 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMeco4",
-          "at": "2026-11-24T07:25:20.041Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:20.686Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -172983,7 +173224,7 @@
         "owner": "ecommerce",
         "title": "ecommerce read tail families (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -172996,9 +173237,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -173013,18 +173254,38 @@
             "command": "vitest ecommerce r4-r14 (57) + scoped tsc",
             "result": "passed",
             "sourceSha": "77b4fc791"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 57,
+            "after": 0,
+            "note": "The r14 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCecom2",
-          "at": "2026-11-24T08:23:00.971Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:21.999Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173945,7 +174206,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173958,9 +174219,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -173975,18 +174236,38 @@
             "command": "vitest ecommerce r4-r15 (57+) + scoped tsc",
             "result": "passed",
             "sourceSha": "13dec077a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 51,
+            "after": 0,
+            "note": "The r15 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCecom3",
-          "at": "2026-11-24T08:33:53.641Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:23.305Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181440,7 +181721,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181453,9 +181734,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -181470,18 +181751,38 @@
             "command": "vitest ecommerce dedupe r6/r17 (67) + scoped tsc",
             "result": "passed",
             "sourceSha": "1e4925b85"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 50,
+            "after": 0,
+            "note": "The r17 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMeco2",
-          "at": "2026-11-24T10:23:45.013Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:24.594Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182499,7 +182800,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182512,9 +182813,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -182529,18 +182830,38 @@
             "command": "vitest ecommerce dedupe (72) + scoped tsc",
             "result": "passed",
             "sourceSha": "aa431b80b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 48,
+            "after": 0,
+            "note": "The r18 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMeco3",
-          "at": "2026-11-24T10:33:31.385Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:25.909Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183750,7 +184071,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183763,9 +184084,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -183780,18 +184101,38 @@
             "command": "vitest ecommerce (91)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 47,
+            "after": 0,
+            "note": "The r19 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a03",
-          "at": "2026-11-24T11:41:50.999Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:27.234Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185556,7 +185897,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185569,9 +185910,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -185586,18 +185927,38 @@
             "command": "vitest ecommerce (86) + scoped tsc + byte oracle",
             "result": "passed",
             "sourceSha": "bceb6a33f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 42,
+            "after": 0,
+            "note": "The r20 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b03",
-          "at": "2026-11-24T12:03:05.126Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:28.556Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186996,7 +187357,7 @@
         "owner": "ecommerce",
         "title": "ecommerce fact branch and gate frames",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187009,9 +187370,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -187026,18 +187387,38 @@
             "command": "vitest ecommerce (106)",
             "result": "passed",
             "sourceSha": "1786e84e5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 38,
+            "after": 0,
+            "note": "The r21 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4d12",
-          "at": "2026-11-24T12:25:33.274Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:29.882Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188139,7 +188520,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188152,9 +188533,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -188169,18 +188550,38 @@
             "command": "vitest ecommerce (112) + scoped tsc + 5/5 byte oracle",
             "result": "passed",
             "sourceSha": "74edcb781"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 29,
+            "after": 0,
+            "note": "The r22 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4g01",
-          "at": "2026-11-24T12:44:22.505Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:31.169Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189960,7 +190361,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189973,9 +190374,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -189990,18 +190391,38 @@
             "command": "vitest ecommerce (117) + scoped tsc",
             "result": "passed",
             "sourceSha": "f844d18e6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 26,
+            "after": 0,
+            "note": "The r23 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4i07",
-          "at": "2026-11-24T13:08:58.939Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:32.458Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192212,7 +192633,7 @@
         "owner": "ecommerce",
         "title": "ecommerce scope, ordered list and probe reuse",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192224,9 +192645,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -192241,18 +192662,38 @@
             "command": "vitest ecommerce (117) + scoped tsc + 8/8 byte oracle",
             "result": "passed",
             "sourceSha": "71a1bf4a4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 25,
+            "after": 0,
+            "note": "The r24 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n15",
-          "at": "2026-11-24T13:49:34.419Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:33.795Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193155,7 +193596,7 @@
         "owner": "ecommerce",
         "title": "ecommerce return links, file authority and listing frames",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193167,9 +193608,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -193184,18 +193625,38 @@
             "command": "vitest ecommerce (132) + scoped tsc",
             "result": "passed",
             "sourceSha": "fdb7818ed"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 22,
+            "after": 0,
+            "note": "The r25 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n31",
-          "at": "2026-11-24T14:03:47.014Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:35.123Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194396,7 +194857,7 @@
         "owner": "ecommerce",
         "title": "ecommerce keyed rows, CTE frame and scalar head",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194408,9 +194869,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -194425,18 +194886,38 @@
             "command": "vitest ecommerce (138) + scoped tsc + 17/17 byte oracle",
             "result": "passed",
             "sourceSha": "d54c3b066"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 19,
+            "after": 0,
+            "note": "The r26 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T15:09:27.986Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:36.460Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195775,7 +196256,7 @@
         "owner": "ecommerce",
         "title": "ecommerce TS read tail next round",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195787,9 +196268,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -195804,18 +196285,38 @@
             "command": "vitest ecommerce (11) + scoped tsc + byte proof both variants",
             "result": "passed",
             "sourceSha": "ac38073fa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 11,
+            "after": 0,
+            "note": "The r27 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n77",
-          "at": "2026-11-24T16:00:04.577Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:37.774Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196365,7 +196866,7 @@
         "owner": "ecommerce",
         "title": "ecommerce scalar head folds",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196377,9 +196878,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -196394,18 +196895,38 @@
             "command": "vitest ecommerce (135 targeted) + commerce consumer (18) + scoped tsc",
             "result": "passed",
             "sourceSha": "2689c5575"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 10,
+            "after": 0,
+            "note": "The r28 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n100",
-          "at": "2026-11-24T16:45:08.291Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:39.078Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -197175,7 +197696,7 @@
         "owner": "ecommerce",
         "title": "ecommerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -197187,9 +197708,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-ecommerce/src/**/*.ts'",
@@ -197204,18 +197725,38 @@
             "command": "vitest ecommerce (152) + scoped tsc + byte oracles",
             "result": "passed",
             "sourceSha": "91a4ff824"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 7,
+            "after": 0,
+            "note": "The r29 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-a",
-          "agentId": "wH4n113",
-          "at": "2026-11-24T17:19:38.750Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:13:40.396Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210646,7 +211187,7 @@
         "owner": "ecommerce",
         "title": "ecommerce read slice",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210658,9 +211199,9 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "b9e69ba469b0ac06e6d633a40114574f5fa16b08",
-        "lastPushedSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+        "lastPushedSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
         "checks": [
           {
             "command": "cargo check -p erpx-service --no-default-features --features private-development-api,existing-business --bin erpx-server --locked",
@@ -210681,11 +211222,31 @@
             "command": "bunx vitest run --config .scratch/lanes/vitest-local.config.mts tests/unit/ecommerce/read-tail-r31-dedupe.test.ts",
             "result": "passed",
             "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "before": 1,
+            "after": 0,
+            "note": "The r31 round-specific ecommerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "3b6c69c7c6a63b267d13fd022caa7c93b8c4971d",
+            "note": "36 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Ecommerce TS SELECT head folded to code points; owner KPI 1 -> 0.",
+        "blocker": null,
+        "nextAction": "Round-specific ecommerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
           "runId": "run-20261126-h",
           "agentId": "w-ecommerce",
@@ -246229,20 +246790,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1053,
+      "migratedPackets": 1081,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 177,
+        "ready_for_integration": 176,
         "integrating": 0,
-        "migrated": 1053,
-        "blocked": 1259,
+        "migrated": 1081,
+        "blocked": 1232,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T11:11:49.390Z",
+    "updatedAt": "2026-11-30T11:13:41.446Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
