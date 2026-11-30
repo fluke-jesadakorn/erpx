@@ -185,7 +185,7 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -195,7 +195,7 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(338);
+    expect(total).toBe(337);
     expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(22);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(8);

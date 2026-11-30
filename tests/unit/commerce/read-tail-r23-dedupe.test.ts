@@ -203,7 +203,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     expect(read('commerce.ts').split('db.prepare(COMMERCE_OWNER_WRITE_NOOP_SQL)').length - 1).toBe(17);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -213,6 +213,6 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(338);
+    expect(total).toBe(337);
   });
 });

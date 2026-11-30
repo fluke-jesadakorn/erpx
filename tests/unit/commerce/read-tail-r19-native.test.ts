@@ -152,7 +152,7 @@ describe('commerce read-tail r19 native product kinds', () => {
     for (const { SQL } of kinds) expect(SQL).not.toMatch(/FOR UPDATE|LOCK /);
   });
 
-  it('pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
+  it('pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
     const src = resolve(root, 'modules/commerce/server/src');
     let total = 0;
     const walk = (dir: string) => {
@@ -163,6 +163,6 @@ describe('commerce read-tail r19 native product kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(338);
+    expect(total).toBe(337);
   });
 });

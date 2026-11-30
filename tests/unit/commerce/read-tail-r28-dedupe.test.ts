@@ -123,8 +123,8 @@ describe('Commerce r28 products master-selector family native cutover', () => {
     expect(read('supply-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
-    expect(count(src, /SELECT /g)).toBe(338);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
+    expect(count(src, /SELECT /g)).toBe(337);
     expect((read('initial-physical-stock-count-sources.ts').match(/SELECT /g) ?? []).length).toBe(2);
     expect((read('inventory-counts-sources.ts').match(/SELECT /g) ?? []).length).toBe(3);
   });

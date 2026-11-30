@@ -16,7 +16,6 @@ import {
   COMMERCE_BILLING_TEST_SOURCE_KEY_SQL,
   COMMERCE_MASTER_SOURCE_SQL,
   COMMERCE_MFG_INITIALIZED_GUARD_SQL,
-  COMMERCE_OWN_RECEIPT_SOURCE_SQL,
   COMMERCE_POSTING_RECEIPT_RECORD_GUARD_SQL,
   COMMERCE_PRODUCT_ACTIVE_SQL,
   COMMERCE_PRODUCT_COMPANY_ACTIVE_GUARD_SQL,
@@ -234,8 +233,9 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
     }
     // Pre-existing posting constants, nine r11 literals, two r13 guards and
     // three r14 projection-guard literals added to this shared file; the
-    // command-id receipt image moved to the native owner registry.
-    expect(shared.split('SELECT').length - 1).toBe(17);
+    // command-id receipt image and the owner-local receipt source image moved
+    // to the native owner registry.
+    expect(shared.split('SELECT').length - 1).toBe(16);
   });
 
   it('backs every call site with its shared constant or a native read kind', async () => {
@@ -256,7 +256,6 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
 
   it('shares billing, master, receipt, branch-label and stock-lock text', async () => {
     expect(COMMERCE_BILLING_TEST_SOURCE_KEY_SQL).toBe('SELECT 1 FROM billing_test_finance_entries WHERE source_key=?');
-    expect(COMMERCE_OWN_RECEIPT_SOURCE_SQL).toContain('to_jsonb(receipt)::text source FROM command_receipts');
     expect(COMMERCE_MASTER_SOURCE_SQL('commerce_products', false)).toContain('to_jsonb(master)::text source FROM commerce_products');
     expect(COMMERCE_MASTER_SOURCE_SQL('commerce_warehouses', true)).toContain('AND (?::text IS NULL OR branch_id=?)');
     expect(COMMERCE_BRANCH_LABEL_SQL).toContain('COALESCE((SELECT n.display_name');
@@ -278,6 +277,21 @@ describe('commerce read-tail r11 warehouse/product guard dedupe', () => {
       expect(text.split('to_jsonb(receipt)::text source').length - 1, file).toBe(0);
       expect(text.split('COALESCE((SELECT n.display_name').length - 1, file).toBe(0);
       expect(text.split('SELECT product_id FROM (').length - 1, file).toBe(0);
+    }
+  });
+
+  it('reuses the mounted five-bind native receipt image for both stock-master own-receipt reads', async () => {
+    const nativeCall = 'nativeCommerceReadFirst<{image:string}>(RD_EXPENSE_RECEIPT_IMAGE,[key,operation,actor.userId,id,actor.companyId],database)';
+    const shared = await readFile(adapters('guarded-source-dedupe-sql.ts'), 'utf8');
+    expect(shared).not.toContain('COMMERCE_OWN_RECEIPT_SOURCE_SQL');
+    expect(shared.split('to_jsonb(receipt)::text source').length - 1).toBe(0);
+    for (const file of ['manufacturing-initial-physical-stock-masters.ts', 'pos-startup-masters.ts']) {
+      const text = await readFile(adapters(file), 'utf8');
+      expect(text.split(nativeCall).length - 1, `${file} native call`).toBe(1);
+      expect(text, `${file} native kind`).toContain('RD_EXPENSE_RECEIPT_IMAGE');
+      expect(text, `${file} no TS SQL`).not.toContain('SELECT ');
+      expect(text, `${file} no retired constant`).not.toContain('COMMERCE_OWN_RECEIPT_SOURCE_SQL');
+      expect(text, `${file} no retired projection`).not.toContain('to_jsonb(receipt)::text source');
     }
   });
 

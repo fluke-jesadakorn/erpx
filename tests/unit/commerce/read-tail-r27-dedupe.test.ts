@@ -117,8 +117,8 @@ describe('Commerce r27 settings-image family native cutover', () => {
     expect(read('supply-package-sources.ts')).toContain('LOCK TABLE commerce_orders,commerce_order_lines,commerce_fulfillments,commerce_fulfillment_lines,commerce_returns,commerce_return_lines,commerce_warehouses,commerce_products,commerce_goods_valuations,commerce_invoice_goods_carrying IN SHARE MODE');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
-    expect(count(src, /SELECT /g)).toBe(338);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
+    expect(count(src, /SELECT /g)).toBe(337);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('manufacturing-existing-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
@@ -191,8 +191,8 @@ describe('Commerce r30 receipt-image family native cutover', () => {
     expect(plans).toContain('assert_eq!(STATEMENTS.len(), 66);');
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
-    expect(count(src, /SELECT /g)).toBe(338);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
+    expect(count(src, /SELECT /g)).toBe(337);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\? AND r\.operation=\?/g)).toBe(0);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.operation=\? AND r\.record_id=\?/g)).toBe(0);
   });
@@ -235,8 +235,8 @@ describe('Commerce r31 command-id receipt image guard native cutover', () => {
     expect(SQL).not.toMatch(/FOR UPDATE|FOR SHARE|LOCK TABLE|;/);
   });
 
-  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
-    expect(count(src, /SELECT /g)).toBe(338);
+  test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
+    expect(count(src, /SELECT /g)).toBe(337);
     expect(count(src, /to_jsonb\(r\)::text image FROM command_receipts r WHERE r\.command_id=\?/g)).toBe(0);
     expect((read('expense-posting-setup.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });

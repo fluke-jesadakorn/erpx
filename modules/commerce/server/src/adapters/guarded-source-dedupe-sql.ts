@@ -31,7 +31,6 @@ export const COMMERCE_WAREHOUSE_IDENTITY_SQL = 'SELECT id,company_id,branch_id,s
 export const COMMERCE_WAREHOUSE_BRANCH_ACTIVE_SQL = "SELECT	id,name FROM commerce_warehouses WHERE company_id=? AND branch_id=? AND status='active'";
 export const COMMERCE_PRODUCT_ACTIVE_SQL = "SELECT	* FROM commerce_products WHERE id=? AND company_id=? AND status='active'";
 export const COMMERCE_BILLING_TEST_SOURCE_KEY_SQL = 'SELECT 1 FROM billing_test_finance_entries WHERE source_key=?';
-export const COMMERCE_OWN_RECEIPT_SOURCE_SQL = "SELECT to_jsonb(receipt)::text source FROM command_receipts receipt WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
 export const COMMERCE_MASTER_SOURCE_SQL = (table: string, warehouses: boolean) => `SELECT to_jsonb(master)::text source FROM ${table} master WHERE id=? AND company_id=? ${warehouses ? 'AND (?::text IS NULL OR branch_id=?)' : ''}`;
 
 /** Round-14 byte-identical projection/return guards shared by the read-tail

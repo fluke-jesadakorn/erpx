@@ -104,7 +104,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
     expect(authority).toContain('LOCK TABLE commerce_settings IN SHARE MODE');
   });
 
-  it('pins the owner TypeScript SELECT KPI at 338 (before 339)', () => {
+  it('pins the owner TypeScript SELECT KPI at 337 (before 338)', () => {
     const src = resolve(root, 'modules/commerce/server/src');
     let total = 0;
     const walk = (dir: string) => {
@@ -115,7 +115,7 @@ describe('commerce read-tail r18 native settings kinds', () => {
       }
     };
     walk(src);
-    expect(total).toBe(338);
+    expect(total).toBe(337);
     expect(authority.match(/SELECT /g) ?? []).toHaveLength(0);
   });
 });

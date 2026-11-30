@@ -1,5 +1,6 @@
 import 'server-only';
-import { COMMERCE_MASTER_SOURCE_SQL, COMMERCE_OWN_RECEIPT_SOURCE_SQL } from './guarded-source-dedupe-sql';
+import { COMMERCE_MASTER_SOURCE_SQL } from './guarded-source-dedupe-sql';
+import { nativeCommerceReadFirst, RD_EXPENSE_RECEIPT_IMAGE } from './native-commerce-read';
 import {randomUUID} from 'node:crypto';
 import {decimalToMinor} from '@erpx/finance-ui/lib/finance-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -51,7 +52,10 @@ async function master(database:SqlDatabase,actor:WorkContext,kind:Kind,id:string
  return database.prepare(COMMERCE_MASTER_SOURCE_SQL(table,kind==='warehouses')).bind(id,actor.companyId,...(kind==='warehouses'?[actor.branchId,actor.branchId]:[])).first<string>('source');
 }
 async function ownReceipt(database:SqlDatabase,actor:WorkContext,operation:string,key:string,id:string){
- return database.prepare(COMMERCE_OWN_RECEIPT_SOURCE_SQL).bind(key,operation,id,actor.userId,actor.companyId).first<string>('source');
+ // The mounted native five-bind receipt-image read has the same five
+ // predicates; only the bind order follows its `actor_id,record_id` head.
+ const row=await nativeCommerceReadFirst<{image:string}>(RD_EXPENSE_RECEIPT_IMAGE,[key,operation,actor.userId,id,actor.companyId],database);
+ return row?.image??null;
 }
 function matches(source:string|null,actor:WorkContext,kind:Kind,input:PosStartupProductInput|PosStartupWarehouseInput,id:string){
  if(!source)return false;const row=JSON.parse(source) as Record<string,unknown>;
