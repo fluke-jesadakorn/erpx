@@ -110708,250 +110708,49 @@
         "resources": [
           "owner:commerce"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T15:28:01.633Z",
-          "heartbeatAt": "2026-11-30T15:37:23.303Z",
-          "expiresAt": "2026-11-30T16:07:23.303Z",
-          "generation": 247
-        },
-        "baseSha": "89cf1fc2547a1bad396f281fe620266bf9914034",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "status": "blocked",
+        "claim": null,
+        "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
+        "implementedCommit": "fcd9f0814a7dc81da1451c92228e225718210b69",
+        "lastPushedSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
         "checks": [
           {
-            "command": "audit:commerce-read-tail-inventory",
+            "command": "retirement:ts-statements modules/commerce/server/src 338->337",
             "result": "passed",
-            "sourceSha": "89cf1fc2547a1bad396f281fe620266bf9914034",
-            "note": "Ranked 241 commerce TS modules (81 native rs alongside): 502 SELECT occurrences across 101 TS files. Module->live-consumer map built for all 114 cross-referenced modules; zero zero-consumer modules (every file has >=1 live cross-package consumer or its own barrel/test). Top: commerce.ts 49 (monolithic command engine w/ dual nativeOrder writers - needs command migration, not read-tail), sales-goods-posting-setup/finance-record-sources/finance-owned-snapshot-sources 20 each, finance-refund-source 18. *-sources/*-facts families each have exactly 1 consumer-owner adapter (finance/inventory/quality/procurement/sales/pos) and no mounted native read covers them (ports.trade tails). No statement deleted in this slice; families queued per consumer owner."
+            "sourceSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
+            "note": "COMMERCE_OWN_RECEIPT_SOURCE_SQL deleted; both stock-master own-receipt guards reuse the allow-listed commerce_rd_expense_receipt_image kind on the caller unit."
           },
           {
-            "command": "cargo check -p erpx-server-commerce",
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce (13 modified suites)",
             "result": "passed",
-            "sourceSha": "2b8c581c0beef8568f93fd447f4cabd2c4c1454c"
+            "sourceSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
+            "tests": 112,
+            "note": "112 passed; KPI pins tightened 338->337 and both native delegations pinned."
           },
           {
-            "command": "finance.refunds.unit 57/57",
-            "result": "passed",
-            "sourceSha": "2b8c581c0beef8568f93fd447f4cabd2c4c1454c"
+            "command": "TS_SQL_EXECUTION_AUDIT (modules/commerce/server/src)",
+            "result": "not-native",
+            "sourceSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
+            "note": "232 static call sites remain. The replacement is a plan-route read that returns allow-listed SQL which TypeScript still prepares, so this cut is NOT native execution and does not close the strict gate."
           },
           {
-            "command": "retirement:ts-statements",
-            "result": "passed",
-            "sourceSha": "2b8c581c0beef8568f93fd447f4cabd2c4c1454c",
-            "before": 568,
-            "after": 567
-          },
-          {
-            "command": "cargo check -p erpx-server-commerce",
-            "result": "passed",
-            "sourceSha": "3eddd324a0d7c79cf3a384d46a5816396cb079e1"
-          },
-          {
-            "command": "cargo test quality_product_read 5/5",
-            "result": "passed",
-            "sourceSha": "3eddd324a0d7c79cf3a384d46a5816396cb079e1"
-          },
-          {
-            "command": "retirement:ts-statements",
-            "result": "passed",
-            "sourceSha": "3eddd324a0d7c79cf3a384d46a5816396cb079e1",
-            "before": 567,
-            "after": 566
-          },
-          {
-            "command": "cargo check -p erpx-server-commerce",
-            "result": "passed",
-            "sourceSha": "5a1ae32a5"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --test quality_receipt_origin_read",
-            "result": "passed",
-            "sourceSha": "5a1ae32a5"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --test ecommerce_listing_source_postgres",
-            "result": "passed",
-            "sourceSha": "5a1ae32a5"
-          },
-          {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
-            "result": "passed",
-            "sourceSha": "47781b126",
-            "owner": "commerce",
-            "before": 566,
-            "after": 564,
-            "note": "wX05: request-page currency native port; deleted records-request-page-owned-facts SQL."
-          },
-          {
-            "command": "cargo check -p erpx-server-commerce",
-            "result": "passed",
-            "sourceSha": "47781b126"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --test commerce_currency_read (5)",
-            "result": "passed",
-            "sourceSha": "47781b126"
-          },
-          {
-            "command": "vitest commerce application/record services/orders transport (156)",
-            "result": "passed",
-            "sourceSha": "47781b126"
-          },
-          {
-            "command": "cargo check -p erpx-server-commerce --locked",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "compiles"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --lib posting_setup_receipt_image_reads_keep_their_exact_literals",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "1 passed"
-          },
-          {
-            "command": "vitest commerce r27/r28/r29 dedupe",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "14 passed"
-          },
-          {
-            "command": "bunx tsc --noEmit",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "clean"
-          },
-          {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "before": 341,
-            "after": 339,
-            "note": "r30 expense + mfg receipt-image literals moved native"
-          },
-          {
-            "command": "cargo check -p erpx-server-commerce --locked",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "compiles"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --lib posting_setup_receipt_image_reads_keep_their_exact_literals",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "1 passed"
-          },
-          {
-            "command": "vitest commerce r27/r28/r29 dedupe",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "14 passed"
-          },
-          {
-            "command": "bunx tsc --noEmit",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "note": "clean"
-          },
-          {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
-            "result": "passed",
-            "sourceSha": "8776b46ea05194d1f9a2487ebf3297ad549d9776",
-            "before": 341,
-            "after": 339,
-            "note": "r30 expense + mfg receipt-image literals moved native"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --lib expense_receipt_source_image_keeps_its_exact_literal",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "1 passed"
-          },
-          {
-            "command": "vitest commerce r27/native-read/native-lane-14",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "61 passed"
-          },
-          {
-            "command": "bunx tsc --noEmit",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "clean"
-          },
-          {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "before": 339,
-            "after": 338,
-            "note": "r31 shared receipt source image moved native"
-          },
-          {
-            "command": "POST /api/v1/holdings/acme/commerce/command-plan",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "200 after startup Company discovery"
-          },
-          {
-            "command": "GET /api/v1/holdings/acme/record-details?kind=party",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "200 end-to-end after commerce discovery"
-          },
-          {
-            "command": "cargo test -p erpx-server-commerce --lib expense_receipt_source_image_keeps_its_exact_literal",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "1 passed"
-          },
-          {
-            "command": "vitest commerce r27/native-read/native-lane-14",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "61 passed"
-          },
-          {
-            "command": "bunx tsc --noEmit",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "clean"
-          },
-          {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "before": 339,
-            "after": 338,
-            "note": "r31 shared receipt source image moved native"
-          },
-          {
-            "command": "POST /api/v1/holdings/acme/commerce/command-plan",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "200 after startup Company discovery"
-          },
-          {
-            "command": "GET /api/v1/holdings/acme/record-details?kind=party",
-            "result": "passed",
-            "sourceSha": "304854d02ad0ad860cf996b03621fd44d33e1a60",
-            "note": "200 end-to-end after commerce discovery"
+            "command": "bun run typecheck",
+            "result": "passed-for-commerce",
+            "sourceSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
+            "note": "Only in-flight files/finance and procurement attachment errors appeared; none in modules/commerce."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261127-f",
-          "agentId": "lead",
-          "at": "2026-11-27T02:03:41.814Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "released with work preserved",
-          "nextAction": "r31 receipt source cut 339->338; next candidate COMMERCE_OWN_RECEIPT_SOURCE_SQL used twice (338->337)"
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T15:48:14.992Z",
+          "previousStatus": "in_progress",
+          "reason": "delta committed, non-native",
+          "nextAction": "Real native step is to make the owner read execute, not plan: add a mounted Commerce read route that runs the allow-listed sqlx statement and returns typed rows, then convert nativeCommerceReadFirst/All to it so the shared sql-value site and ~232 call sites disappear. The receipt-image dedupe itself is committed at fcd9f0814 but is plan-executed in TS and must not be counted as native."
         },
-        "nextAction": "Continue from r31: remove the duplicate COMMERCE_OWN_RECEIPT_SOURCE_SQL call site (338->337), switch the consumer to the shared native receipt read, and record the strictly lower retirement KPI. Preserve all existing WIP.",
+        "nextAction": "Real native step is to make the owner read execute, not plan: add a mounted Commerce read route that runs the allow-listed sqlx statement and returns typed rows, then convert nativeCommerceReadFirst/All to it so the shared sql-value site and ~232 call sites disappear. The receipt-image dedupe itself is committed at fcd9f0814 but is plan-executed in TS and must not be counted as native.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -169833,40 +169632,47 @@
         "owner": "sales",
         "title": "sales TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "integrating",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "allowedPaths": [
-          "packages/server-sales/src/**",
-          "tests/unit/sales/**",
-          "tests/integration/sales/**"
+          "modules/sales/server/src",
+          "tests/unit/sales",
+          "tests/integration/sales"
         ],
         "resources": [
           "owner:sales"
         ],
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T15:37:21.786Z",
-          "heartbeatAt": "2026-11-30T15:37:23.303Z",
-          "expiresAt": "2026-11-30T16:07:23.303Z",
-          "generation": 247
-        },
-        "baseSha": null,
+        "claim": null,
+        "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
         "implementedCommit": null,
         "lastPushedSha": null,
-        "checks": [],
+        "checks": [
+          {
+            "command": "retirement:ts-statements modules/sales/server/src 16->16",
+            "result": "passed",
+            "sourceSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
+            "note": "No safe cut: 16 SELECT literals and 18 strict audit call sites are live plan facades, unmounted native reads or composition-internal locks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/sales",
+            "result": "passed",
+            "sourceSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
+            "tests": 369,
+            "note": "41 files/369 tests passed with no source edits."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "No duplicate groups; new AST test needs catalogue registration; no further safe cut",
+        "blocker": "handoff",
+        "nextAction": "Blocked on mounts, per .scratch/dev/rust-migration/sales-read-tail-r18-report.md: (1) mount the authorized native_r3_followup_workspace read + strict client to delete the followup projection family (5 sites); (2) add GET notification settings and by-fulfillment id reads; (3) expose the sales_recipient/price-guard/lock ports; (4) replace the /sales/command-plan plan facade with data-returning reads. Oracle generators in package-obligations.ts are dead literals pinned by ~20 parity tests: lead decision needed before deletion.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-sales",
-          "at": "2026-11-25T17:27:29.379Z",
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T15:48:14.993Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Lead commits the verified report; next family recorded"
+          "reason": "no safe cut",
+          "nextAction": "Blocked on mounts, per .scratch/dev/rust-migration/sales-read-tail-r18-report.md: (1) mount the authorized native_r3_followup_workspace read + strict client to delete the followup projection family (5 sites); (2) add GET notification settings and by-fulfillment id reads; (3) expose the sales_recipient/price-guard/lock ports; (4) replace the /sales/command-plan plan facade with data-returning reads. Oracle generators in package-obligations.ts are dead literals pinned by ~20 parity tests: lead decision needed before deletion."
         },
         "scopeRefinementRequired": false
       },
