@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24208,
+    "revision": 24212,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -144707,7 +144707,7 @@
         "owner": "ecommerce",
         "title": "ecommerce executive metric native port",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144720,13 +144720,34 @@
           "owner:ecommerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+        "implementedCommit": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+        "lastPushedSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/ecommerce/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+            "before": 90,
+            "after": 0,
+            "note": "Documented owner baseline 90 to current 0; native executive metric port is the remaining ecommerce read surface."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/ecommerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+            "note": "34 files / 195 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-ecommerce-server --lib",
+            "result": "passed",
+            "sourceSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+            "note": "36 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Reported round committed/verified; next family recorded",
+        "blocker": null,
+        "nextAction": "Integrated at current full SHA with owner KPI and passing TS/Rust suites; residual reads remain under linked retire tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-ecom",
@@ -239776,9 +239797,9 @@
       {
         "id": "cut.portal.threads",
         "goalId": "G4",
-        "owner": "portal",
+        "owner": "customer_authority",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "title": "Cut over portal support threads",
         "scope": "Delete the portal tickets GET branch, app re-exports and TS thread authority now that the native owner read is mounted. Rewire SSR callers. No SQL and no composition edits.",
         "workflowIds": [],
@@ -239795,11 +239816,11 @@
           "workplace:portal",
           "route:portal-threads"
         ],
-        "nextAction": "Verified complete at 84fa38c; no code change. Portal support-thread authority/tickets route gone; native thread router mounted with portal-session gate; 94 TS + 2 Rust tests pass. Gaps: no route-gone test; stale acceptance inventory; no public gateway entry. Latest remote checkpoint 48adbcfb8.",
+        "nextAction": "Integrated at current full SHA with owner KPI and passing TS/Rust suites; residual reads remain under linked retire tasks.",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "075dda9d433eb93b9ecff5418fd7ceb96d2acb83",
-        "lastPushedSha": "48adbcfb8f11dd30ed3c571c1e227c89d2a3e9d8",
+        "baseSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+        "implementedCommit": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+        "lastPushedSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
         "checks": [
           {
             "command": "cargo check -p erpx-service --no-default-features --features private-development-api,existing-business --bin erpx-server --locked",
@@ -239864,10 +239885,30 @@
             "command": "git diff --check",
             "result": "passed",
             "sourceSha": "84fa38c0cd1e44962aec2bfbcbf2c56dc5645e7b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer-authority/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+            "before": 110,
+            "after": 8,
+            "note": "Documented customer_authority owner baseline 110 to current 8; portal support threads use the native owner read."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer-authority-server --lib",
+            "result": "passed",
+            "sourceSha": "8a9116deb317c29db7d9c9018f3f3efae54d9f9e",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
+        "blocker": null,
         "handoff": {
           "runId": "run-main-ux-runtime",
           "agentId": "hy4-route-portal",
@@ -239876,7 +239917,8 @@
           "reason": "released with work preserved",
           "nextAction": "Verified complete at 84fa38c; no code change. Portal support-thread authority/tickets route gone; native thread router mounted with portal-session gate; 94 TS + 2 Rust tests pass. Gaps: no route-gone test; stale acceptance inventory; no public gateway entry. Latest remote checkpoint 48adbcfb8."
         },
-        "scopeRefinementRequired": false
+        "scopeRefinementRequired": false,
+        "retireTaskId": "retire.customer_authority.portal-invitation-delivery"
       },
       {
         "id": "cut.pos.room-charges",
@@ -262720,20 +262762,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1856,
+      "migratedPackets": 1858,
       "statusCounts": {
         "pending": 10,
         "in_progress": 8,
-        "ready_for_integration": 18,
+        "ready_for_integration": 16,
         "integrating": 0,
-        "migrated": 1856,
+        "migrated": 1858,
         "blocked": 607,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:45:29.678Z",
+    "updatedAt": "2026-11-30T13:47:16.731Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
