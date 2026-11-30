@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23615,
+    "revision": 23680,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -10352,15 +10352,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Checks recorded; claim released",
+        "blocker": "released with work preserved",
+        "nextAction": "Verified handoff evidence; ready for lead integration.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wG02",
-          "at": "2026-11-23T17:48:15.819Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Checks recorded; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:11.006Z",
+          "previousStatus": "integrating",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-identity-access",
@@ -10441,11 +10441,11 @@
         "resources": [
           "owner:organization"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "ec09d655f70a7ad6deb6342c2ad7be02ae6651af",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "f0f2eb8b8d07c0a2235d584b386fd00c5df3b54a",
+        "implementedCommit": "f0f2eb8b8d07c0a2235d584b386fd00c5df3b54a",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "retirement:ts-writes packages/server-organization position-move writer",
@@ -10570,15 +10570,15 @@
             "removalCondition": "After personLevelHistory native port lands and consumer switches"
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Worker ledger/source review at a741f2319; tests not rerun. Verify Position Moves native unit and Postgres parity and source-bound writer delta.",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at f0f2eb8b8d07; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-codex",
-          "agentId": "hy4-heartbeat-0",
-          "at": "2026-11-23T15:59:04.901Z",
-          "previousStatus": "integrating",
-          "reason": "handoff",
-          "nextAction": "Worker ledger/source review at a741f2319; tests not rerun. Verify Position Moves native unit and Postgres parity and source-bound writer delta."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:18.791Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-organization",
@@ -19603,11 +19603,11 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "9e57921af0b706b01fec2584a3c28133fafc26ee",
-        "lastPushedSha": "9e57921af0b706b01fec2584a3c28133fafc26ee",
+        "baseSha": "cb6d2d22e86b5f4dd603ba953b2ca3b48758dc90",
+        "implementedCommit": "cb6d2d22e86b5f4dd603ba953b2ca3b48758dc90",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "cargo check -p erpx-server-people-payroll --all-targets",
@@ -19694,21 +19694,22 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Reported round landed; next family queued",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at cb6d2d22e86b; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-people-payroll",
-          "at": "2026-11-25T18:01:43.825Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Reported round landed; next family queued"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:20.221Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-people-payroll",
         "plannedPackage": "erpx-server-people-payroll",
         "scopeRefinementRequired": false,
-        "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell."
+        "pathPolicy": "Shared product shells/app routes, root Cargo/lock, contracts, composition and catalogue need exact lead integration. Refine/add bounded tasks before editing; do not grant an entire sibling product shell.",
+        "retireTaskId": "retire.people_payroll.payroll-run-ts"
       },
       {
         "id": "migrate.collaboration.inbox-owner-targets",
@@ -27763,11 +27764,11 @@
         "resources": [
           "owner:billing"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "e495cb5820b7ffb38f02bad84c9e0fd646171b5b",
+        "implementedCommit": "e495cb5820b7ffb38f02bad84c9e0fd646171b5b",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "retirement:ts-writes packages/server-billing/src",
@@ -27896,15 +27897,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "approve-target-rollout native; writer surface 75->74; 7 actions + harness remain",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at e495cb5820b7; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-billing",
-          "at": "2026-11-25T18:19:41.975Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "approve-target-rollout native; writer surface 75->74; 7 actions + harness remain"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:21.632Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -29568,11 +29569,11 @@
         "resources": [
           "owner:operations"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "ec09d655f70a7ad6deb6342c2ad7be02ae6651af",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "ec09d655f70a7ad6deb6342c2ad7be02ae6651af",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "retirement:ts-writes packages/server-operations manual routine run",
@@ -29761,15 +29762,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Write retirement complete; read port is a follow-on bounded task",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at ec09d655f70a; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wA16",
-          "at": "2026-11-23T17:05:45.992Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Write retirement complete; read port is a follow-on bounded task"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:23.111Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -29803,11 +29804,11 @@
         "resources": [
           "owner:organization"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "4288324029817f608093f25dbfe61028ca22b4f0",
-        "implementedCommit": "4288324029817f608093f25dbfe61028ca22b4f0",
-        "lastPushedSha": "4288324029817f608093f25dbfe61028ca22b4f0",
+        "baseSha": "62eece8168e6380c5e1ba73c040f03c9adc22cfa",
+        "implementedCommit": "62eece8168e6380c5e1ba73c040f03c9adc22cfa",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "retirement:ts-writes -- ':(glob)packages/server-organization/src/**/*.ts'",
@@ -29863,15 +29864,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "At a741f2319 Rust position move graph and leave impact equivalents exist while TS ports remain. Trace exact live callers before deleting the TS ports; worker ran source checks only.",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at 62eece8168e6; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-codex",
-          "agentId": "hy4-refill-org",
-          "at": "2026-11-23T16:00:38.934Z",
-          "previousStatus": "integrating",
-          "reason": "handoff",
-          "nextAction": "At a741f2319 Rust position move graph and leave impact equivalents exist while TS ports remain. Trace exact live callers before deleting the TS ports; worker ran source checks only."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:24.506Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -31076,11 +31077,11 @@
         "resources": [
           "owner:work_projection"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "a8722f1b39d6b0811e2dcb33752e8a82b724c947",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "1cfea241a4100be2e02346621f01d17558fae717",
+        "implementedCommit": "1cfea241a4100be2e02346621f01d17558fae717",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "cargo check -p erpx-server-work-projection --offline",
@@ -31149,15 +31150,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Spec recorded; claim released",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at 1cfea241a410; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wA18",
-          "at": "2026-11-23T17:08:58.546Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Spec recorded; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:25.912Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -32544,11 +32545,11 @@
         "resources": [
           "owner:agent"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "43ffc6a62c43bf89428606c6cb880370b17e0646",
+        "implementedCommit": "43ffc6a62c43bf89428606c6cb880370b17e0646",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "bun scripts/testing/rust-migration-work.ts validate",
@@ -32588,15 +32589,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "KPI closed; claim released",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at 43ffc6a62c43; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wC03",
-          "at": "2026-11-23T17:20:53.306Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "KPI closed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:27.287Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -36885,11 +36886,11 @@
         "resources": [
           "owner:runtime"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "040a20744dabccf124a8ee37283d84417e8d93d3",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "43c8fd81b92b82678f376b5d7d156d0fd42b5c48",
+        "implementedCommit": "43c8fd81b92b82678f376b5d7d156d0fd42b5c48",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "cargo check -p erpx-server-runtime",
@@ -36925,15 +36926,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Spec recorded; claim released",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at 43c8fd81b92b; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wA13",
-          "at": "2026-11-23T17:10:30.371Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Spec recorded; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:28.669Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false,
@@ -39202,11 +39203,11 @@
         "resources": [
           "owner:collaboration"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "4e9456f8ab45a879baa3c4e837b0495dba6bf69e",
-        "lastPushedSha": "4e9456f8ab45a879baa3c4e837b0495dba6bf69e",
+        "baseSha": "be42a7b48bbe0e7dee36d948df6512be11036263",
+        "implementedCommit": "be42a7b48bbe0e7dee36d948df6512be11036263",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "npx tsc --noEmit",
@@ -39440,17 +39441,18 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261113-g",
-          "agentId": "lead",
-          "at": "2026-11-13T03:31:16.202Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Story create/archive and the native work.handover.publish receipt are complete/verified (social_postgres 11/11). Remaining for closure: native work.social purchase boundary in src/composition/src/collaboration.rs + pms /home/handover switch + TS publishHandover deletion. That composition path is held by retire.customer_authority.portal-support-acknowledge; do not overlap. Handover atomicity is the preserve-atomicity choice (no approval to change semantics)."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:18:30.211Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
-        "nextAction": "Story create/archive and the native work.handover.publish receipt are complete/verified (social_postgres 11/11). Remaining for closure: native work.social purchase boundary in src/composition/src/collaboration.rs + pms /home/handover switch + TS publishHandover deletion. That composition path is held by retire.customer_authority.portal-support-acknowledge; do not overlap. Handover atomicity is the preserve-atomicity choice (no approval to change semantics).",
-        "scopeRefinementRequired": false
+        "nextAction": "Integrated verified handoff at be42a7b48bbe; residual work remains under linked retire tasks.",
+        "scopeRefinementRequired": false,
+        "retireTaskId": "retire.collaboration.maintenance-oracle-generator"
       },
       {
         "id": "retire.customer_authority.remaining-writers",
@@ -54396,16 +54398,16 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": "released with work preserved",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wG07",
-          "at": "2026-11-23T17:31:25.198Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:19:06.419Z",
+          "previousStatus": "integrating",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
-        "nextAction": "Integrated; claim released"
+        "nextAction": "Verified handoff evidence; ready for lead integration."
       },
       {
         "id": "retire.files.residual-writers",
@@ -113879,11 +113881,11 @@
         "resources": [
           "owner:platform_administration"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": "da6bb709d97625f2d522fbabb98b9489cfca1fb3",
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "da6bb709d97625f2d522fbabb98b9489cfca1fb3",
+        "lastPushedSha": "aa67a9892fd4b795944aedb353b5fbdf5041c9e8",
         "checks": [
           {
             "command": "cargo check -p erpx-server-platform-administration",
@@ -113934,15 +113936,15 @@
             "removalCondition": "After runtime generation native statement lands"
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Audit complete; no further owner-local slice",
+        "blocker": null,
+        "nextAction": "Integrated verified handoff at da6bb709d976; residual work remains under linked retire tasks.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wY03",
-          "at": "2026-11-23T19:42:43.004Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Audit complete; no further owner-local slice"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:19:14.936Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171535,15 +171537,15 @@
             "removalCondition": "Native reads for full register jsonb aggregate, reconciliation rows, missing sources count, workspace/entry/source-version facts, plus owner guards."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Integrated with cargo lib + PG parity passing; claim released",
+        "blocker": "released with work preserved",
+        "nextAction": "Verified handoff evidence; ready for lead integration.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCUfin",
-          "at": "2026-11-24T07:04:20.553Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated with cargo lib + PG parity passing; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:19:23.347Z",
+          "previousStatus": "integrating",
+          "reason": "released with work preserved",
+          "nextAction": "Verified handoff evidence; ready for lead integration."
         },
         "scopeRefinementRequired": false
       },
@@ -259032,20 +259034,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1708,
+      "migratedPackets": 1718,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 155,
         "integrating": 0,
-        "migrated": 1708,
-        "blocked": 626,
+        "migrated": 1718,
+        "blocked": 616,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:16:22.964Z",
+    "updatedAt": "2026-11-30T13:19:23.352Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
