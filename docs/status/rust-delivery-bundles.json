@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24220,
+    "revision": 24222,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -52984,41 +52984,12 @@
         "dependsOn": [],
         "requiredPorts": [],
         "allowedPaths": [
-          "packages/server-procurement/src/**",
-          "packages/server-crm/src/**",
-          "packages/server-operations/src/**",
-          "packages/server-projects/src/**",
-          "packages/server-manufacturing/src/**",
-          "packages/server-billing/src/**",
-          "packages/server-support/src/**",
-          "packages/server-work_projection/src/**",
-          "packages/server-quality/src/**",
-          "packages/server-marketing/src/**",
-          "packages/server-workflow/src/**",
-          "packages/server-talent/src/**",
-          "packages/server-learning/src/**",
-          "packages/server-customer_authority/src/**",
-          "packages/server-sales/src/**",
-          "packages/server-agent/src/**",
-          "packages/server-benefits/src/**",
-          "packages/server-runtime/src/**",
-          "packages/server-ecommerce/src/**",
-          "packages/server-platform_administration/src/**",
-          "packages/server-planning/src/**",
-          "packages/server-maintenance/src/**",
-          "packages/server-records/src/**",
-          "packages/server-commercial/src/**",
-          "packages/server-assets/src/**",
-          "packages/server-brand/src/**",
-          "packages/server-manage_erpx/src/**",
-          "packages/server-customer_360/src/**",
-          "packages/server-field_service/src/**",
-          "tests/unit/**",
-          "tests/integration/**"
+          "modules",
+          "tests",
+          "scripts/testing"
         ],
         "resources": [
-          "owner:runtime",
-          "resource:read-tail-aggregate"
+          "shared-integration"
         ],
         "status": "blocked",
         "claim": null,
@@ -53028,7 +52999,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Audit at a741f2319 identified Files wave1b attachment/job, Finance journal-draft, and Manufacturing lot authority candidates. Verify live entrypoint and refine exact owner-specific files before dispatch; Manufacturing lot test already passed 13/13.",
+        "nextAction": "Audit found JSON-backed SQL contracts still rendered and executed by TypeScript database.prepare/assertion callers. Literal relocation is not native execution. Inventory these call chains, migrate them to real Rust owner reads/commands, and keep the aggregate blocked until no reachable TS SQL execution remains.",
         "handoff": {
           "runId": "run-20261123-codex",
           "agentId": "hy4-refill-audit",
@@ -259930,14 +259901,21 @@
           "owner:records",
           "owner:files"
         ],
-        "status": "pending",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T13:51:09.008Z",
+          "heartbeatAt": "2026-11-30T13:51:09.008Z",
+          "expiresAt": "2026-11-30T14:21:09.008Z",
+          "generation": 246
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "Native ActEmployeeRequestInput has no attachmentSetIds and the Files binding port is not composed for request submit/resolve. Audit found no current UI call site; engineering attachment fixtures still rely on the TS binding.",
+        "blocker": null,
         "handoff": null,
         "nextAction": "Compose the Files attachment binding for employee_request submit/resolve and add attachmentSetIds to the native input, then prove with a PostgreSQL test."
       },
@@ -262856,7 +262834,7 @@
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:49:35.516Z",
+    "updatedAt": "2026-11-30T13:56:06.982Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
