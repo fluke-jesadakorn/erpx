@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./adapters/native-work-command": "./src/adapters/native-work-command.ts",
     "./adapters/calendar-reminders-facts": "./src/adapters/calendar-reminders-facts.ts",
     "./adapters/staff-page": "./src/adapters/staff-page.ts",
     "./adapters/quick-access-preferences": "./src/adapters/quick-access-preferences.ts",
