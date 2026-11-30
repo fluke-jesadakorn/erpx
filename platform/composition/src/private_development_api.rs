@@ -10950,6 +10950,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
     let loopback_system_command = host == state.loopback
         && (path.starts_with("/api/v1/companies/")
             && (path.ends_with("/native-command")
+                || path.ends_with("/collaboration/native-command")
                 || path.ends_with("/workflow/wave3-command")
                 || path.ends_with("/collaboration/notification-statement")
                 || finance_expansion

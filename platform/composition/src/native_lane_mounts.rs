@@ -1223,6 +1223,33 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_FINANCE_OWNER_WRITE_INVALID")?,
     );
 
+    // Collaboration: browser native command envelope.
+    router = router.merge(
+        erpx_collaboration_server::public::native_command::collaboration_native_command_router(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        format!("https://{}", holding.host),
+                        Arc::new(
+                            erpx_collaboration_server::public::native_command::PgCollaborationNativeBackend::new(
+                                pools[i + 1].clone(),
+                                Arc::new(SystemAccountClock),
+                            ),
+                        ) as Arc<
+                            dyn erpx_collaboration_server::public::native_command::NativeCommandHttpBackend,
+                        >,
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_COLLABORATION_NATIVE_COMMAND_INVALID")?,
+    );
+
     // Finance lane 6: chart-list read.
     router = router.merge(
         erpx_finance_server::public::native_lane_6::router_for_holdings(
