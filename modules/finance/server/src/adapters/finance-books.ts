@@ -21,6 +21,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -198,22 +199,7 @@ function nativeBooks(provided?:SqlDatabase){let write:SqlDatabase;return createF
     accounts: accounts.results,
     periods: periods.results,
   };},
-dimensionCommit:async(facts)=>{const {actor,input,key,op,id,now,valueIds}=facts;let valueIndex=0;return executeCommand(
-    write,
-    actor,
-    key,
-    op,
-    input,
-    id,
-    1,
-    { id, status: "active", version: 1 },
-    [
-        await nativeFinanceBooks(write, actor.companyId).dimensionDefinition([id, actor.companyId, input.code, input.name, input.required ? 1 : 0, actor.userId, now,]),
-      ...(await Promise.all(input.values.map((v) =>
-          nativeFinanceBooks(write, actor.companyId).dimensionValue([valueIds[valueIndex++], id, actor.companyId, v.code, v.name, now]),
-      ))),
-    ],
-  );},
+dimensionCommit:async(facts)=>{const {actor,input,key,op,id,now,valueIds}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "active", version: 1 }, 'collab_books_dimension', [id, actor.companyId, input.code, input.name, input.required ? 1 : 0, actor.userId, now, input.values.length, ...input.values.flatMap((v, index) => [valueIds[index], id, actor.companyId, v.code, v.name, now])]);},
 charts:async(actor,primaryChartId,secondaryChartId)=>(await write
       .prepare(
         "SELECT * FROM finance_charts WHERE company_id=? AND id IN (?,?) AND status='active'",
@@ -268,22 +254,7 @@ mappingChanged:async(secondaryChartId,primaryAccountId,secondaryAccountId)=>writ
         )
         .bind(secondaryChartId, primaryAccountId, secondaryAccountId)
         .first(),
-prepareCommit:async(facts)=>{const {actor,input,key,op,id,now,openingHash,rows}=facts;return executeCommand(
-    write,
-    actor,
-    key,
-    op,
-    input,
-    id,
-    1,
-    { id, status: "draft", version: 1, openingHash, opening: rows },
-    [
-        await nativeFinanceBooks(write, actor.companyId).rulePrepare([id, actor.companyId, input.primaryChartId, input.secondaryChartId, input.effectiveDate, actor.userId, input.reason, JSON.stringify(rows), openingHash, input.openingPeriodId, now,]),
-      ...(await Promise.all(input.mappings.map((m) =>
-          nativeFinanceBooks(write, actor.companyId).accountMapping([id, m.primaryAccountId, m.secondaryAccountId]),
-      ))),
-    ],
-  );}})}
+prepareCommit:async(facts)=>{const {actor,input,key,op,id,now,openingHash,rows}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, openingHash, opening: rows }, 'collab_books_rule', [id, actor.companyId, input.primaryChartId, input.secondaryChartId, input.effectiveDate, actor.userId, input.reason, JSON.stringify(rows), openingHash, input.openingPeriodId, now, input.mappings.length, ...input.mappings.flatMap((m) => [id, m.primaryAccountId, m.secondaryAccountId])]);}})}
 export const financeBookWorkspace=(actor:WorkContext,provided?:SqlDatabase)=>provided?nativeBooks(provided).financeBookWorkspace(actor):withFinancePurchasedRead(actor,db=>nativeBooks(db).financeBookWorkspace(actor));
 export const createFinanceDimension=(actor:WorkContext,input:z.infer<typeof dimensionSchema>,key:string)=>withFinanceConfigurationCommand(actor,{key,operation:"finance.dimension.create",purpose:"new-work"},tx=>nativeBooks(tx).createFinanceDimension(actor,input,key));
 export const prepareBookRule=(actor:WorkContext,input:z.infer<typeof bookRuleSchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.book.prepare",purpose:"new-work"},tx=>nativeBooks(tx).prepareBookRule(actor,input,key));

@@ -83,15 +83,7 @@ hasDelivery:async(rootId)=>write
       )
       .bind(rootId)
       .first(),
-reviseCommit:async(facts)=>{const {actor,key,op,parentId,input,id,parent,invoice,message,sourceHash,now}=facts;return executeCommand(
-    write,
-    actor,
-    key,
-    op,
-    { parentId, ...input },
-    id,
-    1,
-    {
+reviseCommit:async(facts)=>{const {actor,key,op,parentId,input,id,parent,invoice,message,sourceHash,now}=facts;return nativeFinanceCommit(write, actor, key, op, { parentId, ...input }, id, 1, {
       id,
       rootId: parent.root_id,
       parentId,
@@ -100,47 +92,11 @@ reviseCommit:async(facts)=>{const {actor,key,op,parentId,input,id,parent,invoice
       status: "draft",
       message,
       stage: parent.stage,
-    },
-    [
-      assertion(
-        write,
-        key,
-        "tool",
-        COLLECTIONS_TOOL_GUARD_SQL,
-        [actor.companyId],
-      ),
-      assertion(
-        write,
-        key,
-        "parent",
-        versionStatusGuardSql('finance_collection_cases', '?', ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?'),
-        [
-          parentId,
-          actor.companyId,
-          input.expectedVersion,
-          parent.status,
-          parentId,
-          parent.root_id,
-        ],
-      ),
-      assertion(
-        write,
-        key,
-        "invoice",
-        "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)",
-        [
-          invoice.id,
-          actor.companyId,
-          invoice.version,
-          invoice.outstanding_minor,
-          invoice.status,
-          invoice.party_version,
-        ],
-      ),
-      await nativeFinanceCollections(write, actor.companyId).supersede([parentId]),
-      await nativeFinanceCollections(write, actor.companyId).revise([id, actor.companyId, invoice.id, invoice.version, input.asOf, parent.stage, invoice.outstanding_minor, invoice.currency, message, sourceHash, actor.userId, now, parent.root_id, parent.revision_number + 1, parentId, parent.version + 1, input.reason]),
-    ],
-  );},
+    }, 'collab_finance_collection_revise', [parentId, id, actor.companyId, invoice.id, invoice.version, input.asOf, parent.stage, invoice.outstanding_minor, invoice.currency, message, sourceHash, actor.userId, now, parent.root_id, parent.revision_number + 1, parentId, parent.version + 1, input.reason], [
+      assertion(write, key, "tool", COLLECTIONS_TOOL_GUARD_SQL, [actor.companyId]),
+      assertion(write, key, "parent", versionStatusGuardSql('finance_collection_cases', '?', ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?)'), [parentId, actor.companyId, input.expectedVersion, parent.status, parentId, parent.root_id]),
+      assertion(write, key, "invoice", "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id AND p.company_id=i.company_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", [invoice.id, actor.companyId, invoice.version, invoice.outstanding_minor, invoice.status, invoice.party_version]),
+    ]);},
 case:async(actor,id)=>write
     .prepare(collectionCaseByIdSql)
     .bind(id, actor.companyId)
@@ -154,57 +110,12 @@ case:async(actor,id)=>write
       prepared_by: string;
       reviewed_by: string | null;
     }>(),
-decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,row,invoice,status,now,payloadHash}=facts;  const steps = [];
-  if (action !== "cancel") {
-    steps.push(
-      assertion(
-        write,
-        key,
-        "invoice",
-        "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)",
-        [
-          invoice!.id,
-          actor.companyId,
-          invoice!.version,
-          invoice!.outstanding_minor,
-          invoice!.status,
-          invoice!.party_version,
-        ],
-      ),
-    );
-  }
-  steps.push(
-    assertion(
-      write,
-      key,
-      "case-version",
-      versionStatusGuardSql('finance_collection_cases', '?', ''),
-      [id, actor.companyId, input.expectedVersion, row.status],
-    ),
-  );
-  if (action === "test-deliver")
-    steps.push(
-      await nativeFinanceCollections(write, actor.companyId).delivery([id, actor.companyId, actor.userId, payloadHash, now]),
-    );
-  steps.push(
-    await nativeFinanceCollections(write, actor.companyId).decide([status, status, actor.userId, status, input.reason, status, now, id]),
-  );
-  return executeCommand(
-    write,
-    actor,
-    key,
-    op,
-    input,
-    id,
-    row.version + 1,
-    {
-      id,
-      status,
-      version: row.version + 1,
-      adapter: action === "test-deliver" ? "test" : null,
-    },
-    steps,
-  );},
+decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,row,invoice,status,now,payloadHash}=facts;
+  const effects = [];
+  if (action !== "cancel") effects.push(assertion(write, key, "invoice", "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_parties p ON p.id=i.party_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.outstanding_minor=? AND i.status=? AND p.version=?)", [invoice!.id, actor.companyId, invoice!.version, invoice!.outstanding_minor, invoice!.status, invoice!.party_version]));
+  effects.push(assertion(write, key, "case-version", versionStatusGuardSql('finance_collection_cases', '?', ''), [id, actor.companyId, input.expectedVersion, row.status]));
+  const deliver = action === "test-deliver";
+  return nativeFinanceCommit(write, actor, key, op, input, id, row.version + 1, { id, status, version: row.version + 1, adapter: deliver ? "test" : null }, deliver ? 'collab_finance_collection_deliver' : 'collab_finance_collection_decide', deliver ? [id, actor.companyId, actor.userId, payloadHash, now, status, status, actor.userId, status, input.reason, status, now, id] : [status, status, actor.userId, status, input.reason, status, now, id], effects);},
 picker:async(actor,asOf,query,search)=>{  const [invoices, cases] = await Promise.all([
     readListPage<Record<string, unknown> & { id: string; page_key: string }>(
       write,

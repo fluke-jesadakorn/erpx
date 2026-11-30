@@ -15,9 +15,14 @@ use erpx_collaboration_server::public::notification_statement::{
     asset_disposal_insert_statement, asset_event_insert_statement, asset_insert_statement,
     asset_retire_statement, asset_update_statement,
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
+    billing_correction_insert_statement, billing_correction_reject_statement,
+    books_account_mapping_statement, books_dimension_definition_statement,
+    books_dimension_value_statement, books_rule_prepare_statement,
     finance_calc_event_decide_statement, finance_calc_event_prepare_statement,
     finance_calc_run_decide_statement, finance_calc_run_prepare_statement,
-    finance_collection_prepare_statement, finance_company_tool_set_statement,
+    finance_collection_decide_statement, finance_collection_delivery_statement,
+    finance_collection_prepare_statement, finance_collection_revise_statement,
+    finance_collection_supersede_statement, finance_company_tool_set_statement,
     finance_group_entity_statement, finance_intercompany_claim_statement,
     finance_intercompany_claims_clear_statement, finance_intercompany_event_statement,
     finance_intercompany_pair_create_statement, finance_intercompany_pair_decide_statement,
@@ -211,6 +216,52 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_finance_collection_revise" => {
+            if count != 18 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_collection_supersede_statement(
+                    connection,
+                    company,
+                    &statement(&values[..1], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_collection_revise_statement(
+                    connection,
+                    company,
+                    &statement(&values[1..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_finance_collection_decide" => built.push(
+            finance_collection_decide_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_finance_collection_deliver" => {
+            if count != 13 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_collection_delivery_statement(
+                    connection,
+                    company,
+                    &statement(&values[..5], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_collection_decide_statement(
+                    connection,
+                    company,
+                    &statement(&values[5..], None, None)?,
+                )
+                .await,
+            );
+        }
         "collab_statement_package" => {
             if count != 27 {
                 return Err(unavailable());
@@ -274,6 +325,70 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_books_dimension" => {
+            if count < 8 {
+                return Err(unavailable());
+            }
+            let rows = values[7].as_u64().ok_or_else(unavailable)? as usize;
+            if rows > 1000 || count != 8 + rows * 6 {
+                return Err(unavailable());
+            }
+            built.push(
+                books_dimension_definition_statement(
+                    connection,
+                    company,
+                    &statement(&values[..7], None, None)?,
+                )
+                .await,
+            );
+            for index in 0..rows {
+                let start = 8 + index * 6;
+                built.push(
+                    books_dimension_value_statement(
+                        connection,
+                        company,
+                        &statement(&values[start..start + 6], None, None)?,
+                    )
+                    .await,
+                );
+            }
+        }
+        "collab_books_rule" => {
+            if count < 12 {
+                return Err(unavailable());
+            }
+            let rows = values[11].as_u64().ok_or_else(unavailable)? as usize;
+            if rows > 1000 || count != 12 + rows * 3 {
+                return Err(unavailable());
+            }
+            built.push(
+                books_rule_prepare_statement(
+                    connection,
+                    company,
+                    &statement(&values[..11], None, None)?,
+                )
+                .await,
+            );
+            for index in 0..rows {
+                let start = 12 + index * 3;
+                built.push(
+                    books_account_mapping_statement(
+                        connection,
+                        company,
+                        &statement(&values[start..start + 3], None, None)?,
+                    )
+                    .await,
+                );
+            }
+        }
+        "collab_billing_correction_prepare" => built.push(
+            billing_correction_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_billing_correction_reject" => built.push(
+            billing_correction_reject_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
         "collab_calc_run_prepare" => {
             if count != 21 {
                 return Err(unavailable());
