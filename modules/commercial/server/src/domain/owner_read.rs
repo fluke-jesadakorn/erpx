@@ -2,11 +2,16 @@
 //!
 //! The owner-owned usage projections (snapshot/meter/seat) that Billing
 //! consumes, the principal-status event base read that the usage projection
-//! composes, and the Company purchase-facts snapshot that purchase-command
-//! decisions consume are planned here as exact static SELECTs. The native route returns
-//! the registered SELECT for a closed read kind; the TypeScript caller runs it
-//! as a subquery on its own already-open unit and keeps its own filters and
-//! `FOR UPDATE`. No SQL crosses the wire from a caller and no TS fallback exists.
+//! composes, the Company purchase-facts snapshot that purchase-command
+//! decisions consume, and the two package-grant caller-unit lock statements are
+//! planned here as exact static SELECTs. The native route returns the registered
+//! SELECT for a closed read kind; the TypeScript caller runs it on its own
+//! already-open unit and keeps its own filters and locks. No SQL crosses the
+//! wire from a caller and no TS fallback exists.
+//!
+//! The package-grant statements are locks only in the caller's transaction: the
+//! owner plans their bytes, but the caller acquires the advisory fence or the
+//! revision-anchor row lock on its own unit. The owner never takes either lock.
 use erpx_platform_shared_server::public::BusinessError;
 
 pub const OWNER_READ_OPERATION: &str = "commercial.owner-read.v1";
@@ -17,6 +22,10 @@ pub const USAGE_SEAT: &str = "usage.seat";
 pub const PRINCIPAL_EVENTS: &str = "principal.events";
 /// Company purchase facts consumed by the purchase-command read family.
 pub const PURCHASE_FACTS: &str = "purchase.facts";
+/// Caller-unit advisory fence for one package key.
+pub const PACKAGE_KEY: &str = "package-grants.package-key";
+/// Caller-unit revision-anchor row lock before a locking grant read.
+pub const REVISION_ANCHOR: &str = "package-grants.revision-anchor";
 
 /// Exact retired `billing_usage_snapshots` projection literal.
 pub const SQL_USAGE_SNAPSHOT: &str = r#"SELECT "holding_id","month","snapshot_id","refreshed_at","source_count","ai_coverage","storage_coverage","unreconciled_originals","seat_coverage","seat_source_count","active_seat_count","active_seat_observed_at" FROM billing_usage_snapshots"#;
@@ -41,8 +50,18 @@ pub const SQL_PURCHASE_FACTS: &str = concat!(
     "COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY package_id,package_version) FROM company_package_history_rights h WHERE company_id=?),'[]'::jsonb) history"
 );
 
-/// Closed owner read kind -> exact static SELECT. No caller binds or locks are
-/// planned here: those stay inside the caller's transaction.
+/// Exact retired `packageGrantStore.unit.lock` advisory fence. The caller binds
+/// `[commercial.package:<key>]` and acquires it on its own transaction.
+pub const SQL_PACKAGE_KEY: &str = "SELECT pg_advisory_xact_lock(hashtextextended(?,0))";
+
+/// Exact retired `batchUnit.all` revision-anchor lock. The caller binds
+/// `[companyId]` and reads the row on its own serializable unit so a concurrent
+/// insert outside its snapshot is detected.
+pub const SQL_REVISION_ANCHOR: &str =
+    "SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE";
+
+/// Closed owner read kind -> exact static SELECT. The caller owns every bind and
+/// executes lock-bearing kinds on its own transaction; the owner never runs them.
 pub fn statement(kind: &str) -> Option<&'static str> {
     match kind {
         USAGE_SNAPSHOT => Some(SQL_USAGE_SNAPSHOT),
@@ -50,6 +69,8 @@ pub fn statement(kind: &str) -> Option<&'static str> {
         USAGE_SEAT => Some(SQL_USAGE_SEAT),
         PRINCIPAL_EVENTS => Some(SQL_PRINCIPAL_EVENTS),
         PURCHASE_FACTS => Some(SQL_PURCHASE_FACTS),
+        PACKAGE_KEY => Some(SQL_PACKAGE_KEY),
+        REVISION_ANCHOR => Some(SQL_REVISION_ANCHOR),
         _ => None,
     }
 }
@@ -106,7 +127,32 @@ mod tests {
         assert!(is_owner_read(USAGE_METER));
         assert!(is_owner_read(PRINCIPAL_EVENTS));
         assert!(is_owner_read(PURCHASE_FACTS));
+        assert!(is_owner_read(PACKAGE_KEY));
+        assert!(is_owner_read(REVISION_ANCHOR));
         assert!(!is_owner_read("usage.meter-prune"));
+    }
+
+    #[test]
+    fn package_grant_lock_statements_are_exact_and_caller_owned() {
+        let key = statement(PACKAGE_KEY).expect("package-key plan");
+        assert_eq!(key, "SELECT pg_advisory_xact_lock(hashtextextended(?,0))");
+        assert_eq!(key.len(), 51);
+        assert_eq!(key.matches('?').count(), 1);
+        assert_eq!(key.matches("pg_advisory_xact_lock").count(), 1);
+        assert!(!key.contains("FOR UPDATE"));
+        assert!(!key.contains("FOR SHARE"));
+        assert!(!key.contains('$'));
+
+        let anchor = statement(REVISION_ANCHOR).expect("revision-anchor plan");
+        assert_eq!(
+            anchor,
+            "SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE"
+        );
+        assert_eq!(anchor.len(), 75);
+        assert_eq!(anchor.matches('?').count(), 1);
+        assert_eq!(anchor.matches("FOR UPDATE").count(), 1);
+        assert!(!anchor.contains("FOR SHARE"));
+        assert!(!anchor.contains('$'));
     }
 
     #[test]
@@ -118,8 +164,9 @@ mod tests {
             assert!(!sql.contains('$'), "{kind}: no caller binds in owner SQL");
             assert!(!sql.contains('?'), "{kind}: no caller binds in owner SQL");
         }
-        // The purchase-facts read is the sole bound statement: its two Company
-        // binds stay in the caller's snapshot, never in a request-built SQL text.
+        // The purchase-facts data read is the sole bound statement: its two
+        // Company binds stay in the caller's snapshot, never in request SQL.
+        // The two package-grant lock plans are asserted separately above.
         let facts = statement(PURCHASE_FACTS).expect("owner read kind");
         assert!(facts.starts_with("SELECT "));
         assert_eq!(facts.matches('?').count(), 2);

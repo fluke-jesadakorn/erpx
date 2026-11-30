@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { packageSourceProbe } from '../../../modules/commercial/server/src/adapters/commercial-read-tail-r10-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/commercial/server/src');
+const ownerRead = () => readFileSync(new URL('../../../modules/commercial/server/src/domain/owner_read.rs', import.meta.url), 'utf8');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 
 // Pre-dedupe oracles copied verbatim from HEAD (r9 baseline, BEFORE=28). The
@@ -70,8 +71,12 @@ describe('Commercial read-tail r10 parameterized EXISTS package-source family', 
     expect(src('commercial-read-tail-r9-sources.ts')).toContain('holdingSnapshotReadSql');
 
     const pg = src('package-grants.ts');
-    expect(pg).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(pg).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(pg).not.toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pg).not.toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(ownerRead()).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(ownerRead()).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
     const pcb = src('purchase-command-boundary.ts');
     expect(pcb).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(pcb).toContain("SELECT pg_advisory_xact_lock(hashtextextended('commercial.package:company:'||company_id,0))");
@@ -90,6 +95,6 @@ describe('Commercial read-tail r10 parameterized EXISTS package-source family', 
     };
     walk(srcRoot);
     expect(total).toBeLessThan(28);
-    expect(total).toBe(11);
+    expect(total).toBe(9);
   });
 });

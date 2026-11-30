@@ -8,6 +8,8 @@ import {
   COMMERCIAL_RD_USAGE_METER,
   COMMERCIAL_RD_USAGE_SNAPSHOT,
   COMMERCIAL_RD_USAGE_SEAT,
+  COMMERCIAL_RD_PACKAGE_KEY,
+  COMMERCIAL_RD_REVISION_ANCHOR,
 } from '../../../modules/commercial/server/src/adapters/native-owner-read';
 
 describe('native Commercial owner-read client', () => {
@@ -53,6 +55,34 @@ describe('native Commercial owner-read client', () => {
     }
     expect(kinds).toEqual(['usage.snapshot', 'usage.meter', 'usage.seat', 'principal.events']);
     expect(paths.every((path) => path.includes('/commercial/owner-read'))).toBe(true);
+  });
+
+  it('routes the two package-grant caller-unit lock kinds through the same owner route', async () => {
+    const kinds: string[] = [];
+    const paths: string[] = [];
+    const lockSql = 'SELECT pg_advisory_xact_lock(hashtextextended(?,0))';
+    vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
+      paths.push(String(url));
+      kinds.push((JSON.parse(String(init.body)) as { kind: string }).kind);
+      return new Response(JSON.stringify({ data: { sql: lockSql } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }));
+    for (const kind of [COMMERCIAL_RD_PACKAGE_KEY, COMMERCIAL_RD_REVISION_ANCHOR])
+      expect(await nativeCommercialOwnerRead(kind)).toBe(lockSql);
+    expect(kinds).toEqual(['package-grants.package-key', 'package-grants.revision-anchor']);
+    expect(paths.every((path) => path.includes('/commercial/owner-read'))).toBe(true);
+
+    const src = (rel: string) => readFileSync(resolve(__dirname, `../../../modules/commercial/server/src/${rel}`), 'utf8');
+    const owner = src('domain/owner_read.rs');
+    expect(owner).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(owner).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    const caller = src('adapters/package-grants.ts');
+    expect(caller).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
+    expect(caller).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(caller).toContain('.bind(`commercial.package:${key}`)');
+    expect(caller).toContain('.bind(companyId).first()');
   });
 
   it('moves the principal-status event base SELECT out of projection.ts', () => {

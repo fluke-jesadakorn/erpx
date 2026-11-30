@@ -155,7 +155,7 @@ describe('Identity access read-tail r33 wiring', () => {
       ['adapters/payroll-recovery-grant.ts', '54ccdb69efd993766c43a6a03facae4b986ef8b47d243df24eca4fa2871517b2'],
       ['adapters/workflow-approvals-facts.ts', 'f95d6be792c73ad7b8df75b10cdf4d36c0d75fcbf1dd9cdb4a2174f86765a39b'],
       ['adapters/collaboration-messaging-authorization.ts', '18082475d672f13e3b367270a657aef0357eeed33b89eaa82084e79462073d67'],
-      ['adapters/project-worker-startup-subject.ts', 'e693a0191fc7a073ae2c8bdbc6bda10a1d4e6d7c471c48b81dcf7bd4c0a3f8dc'],
+      ['adapters/project-worker-startup-subject.ts', 'e9a20d3bd8e5469cfb3436c7578fed18a0c9f64ec6d47a758355c044a5348c2f'],
       ['adapters/legal-ai-actor-facts.ts', 'fd84f0bff18f6e9cc1af670a52830528d608c52413b88144f5893038831b3042'],
       ['adapters/workflow-command-authority.ts', '317cc82d8d02fc92d3a32de0222535b459e8686d30211b48a8ade6993a49e2f0'],
     ];
@@ -164,7 +164,7 @@ describe('Identity access read-tail r33 wiring', () => {
 });
 
 describe('Identity access read-tail r33 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 371', () => {
+  test('retirement:ts-statements pins the current owner count of 367', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -175,6 +175,6 @@ describe('Identity access read-tail r33 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(372);
-    expect(total).toBe(371);
+    expect(total).toBe(367);
   });
 });

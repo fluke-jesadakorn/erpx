@@ -32,6 +32,10 @@ export const PC_QUEUED_ASSIGNMENT_VERSION = 'pc_queued_assignment_version';
 export const PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS = 'pc_diagnosis_platform_assignments';
 export const PC_DIAGNOSIS_MEMBER_PROBE = 'pc_diagnosis_member_probe';
 export const PC_DIAGNOSIS_ASSIGNMENTS = 'pc_diagnosis_assignments';
+export const PC_WORKER_STARTUP_MEMBERS = 'pc_worker_startup_members';
+export const PC_WORKER_STARTUP_LINKAGE = 'pc_worker_startup_linkage';
+export const PC_WORKER_STARTUP_RETAINED = 'pc_worker_startup_retained';
+export const PC_WORKER_STARTUP_EVIDENCE = 'pc_worker_startup_evidence';
 
 export type ControlReadPlan = Readonly<{ sql: string; values: readonly (string | number)[] }>;
 type PlanReader = (kind: string, values: readonly (string | number)[]) => Promise<ControlReadPlan>;
@@ -61,6 +65,10 @@ const ARITY: Readonly<Record<string, number>> = {
   [PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS]: 1,
   [PC_DIAGNOSIS_MEMBER_PROBE]: 1,
   [PC_DIAGNOSIS_ASSIGNMENTS]: 1,
+  [PC_WORKER_STARTUP_MEMBERS]: 2,
+  [PC_WORKER_STARTUP_LINKAGE]: 2,
+  [PC_WORKER_STARTUP_RETAINED]: 2,
+  [PC_WORKER_STARTUP_EVIDENCE]: 2,
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -84,6 +92,10 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS]: 'b7c983288f3c6cf06570336190a5b8a2d51623bcbfcaa1889eabae82aa124306',
   [PC_DIAGNOSIS_MEMBER_PROBE]: 'de943279962f366dbf7a96ff64802a8adfcf31237d3e629acbb0daca3b22b813',
   [PC_DIAGNOSIS_ASSIGNMENTS]: '9725070043e9c2c53adf3b00a903855ecb8ae3285087503d28b3fd9ff5e647b0',
+  [PC_WORKER_STARTUP_MEMBERS]: '92c4f60bca00bc3bfa07fe04c84eae276bddd36d816c9aa82ae16fc71d62e9be',
+  [PC_WORKER_STARTUP_LINKAGE]: '8374c1e99c38d57a54078409425d49e0321913ddaac3dbf5749f8fadded59e61',
+  [PC_WORKER_STARTUP_RETAINED]: '8cde328363f32f8325a6540cc7449545a6f10c38aa1f5e0fbf1b4ca4514b2fb2',
+  [PC_WORKER_STARTUP_EVIDENCE]: 'aba09605d11c4a2f912d280cba795b15dfe703d7dd903eca39374419ca2d3ce9',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {

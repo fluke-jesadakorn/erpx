@@ -3,12 +3,12 @@ import 'server-only';
 /**
  * Fail-closed transport for the native Commercial owner-read registry.
  *
- * The axum owner plans one of five exact static SELECTs (four usage/projection
- * reads and the Company purchase-facts snapshot) for a closed read kind. This
- * bridge emits no SQL and accepts none from a caller: it
- * only returns the registered owner query so the caller can run it as a
- * subquery on its own already-open unit, keeping its own filters and
- * `FOR UPDATE` inside the caller's transaction. Missing configuration or any
+ * The axum owner plans one of seven exact static SELECTs (four usage/projection
+ * reads, the Company purchase-facts snapshot and the two package-grant
+ * caller-unit lock statements) for a closed read kind. This bridge emits no SQL
+ * and accepts none from a caller: it only returns the registered owner query so
+ * the caller can run it on its own already-open unit, keeping its own filters
+ * and `FOR UPDATE` inside the caller's transaction. Missing configuration or any
  * configured failure fails closed with no TypeScript fallback.
  *
  * The transport reuses an existing registered Commercial/Billing owner target
@@ -85,7 +85,7 @@ function config(): Config {
   return { base: base.origin, timeoutMs: value.timeoutMs, targets };
 }
 
-export type CommercialOwnerReadKind = 'usage.snapshot' | 'usage.meter' | 'usage.seat' | 'principal.events' | 'purchase.facts';
+export type CommercialOwnerReadKind = 'usage.snapshot' | 'usage.meter' | 'usage.seat' | 'principal.events' | 'purchase.facts' | 'package-grants.package-key' | 'package-grants.revision-anchor';
 
 export const COMMERCIAL_RD_USAGE_SNAPSHOT: CommercialOwnerReadKind = 'usage.snapshot';
 export const COMMERCIAL_RD_USAGE_METER: CommercialOwnerReadKind = 'usage.meter';
@@ -93,6 +93,10 @@ export const COMMERCIAL_RD_USAGE_SEAT: CommercialOwnerReadKind = 'usage.seat';
 export const COMMERCIAL_RD_PRINCIPAL_EVENTS: CommercialOwnerReadKind = 'principal.events';
 /** Grants/history snapshot consumed by the purchase-command read family. */
 export const COMMERCIAL_RD_PURCHASE_FACTS: CommercialOwnerReadKind = 'purchase.facts';
+/** Caller-unit advisory fence acquired on the caller's own transaction. */
+export const COMMERCIAL_RD_PACKAGE_KEY: CommercialOwnerReadKind = 'package-grants.package-key';
+/** Caller-unit revision-anchor row lock before a locking grant read. */
+export const COMMERCIAL_RD_REVISION_ANCHOR: CommercialOwnerReadKind = 'package-grants.revision-anchor';
 
 const KINDS = new Set<string>([
   COMMERCIAL_RD_USAGE_SNAPSHOT,
@@ -100,6 +104,8 @@ const KINDS = new Set<string>([
   COMMERCIAL_RD_USAGE_SEAT,
   COMMERCIAL_RD_PRINCIPAL_EVENTS,
   COMMERCIAL_RD_PURCHASE_FACTS,
+  COMMERCIAL_RD_PACKAGE_KEY,
+  COMMERCIAL_RD_REVISION_ANCHOR,
 ]);
 
 /** Return the exact owner-owned query registered for `kind`. */

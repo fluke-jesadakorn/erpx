@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { companyScopedStarSql } from '../../../modules/commercial/server/src/adapters/commercial-read-tail-r8-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/commercial/server/src');
+const ownerRead = () => readFileSync(new URL('../../../modules/commercial/server/src/domain/owner_read.rs', import.meta.url), 'utf8');
 const adapters = (name: string) => readFileSync(
   new URL(`../../../modules/commercial/server/src/adapters/${name}`, import.meta.url), 'utf8',
 );
@@ -41,8 +42,12 @@ describe('Commercial read-tail r8 parameterized Company-scoped star-read family'
     expect(adapters('commercial-read-tail-r6-sources.ts')).toContain('snapshotByMonthSql');
     expect(adapters('commercial-read-tail-r7-sources.ts')).toContain('holdingMonthReadSql');
     const pg = adapters('package-grants.ts');
-    expect(pg).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(pg).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(pg).not.toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pg).not.toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(ownerRead()).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(ownerRead()).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
     expect(pg).toContain('forShare ? " FOR SHARE" : ""');
     const pcb = adapters('purchase-command-boundary.ts');
     expect(pcb).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
@@ -67,7 +72,7 @@ describe('Commercial read-tail r8 parameterized Company-scoped star-read family'
       }
     };
     walk(srcRoot);
-    expect(total).toBe(11);
+    expect(total).toBe(9);
     expect(total).toBeLessThan(31);
   });
 });

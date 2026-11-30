@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { purchaseObservationAgg, snapshotByMonthSql } from '../../../modules/commercial/server/src/adapters/commercial-read-tail-r6-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/commercial/server/src');
+const ownerRead = () => readFileSync(new URL('../../../modules/commercial/server/src/domain/owner_read.rs', import.meta.url), 'utf8');
 const adapters = (name: string) => readFileSync(
   new URL(`../../../modules/commercial/server/src/adapters/${name}`, import.meta.url), 'utf8',
 );
@@ -58,7 +59,9 @@ describe('Commercial read-tail r6 byte-identical / parameterized family', () => 
     expect(adapters('commercial-read-tail-r4-sources.ts')).toContain('purchaseFactAgg');
     expect(adapters('commercial-read-tail-r4-sources.ts')).toContain('coverageProbe');
     expect(adapters('commercial-read-tail-r5-sources.ts')).toContain('receiptProbe');
-    expect(adapters('package-grants.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(adapters('package-grants.ts')).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
+    expect(adapters('package-grants.ts')).not.toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(ownerRead()).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(adapters('purchase-command-boundary.ts')).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(adapters('purchase-command-boundary.ts')).toContain('SELECT company_id,package_id FROM company_package_grants ORDER BY company_id,package_id FOR SHARE');
   });
@@ -80,7 +83,7 @@ describe('Commercial read-tail r6 byte-identical / parameterized family', () => 
       }
     };
     walk(srcRoot);
-    expect(total).toBe(11);
+    expect(total).toBe(9);
     expect(total).toBeLessThan(34);
   });
 });

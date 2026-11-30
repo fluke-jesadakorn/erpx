@@ -1,5 +1,5 @@
 import "server-only";
-import { nativeCommercialOwnerRead, COMMERCIAL_RD_PURCHASE_FACTS } from "@erpx/commercial-server/adapters/native-owner-read";
+import { nativeCommercialOwnerRead, COMMERCIAL_RD_PACKAGE_KEY, COMMERCIAL_RD_PURCHASE_FACTS, COMMERCIAL_RD_REVISION_ANCHOR } from "@erpx/commercial-server/adapters/native-owner-read";
 import { receiptProbe } from "./commercial-read-tail-r5-sources";
 import { companyScopedStarSql } from "./commercial-read-tail-r8-sources";
 import { createHash } from "node:crypto";
@@ -62,7 +62,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
   function unit(database: SqlDatabase): PackageGrantUnit {
     return {
       authorize: companyId => ports.authorize(database, companyId),
-      lock: async key => { await database.prepare("SELECT pg_advisory_xact_lock(hashtextextended(?,0))").bind(`commercial.package:${key}`).run(); },
+      lock: async key => { await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)).bind(`commercial.package:${key}`).run(); },
       current: async (companyId, packageId) => {
         const row = await database.prepare(companyScopedStarSql("company_package_grants", " AND package_id=?")).bind(companyId, packageId).first<Row>();
         return row ? grantFromRow(row) : null;
@@ -110,7 +110,7 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
           // The grant trigger also advances this row for older compatible code.
           // Lock it to detect inserts outside an older SERIALIZABLE snapshot.
           await ownerWrite('grant.revision-anchor', [companyId], companyId, `commercial:revision:${companyId}`);
-          await database.prepare("SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE").bind(companyId).first();
+          await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)).bind(companyId).first();
         }
         return readCompanyPackageGrants(database, companyId, locking);
       },

@@ -33,6 +33,10 @@ pub const PC_QUEUED_ASSIGNMENT_VERSION: &str = "pc_queued_assignment_version";
 pub const PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS: &str = "pc_diagnosis_platform_assignments";
 pub const PC_DIAGNOSIS_MEMBER_PROBE: &str = "pc_diagnosis_member_probe";
 pub const PC_DIAGNOSIS_ASSIGNMENTS: &str = "pc_diagnosis_assignments";
+pub const PC_WORKER_STARTUP_MEMBERS: &str = "pc_worker_startup_members";
+pub const PC_WORKER_STARTUP_LINKAGE: &str = "pc_worker_startup_linkage";
+pub const PC_WORKER_STARTUP_RETAINED: &str = "pc_worker_startup_retained";
+pub const PC_WORKER_STARTUP_EVIDENCE: &str = "pc_worker_startup_evidence";
 
 /// Byte-identical successors of the TypeScript statements pinned in the
 /// identity_access read-tail oracles. `?` markers are preserved for the
@@ -82,6 +86,17 @@ pub const SQL_DIAGNOSIS_MEMBER_PROBE: &str =
     "SELECT 1 FROM assignments WHERE user_id=? LIMIT 1";
 pub const SQL_DIAGNOSIS_ASSIGNMENTS: &str =
     "SELECT role,company_id,branch_id,scope_kind,scope_node_id,valid_from,valid_until,revoked_at FROM assignments WHERE user_id=?";
+/// Project-worker startup subject reads. The caller supplies only the already
+/// authorized Company/account (or Company/case) pair and executes the plan on
+/// its own Holding unit; no membership is inferred from the bind values.
+pub const SQL_WORKER_STARTUP_MEMBERS: &str =
+    "SELECT a.* FROM assignments a WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY a.id";
+pub const SQL_WORKER_STARTUP_LINKAGE: &str =
+    "SELECT * FROM iam_members WHERE company_id=? AND user_id=? ORDER BY user_id";
+pub const SQL_WORKER_STARTUP_RETAINED: &str =
+    "SELECT * FROM assignments WHERE company_id=? AND user_id=? ORDER BY id";
+pub const SQL_WORKER_STARTUP_EVIDENCE: &str =
+    "SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)::text image FROM iam_audit a WHERE a.company_id=? AND a.target_id=? AND a.action='people.lifecycle.applied'";
 
 const BODY_LIMIT: usize = 8 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
@@ -129,6 +144,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS => (SQL_DIAGNOSIS_PLATFORM_ASSIGNMENTS, 1),
         PC_DIAGNOSIS_MEMBER_PROBE => (SQL_DIAGNOSIS_MEMBER_PROBE, 1),
         PC_DIAGNOSIS_ASSIGNMENTS => (SQL_DIAGNOSIS_ASSIGNMENTS, 1),
+        PC_WORKER_STARTUP_MEMBERS => (SQL_WORKER_STARTUP_MEMBERS, 2),
+        PC_WORKER_STARTUP_LINKAGE => (SQL_WORKER_STARTUP_LINKAGE, 2),
+        PC_WORKER_STARTUP_RETAINED => (SQL_WORKER_STARTUP_RETAINED, 2),
+        PC_WORKER_STARTUP_EVIDENCE => (SQL_WORKER_STARTUP_EVIDENCE, 2),
         _ => return Err(invalid()),
     };
     if values.len() != expected {
@@ -336,6 +355,10 @@ mod tests {
             (PC_DIAGNOSIS_PLATFORM_ASSIGNMENTS, SQL_DIAGNOSIS_PLATFORM_ASSIGNMENTS, 1),
             (PC_DIAGNOSIS_MEMBER_PROBE, SQL_DIAGNOSIS_MEMBER_PROBE, 1),
             (PC_DIAGNOSIS_ASSIGNMENTS, SQL_DIAGNOSIS_ASSIGNMENTS, 1),
+            (PC_WORKER_STARTUP_MEMBERS, SQL_WORKER_STARTUP_MEMBERS, 2),
+            (PC_WORKER_STARTUP_LINKAGE, SQL_WORKER_STARTUP_LINKAGE, 2),
+            (PC_WORKER_STARTUP_RETAINED, SQL_WORKER_STARTUP_RETAINED, 2),
+            (PC_WORKER_STARTUP_EVIDENCE, SQL_WORKER_STARTUP_EVIDENCE, 2),
         ] {
             let values = vec![Value::from("v"); count];
             let planned = plan(kind, &values).unwrap();
@@ -393,6 +416,45 @@ mod tests {
         assert!(plan(PC_DIAGNOSIS_MEMBER_PROBE, &[]).is_err());
         assert!(plan(PC_DIAGNOSIS_MEMBER_PROBE, &[Value::from("a"), Value::from("b")]).is_err());
         assert!(plan(PC_DIAGNOSIS_MEMBER_PROBE, &[Value::from(7)]).is_err());
+    }
+
+    #[test]
+    fn worker_startup_plans_pin_static_membership_reads() {
+        for (kind, sql, sha, bytes) in [
+            (
+                PC_WORKER_STARTUP_MEMBERS,
+                SQL_WORKER_STARTUP_MEMBERS,
+                "92c4f60bca00bc3bfa07fe04c84eae276bddd36d816c9aa82ae16fc71d62e9be",
+                277,
+            ),
+            (
+                PC_WORKER_STARTUP_LINKAGE,
+                SQL_WORKER_STARTUP_LINKAGE,
+                "8374c1e99c38d57a54078409425d49e0321913ddaac3dbf5749f8fadded59e61",
+                75,
+            ),
+            (
+                PC_WORKER_STARTUP_RETAINED,
+                SQL_WORKER_STARTUP_RETAINED,
+                "8cde328363f32f8325a6540cc7449545a6f10c38aa1f5e0fbf1b4ca4514b2fb2",
+                70,
+            ),
+            (
+                PC_WORKER_STARTUP_EVIDENCE,
+                SQL_WORKER_STARTUP_EVIDENCE,
+                "aba09605d11c4a2f912d280cba795b15dfe703d7dd903eca39374419ca2d3ce9",
+                151,
+            ),
+        ] {
+            let planned = plan(kind, &[Value::from("company-1"), Value::from("account-1")]).unwrap();
+            assert_eq!(planned.sql, sql, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), 2, "{kind}");
+            assert_eq!(planned.sql.len(), bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), sha, "{kind}");
+            assert!(planned.sql.starts_with("SELECT "), "{kind}");
+            assert!(!planned.sql.contains("FOR "), "{kind}");
+            assert!(plan(kind, &[Value::from("company-1")]).is_err(), "{kind}");
+        }
     }
 
     #[test]

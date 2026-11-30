@@ -152,7 +152,7 @@ describe('Identity access read-tail r36 wiring', () => {
       ['adapters/iam-store.ts', 'e2e3136755f5d0dd9a1df5338edc68336ed0f175af63703925604dce7d3be7a0'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/iam-directory-refresh.ts', 'a2c9f46cea58bf5772cff2604b659a7b110b257dae14621158289b39efa6191b'],
-      ['adapters/project-worker-startup-subject.ts', 'e693a0191fc7a073ae2c8bdbc6bda10a1d4e6d7c471c48b81dcf7bd4c0a3f8dc'],
+      ['adapters/project-worker-startup-subject.ts', 'e9a20d3bd8e5469cfb3436c7578fed18a0c9f64ec6d47a758355c044a5348c2f'],
       ['adapters/queued-command-authority.ts', 'd0f6cf78ff65e12386de0b701f6b0b051ababdcee8205ab4239ae16a3a9b3160'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/collaboration-push-session.ts', '7885de7ab0de6438e0bb4f281ceffea7e7eaac06beec67e9f82e664bc630ff36'],
@@ -435,8 +435,44 @@ describe('Identity access workflow and queued authorization plan cut', () => {
   });
 });
 
+describe('Identity access project-worker startup native plan cutover', () => {
+  const SQLS = [
+    'SELECT a.* FROM assignments a WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ORDER BY a.id',
+    'SELECT * FROM iam_members WHERE company_id=? AND user_id=? ORDER BY user_id',
+    'SELECT * FROM assignments WHERE company_id=? AND user_id=? ORDER BY id',
+    "SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)::text image FROM iam_audit a WHERE a.company_id=? AND a.target_id=? AND a.action='people.lifecycle.applied'",
+  ] as const;
+  const SHAS = [
+    '92c4f60bca00bc3bfa07fe04c84eae276bddd36d816c9aa82ae16fc71d62e9be',
+    '8374c1e99c38d57a54078409425d49e0321913ddaac3dbf5749f8fadded59e61',
+    '8cde328363f32f8325a6540cc7449545a6f10c38aa1f5e0fbf1b4ca4514b2fb2',
+    'aba09605d11c4a2f912d280cba795b15dfe703d7dd903eca39374419ca2d3ce9',
+  ] as const;
+
+  test('the four Holding-unit startup reads are deleted from TS and pinned by the owner', () => {
+    const source = read('adapters/project-worker-startup-subject.ts');
+    const port = read('adapters/control_read_plan.rs');
+    const client = read('adapters/native-control-read-plan.ts');
+    for (let index = 0; index < SQLS.length; index++) {
+      expect(sha256(SQLS[index]), SHAS[index]).toBe(SHAS[index]);
+      expect(source, SHAS[index]).not.toContain(SQLS[index]);
+      expect(port, SHAS[index]).toContain(SQLS[index].replace(/"/g, '\\"'));
+      expect(client, SHAS[index]).toContain(SHAS[index]);
+    }
+    for (const kind of [
+      'PC_WORKER_STARTUP_MEMBERS',
+      'PC_WORKER_STARTUP_LINKAGE',
+      'PC_WORKER_STARTUP_RETAINED',
+      'PC_WORKER_STARTUP_EVIDENCE',
+    ])
+      expect(source, kind).toContain(kind);
+    expect(source).toContain('planIdentityControlRead');
+    expect(source).toContain('database.prepare(plan.sql).bind(...plan.values)');
+  });
+});
+
 describe('Identity access read-tail r36 retirement check', () => {
-  test('retirement:ts-statements pins the current owner count of 371', () => {
+  test('retirement:ts-statements pins the current owner count of 367', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -447,6 +483,6 @@ describe('Identity access read-tail r36 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(454);
-    expect(total).toBe(371);
+    expect(total).toBe(367);
   });
 });

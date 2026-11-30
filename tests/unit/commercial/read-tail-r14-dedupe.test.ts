@@ -9,6 +9,7 @@ import { holdingSnapshotReadSql } from '../../../modules/commercial/server/src/a
 import { monthScopedRead } from '../../../modules/commercial/server/src/adapters/commercial-read-tail-r13-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/commercial/server/src');
+const ownerRead = () => readFileSync(new URL('../../../modules/commercial/server/src/domain/owner_read.rs', import.meta.url), 'utf8');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const pureRead = (sql: string) => {
   expect(sql.toUpperCase()).toMatch(/^SELECT /);
@@ -111,8 +112,12 @@ describe('Commercial read-tail r14 single closed scoped head', () => {
     expect((pj.match(/monthScopedRead\(/g) ?? [])).toHaveLength(0);
     expect(pj).toContain('readNativeProjectionFacts');
 
-    expect(pg).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(pg).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(pg).not.toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pg).not.toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(ownerRead()).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(ownerRead()).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
     expect(src('../public/native_read.rs')).toContain('caller: "commercial-read-tail-r5-sources.receiptProbe"');
   });
 
@@ -126,7 +131,7 @@ describe('Commercial read-tail r14 single closed scoped head', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(11);
+    expect(total).toBe(9);
     expect(total).toBeLessThan(22);
   });
 });

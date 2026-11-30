@@ -6,6 +6,7 @@ import { coverageProbe } from '../../../modules/commercial/server/src/adapters/c
 import { singletonProbe } from '../../../modules/commercial/server/src/adapters/commercial-read-tail-r26-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/commercial/server/src');
+const ownerRead = () => readFileSync(new URL('../../../modules/commercial/server/src/domain/owner_read.rs', import.meta.url), 'utf8');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 // Prose comments describe the excluded lock kinds; assertions inspect code only.
@@ -58,10 +59,14 @@ describe('Commercial read-tail r26 singleton head delegation', () => {
   test('no write/lock/native/cross-owner surface was introduced', () => {
     const r26 = src('commercial-read-tail-r26-sources.ts');
     expect(r26).not.toContain('@erpx/server-');
-    // Pre-existing locks stay pinned in their owner-local files.
+    // Pre-existing lock bytes are pinned by the native Commercial owner.
     const pg = src('package-grants.ts');
-    expect(pg).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
-    expect(pg).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_PACKAGE_KEY)');
+    expect(pg).toContain('nativeCommercialOwnerRead(COMMERCIAL_RD_REVISION_ANCHOR)');
+    expect(pg).not.toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(pg).not.toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
+    expect(ownerRead()).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
+    expect(ownerRead()).toContain('SELECT version FROM company_package_revisions WHERE company_id=? FOR UPDATE');
     const boundary = src('purchase-command-boundary.ts');
     expect(boundary).toContain('SELECT pg_advisory_xact_lock(hashtextextended(?,0))');
     expect(boundary).toContain('SELECT package_id FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE');
@@ -90,7 +95,7 @@ describe('Commercial read-tail r26 singleton head delegation', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(11);
+    expect(total).toBe(9);
     expect(total).toBeLessThan(15);
   });
 });
