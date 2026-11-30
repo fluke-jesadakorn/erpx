@@ -243,6 +243,7 @@ pub const SUPPORTED_KINDS: &[&str] = &[
     "expense_payable_invoice",
     "expense_reversal_journal",
     "expense_reversal_lines",
+    "finance_command_receipt",
     "finance_stmt_1",
     "finance_stmt_10",
     "finance_stmt_11",

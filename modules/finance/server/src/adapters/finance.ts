@@ -78,7 +78,7 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -441,7 +441,7 @@ function invoiceService(provided?: SqlDatabase) {
         }, commitDraft: async ({ actor, input, id, existingId, invoiceId, operation, subtotal, tax, total, revision, now }) => {
             const write = await db(actor);
             const revisionNative = lineRevision!;
-            return executeCommand(write, actor, id, operation, input, invoiceId, existingId ? (input.expectedVersion ?? 0) + 1 : 1, { id: invoiceId, total: minorToDecimal(total), outstanding: minorToDecimal(total), status: "draft", version: existingId ? (input.expectedVersion ?? 0) + 1 : 1 }, [
+            return nativeFinanceCommandCommit(write, actor, id, operation, input, invoiceId, existingId ? (input.expectedVersion ?? 0) + 1 : 1, { id: invoiceId, total: minorToDecimal(total), outstanding: minorToDecimal(total), status: "draft", version: existingId ? (input.expectedVersion ?? 0) + 1 : 1 }, [
                 ...aiSteps,
                 ...revisionNative.guards,
                 ...(existingId ? [assertion(write, id, "invoice-version", INVOICE_EXISTS_PREFIX + " AND status='draft' AND version=? AND source_type='standalone')", [existingId, actor.companyId, input.expectedVersion ?? 0])] : []),
@@ -452,7 +452,7 @@ function invoiceService(provided?: SqlDatabase) {
             ]);
         }, commitPost: async ({ actor, invoiceId, input, id, invoice, baseTotal, now }) => {
             const write = await db(actor), journal = journalNative!;
-            return executeCommand(write, actor, id, "finance.invoice.post", input, invoiceId, Number(invoice.version) + 1, { id: invoiceId, status: "posted", journalId: journal.result.id }, [
+            return nativeFinanceCommandCommit(write, actor, id, "finance.invoice.post", input, invoiceId, Number(invoice.version) + 1, { id: invoiceId, status: "posted", journalId: journal.result.id }, [
                 assertion(write, id, "invoice", idCompanyStatusVersionGuard("finance_invoices", "draft"), [invoiceId, actor.companyId, invoice.version]), ...(attachmentBinding?.guards ?? []), ...(native?.guards ?? []), ...journal.steps,
                 await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_19', [journal.result.id, journal.result.fxRateMicros, baseTotal, baseTotal, actor.userId, now, now, invoiceId]),
                 ...(snapshot ? [snapshot] : []),
@@ -483,7 +483,7 @@ function paymentService(provided?: SqlDatabase) {
             return saveCommand(write, actor, id, "finance.payment.create", input, output, pendingStatements);
         }, commitApprove: async ({ actor, paymentId, input, id, now, output }) => { const write = await db(actor), pendingStatements: SqlStatement[] = []; pendingStatements.push(...(withholding?.guards ?? [])); pendingStatements.push(assertion(write, id, "payment-version", "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND version=? AND status IN ('draft','in_review') AND created_by!=?)", [paymentId, actor.companyId, input.expectedVersion, actor.userId])); pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_22', [actor.userId, now, paymentId, input.expectedVersion, actor.companyId]), financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:id,recordId:paymentId,action:"finance.payment.approve",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now})); return saveCommand(write, actor, id, "finance.payment.approve", input, output, pendingStatements); }, commitRelease: async ({ actor, paymentId, input, id, now, output }) => { const write = await db(actor), pendingStatements: SqlStatement[] = []; pendingStatements.push(...(withholding?.guards ?? [])); pendingStatements.push(assertion(write, id, "payment-version", versionStatusGuardSql('finance_payments', "'approved'", ' AND created_by!=? AND approved_by!=?'), [paymentId, actor.companyId, input.expectedVersion, actor.userId, actor.userId])); pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_23', [actor.userId, now, paymentId, input.expectedVersion, actor.companyId]), financeOwnerDecisionEffects(write).appendReviewedDecision({id:crypto.randomUUID(),commandId:id,recordId:paymentId,action:"finance.payment.release",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:input.expectedVersion,inputDigest:await hash(input),createdAt:now})); return saveCommand(write, actor, id, "finance.payment.release", input, output, pendingStatements); }, commitConfirm: async ({ actor, paymentId, input, key, payment, bank, signed, byId, amounts, baseAllocations, settlementRate, basePayment, journal: plan, fxJournal: fxPlan, gain, loss, netBankMinor, now }) => {
             const write = await db(actor), journal = journals.get(plan.result.id)!, fxJournal = fxPlan ? journals.get(fxPlan.result.id)! : null;
-            return executeCommand(write, actor, key, "finance.payment.confirm", input, paymentId, input.expectedVersion + 1, { id: paymentId, status: "settled", version: input.expectedVersion + 1, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, realizedFx: minorToDecimal(gain - loss), bankTransactionId: bank.id, withheldMinor: Number(payment.withheld_minor ?? 0), netBankMinor, withholdingDocumentId: taxConsumption?.documentId ?? null }, [
+            return nativeFinanceCommandCommit(write, actor, key, "finance.payment.confirm", input, paymentId, input.expectedVersion + 1, { id: paymentId, status: "settled", version: input.expectedVersion + 1, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, realizedFx: minorToDecimal(gain - loss), bankTransactionId: bank.id, withheldMinor: Number(payment.withheld_minor ?? 0), netBankMinor, withholdingDocumentId: taxConsumption?.documentId ?? null }, [
                 ...(attachmentBinding?.guards ?? []), ...(withholding?.guards ?? []),
                 assertion(write, key, "payment", versionStatusGuardSql('finance_payments', "'released'", ' AND released_by=? AND created_by!=? AND approved_by!=?'), [paymentId, actor.companyId, input.expectedVersion, actor.userId, actor.userId, actor.userId]),
                 assertion(write, key, "bank", bankMatchGuardSql(" AND t.company_id=? AND t.version=? AND t.match_status IN ('unmatched','proposed') AND s.bank_account=? AND t.currency=? AND t.amount_minor=? AND t.transaction_date>=?"), [bank.id, actor.companyId, input.bankVersion, payment.bank_account, payment.currency, signed, payment.payment_date]),
@@ -534,7 +534,7 @@ function paymentService(provided?: SqlDatabase) {
                 }
             }
             steps.push(...taxReversal, ...(moneyReversal ? [moneyReversal.statement] : []), ...taxMoneyReversals, await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_35', [actor.companyId, paymentId]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_36', [now, paymentId]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_37', [`payment-correction-${id}`, paymentId, reversal, fxReversal, input.reason, actor.userId, now]));
-            return executeCommand(write, actor, id, "finance.payment.reverse", input, paymentId, input.expectedVersion + 1, { id: paymentId, status: "voided", version: input.expectedVersion + 1, reversalJournalId: reversal }, steps);
+            return nativeFinanceCommandCommit(write, actor, id, "finance.payment.reverse", input, paymentId, input.expectedVersion + 1, { id: paymentId, status: "voided", version: input.expectedVersion + 1, reversalJournalId: reversal }, steps);
         }, commitAllocation: async ({ actor, paymentId, input, key, amount, now }) => {
             const write = await db(actor);
             return nativeFinanceCommit(write, actor, key, "finance.payment.allocate", input, paymentId, input.expectedVersion + 1, { paymentId, invoiceId: input.invoiceId, allocated: minorToDecimal(amount) }, 'collab_payment_allocate', [`allocation-${key}`, actor.companyId, paymentId, input.invoiceId, amount, amount, amount, actor.userId, now, amount, amount, now, paymentId, amount, amount, amount, now, input.invoiceId], [

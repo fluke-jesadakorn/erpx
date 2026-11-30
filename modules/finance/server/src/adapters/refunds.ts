@@ -31,8 +31,8 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit,nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
@@ -93,7 +93,7 @@ function refundService(provided?:SqlDatabase,presentation?:{historyOnly:boolean;
             const { actor, key, input, id, paymentId, journal: journalPlan, fxJournal: fxJournalPlan, carrying, cashBase, gain, loss, owner, amount, foreignSource, sourceBase, outgoing, row, bank, now } = facts;
             const write = await db(actor);
             const journal = journals.get(journalPlan.result.id)!, fxJournal = fxJournalPlan ? journals.get(fxJournalPlan.result.id)! : null, snapshot = { statement: stagedMoney! }, attachmentBinding = proofBinding;
-            return executeCommand(write, actor, key, 'finance.refund.confirm', input, id, input.expectedVersion + 1, { id, status: 'confirmed', version: input.expectedVersion + 1, paymentId, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, baseCarryingMinor: carrying, cashBaseMinor: cashBase, realizedFxMinor: gain - loss, bankTransactionId: input.bankTransactionId }, [
+            return nativeFinanceCommandCommit(write, actor, key, 'finance.refund.confirm', input, id, input.expectedVersion + 1, { id, status: 'confirmed', version: input.expectedVersion + 1, paymentId, journalId: journal.result.id, fxJournalId: fxJournal?.result.id ?? null, baseCarryingMinor: carrying, cashBaseMinor: cashBase, realizedFxMinor: gain - loss, bankTransactionId: input.bankTransactionId }, [
                 ...(attachmentBinding?.guards ?? []),
                 write.prepare('SELECT id FROM finance_refund_obligations WHERE id=? AND company_id=? FOR UPDATE').bind(owner.id, actor.companyId),
                 assertion(write, key, 'instruction', "EXISTS(SELECT 1 FROM finance_refund_instructions WHERE id=? AND company_id=? AND version=? AND status IN ('exported','unknown'))", [id, actor.companyId, input.expectedVersion]),

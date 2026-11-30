@@ -16,8 +16,8 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-config";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { captureJobAuthority, requireJobAuthority } from "@erpx/identity-access-server/public/iam-jobs";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -60,7 +60,7 @@ savePolicy:async(facts)=>{const {actor,key,operation,input,version,delegate,now}
     ...productionFeatureGuard(db, key, actor.companyId, "finance"),
     assertion(db, key, "finance-ai-policy-version", "COALESCE((SELECT version FROM finance_ai_policies WHERE company_id=?),0)=?", [actor.companyId, input.expectedVersion]),
   ]);},
-reuseProposal:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,provider}=facts;return executeCommand(db, actor, key, operation, input, input.sourceId, snapshot.version, { id: old.id, state: old.state }, [policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider)]);},
+reuseProposal:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,provider}=facts;return nativeFinanceCommandCommit(db, actor, key, operation, input, input.sourceId, snapshot.version, { id: old.id, state: old.state }, [policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider)]);},
 reserve:async(facts)=>{const {actor,key,operation,input,snapshot,old,policy,provider,now,month,businessDate,id,usageId,queuedActor}=facts;
   const usage=[usageId, id, actor.companyId, actor.userId, month, businessDate, now + 15 * 60000, now];
   const event=[crypto.randomUUID(), actor.companyId, id, old ? "retry" : "prepare", actor.userId, key, JSON.stringify({ sourceHash: snapshot.hash, sourceVersion: snapshot.version, policyVersion: policy.version, provider: provider, usageId }), now];

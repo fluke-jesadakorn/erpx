@@ -258,6 +258,39 @@ export async function nativeFinanceCommand(
 
 const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 
+/**
+ * Native ledger-only commit for Finance commands whose business writes are
+ * already owner-native. Replay, guards and the caller-level effects stay in the
+ * same order; the receipt/audit/outbox rows still execute in Rust under the
+ * caller Idempotency-Key. The fixed values only satisfy the admitted receipt
+ * statement; the ledger identity comes from the envelope.
+ */
+export async function nativeFinanceCommandCommit<Result extends Record<string, unknown>>(
+  database: SqlDatabase,
+  actor: WorkContext,
+  key: string,
+  operation: string,
+  input: unknown,
+  recordId: string,
+  version: number,
+  result: Result,
+  effects: SqlStatement[] = [],
+): Promise<Result> {
+  return nativeFinanceCommit(
+    database,
+    actor,
+    key,
+    operation,
+    input,
+    recordId,
+    version,
+    result,
+    'finance_command_receipt',
+    [operation, recordId, String(version), actor.userId, String(Date.now()), 'command', 'receipt', key],
+    effects,
+  );
+}
+
 /** Byte-identical to the workflow command application's replay fingerprint. */
 async function commandFingerprint(actor: WorkContext, operation: string, recordId: string, input: unknown) {
   return sha256(JSON.stringify({

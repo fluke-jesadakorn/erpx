@@ -107,6 +107,10 @@ pub fn statement_sql(kind: &str, value_count: usize) -> Option<String> {
 
 fn static_sql(kind: &str) -> Option<&'static str> {
     match kind {
+        // Ledger-only owner command: the business writes at the call site are
+        // already native owner writes; this admitted statement consumes the
+        // caller receipt values and the adapter writes the command ledger.
+        "finance_command_receipt" => Some("SELECT 1 WHERE ?||?||?||?||?||?||?||?<>''"),
         "finance_stmt_1" => Some("INSERT INTO finance_charts(id,company_id,name,base_currency,accounting_basis,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)"),
         "finance_stmt_2" => Some("INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,parent_id,currency,is_control,control_kind,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"),
         "finance_stmt_3" => Some("UPDATE finance_accounts SET status=?,version=version+1,updated_at=? WHERE id=? AND chart_id=? AND company_id=? AND version=?"),
