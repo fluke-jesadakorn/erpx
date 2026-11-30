@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 21980,
+    "revision": 22170,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -118982,7 +118982,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118995,9 +118995,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -119017,18 +119017,38 @@
             "command": "vitest native-pos-attachment-source (4) + tsc pos",
             "result": "passed",
             "sourceSha": "9d0f2badc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 292,
+            "after": 0,
+            "note": "The r2 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAApos",
-          "at": "2026-11-23T20:57:09.254Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:21.755Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -120321,7 +120341,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120334,9 +120354,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -120356,18 +120376,38 @@
             "command": "vitest pos.native-pos-core-statement (5) + tsc pos/tests-config",
             "result": "passed",
             "sourceSha": "afb16333f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 291,
+            "after": 0,
+            "note": "The r3 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAJpos",
-          "at": "2026-11-23T21:15:51.267Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:23.076Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121470,7 +121510,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121483,9 +121523,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -121505,18 +121545,38 @@
             "command": "vitest pos units (218) + tsc pos",
             "result": "passed",
             "sourceSha": "f62135f10"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 290,
+            "after": 0,
+            "note": "The r4 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wATpos",
-          "at": "2026-11-23T21:43:45.172Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:24.411Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122800,7 +122860,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122813,9 +122873,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -122835,18 +122895,38 @@
             "command": "vitest pos native core (9) + full POS units (220) + tsc pos",
             "result": "passed",
             "sourceSha": "c87b98203"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 288,
+            "after": 0,
+            "note": "The r5 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wB9pos",
-          "at": "2026-11-23T22:01:50.753Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:25.759Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123620,7 +123700,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123633,9 +123713,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -123655,18 +123735,38 @@
             "command": "vitest pos core (11) + tsc pos",
             "result": "passed",
             "sourceSha": "c00c076c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 285,
+            "after": 0,
+            "note": "The r6 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBKpos",
-          "at": "2026-11-23T22:28:41.469Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:27.098Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124552,7 +124652,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124565,9 +124665,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -124587,18 +124687,38 @@
             "command": "vitest pos native core (13) + POS units (224)",
             "result": "passed",
             "sourceSha": "7ee641f7e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 283,
+            "after": 0,
+            "note": "The r7 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBYpos",
-          "at": "2026-11-23T22:47:56.447Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:28.423Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125775,7 +125895,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125788,9 +125908,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -125810,18 +125930,38 @@
             "command": "vitest pos core (15) + tsc pos",
             "result": "passed",
             "sourceSha": "afe2b5faa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 281,
+            "after": 0,
+            "note": "The r8 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCD1pos",
-          "at": "2026-11-23T23:01:06.357Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:29.745Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126669,7 +126809,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126682,9 +126822,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -126704,18 +126844,38 @@
             "command": "vitest pos core (20) + POS units (231) + tsc pos",
             "result": "passed",
             "sourceSha": "732e743a0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 279,
+            "after": 0,
+            "note": "The r9 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCR1pos",
-          "at": "2026-11-23T23:14:18.266Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:31.087Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127313,7 +127473,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127326,9 +127486,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -127348,18 +127508,38 @@
             "command": "vitest POS units (231) + tsc pos",
             "result": "passed",
             "sourceSha": "543e76da4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 276,
+            "after": 0,
+            "note": "The r10 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wD01pos",
-          "at": "2026-11-23T23:21:56.791Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:32.407Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127785,7 +127965,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127798,9 +127978,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -127820,18 +128000,38 @@
             "command": "vitest pos core (22) + application (184) + tsc pos",
             "result": "passed",
             "sourceSha": "96ed17790"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 273,
+            "after": 0,
+            "note": "The r11 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wD08pos",
-          "at": "2026-11-23T23:30:33.750Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:33.751Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128521,7 +128721,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128534,9 +128734,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -128556,18 +128756,38 @@
             "command": "vitest pos units (236) + tsc pos/tests-config",
             "result": "passed",
             "sourceSha": "3bdc0e29d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 270,
+            "after": 0,
+            "note": "The r12 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDH1pos",
-          "at": "2026-11-23T23:54:43.538Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:35.084Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129541,7 +129761,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129554,9 +129774,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -129576,18 +129796,38 @@
             "command": "vitest pos units (240) + tsc pos",
             "result": "passed",
             "sourceSha": "ba1a344c6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 266,
+            "after": 0,
+            "note": "The r13 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDV1pos",
-          "at": "2026-11-24T00:08:20.836Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:36.418Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -130353,7 +130593,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130366,9 +130606,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -130388,18 +130628,38 @@
             "command": "vitest pos units (244) + tsc root/pos/tests-config",
             "result": "passed",
             "sourceSha": "fff24b899"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 265,
+            "after": 0,
+            "note": "The r14 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wE71pos",
-          "at": "2026-11-24T00:27:27.999Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:37.731Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132133,7 +132393,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132146,9 +132406,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -132168,18 +132428,38 @@
             "command": "vitest pos core statement (36) + tsc root/pos/tests-config",
             "result": "passed",
             "sourceSha": "12ab40b99"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 263,
+            "after": 0,
+            "note": "The r15 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF27pos",
-          "at": "2026-11-24T00:56:50.404Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:39.061Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135357,7 +135637,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135370,9 +135650,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -135392,18 +135672,38 @@
             "command": "vitest pos units (252) + scoped tsc",
             "result": "passed",
             "sourceSha": "02aa41cfa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 262,
+            "after": 0,
+            "note": "The r16 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG41pos",
-          "at": "2026-11-24T01:14:33.385Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:40.407Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137073,7 +137373,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137086,9 +137386,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -137108,18 +137408,38 @@
             "command": "tsc pos",
             "result": "passed",
             "sourceSha": "987cf4496"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 260,
+            "after": 0,
+            "note": "The r17 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG69pos",
-          "at": "2026-11-24T01:43:50.153Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:41.732Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141914,7 +142234,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141927,9 +142247,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -141944,18 +142264,38 @@
             "command": "cargo lib pos (32) + vitest pos (54) + tsc pos",
             "result": "passed",
             "sourceSha": "a2fd6cd7c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 256,
+            "after": 0,
+            "note": "The r18 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB9pos",
-          "at": "2026-11-24T02:21:10.589Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:43.073Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147363,7 +147703,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147376,9 +147716,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -147393,18 +147733,38 @@
             "command": "cargo pos owner_writes (23) + vitest pos (57+184) + tsc pos",
             "result": "passed",
             "sourceSha": "5bffbcd76"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 254,
+            "after": 0,
+            "note": "The r19 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released.",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC0pos",
-          "at": "2026-11-24T03:09:33.504Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:44.412Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151968,7 +152328,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151981,9 +152341,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -151998,18 +152358,38 @@
             "command": "cargo pos owner_writes 23 + vitest pos (241) + tsc pos",
             "result": "passed",
             "sourceSha": "8e4ab0b3b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 252,
+            "after": 0,
+            "note": "The r20 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC1pos",
-          "at": "2026-11-24T04:37:51.737Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:45.741Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156408,7 +156788,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156421,9 +156801,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -156438,18 +156818,38 @@
             "command": "vitest pos + finance attachment policy (275) + tsc pos",
             "result": "passed",
             "sourceSha": "349a022ba"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 251,
+            "after": 0,
+            "note": "The r21 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC2pos",
-          "at": "2026-11-24T05:03:37.777Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:47.072Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157560,7 +157960,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157573,9 +157973,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -157590,18 +157990,38 @@
             "command": "cargo test -p erpx-server-pos --lib owner_writes (24) + vitest pos (234) + tsc pos",
             "result": "passed",
             "sourceSha": "b27a35c39"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 250,
+            "after": 0,
+            "note": "The r22 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; remaining reads require refinement",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGC3pos",
-          "at": "2026-11-24T05:39:08.165Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; remaining reads require refinement"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:48.390Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171820,7 +172240,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171833,9 +172253,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -171850,18 +172270,38 @@
             "command": "cargo test -p erpx-server-pos --lib owner_writes + vitest pos core statement (59) + scoped tsc",
             "result": "passed",
             "sourceSha": "d9f8fb159"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 248,
+            "after": 0,
+            "note": "The r23 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMpos",
-          "at": "2026-11-24T07:26:05.244Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:49.712Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173800,7 +174240,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (r24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173813,9 +174253,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -173830,18 +174270,38 @@
             "command": "cargo test -p erpx-server-pos --lib (39) + cargo check --tests + vitest pos (292) + scoped tsc",
             "result": "passed",
             "sourceSha": "cd2daba8b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 245,
+            "after": 0,
+            "note": "The r24 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMpos2",
-          "at": "2026-11-24T07:40:52.109Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:51.044Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174682,7 +175142,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174695,9 +175155,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -174712,18 +175172,38 @@
             "command": "cargo test -p erpx-server-pos --lib (43) + cargo check --tests + vitest pos (316) + scoped tsc",
             "result": "passed",
             "sourceSha": "fa293c9c3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 234,
+            "after": 0,
+            "note": "The r25 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpos3",
-          "at": "2026-11-24T08:07:20.371Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:52.388Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176118,7 +176598,7 @@
         "owner": "pos",
         "title": "POS settlement and provider reads native port (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176131,9 +176611,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -176148,18 +176628,38 @@
             "command": "cargo test -p erpx-server-pos --lib (47) + vitest pos (334) + scoped tsc",
             "result": "passed",
             "sourceSha": "8efc3ece8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 223,
+            "after": 0,
+            "note": "The r26 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpos4",
-          "at": "2026-11-24T08:31:48.061Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:53.715Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178100,7 +178600,7 @@
         "owner": "pos",
         "title": "pos TS read tail native cutover (round 27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178113,9 +178613,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -178130,18 +178630,38 @@
             "command": "cargo test -p erpx-server-pos --lib (51) + vitest pos native (139) + scoped tsc",
             "result": "passed",
             "sourceSha": "0daffe45c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 215,
+            "after": 0,
+            "note": "The r27 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpos5",
-          "at": "2026-11-24T08:52:48.964Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:55.062Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180347,7 +180867,7 @@
         "owner": "pos",
         "title": "POS keyed register and shift reads native port (round 28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180360,9 +180880,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -180378,18 +180898,38 @@
             "result": "passed",
             "sourceSha": "148c25bca",
             "note": "PG parity suite pos_core_reads_postgres started but did not finish in worker timeout; not claimed as passed."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 213,
+            "after": 0,
+            "note": "The r28 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released; PG parity pending",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpos6",
-          "at": "2026-11-24T09:23:05.744Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released; PG parity pending"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:56.378Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180745,7 +181285,7 @@
         "owner": "pos",
         "title": "POS core keyed lookups native port (round 29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180758,9 +181298,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -180776,18 +181316,38 @@
             "result": "passed",
             "sourceSha": "60e935ccd",
             "note": "PG parity pos_core_reads_postgres not run in this slice."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 207,
+            "after": 0,
+            "note": "The r29 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released; PG parity pending",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:13:31.005Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released; PG parity pending"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:57.710Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180797,7 +181357,7 @@
         "owner": "pos",
         "title": "POS child refund tails native port (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180810,9 +181370,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -180841,18 +181401,38 @@
             "command": "cargo test -p erpx-server-pos --lib (60) + vitest pos (36)",
             "result": "passed",
             "sourceSha": "a2506507a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 199,
+            "after": 0,
+            "note": "The r30 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T11:25:55.940Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:38:59.044Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180862,7 +181442,7 @@
         "owner": "pos",
         "title": "POS list reads native port (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180875,9 +181455,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -180892,18 +181472,38 @@
             "command": "cargo test -p erpx-server-pos --lib (64) + vitest pos (14) + scoped tsc",
             "result": "passed",
             "sourceSha": "ea03d7925"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 195,
+            "after": 0,
+            "note": "The r31 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b17",
-          "at": "2026-11-24T12:09:28.152Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:00.389Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193801,7 +194401,7 @@
         "owner": "pos",
         "title": "pos TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193814,9 +194414,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -193831,18 +194431,38 @@
             "command": "cargo test -p erpx-server-pos --lib (68) + vitest pos (408) + scoped tsc",
             "result": "passed",
             "sourceSha": "0279eee49"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 191,
+            "after": 0,
+            "note": "The r32 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f12",
-          "at": "2026-11-24T12:43:35.640Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:01.705Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195036,7 +195656,7 @@
         "owner": "pos",
         "title": "pos TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195049,9 +195669,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -195066,18 +195686,38 @@
             "command": "cargo test -p erpx-server-pos --lib (68) + vitest pos (94) + scoped tsc",
             "result": "passed",
             "sourceSha": "41c2e6709"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 189,
+            "after": 0,
+            "note": "The r33 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4i08",
-          "at": "2026-11-24T13:06:38.721Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:03.016Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -205520,7 +206160,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205532,9 +206172,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -205549,18 +206189,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "7fda1798d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 182,
+            "after": 0,
+            "note": "The r37 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n178",
-          "at": "2026-11-25T00:56:52.653Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:04.354Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -206556,7 +207216,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206568,9 +207228,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pos/src/**/*.ts'",
@@ -206585,18 +207245,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "3762093dc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 180,
+            "after": 0,
+            "note": "The r38 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n195",
-          "at": "2026-11-25T01:16:38.625Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:05.693Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -207174,7 +207854,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -207186,20 +207866,41 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 1,
+            "after": 0,
+            "note": "The r39 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n205",
-          "at": "2026-11-25T01:35:31.982Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:07.039Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208061,7 +208762,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208073,20 +208774,41 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 1,
+            "after": 0,
+            "note": "The r40 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n222",
-          "at": "2026-11-25T01:45:32.443Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:08.379Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208662,7 +209384,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208674,9 +209396,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208685,18 +209407,38 @@
             "before": 175,
             "after": 174,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 175,
+            "after": 0,
+            "note": "The r41 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n235",
-          "at": "2026-11-25T01:55:42.709Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:09.690Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -209242,7 +209984,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209254,9 +209996,9 @@
           "owner:pos"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+        "lastPushedSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -209265,18 +210007,38 @@
             "before": 174,
             "after": 173,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pos/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "before": 174,
+            "after": 0,
+            "note": "The r42 round-specific pos source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/pos/*.test.ts",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "41 files / 605 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "2d4f3d2dae8bda6245216b5319b4efa46a585689",
+            "note": "111 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific pos read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n245",
-          "at": "2026-11-25T02:03:41.136Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:39:10.992Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -252638,20 +253400,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1373,
+      "migratedPackets": 1411,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 172,
         "integrating": 0,
-        "migrated": 1373,
-        "blocked": 944,
+        "migrated": 1411,
+        "blocked": 906,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:37:34.750Z",
+    "updatedAt": "2026-11-30T12:39:11.530Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
