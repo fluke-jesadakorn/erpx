@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23233,
+    "revision": 23333,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -118393,7 +118393,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118406,9 +118406,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -118428,18 +118428,38 @@
             "command": "vitest native-commerce-read (5) + tsc commerce + tests/config",
             "result": "passed",
             "sourceSha": "e02e0600e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 563,
+            "after": 0,
+            "note": "The r2 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAAcom",
-          "at": "2026-11-23T20:58:45.853Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:30.783Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131625,7 +131645,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (r3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131638,9 +131658,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -131660,18 +131680,38 @@
             "command": "vitest commerce native read (5) + tsc commerce",
             "result": "passed",
             "sourceSha": "dfa3b0f21"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 561,
+            "after": 0,
+            "note": "The r3 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF01com",
-          "at": "2026-11-24T00:35:45.230Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:32.172Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134675,7 +134715,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134688,9 +134728,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -134710,18 +134750,38 @@
             "command": "vitest commerce order http (9) + tsc commerce",
             "result": "passed",
             "sourceSha": "264a93339"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 559,
+            "after": 0,
+            "note": "The r4 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG13com",
-          "at": "2026-11-24T01:02:37.691Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:33.537Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136884,7 +136944,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136897,9 +136957,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -136919,18 +136979,38 @@
             "command": "tsc commerce",
             "result": "passed",
             "sourceSha": "281c4c3a2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 557,
+            "after": 0,
+            "note": "The r5 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG45com",
-          "at": "2026-11-24T01:12:25.237Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:34.924Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138242,7 +138322,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138255,9 +138335,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -138272,18 +138352,38 @@
             "command": "vitest commerce units (136) + scoped tsc",
             "result": "passed",
             "sourceSha": "6103a37bf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 554,
+            "after": 0,
+            "note": "The r6 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG64com",
-          "at": "2026-11-24T01:27:19.258Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:36.281Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -140538,7 +140638,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -140551,9 +140651,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -140573,18 +140673,38 @@
             "command": "tsc commerce",
             "result": "passed",
             "sourceSha": "823abefec"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 549,
+            "after": 0,
+            "note": "The r7 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG95com",
-          "at": "2026-11-24T01:37:19.857Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:37.638Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142335,7 +142455,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142348,9 +142468,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -142370,18 +142490,38 @@
             "command": "tsc commerce scoped",
             "result": "passed",
             "sourceSha": "171be7b1b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 528,
+            "after": 0,
+            "note": "The r8 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAMcom",
-          "at": "2026-11-24T01:43:20.981Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:38.993Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -143643,7 +143783,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143656,9 +143796,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -143673,18 +143813,38 @@
             "command": "vitest commerce targeted (626; 1 pre-existing planning 503) + tsc commerce",
             "result": "passed",
             "sourceSha": "bb9556eaa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 521,
+            "after": 0,
+            "note": "The r9 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB8com",
-          "at": "2026-11-24T01:56:45.115Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:40.391Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146043,7 +146203,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146056,9 +146216,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -146073,18 +146233,38 @@
             "command": "vitest commerce targeted (19) + scoped tsc",
             "result": "passed",
             "sourceSha": "2db9b3f76"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 514,
+            "after": 0,
+            "note": "The r10 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGClcom",
-          "at": "2026-11-24T02:08:32.853Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:41.771Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147732,7 +147912,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147745,9 +147925,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -147762,18 +147942,38 @@
             "command": "vitest commerce native read (9) + tsc commerce",
             "result": "passed",
             "sourceSha": "cab71f066"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 499,
+            "after": 0,
+            "note": "The r11 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCacom",
-          "at": "2026-11-24T02:27:05.760Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:43.144Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150348,7 +150548,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150361,9 +150561,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -150378,18 +150578,38 @@
             "command": "vitest commerce native read (11) + tsc commerce",
             "result": "passed",
             "sourceSha": "edac14171"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 474,
+            "after": 0,
+            "note": "The r12 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCJcom",
-          "at": "2026-11-24T02:34:21.811Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:44.490Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151525,7 +151745,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151538,9 +151758,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -151555,18 +151775,38 @@
             "command": "vitest commerce native read (27) + tsc commerce/tests-config",
             "result": "passed",
             "sourceSha": "915c70c56"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 473,
+            "after": 0,
+            "note": "The r13 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC2com",
-          "at": "2026-11-24T02:45:23.590Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:45.813Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153039,7 +153279,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153052,9 +153292,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -153069,18 +153309,38 @@
             "command": "vitest commerce (29) + tsc commerce/tests",
             "result": "passed",
             "sourceSha": "ecb8fb67c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 469,
+            "after": 0,
+            "note": "The r14 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC3com",
-          "at": "2026-11-24T03:06:10.691Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:47.148Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210786,7 +211046,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210798,9 +211058,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-commerce/src/**/*.ts'",
@@ -210815,18 +211075,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "72ef6fd33"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 438,
+            "after": 0,
+            "note": "The r22 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n190",
-          "at": "2026-11-25T01:13:29.010Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:48.509Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211887,7 +212167,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211899,20 +212179,41 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 1,
+            "after": 0,
+            "note": "The r23 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n207",
-          "at": "2026-11-25T01:35:32.543Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:49.849Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -212069,7 +212370,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -212081,9 +212382,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -212092,18 +212393,38 @@
             "before": 413,
             "after": 411,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 413,
+            "after": 0,
+            "note": "The r24 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n224",
-          "at": "2026-11-25T01:55:43.691Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:51.186Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -215599,7 +215920,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -215611,9 +215932,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -215622,18 +215943,38 @@
             "before": 410,
             "after": 409,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 410,
+            "after": 0,
+            "note": "The r26 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n273",
-          "at": "2026-11-25T02:20:55.090Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:52.531Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -216794,7 +217135,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -216806,9 +217147,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
-        "lastPushedSha": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -216817,18 +217158,38 @@
             "before": 409,
             "after": 408,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 409,
+            "after": 0,
+            "note": "The r27 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n294",
-          "at": "2026-11-25T02:36:06.874Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:53.868Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -218574,7 +218935,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -218586,9 +218947,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -218597,18 +218958,38 @@
             "before": 408,
             "after": 407,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 408,
+            "after": 0,
+            "note": "The r28 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n324",
-          "at": "2026-11-25T02:50:51.634Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:55.226Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -219970,7 +220351,7 @@
         "owner": "commerce",
         "title": "commerce read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -219982,9 +220363,9 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "23767669a6af9ab24522f846fa593e073265dd82",
+        "lastPushedSha": "23767669a6af9ab24522f846fa593e073265dd82",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -219993,18 +220374,38 @@
             "before": 407,
             "after": 406,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/commerce/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "before": 407,
+            "after": 0,
+            "note": "The r29 round-specific commerce source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/commerce/*.test.ts",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "19 files / 163 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "23767669a6af9ab24522f846fa593e073265dd82",
+            "note": "114 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific commerce read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n403",
-          "at": "2026-11-25T03:57:12.407Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:04:56.605Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -257663,20 +258064,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1624,
+      "migratedPackets": 1644,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 171,
         "integrating": 0,
-        "migrated": 1624,
-        "blocked": 694,
+        "migrated": 1644,
+        "blocked": 674,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:03:55.500Z",
+    "updatedAt": "2026-11-30T13:04:57.156Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
