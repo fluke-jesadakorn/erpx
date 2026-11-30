@@ -40,7 +40,7 @@ describe('Records search/count detail generator retirement', () => {
     expect(records).not.toContain('recordContextDetailSql');
     expect(records).not.toContain('referenceEdgesSql');
     expect(records).not.toMatch(/SELECT /);
-    expect(records).toContain('readAddReferenceCount() { throw new NativeApiError(503');
+    expect(records).not.toContain('readAddReferenceCount');
     expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(5);
     expect(records).toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
   });

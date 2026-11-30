@@ -72,7 +72,7 @@ describe('Records read-tail r27 search references head', () => {
     expect(records).not.toContain('referenceEdgesSql');
     expect(records).not.toMatch(/SELECT /);
     expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(5);
-    expect(records).toContain('readAddReferenceCount() { throw new NativeApiError(503');
+    expect(records).not.toContain('readAddReferenceCount');
     expect(records).toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
     expect(records).toContain("(module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12`)}");
     expect(records).toContain("module_id IN (${placeholders}) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?)");
@@ -82,7 +82,7 @@ describe('Records read-tail r27 search references head', () => {
   });
 
   test('r11-r25 families, cross-owner ports and all Records source locks stay independent', () => {
-    expect(records).toContain('const recordVersionExistsSql ='); // r11
+    expect(records).not.toContain('const recordVersionExistsSql ='); // r11
     expect(records).toContain('const recordRowSelectSql ='); // r12
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired

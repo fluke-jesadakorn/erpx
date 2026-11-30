@@ -58,7 +58,7 @@ describe('Records read-tail r21 employeeRequestColumnsSql family', () => {
 
   test('r11-r20 families and all Records source locks stay independent', () => {
     const records = readFileSync(resolve(srcRoot, 'adapters/records.ts'), 'utf8');
-    expect(records).toContain('const recordVersionExistsSql ='); // r11
+    expect(records).not.toContain('const recordVersionExistsSql ='); // r11
     expect(records).toContain('const recordRowSelectSql ='); // r12
     expect(records).not.toContain('const referenceEdgesSql ='); // r14 retired
     expect(records).not.toContain('const recordContextDetailSql ='); // r15 retired

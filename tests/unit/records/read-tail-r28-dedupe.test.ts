@@ -67,9 +67,9 @@ describe('Records read-tail r28 reference-edge shapes after generator retirement
     expect(records).not.toContain('recordContextDetailSql');
     expect(records).not.toContain('referenceEdgesSql');
     expect(records).not.toMatch(/SELECT /);
-    expect(records).toContain('readAddReferenceCount() { throw new NativeApiError(503');
+    expect(records).not.toContain('readAddReferenceCount');
     // r11-r12 heads and cross-owner ports stay pinned.
-    expect(records).toContain('const recordVersionExistsSql ='); // r11
+    expect(records).not.toContain('const recordVersionExistsSql ='); // r11
     expect(records).toContain('const recordRowSelectSql ='); // r12
     expect(records).toContain("import {withExpenseWorkspaceRecordRead} from '@erpx/people-payroll-server/public/record-purchases';");
     expect(records).toContain('financeWorkspaceSearchScope} from "@erpx/finance-server/public/document-purchases"');
