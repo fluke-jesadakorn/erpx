@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17185,
+    "revision": 17480,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -118745,7 +118745,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118758,9 +118758,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -118785,18 +118785,38 @@
             "command": "tsc tests/config after mock tuple cast",
             "result": "passed",
             "sourceSha": "5fbfe2b83"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 207,
+            "after": 0,
+            "note": "The r2 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAAope",
-          "at": "2026-11-23T20:51:22.492Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:16.952Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -119680,7 +119700,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119693,9 +119713,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -119715,18 +119735,38 @@
             "command": "vitest operations.services (76) + tsc root and tests/config",
             "result": "passed",
             "sourceSha": "6c9e7fabb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 206,
+            "after": 0,
+            "note": "The r3 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAFope",
-          "at": "2026-11-23T21:04:31.336Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:18.254Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -120265,7 +120305,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120278,9 +120318,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -120300,18 +120340,38 @@
             "command": "vitest operations-services (77) + tsc/eslint operations",
             "result": "passed",
             "sourceSha": "cf8521655"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 205,
+            "after": 0,
+            "note": "The r4 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAMope",
-          "at": "2026-11-23T21:33:35.172Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:19.541Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121615,7 +121675,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121630,9 +121690,9 @@
           "owner:files"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -121652,18 +121712,38 @@
             "command": "vitest operations services (80) + transport (11) + tsc both",
             "result": "passed",
             "sourceSha": "4cfc18b04"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 204,
+            "after": 0,
+            "note": "The r5 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wB2ope",
-          "at": "2026-11-23T21:56:53.718Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:20.821Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122686,7 +122766,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122699,9 +122779,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -122721,18 +122801,38 @@
             "command": "vitest operations units (79) + tsc root/tests-config",
             "result": "passed",
             "sourceSha": "7f90eafb0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 203,
+            "after": 0,
+            "note": "The r6 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBI1ope",
-          "at": "2026-11-23T22:19:58.989Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:22.110Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123204,7 +123304,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123217,9 +123317,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -123239,18 +123339,38 @@
             "command": "vitest operations services (64) + tsc operations",
             "result": "passed",
             "sourceSha": "3dda1f2b6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 201,
+            "after": 0,
+            "note": "The r7 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBR1ope",
-          "at": "2026-11-23T22:35:19.980Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:23.407Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124240,7 +124360,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124253,9 +124373,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -124275,18 +124395,38 @@
             "command": "vitest operations services/transport (75) + tsc operations",
             "result": "passed",
             "sourceSha": "dfc2cb714"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 200,
+            "after": 0,
+            "note": "The r8 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wC06ope",
-          "at": "2026-11-23T22:51:42.716Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:24.723Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124836,7 +124976,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124849,9 +124989,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -124871,18 +125011,38 @@
             "command": "tsc server-operations",
             "result": "passed",
             "sourceSha": "cf34e02cd"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 197,
+            "after": 0,
+            "note": "The r9 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wCH1ope",
-          "at": "2026-11-23T22:57:40.903Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:26.007Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125534,7 +125694,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125547,9 +125707,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -125569,18 +125729,38 @@
             "command": "tsc operations",
             "result": "passed",
             "sourceSha": "6516f216f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 195,
+            "after": 0,
+            "note": "The r11 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Attachment witness cut 59->58; source fix verified; sales WIP out of path",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-operations",
-          "at": "2026-11-25T18:25:33.654Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Attachment witness cut 59->58; source fix verified; sales WIP out of path"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:27.290Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125814,7 +125994,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125827,9 +126007,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -125849,18 +126029,38 @@
             "command": "tsc operations/projects",
             "result": "passed",
             "sourceSha": "66314914a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 194,
+            "after": 0,
+            "note": "The r12 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCZ1ope",
-          "at": "2026-11-23T23:17:23.207Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:28.584Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126038,7 +126238,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126051,9 +126251,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -126073,18 +126273,38 @@
             "command": "tsc operations",
             "result": "passed",
             "sourceSha": "f230fb013"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 191,
+            "after": 0,
+            "note": "The r13 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wD04ope",
-          "at": "2026-11-23T23:25:32.425Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:29.869Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126654,7 +126874,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126667,9 +126887,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -126689,18 +126909,38 @@
             "command": "vitest operations services/transport (97) + tsc operations",
             "result": "passed",
             "sourceSha": "38a97a155"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 190,
+            "after": 0,
+            "note": "The r14 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDD1ope",
-          "at": "2026-11-23T23:38:18.461Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:31.154Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127214,7 +127454,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127227,9 +127467,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -127249,18 +127489,38 @@
             "command": "vitest operations services (88) + transport (11) + tsc operations",
             "result": "passed",
             "sourceSha": "335ccb173"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 188,
+            "after": 0,
+            "note": "The r15 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDM1ope",
-          "at": "2026-11-23T23:53:37.240Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:32.443Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127662,7 +127922,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127675,9 +127935,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -127697,18 +127957,38 @@
             "command": "vitest operations services/transport (101) + tsc operations/tests-config",
             "result": "passed",
             "sourceSha": "c2e9126bf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 187,
+            "after": 0,
+            "note": "The r16 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDU1ope",
-          "at": "2026-11-24T00:07:22.564Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:33.727Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128334,7 +128614,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128347,9 +128627,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -128369,18 +128649,38 @@
             "command": "vitest operations units (106) + tsc operations",
             "result": "passed",
             "sourceSha": "96d0fce27"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 184,
+            "after": 0,
+            "note": "The r17 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wE61ope",
-          "at": "2026-11-24T00:19:20.415Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:35.008Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129006,7 +129306,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129019,9 +129319,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -129041,18 +129341,38 @@
             "command": "vitest operations transport (16) + services (90) + tsc operations",
             "result": "passed",
             "sourceSha": "8f46c5cd2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 182,
+            "after": 0,
+            "note": "The r18 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF13ope",
-          "at": "2026-11-24T00:26:44.190Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:36.293Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129734,7 +130054,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129747,9 +130067,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -129769,18 +130089,38 @@
             "command": "vitest operations transport (18)",
             "result": "passed",
             "sourceSha": "c06b5ec88"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 181,
+            "after": 0,
+            "note": "The r19 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF26ope",
-          "at": "2026-11-24T00:55:38.831Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:37.596Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132338,7 +132678,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132351,9 +132691,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -132373,18 +132713,38 @@
             "command": "tsc operations + eslint + catalogue",
             "result": "passed",
             "sourceSha": "243106c67"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 179,
+            "after": 0,
+            "note": "The r20 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG40ope",
-          "at": "2026-11-24T01:15:13.289Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:38.894Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133962,7 +134322,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133975,9 +134335,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -133997,18 +134357,38 @@
             "command": "byte-identical reconstruction (4/4)",
             "result": "passed",
             "sourceSha": "8b887850a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 178,
+            "after": 0,
+            "note": "The r21 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG71ope",
-          "at": "2026-11-24T01:23:37.551Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:40.208Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134959,7 +135339,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134972,9 +135352,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -134994,18 +135374,38 @@
             "command": "tsc operations + focused config",
             "result": "passed",
             "sourceSha": "7622e684f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 175,
+            "after": 0,
+            "note": "The r22 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG89ope",
-          "at": "2026-11-24T01:31:07.081Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:41.505Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135735,7 +136135,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135748,9 +136148,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -135770,18 +136170,38 @@
             "command": "tsc operations",
             "result": "passed",
             "sourceSha": "3ababd863"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 169,
+            "after": 0,
+            "note": "The r23 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGA3ope",
-          "at": "2026-11-24T01:39:22.728Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:42.813Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137120,7 +137540,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (r24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137133,9 +137553,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -137155,18 +137575,38 @@
             "command": "tsc operations focused",
             "result": "passed",
             "sourceSha": "7a959965f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 167,
+            "after": 0,
+            "note": "The r24 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAUope",
-          "at": "2026-11-24T01:47:50.030Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:44.091Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138374,7 +138814,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (r25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138387,9 +138827,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -138404,18 +138844,38 @@
             "command": "vitest operations targeted (123) + tsc operations",
             "result": "passed",
             "sourceSha": "2da4f49dc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 165,
+            "after": 0,
+            "note": "The r25 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBJope",
-          "at": "2026-11-24T01:59:15.871Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:45.384Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139745,7 +140205,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139758,9 +140218,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -139775,18 +140235,38 @@
             "command": "vitest operations targeted (100) + tsc operations",
             "result": "passed",
             "sourceSha": "eb2f4b791"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 161,
+            "after": 0,
+            "note": "The r26 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCqope",
-          "at": "2026-11-24T02:09:39.361Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:46.670Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -140971,7 +141451,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (r27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -140984,9 +141464,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -141001,18 +141481,38 @@
             "command": "vitest operations services (100)",
             "result": "passed",
             "sourceSha": "63bcd4b00"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 156,
+            "after": 0,
+            "note": "The r27 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCcope",
-          "at": "2026-11-24T02:27:04.964Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:47.924Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142996,7 +143496,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (r28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143009,9 +143509,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -143026,18 +143526,38 @@
             "command": "vitest operations services (100) + tsc operations",
             "result": "passed",
             "sourceSha": "3459c71b1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 155,
+            "after": 0,
+            "note": "The r28 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCKope",
-          "at": "2026-11-24T02:32:39.931Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:49.214Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -143811,7 +144331,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143824,9 +144344,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -143841,18 +144361,38 @@
             "command": "vitest operations services (100) + tsc operations",
             "result": "passed",
             "sourceSha": "bb6bf7933"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 154,
+            "after": 0,
+            "note": "The r29 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC1ope",
-          "at": "2026-11-24T02:36:56.293Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:50.508Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144118,7 +144658,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144131,9 +144671,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -144148,18 +144688,38 @@
             "command": "vitest operations services (82) + tsc operations",
             "result": "passed",
             "sourceSha": "adfe1097f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 153,
+            "after": 0,
+            "note": "The r30 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC8ope",
-          "at": "2026-11-24T02:44:42.066Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:51.814Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144934,7 +145494,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144947,9 +145507,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -144964,18 +145524,38 @@
             "command": "vitest operations services (86) + tsc operations",
             "result": "passed",
             "sourceSha": "ecb8fb67c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 150,
+            "after": 0,
+            "note": "The r31 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC9ope",
-          "at": "2026-11-24T03:06:03.360Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:53.089Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145597,7 +146177,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145610,9 +146190,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -145627,18 +146207,38 @@
             "command": "vitest operations services (86) + scoped tsc",
             "result": "passed",
             "sourceSha": "e1b5d18ff"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 145,
+            "after": 0,
+            "note": "The r32 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCAope",
-          "at": "2026-11-24T03:14:44.241Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:54.394Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146204,7 +146804,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 33)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146217,9 +146817,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -146234,18 +146834,38 @@
             "command": "vitest operations (104) + tsc operations",
             "result": "passed",
             "sourceSha": "00f60d5c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 144,
+            "after": 0,
+            "note": "The r33 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCBope",
-          "at": "2026-11-24T03:23:15.434Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:55.684Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146610,7 +147230,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 34)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146623,9 +147243,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -146640,18 +147260,38 @@
             "command": "vitest operations (106) + scoped tsc",
             "result": "passed",
             "sourceSha": "031bfede4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 137,
+            "after": 0,
+            "note": "The r34 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCCope",
-          "at": "2026-11-24T03:32:02.451Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:56.974Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147222,7 +147862,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 35)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147235,9 +147875,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -147252,18 +147892,38 @@
             "command": "vitest operations (131) + tsc operations/tests",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 136,
+            "after": 0,
+            "note": "The r35 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCDope",
-          "at": "2026-11-24T03:47:28.725Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:58.252Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147681,7 +148341,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (r36)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147694,9 +148354,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -147711,18 +148371,38 @@
             "command": "vitest operations (92) + scoped tsc",
             "result": "passed",
             "sourceSha": "a9e30eadf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 131,
+            "after": 0,
+            "note": "The r36 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCFope",
-          "at": "2026-11-24T04:09:23.978Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:09:59.536Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148188,7 +148868,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (r37)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148201,9 +148881,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -148218,18 +148898,38 @@
             "command": "vitest operations services (113) + tsc operations/tests",
             "result": "passed",
             "sourceSha": "d4a3db77b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 127,
+            "after": 0,
+            "note": "The r37 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCDope2",
-          "at": "2026-11-24T04:49:34.906Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:00.836Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149106,7 +149806,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 38)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149119,9 +149819,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -149136,18 +149836,38 @@
             "command": "vitest operations unit (101) + scoped tsc",
             "result": "passed",
             "sourceSha": "1444bbcbe"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 125,
+            "after": 0,
+            "note": "The r38 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCEope2",
-          "at": "2026-11-24T08:35:52.386Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:02.127Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165669,7 +166389,7 @@
         "owner": "operations",
         "title": "operations read tail families (round 39)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165682,9 +166402,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -165699,18 +166419,38 @@
             "command": "vitest operations r39 (126) + scoped tsc + rustc registry (26)",
             "result": "passed",
             "sourceSha": "40a5c3a1a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 117,
+            "after": 0,
+            "note": "The r39 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCEope3",
-          "at": "2026-11-24T08:53:12.162Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:03.426Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168531,7 +169271,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 40)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168544,9 +169284,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -168561,18 +169301,38 @@
             "command": "vitest operations r40 (130) + scoped tsc",
             "result": "passed",
             "sourceSha": "e38ed2513"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 114,
+            "after": 0,
+            "note": "The r40 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCEope4",
-          "at": "2026-11-24T09:08:50.042Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:04.695Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169627,7 +170387,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 41)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169640,9 +170400,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -169657,18 +170417,38 @@
             "command": "vitest operations (134) + scoped tsc",
             "result": "passed",
             "sourceSha": "d42cae219"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 111,
+            "after": 0,
+            "note": "The r41 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCEope5",
-          "at": "2026-11-24T09:22:32.403Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:05.994Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173753,7 +174533,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173766,9 +174546,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -173783,18 +174563,38 @@
             "command": "vitest operations (138) + scoped tsc",
             "result": "passed",
             "sourceSha": "35cd4a717"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 110,
+            "after": 0,
+            "note": "The r42 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCEopf",
-          "at": "2026-11-24T10:30:52.941Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:07.298Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174670,7 +175470,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174683,9 +175483,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -174700,18 +175500,38 @@
             "command": "vitest operations (121) + scoped tsc",
             "result": "passed",
             "sourceSha": "32b8e640e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 109,
+            "after": 0,
+            "note": "The r43 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCEopg",
-          "at": "2026-11-24T10:41:44.950Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:08.620Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -175638,7 +176458,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -175651,9 +176471,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -175668,18 +176488,38 @@
             "command": "vitest operations (169) + scoped tsc",
             "result": "passed",
             "sourceSha": "fc0f4c49c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r44*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 108,
+            "after": 0,
+            "note": "The r44 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a16",
-          "at": "2026-11-24T11:43:20.928Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:09.923Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177137,7 +177977,7 @@
         "owner": "operations",
         "title": "operations TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177150,9 +177990,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -177167,18 +178007,38 @@
             "command": "vitest operations (150) + scoped tsc",
             "result": "passed",
             "sourceSha": "fef735950"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r45*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 107,
+            "after": 0,
+            "note": "The r45 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b15",
-          "at": "2026-11-24T12:02:36.393Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:11.214Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178513,7 +179373,7 @@
         "owner": "operations",
         "title": "operations TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178526,9 +179386,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -178543,18 +179403,38 @@
             "command": "vitest operations (154)",
             "result": "passed",
             "sourceSha": "1786e84e5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r46*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 106,
+            "after": 0,
+            "note": "The r46 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4d10",
-          "at": "2026-11-24T12:25:34.504Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:12.521Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181266,7 +182146,7 @@
         "owner": "operations",
         "title": "operations TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181279,9 +182159,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -181296,18 +182176,38 @@
             "command": "vitest operations (141) + scoped tsc",
             "result": "passed",
             "sourceSha": "aab4017d5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r47*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 105,
+            "after": 0,
+            "note": "The r47 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4m01",
-          "at": "2026-11-24T13:33:13.094Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:13.819Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182732,7 +183632,7 @@
         "owner": "operations",
         "title": "operations TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182744,9 +183644,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -182761,18 +183661,38 @@
             "command": "vitest operations r47/r48 (13) + scoped tsc + byte harness",
             "result": "passed",
             "sourceSha": "941b5948a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r48*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 94,
+            "after": 0,
+            "note": "The r48 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n24",
-          "at": "2026-11-24T14:04:38.994Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:15.155Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184896,7 +185816,7 @@
         "owner": "operations",
         "title": "operations TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184908,9 +185828,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -184925,18 +185845,38 @@
             "command": "vitest operations (18) + scoped tsc",
             "result": "passed",
             "sourceSha": "f2151d75d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r49*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 89,
+            "after": 0,
+            "note": "The r49 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n88",
-          "at": "2026-11-24T16:17:06.884Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:16.458Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186232,7 +187172,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186244,9 +187184,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -186261,18 +187201,38 @@
             "command": "vitest operations (18+5) + scoped tsc + byte oracles",
             "result": "passed",
             "sourceSha": "54cf220f9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r50*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 84,
+            "after": 0,
+            "note": "The r50 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-a",
-          "agentId": "wH4n108",
-          "at": "2026-11-24T17:20:39.905Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:17.761Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187127,7 +188087,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187139,9 +188099,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -187156,18 +188116,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "b5b8c3a77"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r51*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 82,
+            "after": 0,
+            "note": "The r51 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-25T00:16:23.090Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:19.053Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187752,7 +188732,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187764,9 +188744,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -187781,18 +188761,38 @@
             "command": "vitest operations r50/r51 (12) + scoped tsc",
             "result": "passed",
             "sourceSha": "eb4463e93"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r52*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 78,
+            "after": 0,
+            "note": "The r52 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n155",
-          "at": "2026-11-25T00:22:33.848Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:20.344Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189002,7 +190002,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189014,20 +190014,41 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r53*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 1,
+            "after": 0,
+            "note": "The r53 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n180",
-          "at": "2026-11-25T01:08:25.678Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:21.642Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189637,7 +190658,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189649,9 +190670,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
@@ -189666,18 +190687,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "04a05710f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r54*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 72,
+            "after": 0,
+            "note": "The r54 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n193",
-          "at": "2026-11-25T01:16:11.253Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:22.948Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190317,7 +191358,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190329,20 +191370,41 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r55*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 1,
+            "after": 0,
+            "note": "The r55 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n208",
-          "at": "2026-11-25T01:35:32.766Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:24.240Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190939,7 +192001,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190951,9 +192013,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -190962,18 +192024,38 @@
             "before": 68,
             "after": 67,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r56*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 68,
+            "after": 0,
+            "note": "The r56 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n225",
-          "at": "2026-11-25T01:55:43.878Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:25.548Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192012,7 +193094,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192024,9 +193106,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -192035,18 +193117,38 @@
             "before": 67,
             "after": 66,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r57*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 67,
+            "after": 0,
+            "note": "The r57 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n251",
-          "at": "2026-11-25T02:08:21.540Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:26.858Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193024,7 +194126,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193036,9 +194138,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -193047,18 +194149,38 @@
             "before": 66,
             "after": 65,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r58*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 66,
+            "after": 0,
+            "note": "The r58 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n274",
-          "at": "2026-11-25T02:20:53.434Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:28.176Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193939,7 +195061,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193951,9 +195073,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -193962,18 +195084,38 @@
             "before": 65,
             "after": 64,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r59*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 65,
+            "after": 0,
+            "note": "The r59 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n295",
-          "at": "2026-11-25T02:36:09.312Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:29.458Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195259,7 +196401,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195271,9 +196413,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -195282,18 +196424,38 @@
             "before": 64,
             "after": 63,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r60*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 64,
+            "after": 0,
+            "note": "The r60 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n325",
-          "at": "2026-11-25T02:50:51.801Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:30.731Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196711,7 +197873,7 @@
         "owner": "operations",
         "title": "operations read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196723,9 +197885,9 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "implementedCommit": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+        "lastPushedSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -196734,18 +197896,38 @@
             "before": 63,
             "after": 62,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/operations/server/src/adapters/read-tail-r61*'",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "before": 63,
+            "after": 0,
+            "note": "The r61 round-specific Operations source carries no SQL statement at the pushed candidate; retained reads live in the native operations read plan / purchase-boundary files covered by retire.operations.next-read-family-1."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/operations tests/unit/shared.operations",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "308 Operations unit tests pass."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6f781ea292f174de674aa10f73b7c3cc474e947a",
+            "note": "106 Rust tests pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Operations read-tail source carries no SQL at the pushed candidate; remaining owner reads are covered by retire.operations.next-read-family-1.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n413",
-          "at": "2026-11-25T03:57:13.965Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:10:32.025Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Operations round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -233402,20 +234584,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 413,
+      "migratedPackets": 472,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 180,
         "integrating": 0,
-        "migrated": 413,
-        "blocked": 1896,
+        "migrated": 472,
+        "blocked": 1837,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 243,
-    "updatedAt": "2026-11-30T08:08:02.190Z",
+    "updatedAt": "2026-11-30T08:10:32.543Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
