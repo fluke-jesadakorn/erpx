@@ -367,7 +367,7 @@ mod tests {
             "provider": 1000_i64,
             "intervals": [[0, 10], [5, 20], [30, 40]]
         });
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let module = root.join("modules/billing/ui/src/lib/billing-target-pricing.ts");
         let script = r#"const m=await import(process.argv[1]);let data='';for await(const c of process.stdin)data+=c;const x=JSON.parse(data),p=x.price;const out={round:m.roundSatang(10n,4n),window:m.targetServiceWindow('2026-10',x.start),base:m.rateTargetBase(p,'2026-10',x.start),storage:m.rateTargetStorage(p,'2026-10',x.start,BigInt(x.original),BigInt(x.paidSeat)),ai:m.rateTargetAi(p,x.provider),merged:m.unionSeatIntervals(x.intervals),seats:m.rateTargetSeats(p,'2026-10',x.start,[[[1790956800000,1791216000000]]])};const big=(k,v)=>v;process.stdout.write(JSON.stringify(out,(k,v)=>typeof v==='bigint'?'BIG:'+v:v));"#;
         let mut child =

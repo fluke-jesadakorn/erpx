@@ -1760,7 +1760,7 @@ mod tests {
                 }))
                 .collect::<Vec<_>>()
         );
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let module = root.join("modules/billing/server/src/application/target.ts");
         let script = r#"const {calculateTargetBillingPeriod}=await import(process.argv[1]);
 let raw='';for await(const c of process.stdin)raw+=c;
