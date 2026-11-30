@@ -4,6 +4,7 @@
 //! outbox event in that same unit (CQRS command side).
 use crate::application::owner_write::{OwnerWriteCommand, OwnerWritePort};
 use crate::domain::owner_write_registry::{
+    ME_COMMAND_RECEIPT,
     ME_ATTACHMENT_VERSION_STEP, ME_BETA_FEEDBACK_INSERT, ME_BETA_INVITATION_ACCEPT,
     ME_BETA_INVITATION_INSERT, ME_BETA_MEMBERSHIP_DELETE, ME_BETA_MEMBERSHIP_INSERT,
 };
@@ -66,6 +67,111 @@ fn bind_all<'q>(mut query: BoundQuery<'q>, values: &'q [Value]) -> BoundQuery<'q
     query
 }
 
+/// Workflow-compatible ledger for an already-native Manage command. The
+/// business effects were executed as their own native kinds under the same
+/// key; this writes the caller receipt/audit/outbox so TypeScript replay reads
+/// back the exact fingerprint.
+async fn write_command_receipt(
+    connection: &mut PgConnection,
+    command: &OwnerWriteCommand<'_>,
+    key: &str,
+) -> Result<Value, OwnerWriteError> {
+    let text = |index: usize, max: usize| -> Result<&str, OwnerWriteError> {
+        command
+            .values
+            .get(index)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty() && value.len() <= max)
+            .ok_or_else(|| {
+                BusinessError::invalid(
+                    "MANAGE_ERPX_OWNER_WRITE_INVALID",
+                    "Invalid command receipt value.",
+                )
+                .into()
+            })
+    };
+    let operation = text(0, 180)?;
+    let record_id = text(1, 200)?;
+    let request_hash = text(2, 64)?;
+    if request_hash.len() != 64 || !request_hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(BusinessError::invalid(
+            "MANAGE_ERPX_OWNER_WRITE_INVALID",
+            "Invalid replay fingerprint.",
+        )
+        .into());
+    }
+    let result_json = text(3, 64 * 1024)?;
+    let authority_json = text(4, 16 * 1024)?;
+    let actor_id = text(5, 200)?;
+    let assignment_id = text(6, 200)?;
+    serde_json::from_str::<Value>(result_json).map_err(|_| {
+        BusinessError::invalid("MANAGE_ERPX_OWNER_WRITE_INVALID", "Invalid result JSON.")
+    })?;
+    serde_json::from_str::<Value>(authority_json).map_err(|_| {
+        BusinessError::invalid("MANAGE_ERPX_OWNER_WRITE_INVALID", "Invalid authority JSON.")
+    })?;
+    let record_version = serde_json::from_str::<Value>(result_json)
+        .ok()
+        .and_then(|value| value.get("version")?.as_i64())
+        .filter(|version| *version >= 1)
+        .unwrap_or(1);
+    let record_type = operation.split('.').next().unwrap_or(operation);
+    let stored = sqlx::query_scalar::<_, String>(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id RETURNING request_hash",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(actor_id)
+    .bind(request_hash)
+    .bind(record_id)
+    .bind(result_json)
+    .bind(command.now)
+    .bind(authority_json)
+    .fetch_one(&mut *connection)
+    .await?;
+    if stored != request_hash {
+        return Err(BusinessError::new(
+            erpx_platform_shared_server::public::FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        )
+        .into());
+    }
+    sqlx::query(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("manage-command-audit-{key}"))
+    .bind(key)
+    .bind(actor_id)
+    .bind(assignment_id)
+    .bind(operation)
+    .bind(record_type)
+    .bind(record_id)
+    .bind(record_version)
+    .bind("Manage ERPX native command")
+    .bind(command.now)
+    .bind(authority_json)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("manage-command-outbox-{key}"))
+    .bind(key)
+    .bind(operation)
+    .bind(record_type)
+    .bind(record_id)
+    .bind(record_version)
+    .bind(result_json)
+    .bind(command.now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(serde_json::json!({"ok": true, "operation": operation}))
+}
+
 impl OwnerWritePort for PgOwnerWrite<'_> {
     type Error = OwnerWriteError;
 
@@ -76,6 +182,9 @@ impl OwnerWritePort for PgOwnerWrite<'_> {
     ) -> Result<Value, Self::Error> {
         if !self.connection.is_in_transaction() {
             return Err(PersistenceError::new("MANAGE_ERPX_OWNER_WRITE_TRANSACTION_REQUIRED").into());
+        }
+        if command.kind == ME_COMMAND_RECEIPT {
+            return write_command_receipt(&mut *self.connection, command, key).await;
         }
         let sql = Self::sql(command.kind).map_err(OwnerWriteError::from)?;
         bind_all(sqlx::query(sql), command.values)

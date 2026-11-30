@@ -4,6 +4,7 @@
 use erpx_platform_shared_server::public::BusinessError;
 
 pub const ME_ATTACHMENT_VERSION_STEP: &str = "me_attachment_version_step";
+pub const ME_COMMAND_RECEIPT: &str = "me_command_receipt";
 pub const ME_BETA_FEEDBACK_INSERT: &str = "me_beta_feedback_insert";
 pub const ME_BETA_MEMBERSHIP_DELETE: &str = "me_beta_membership_delete";
 pub const ME_BETA_MEMBERSHIP_INSERT: &str = "me_beta_membership_insert";
@@ -14,6 +15,7 @@ pub const ME_BETA_INVITATION_ACCEPT: &str = "me_beta_invitation_accept";
 /// different value count is rejected before it reaches the adapter.
 const KINDS: &[(&str, usize)] = &[
     (ME_ATTACHMENT_VERSION_STEP, 3),
+    (ME_COMMAND_RECEIPT, 7),
     (ME_BETA_FEEDBACK_INSERT, 5),
     (ME_BETA_MEMBERSHIP_DELETE, 1),
     (ME_BETA_MEMBERSHIP_INSERT, 3),

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./adapters/native-command-commit": "./src/adapters/native-command-commit.ts",
     "./adapters/resource-cleanup": "./src/adapters/resource-cleanup.ts",
     "./adapters/company-provisioning-attachment-read": "./src/adapters/company-provisioning-attachment-read.ts",
     "./adapters/beta-email": "./src/adapters/beta-email.ts",

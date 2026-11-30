@@ -9,7 +9,7 @@ import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runt
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand} from "@erpx/workflow-server/public/commands";
+import { nativeManageCommit } from "./native-command-commit";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {
   authorityGuard,
@@ -75,7 +75,7 @@ guardBranchCapacity(key:string,value:"branch-capacity",companyId:string,companyI
         value,
         `${organization.companyBranchCount}<(${betaPolicyPointSql('branch_limit')})`,
         [companyId, companyId2],
-      );},...owner0(db),...owner1(db),...owner2(db),...owner3(db),prepareAcceptanceAudit(value:string,key:string,id:string,value2:string,id2:string,now:number){return nativeWorkflowWrite('wf_native_beta_invitation_sources_2',[value,key,id,value2,id2,now]);},async batch(effects){await db.batch(effects);},commit:(...args)=>executeCommand(db,...args),authorityGuard:(...args)=>authorityGuard(db,...args),memberStatements:(...args)=>memberStatements(db,...args),branchStatements:(...args)=>branchStatements(db,...args)};}
+      );},...owner0(db),...owner1(db),...owner2(db),...owner3(db),prepareAcceptanceAudit(value:string,key:string,id:string,value2:string,id2:string,now:number){return nativeWorkflowWrite('wf_native_beta_invitation_sources_2',[value,key,id,value2,id2,now]);},async batch(effects){await db.batch(effects);},commit:(...args)=>nativeManageCommit(db,...args),authorityGuard:(...args)=>authorityGuard(db,...args),memberStatements:(...args)=>memberStatements(db,...args),branchStatements:(...args)=>branchStatements(db,...args)};}
 function application(db:SqlDatabase){return createBetaTeamApplication({parseGrant:input=>grantInput.parse(input),repository:repository(db),clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:sha256,requireCompanyAuthority:(...args)=>inward(()=>requireCompanyAuthority(db,...args)),requireFreshMfa:(...args)=>inward(()=>requireFreshMfa(...args)),invitationCommand:(actor,key,operation,input,permission,action)=>inward(()=>iamCommand(db as PostgresDatabase,actor,key,operation,input,permission,c=>action(invitation(db,c))))});}
 export async function inviteMember(db: SqlDatabase,actor: StaffActor,rawInput: z.input<typeof invitationSchema>,key: string,token: string){return exposed(()=>application(db).inviteMember(actor,rawInput,key,token));}
 export async function acceptMember(db: SqlDatabase,user: BetaUser,token: string){db=iamDb(db);return exposed(()=>application(db).acceptMember(user,token));}
