@@ -9,6 +9,21 @@ import { currentHoldingId } from '@erpx/platform-runtime-server/public/runtime/h
  * business SQL; every owner adapter shares this one literal. */
 export const nativeOwnerWriteNoopSql = "SELECT 1";
 
+const noops = new WeakSet<object>();
+
+/** A no-op statement returned after a native write. Marking it lets the native
+ * commit keep every caller guard in TypeScript while excluding the already
+ * committed write placeholders from the guard batch. */
+export function nativeOwnerWriteNoop(db: { prepare(sql: string): SqlStatement }): SqlStatement {
+  const statement = db.prepare(nativeOwnerWriteNoopSql);
+  noops.add(statement);
+  return statement;
+}
+
+export function isNativeOwnerWriteNoop(value: unknown): boolean {
+  return !!value && typeof value === "object" && noops.has(value as object);
+}
+
 /**
  * The single write transport for all remaining Agent owner writes.
  * It sends a typed allow-listed `kind` and positional values to the native

@@ -12,6 +12,10 @@ pub const AG_WORKSPACE_TURN_FAILED: &str = "ag_workspace_turn_failed";
 pub const AG_WORKSPACE_TURN_ENGLISH: &str = "ag_workspace_turn_english";
 pub const AG_WORKSPACE_TURN_TRANSLATION_READY: &str = "ag_workspace_turn_translation_ready";
 pub const AG_WORKSPACE_TURN_TRANSLATION_FAILED: &str = "ag_workspace_turn_translation_failed";
+/// Workflow-compatible commit ledger. The owner's business statements are
+/// already executed as native kinds; this kind writes the workflow receipt,
+/// audit and outbox for the same command key in one owner transaction.
+pub const AG_WORKFLOW_COMMIT: &str = "ag_workflow_commit";
 
 const KINDS: &[(&str, usize)] = &[
     (AG_PRIVATE_SESSION_INSERT, 10),
@@ -24,6 +28,7 @@ const KINDS: &[(&str, usize)] = &[
     (AG_WORKSPACE_TURN_ENGLISH, 4),
     (AG_WORKSPACE_TURN_TRANSLATION_READY, 3),
     (AG_WORKSPACE_TURN_TRANSLATION_FAILED, 2),
+    (AG_WORKFLOW_COMMIT, 7),
 ];
 
 pub fn supported(kind: &str) -> bool {
@@ -57,5 +62,7 @@ mod tests {
         assert!(!supported("unknown"));
         assert!(validate(AG_INVOCATION_EVIDENCE_INSERT, 16).is_ok());
         assert!(validate(AG_INVOCATION_EVIDENCE_INSERT, 15).is_err());
+        assert!(validate(AG_WORKFLOW_COMMIT, 7).is_ok());
+        assert!(validate(AG_WORKFLOW_COMMIT, 6).is_err());
     }
 }

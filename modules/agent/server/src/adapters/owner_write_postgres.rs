@@ -1,13 +1,13 @@
 use crate::application::owner_write::{OwnerWriteCommand, OwnerWritePort};
 use crate::domain::owner_write_registry::{
     AG_INVOCATION_EVIDENCE_INSERT, AG_PRIVATE_SESSION_INSERT, AG_PROVIDER_USAGE_INSERT,
-    AG_SESSION_CONTROLS_INSERT, AG_WORKSPACE_TURN_ENGLISH, AG_WORKSPACE_TURN_FAILED,
-    AG_WORKSPACE_TURN_INSERT, AG_WORKSPACE_TURN_READY,
+    AG_SESSION_CONTROLS_INSERT, AG_WORKFLOW_COMMIT, AG_WORKSPACE_TURN_ENGLISH,
+    AG_WORKSPACE_TURN_FAILED, AG_WORKSPACE_TURN_INSERT, AG_WORKSPACE_TURN_READY,
     AG_WORKSPACE_TURN_TRANSLATION_FAILED, AG_WORKSPACE_TURN_TRANSLATION_READY,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use sqlx::Connection;
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Value, json};
 use sqlx::{Database, PgConnection, Postgres, query::Query};
 
@@ -73,6 +73,97 @@ fn bind_all<'q>(mut query: BoundQuery<'q>, values: &'q [Value]) -> BoundQuery<'q
     query
 }
 
+fn text(values: &[Value], index: usize, max: usize) -> Result<&str, BusinessError> {
+    values
+        .get(index)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty() && value.len() <= max)
+        .ok_or_else(|| BusinessError::invalid("AGENT_OWNER_WRITE_INVALID", "Invalid workflow ledger value."))
+}
+
+/// Workflow-compatible receipt/audit/outbox for an already-native owner
+/// command. The owner business statements were executed as their own native
+/// kinds; this ledger shares the same owner unit and the same Idempotency-Key,
+/// so the TypeScript replay guard reads back the exact result fingerprint.
+async fn write_workflow_commit(
+    connection: &mut PgConnection,
+    command: &OwnerWriteCommand<'_>,
+    key: &str,
+) -> Result<Value, OwnerWriteError> {
+    let operation = text(command.values, 0, 180)?;
+    let record_id = text(command.values, 1, 200)?;
+    let request_hash = text(command.values, 2, 64)?;
+    if request_hash.len() != 64 || !request_hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(BusinessError::invalid("AGENT_OWNER_WRITE_INVALID", "Invalid replay fingerprint.").into());
+    }
+    let result_json = text(command.values, 3, 64 * 1024)?;
+    let authority_json = text(command.values, 4, 16 * 1024)?;
+    let actor_id = text(command.values, 5, 200)?;
+    let assignment_id = text(command.values, 6, 200)?;
+    let record_version = serde_json::from_str::<Value>(result_json)
+        .ok()
+        .and_then(|value| value.get("version")?.as_i64())
+        .filter(|version| *version >= 1)
+        .unwrap_or(1);
+    let record_type = operation.split('.').next().unwrap_or(operation);
+    let stored = sqlx::query_scalar::<_, String>(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) \
+         ON CONFLICT(command_id) DO UPDATE SET operation=excluded.operation,request_hash=excluded.request_hash,result_json=excluded.result_json \
+         RETURNING request_hash",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(actor_id)
+    .bind(request_hash)
+    .bind(record_id)
+    .bind(result_json)
+    .bind(command.now)
+    .bind(authority_json)
+    .fetch_one(&mut *connection)
+    .await?;
+    if stored != request_hash {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        )
+        .into());
+    }
+    sqlx::query(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("ag-native-audit-{key}"))
+    .bind(key)
+    .bind(actor_id)
+    .bind(assignment_id)
+    .bind(operation)
+    .bind(record_type)
+    .bind(record_id)
+    .bind(record_version)
+    .bind(operation)
+    .bind(command.now)
+    .bind(authority_json)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("ag-native-outbox-{key}"))
+    .bind(key)
+    .bind(operation)
+    .bind(record_type)
+    .bind(record_id)
+    .bind(record_version)
+    .bind(result_json)
+    .bind(command.now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(json!({"ok": true, "kind": AG_WORKFLOW_COMMIT, "result": {"operation": operation}}))
+}
+
 impl OwnerWritePort for PgOwnerWrite<'_> {
     type Error = OwnerWriteError;
 
@@ -83,6 +174,9 @@ impl OwnerWritePort for PgOwnerWrite<'_> {
     ) -> Result<Value, Self::Error> {
         if !self.connection.is_in_transaction() {
             return Err(PersistenceError::new("AGENT_OWNER_WRITE_TRANSACTION_REQUIRED").into());
+        }
+        if command.kind == AG_WORKFLOW_COMMIT {
+            return write_workflow_commit(&mut *self.connection, command, key).await;
         }
         let sql = Self::sql(command.kind).map_err(OwnerWriteError::from)?;
         bind_all(sqlx::query(sql), command.values)
