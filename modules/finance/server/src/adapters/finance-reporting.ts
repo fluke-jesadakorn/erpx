@@ -17,6 +17,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
@@ -64,28 +65,31 @@ function nativeReporting(provided?:SqlDatabase) {
         }>(), equityAccount: async (actor, input, currency) => !!await (await database()).prepare(ACCOUNT_SELECT_PREFIX + "id=? AND company_id=? AND chart_id=? AND category='equity' AND status='active' AND currency=?").bind(input.retainedEarningsAccountId, actor.companyId, input.chartId, currency).first(), closing: async (actor, id) => (await database()).prepare(tableByIdSql('finance_year_closings')).bind(id, actor.companyId).first<Package>(), prepareJournal: async (actor, input, key) => { const p = await prepareJournal(await database(), actor, input, key, "posted"); journals.set(p.result.id, p); return { result: { id: p.result.id } }; }, prepareMoney: async (actor, input) => { preparedMoney = await snapshotMoney(await database(), actor, input); },
         commitStatement: async ({ actor, input, key, id, op, profile, sourceRevision, sourceFingerprint, snapshot, edition, now }) => {
             const write = await database();
-            return executeCommand(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, edition, sourceFingerprint }, [
+            return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, edition, sourceFingerprint }, 'collab_statement_package', [
+                id, actor.companyId, input.chartId, profile.id, profile.version, input.startDate, input.endDate, input.comparativeStartDate, input.comparativeEndDate, input.previousPackageId ?? null, edition, sourceRevision, sourceFingerprint, JSON.stringify(input.presentation), JSON.stringify(input.notes), JSON.stringify(snapshot), input.reason, actor.userId, now, now,
+                `statement-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now,
+            ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
                 assertion(write, key, "statement-edition", "NOT EXISTS(SELECT 1 FROM finance_statement_packages WHERE chart_id=? AND start_date=? AND end_date=? AND edition=?)", [input.chartId, input.startDate, input.endDate, edition]),
-                await nativeFinanceReporting(write, actor.companyId).statementPackage([id, actor.companyId, input.chartId, profile.id, profile.version, input.startDate, input.endDate, input.comparativeStartDate, input.comparativeEndDate, input.previousPackageId ?? null, edition, sourceRevision, sourceFingerprint, JSON.stringify(input.presentation), JSON.stringify(input.notes), JSON.stringify(snapshot), input.reason, actor.userId, now, now]),
-                await nativeFinanceReporting(write, actor.companyId).statementEventPrepared([`statement-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now]),
             ]);
         }, commitStatementDecision: async ({ actor, id, action, input, key, op, row, html, sha256, now, status, next }) => {
             const write = await database();
-            return executeCommand(write, actor, key, op, input, id, next, { id, status, version: next, edition: Number(row.edition), sha256 }, [
+            return nativeFinanceCommit(write, actor, key, op, input, id, next, { id, status, version: next, edition: Number(row.edition), sha256 }, 'collab_statement_package_decision', [
+                status, actor.userId, input.reason, now, html, sha256, now, id,
+                `statement-event-${key}`, id, actor.companyId, status, actor.userId, next, input.reason, key, now,
+            ], [
                 ...(action === "issue" ? sourceGuards(write, actor, key, String(row.chart_id), String(row.profile_id), Number(row.profile_version), Number(row.source_revision)) : []),
                 assertion(write, key, "statement-version", idCompanyStatusVersionGuard("finance_statement_packages", "draft"), [id, actor.companyId, input.expectedVersion]),
-                await nativeFinanceReporting(write, actor.companyId).statementPackageDecision([status, actor.userId, input.reason, now, html, sha256, now, id]),
-                await nativeFinanceReporting(write, actor.companyId).statementEventDecision([`statement-event-${key}`, id, actor.companyId, status, actor.userId, next, input.reason, key, now]),
             ]);
         }, commitYearClosing: async ({ actor, input, key, id, op, profile, sourceRevision, sourceFingerprint, snapshot, profit, now }) => {
             const write = await database();
-            return executeCommand(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, profitMinor: profit, sourceFingerprint }, [
+            return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, profitMinor: profit, sourceFingerprint }, 'collab_year_closing', [
+                id, actor.companyId, input.chartId, profile.id, profile.version, input.startDate, input.endDate, input.periodId, input.retainedEarningsAccountId, sourceRevision, sourceFingerprint, JSON.stringify(snapshot), profit, input.reason, actor.userId, now, now,
+                `year-closing-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now,
+            ], [
                 ...sourceGuards(write, actor, key, input.chartId, profile.id, profile.version, sourceRevision),
                 assertion(write, key, "earlier-periods", EARLIER_PERIODS_GUARD_SQL, [actor.companyId, input.periodId, input.endDate, input.startDate]),
                 assertion(write, key, "year-drafts", "NOT EXISTS(SELECT 1 FROM finance_journals WHERE company_id=? AND chart_id=? AND entry_date BETWEEN ? AND ? AND status IN ('draft','in_review'))", [actor.companyId, input.chartId, input.startDate, input.endDate]),
-                await nativeFinanceReporting(write, actor.companyId).yearClosingInsert([id, actor.companyId, input.chartId, profile.id, profile.version, input.startDate, input.endDate, input.periodId, input.retainedEarningsAccountId, sourceRevision, sourceFingerprint, JSON.stringify(snapshot), profit, input.reason, actor.userId, now, now]),
-                await nativeFinanceReporting(write, actor.companyId).statementEventPrepared([`year-closing-event-${key}`, id, actor.companyId, actor.userId, input.reason, key, now]),
             ]);
         }, commitClosingDecision: async ({ actor, id, action, input, key, op, row, now, status, next, journalId }) => {
             const write = await database();
