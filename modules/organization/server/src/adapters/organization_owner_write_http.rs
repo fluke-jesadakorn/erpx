@@ -5,7 +5,9 @@
 //! bounded positional values. The router never supplies SQL text or mints an
 //! actor; composition resolves the current session/authority and runs the
 //! owner executor on one serializable unit with receipt/audit/outbox.
-use crate::adapters::organization_owner_write::{supported, OwnerWriteResult};
+use crate::adapters::organization_owner_write::{
+    admit_caller_receipt, supported, CallerReceiptEnvelope, OwnerWriteResult, COMMAND_RECEIPT,
+};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::post, serde_json,
@@ -15,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-const BODY_LIMIT: usize = 64 * 1024;
+const BODY_LIMIT: usize = 256 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 
@@ -33,6 +35,11 @@ pub struct OwnerWriteCommand {
     /// it inside its own cross-owner transaction.
     #[serde(default)]
     pub mode: Option<String>,
+    /// Optional caller receipt envelope for the ledger-only `command.receipt`
+    /// kind. All fields are required together and validated before any I/O;
+    /// legacy kinds must omit it entirely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envelope: Option<CallerReceiptEnvelope>,
 }
 
 impl OwnerWriteCommand {
@@ -186,8 +193,28 @@ fn target<'a>(
 }
 
 fn decode(raw: serde_json::Value) -> Result<OwnerWriteCommand, BusinessError> {
-    let command: OwnerWriteCommand = serde_json::from_value(raw).map_err(|_| malformed())?;
-    if !supported(&command.kind) || command.values.is_empty() || command.values.len() > 64 {
+    let mut command: OwnerWriteCommand = serde_json::from_value(raw).map_err(|_| malformed())?;
+    if !supported(&command.kind) || command.values.len() > 64 {
+        return Err(malformed());
+    }
+    if command.kind == COMMAND_RECEIPT {
+        if command.statement_mode() {
+            return Err(malformed());
+        }
+        let envelope = command.envelope.take().ok_or_else(malformed)?;
+        admit_caller_receipt(&envelope).map_err(|_| malformed())?;
+        command.values = vec![
+            serde_json::Value::String(envelope.operation),
+            serde_json::Value::String(envelope.record_id),
+            serde_json::Value::String(envelope.request_hash),
+            serde_json::Value::String(
+                serde_json::to_string(&envelope.result).map_err(|_| malformed())?,
+            ),
+            serde_json::Value::String(
+                serde_json::to_string(&envelope.authority).map_err(|_| malformed())?,
+            ),
+        ];
+    } else if command.envelope.is_some() || command.values.is_empty() {
         return Err(malformed());
     }
     Ok(command)
@@ -377,6 +404,46 @@ mod tests {
         assert!(decode(serde_json::json!({"kind":"not_a_kind","values":[1]})).is_err());
         assert!(decode(serde_json::json!({"kind":"node_archive","values":[]})).is_err());
         assert!(decode(serde_json::json!({"kind":"node_archive","values":["n","acme"],"now":1})).is_ok());
+    }
+
+    #[test]
+    fn caller_receipt_decode_admits_only_one_bounded_envelope() {
+        let raw = |operation: &str, record: &str, hash: &str, result: serde_json::Value, authority: serde_json::Value| {
+            serde_json::json!({
+                "kind": COMMAND_RECEIPT,
+                "values": [],
+                "envelope": {
+                    "operation": operation,
+                    "recordId": record,
+                    "requestHash": hash,
+                    "result": result,
+                    "authority": authority,
+                }
+            })
+        };
+        let hash = "a".repeat(64);
+        let command = decode(raw(
+            "organization.draft.submit",
+            "draft-1",
+            &hash,
+            serde_json::json!({"id":"draft-1","version":1}),
+            serde_json::json!({"companyId":"acme"}),
+        ))
+        .expect("valid caller receipt");
+        assert_eq!(command.kind, COMMAND_RECEIPT);
+        assert_eq!(command.values.len(), 5);
+        assert!(command.envelope.is_none());
+        assert!(decode(raw("bad operation", "draft-1", &hash, serde_json::json!({}), serde_json::json!({}))).is_err());
+        assert!(decode(raw("op", "bad\nid", &hash, serde_json::json!({}), serde_json::json!({}))).is_err());
+        assert!(decode(raw("op", "draft-1", "xyz", serde_json::json!({}), serde_json::json!({}))).is_err());
+        assert!(decode(raw("op", "draft-1", &hash, serde_json::json!("x".repeat(64 * 1024 + 1)), serde_json::json!({}))).is_err());
+        assert!(decode(raw("op", "draft-1", &hash, serde_json::json!({}), serde_json::json!({"x":"y".repeat(16 * 1024 + 1)}))).is_err());
+        assert!(decode(raw("op", "draft-1", &hash, serde_json::json!({}), serde_json::json!(["array"]))).is_err());
+        assert!(decode(serde_json::json!({"kind":COMMAND_RECEIPT,"values":[]})).is_err());
+        assert!(decode(serde_json::json!({"kind":"node_archive","values":["n","acme"],"envelope":{"operation":"op"}})).is_err());
+        let mut statement = raw("op", "draft-1", &hash, serde_json::json!({}), serde_json::json!({}));
+        statement["mode"] = serde_json::json!("statement");
+        assert!(decode(statement).is_err());
     }
 
     struct Probe {

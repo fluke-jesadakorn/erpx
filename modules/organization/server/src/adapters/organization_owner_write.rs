@@ -287,8 +287,14 @@ pub const CALENDAR_ACCESS_ORGANIZATION_NODES: &str = "calendar_access_organizati
 /// keeps its own starter authority and the transport never substitutes for it.
 pub const FINANCE_STARTER_ORGANIZATION_NODES: &str = "finance_starter_organization_nodes";
 
+/// Ledger-only kind. Business effects are already owner-native statements on
+/// the caller's unit; this kind writes the caller's workflow-compatible
+/// receipt/audit/outbox under the caller Idempotency-Key. No business SQL runs.
+pub const COMMAND_RECEIPT: &str = "command.receipt";
+
 /// Every kind this owner module accepts. Anything else is fail-closed.
 pub const KINDS: &[&str] = &[
+    COMMAND_RECEIPT,
     ORG_ATTACHMENT_NODE_VERSION_STEP,
     ATTACHMENT_OWNER_VERSION_STEP,
     ATTACHMENT_ORGANIZATION_SOURCE_IMAGE,
@@ -792,6 +798,41 @@ pub struct OwnerWriteActor {
     pub authority_json: String,
 }
 
+/// Optional caller-ledger envelope carried by [`COMMAND_RECEIPT`]. Every field
+/// is required when the envelope is present; the HTTP ingress validates it
+/// before any owner I/O and flattens it into five bounded positional values.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CallerReceiptEnvelope {
+    pub operation: String,
+    pub record_id: String,
+    pub request_hash: String,
+    pub result: Value,
+    pub authority: Value,
+}
+
+/// Validate the caller envelope before any business or ledger I/O.
+pub fn admit_caller_receipt(envelope: &CallerReceiptEnvelope) -> Result<(), BusinessError> {
+    if envelope.operation.is_empty()
+        || envelope.operation.len() > 180
+        || !envelope
+            .operation
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        || envelope.record_id.is_empty()
+        || envelope.record_id.len() > 200
+        || envelope.record_id.bytes().any(|byte| byte.is_ascii_control())
+        || envelope.request_hash.len() != 64
+        || !envelope.request_hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !envelope.authority.is_object()
+        || envelope.result.to_string().len() > 64 * 1024
+        || envelope.authority.to_string().len() > 16 * 1024
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 /// Result of one owner write. `statement` mode returns the authoritative owner
 /// SQL for a caller that must execute it inside its own cross-owner unit; no
 /// ledger is written in that mode because the caller's command owns it.
@@ -958,6 +999,122 @@ async fn ledger(
     Ok(())
 }
 
+/// Write the caller's workflow receipt/audit/outbox on the caller-owned unit.
+/// The five values are the validated envelope flattened by HTTP ingress:
+/// operation, recordId, requestHash, result JSON text, authority JSON text.
+/// Actor id, assignment and Company come from the composition-resolved actor;
+/// no business SQL runs for this kind.
+async fn ledger_caller(
+    connection: &mut PgConnection,
+    actor: &OwnerWriteActor,
+    values: &[Value],
+    key: &str,
+    now: i64,
+) -> Result<(), Error> {
+    let text = |index: usize, max: usize| -> Result<String, Error> {
+        values
+            .get(index)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty() && value.len() <= max)
+            .map(str::to_owned)
+            .ok_or_else(|| invalid().into())
+    };
+    let operation = text(0, 180)?;
+    if !operation
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+    {
+        return Err(invalid().into());
+    }
+    let record_id = text(1, 200)?;
+    if record_id.bytes().any(|byte| byte.is_ascii_control()) {
+        return Err(invalid().into());
+    }
+    let request_hash = text(2, 64)?;
+    if request_hash.len() != 64 || !request_hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(invalid().into());
+    }
+    let result_json = text(3, 64 * 1024)?;
+    let result: Value = serde_json::from_str(&result_json).map_err(|_| invalid())?;
+    let authority_json = text(4, 16 * 1024)?;
+    let authority: Value =
+        serde_json::from_str(&authority_json).map_err(|_| invalid())?;
+    if !authority.is_object() {
+        return Err(invalid().into());
+    }
+    let stored = sqlx::query_scalar::<_, String>(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,\
+         result_json,created_at,authority_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8) \
+         ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id \
+         RETURNING request_hash",
+    )
+    .bind(key)
+    .bind(&operation)
+    .bind(&actor.user_id)
+    .bind(&request_hash)
+    .bind(&record_id)
+    .bind(&result_json)
+    .bind(now)
+    .bind(&authority_json)
+    .fetch_one(&mut *connection)
+    .await?;
+    if stored != request_hash {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command was used for a different request.",
+        )
+        .into());
+    }
+    let record_version = result
+        .get("version")
+        .and_then(Value::as_i64)
+        .filter(|value| *value >= 1)
+        .unwrap_or(1);
+    let record_type = operation.split('.').take(2).collect::<Vec<_>>().join("_");
+    sqlx::query(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,\
+         record_id,record_version,purpose,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$5,$9,$10) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("organization-owner-audit-{key}"))
+    .bind(key)
+    .bind(&actor.user_id)
+    .bind(&actor.assignment_id)
+    .bind(&operation)
+    .bind(&record_type)
+    .bind(&record_id)
+    .bind(record_version)
+    .bind(now)
+    .bind(&authority_json)
+    .execute(&mut *connection)
+    .await?;
+    let payload = serde_json::json!({
+        "authority": authority,
+        "companyId": actor.company_id.as_str(),
+        "operation": operation,
+        "recordId": record_id,
+        "result": result,
+    })
+    .to_string();
+    sqlx::query(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,\
+         aggregate_version,payload_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("organization-owner-outbox-{key}"))
+    .bind(key)
+    .bind(&operation)
+    .bind(&record_type)
+    .bind(&record_id)
+    .bind(record_version)
+    .bind(payload)
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
+
 /// Execute one allow-listed owner write on the caller-owned serializable unit.
 /// Only `values` are caller supplied; the SQL is always selected here.
 pub async fn execute_owner_write(
@@ -970,6 +1127,16 @@ pub async fn execute_owner_write(
     now: i64,
 ) -> Result<OwnerWriteResult, Error> {
     ready(connection).await?;
+    if kind == COMMAND_RECEIPT {
+        ledger_caller(connection, actor, values, key, now).await?;
+        return Ok(OwnerWriteResult {
+            kind: kind.to_owned(),
+            rows: 0,
+            version: 1,
+            sql: None,
+            values: Vec::new(),
+        });
+    }
     if !supported(kind) || values.is_empty() || values.len() > 64 {
         return Err(invalid().into());
     }
@@ -1006,8 +1173,8 @@ mod tests {
     fn every_kind_has_parameterized_sql_and_is_allow_listed() {
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
-            if *kind == ATTACHMENT_OWNER_VERSION_STEP {
-                continue;
+            if *kind == ATTACHMENT_OWNER_VERSION_STEP || *kind == COMMAND_RECEIPT {
+                continue; // ledger-only and allow-listed-table kinds have no static SQL
             }
             let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
             assert!(statement.contains('?'), "write must be parameterized: {kind}");
@@ -1018,6 +1185,30 @@ mod tests {
     fn unknown_kinds_are_not_supported() {
         assert!(!supported("not_an_owner_write"));
         assert!(sql("not_an_owner_write").is_none());
+    }
+
+    #[test]
+    fn caller_receipt_kind_is_ledger_only_and_bounded() {
+        assert!(supported(COMMAND_RECEIPT));
+        assert!(sql(COMMAND_RECEIPT).is_none(), "receipt kind must not run business SQL");
+        let good = CallerReceiptEnvelope {
+            operation: "organization.draft.submit".to_owned(),
+            record_id: "draft-1".to_owned(),
+            request_hash: "a".repeat(64),
+            result: serde_json::json!({"id":"draft-1","version":2}),
+            authority: serde_json::json!({"companyId":"acme","assignmentId":"assignment"}),
+        };
+        assert!(admit_caller_receipt(&good).is_ok());
+        for bad in [
+            CallerReceiptEnvelope { operation: "bad operation".to_owned(), ..good.clone() },
+            CallerReceiptEnvelope { record_id: "bad\nid".to_owned(), ..good.clone() },
+            CallerReceiptEnvelope { request_hash: "xyz".to_owned(), ..good.clone() },
+            CallerReceiptEnvelope { authority: serde_json::json!(["array"]), ..good.clone() },
+            CallerReceiptEnvelope { result: serde_json::json!("x".repeat(64 * 1024 + 1)), ..good.clone() },
+            CallerReceiptEnvelope { authority: serde_json::json!({"x":"y".repeat(16 * 1024 + 1)}), ..good.clone() },
+        ] {
+            assert!(admit_caller_receipt(&bad).is_err());
+        }
     }
 
     #[test]

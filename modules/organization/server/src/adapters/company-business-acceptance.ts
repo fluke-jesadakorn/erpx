@@ -3,7 +3,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { companyAuthority } from "@erpx/operations-server/public/staff-policy";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeOrganizationCommandCommit} from './native-organization-command';
 
 import {createCompanyAcceptanceService,type AcceptanceRepository} from "@erpx/organization-server/application/company-business-acceptance";
 import type {SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
@@ -14,7 +15,7 @@ import {companyAcceptanceFacts as collaborationFacts} from "@erpx/collaboration-
 import {companyAcceptanceFacts as identity_accessFacts} from "@erpx/identity-access-server/public/company-acceptance-facts";
 import { nativeOrgAll, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';
 export {companyAcceptanceSubmitSchema,companyAcceptanceDecisionSchema,companyAcceptanceRevokeSchema} from "@erpx/organization-server/domain/company-business-acceptance";
-function bind(db:SqlDatabase, actor?: WorkContext){return createCompanyAcceptanceService<SqlStatement>({error:(status,code,message)=>new ApiError(status,code,message),now:Date.now,companyAuthority:actor=>companyAuthority(db,actor),commands:{replay:(actor,key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),commit:(actor,key,operation,input,id,version,result,effects,scope)=>executeCommand(db,actor,key,operation,input,id,version,result,effects,scope)},repository:{async company(companyId:string,companyId2:string){return nativeOrgAll<{ id: string; display_name: string; status: string }>(db,companyId,'acceptance_read_company',[companyId,companyId2]).then(rows=>rows[0]??null);},
+function bind(db:SqlDatabase, actor?: WorkContext){return createCompanyAcceptanceService<SqlStatement>({error:(status,code,message)=>new ApiError(status,code,message),now:Date.now,companyAuthority:actor=>companyAuthority(db,actor),commands:{replay:(actor,key,operation,id,input)=>replayCommand(db,actor,key,operation,id,input),commit:(actor,key,operation,input,id,version,result,effects,scope)=>nativeOrganizationCommandCommit(db,actor,key,operation,input,id,version,result,effects,scope)},repository:{async company(companyId:string,companyId2:string){return nativeOrgAll<{ id: string; display_name: string; status: string }>(db,companyId,'acceptance_read_company',[companyId,companyId2]).then(rows=>rows[0]??null);},
 async branches(companyId:string){return nativeOrgAll<{ count: number }>(db,companyId,'acceptance_read_branches',[companyId]).then(rows=>rows[0]??null);},
 levels:(...args:Parameters<AcceptanceRepository<SqlStatement>["levels"]>)=>operationsFacts(db).levels(...args),
 async ceo(companyId:string){return nativeOrgAll<{ count: number }>(db,companyId,'acceptance_read_ceo',[companyId]).then(rows=>rows[0]??null);},

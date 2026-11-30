@@ -5,7 +5,8 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {sha256} from '@erpx/platform-runtime-server/public/crypto';
 import {profileMediaFileOperations} from '@erpx/files-server/public/profile-media-storage';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import {nativeOrganizationCommandCommit} from './native-organization-command';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';
 import {activeHoldingMember} from '@erpx/organization-server/adapters/member-profiles';
 import {createProfileMediaCommandApplication} from '@erpx/organization-server/application/profile-media-command';
@@ -31,7 +32,7 @@ function application(actor: WorkContext, readBody: (size: number) => Promise<Arr
       const statement = input.expectedVersion === 0
         ? await nativeOrgStatement(write, actor.companyId, uploadKind, [actor.userId, objectKey, mediaType, nextVersion, now], commandId, now)
         : await nativeOrgStatement(write, actor.companyId, uploadKind, [objectKey, mediaType, nextVersion, now, actor.userId, input.expectedVersion], commandId, now);
-      return executeCommand(write, actor, commandId, 'member.profile.media', input, actor.userId, nextVersion, {version: nextVersion}, [
+      return nativeOrganizationCommandCommit(write, actor, commandId, 'member.profile.media', input, actor.userId, nextVersion, {version: nextVersion}, [
         assertion(write, commandId, 'profile-version', input.expectedVersion === 0 ? 'NOT EXISTS(SELECT 1 FROM member_profiles WHERE user_id=?)' : memberProfileVersionGuard(''), input.expectedVersion === 0 ? [actor.userId] : [actor.userId, input.expectedVersion]),
         statement,
       ]);
@@ -39,7 +40,7 @@ function application(actor: WorkContext, readBody: (size: number) => Promise<Arr
     commitRemoval: async (commandId, input, objectKey, nextVersion, now) => {
       const removalKind = input.kind === 'avatar' ? 'profile_media_remove_avatar' : 'profile_media_remove_cover';
       const statement = await nativeOrgStatement(write, actor.companyId, removalKind, [nextVersion, now, actor.userId, input.version], commandId, now);
-      return executeCommand(write, actor, commandId, 'member.profile.media.remove', input, actor.userId, nextVersion, {version: nextVersion}, [
+      return nativeOrganizationCommandCommit(write, actor, commandId, 'member.profile.media.remove', input, actor.userId, nextVersion, {version: nextVersion}, [
         assertion(write, commandId, 'profile-version', memberProfileVersionGuard(` AND ${input.kind}_key=?`), [actor.userId, input.version, objectKey]),
         statement,
       ]);

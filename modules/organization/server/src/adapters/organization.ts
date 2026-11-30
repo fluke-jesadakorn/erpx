@@ -13,7 +13,8 @@ import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/publi
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {sha256} from '@erpx/platform-runtime-server/public/crypto';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import {nativeOrganizationCommandCommit} from './native-organization-command';
 import {spendingTemplate} from '@erpx/people-payroll-server/public/spending-template-read';
 import {stageOrganizationDepartmentPeople} from '@erpx/people-payroll-server/public/organization-department-relocation';
 import { organizationRosterExitEngagementIds, organizationMonthlyPayGroups } from '@erpx/people-payroll-server/public/organization-roster-facts';
@@ -133,9 +134,9 @@ commitReview:async(actor,id,input,key,_change,state,version,appliedNodeId,stages
     ...bindingSteps,
     await nativeOrganizationChangeNotice(db,actor,id,key,state),
   );
-  return executeCommand(db,actor,key,operation,input,id,version,{id,version,state,nodeId:appliedNodeId},stages);
+  return nativeOrganizationCommandCommit(db,actor,key,operation,input,id,version,{id,version,state,nodeId:appliedNodeId},stages);
 },saveChange:async(actor,id,input,key,submit,sourceBranchId,slug,now)=>{const recordId=id??`org-change-${key}`,operation=`organization.node-change.${submit?'submit':'save'}`,version=input.expectedVersion+1,state=submit?'submitted':'draft',result={id:recordId,version,state};
-  return executeCommand(db,actor,key,operation,input,recordId,version,result,[
+  return nativeOrganizationCommandCommit(db,actor,key,operation,input,recordId,version,result,[
     ...(id?[assertion(db,key,"change-version",changeVersionGuardSource("state IN ('draft','rejected')"),[id,actor.companyId,input.expectedVersion])]:[]),
     await nativeOrgStatement(db,actor.companyId,'change_save',[recordId,actor.companyId,input.targetNodeId,input.action,input.kind,slug,input.displayName,input.branchId,sourceBranchId,input.expectedNodeVersion,state,version,actor.userId,input.reason,now,now],key,now),
     await nativeOrgStatement(db,actor.companyId,'change_event_insert',[`org-change-event-${key}`,recordId,actor.companyId,submit?"submitted":"drafted",actor.userId,version,JSON.stringify({...input,state}),now],key,now),
