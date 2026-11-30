@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16928,
+    "revision": 16931,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231758,8 +231758,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "0da144f196d3271e79922aee2db62161621c228e",
-        "lastPushedSha": "0da144f196d3271e79922aee2db62161621c228e",
+        "implementedCommit": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+        "lastPushedSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -232087,6 +232087,41 @@
             "result": "passed",
             "before": 65,
             "after": 62
+          },
+          {
+            "sourceSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+            "command": "cargo check -p erpx-finance-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+            "command": "cargo test -p erpx-collaboration-server --lib notification_statement",
+            "result": "passed",
+            "detail": "19/19"
+          },
+          {
+            "sourceSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+            "command": "bun run test:unit -- tests/unit/finance/finance-core-services.test.ts",
+            "result": "passed",
+            "detail": "73/73"
+          },
+          {
+            "sourceSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "0d31862233252d4fcb953a3fc8e3b5e4bef3de2f",
+            "command": "retirement:ts-writes finance.calc-run",
+            "result": "passed",
+            "before": 62,
+            "after": 60
           }
         ],
         "retainedLegacy": [],
@@ -232094,12 +232129,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T00:18:50.309Z",
+          "at": "2026-11-30T00:23:13.923Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Asset create/edit and refund prepare cut; Finance 65->62. Remaining asset activate/depreciate/disposal decide, refund confirm, finance.ts journals/payments, AI/reporting/accruals."
+          "nextAction": "Calculation prepare/review/approve cut; Finance 62->60. Remaining: asset activate/depreciate/disposal decide, refund confirm, finance.ts journals/payments, AI/reporting/accruals/books."
         },
-        "nextAction": "Asset create/edit and refund prepare cut; Finance 65->62. Remaining asset activate/depreciate/disposal decide, refund confirm, finance.ts journals/payments, AI/reporting/accruals."
+        "nextAction": "Calculation prepare/review/approve cut; Finance 62->60. Remaining: asset activate/depreciate/disposal decide, refund confirm, finance.ts journals/payments, AI/reporting/accruals/books."
       }
     ],
     "migrationProgress": {
@@ -232122,7 +232157,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T00:18:50.313Z",
+    "updatedAt": "2026-11-30T00:23:13.927Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
