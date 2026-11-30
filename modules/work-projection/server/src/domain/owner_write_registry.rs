@@ -33,6 +33,8 @@ pub const WP_REMINDER_DELIVERY_CLAIM: &str = "wp_reminder_delivery_claim";
 pub const WP_REMINDER_AUTHORIZATION_INSERT: &str = "wp_reminder_authorization_insert";
 pub const WP_DAILY_PLAN_WRITE: &str = "wp_daily_plan_write";
 pub const WP_DAILY_PLAN_READ: &str = "wp_daily_plan_read";
+pub const WP_CAL_REMINDER_RECEIPT_READ: &str = "wp_cal_reminder_receipt_read";
+pub const WP_CAL_REMINDER_HISTORY_READ: &str = "wp_cal_reminder_history_read";
 pub const WP_PAGE_LAYOUT_SAVE: &str = "wp_page_layout_save";
 pub const WP_PAGE_LAYOUT_RECEIPT_SAVE: &str = "wp_page_layout_receipt_save";
 pub const WP_QUICK_ACCESS_SAVE: &str = "wp_quick_access_save";
@@ -40,6 +42,10 @@ pub const WP_QUICK_ACCESS_RECEIPT_SAVE: &str = "wp_quick_access_receipt_save";
 pub const WP_PROJECTION_RECEIPT: &str = "wp_projection_receipt";
 pub const WP_WORK_ITEM_UPSERT: &str = "wp_work_item_upsert";
 pub const WP_PROJECTION_CHECKPOINT: &str = "wp_projection_checkpoint";
+/// Command-level receipt/audit/outbox for a native calendar command. The fixed
+/// values carry the caller's workflow-compatible replay identity; the owner
+/// adapter writes the ledger rows under the Idempotency-Key in one Rust unit.
+pub const WP_CAL_COMMAND_RECEIPT: &str = "wp_cal_command_receipt";
 
 const KINDS: &[(&str, usize)] = &[
     (WP_CAL_OCCURRENCE_EXCEPTION_UPSERT, 5),
@@ -72,6 +78,8 @@ const KINDS: &[(&str, usize)] = &[
     (WP_REMINDER_AUTHORIZATION_INSERT, 11),
     (WP_DAILY_PLAN_WRITE, 8),
     (WP_DAILY_PLAN_READ, 3),
+    (WP_CAL_REMINDER_RECEIPT_READ, 8),
+    (WP_CAL_REMINDER_HISTORY_READ, 4),
     (WP_PAGE_LAYOUT_SAVE, 7),
     (WP_PAGE_LAYOUT_RECEIPT_SAVE, 9),
     (WP_QUICK_ACCESS_SAVE, 6),
@@ -79,6 +87,7 @@ const KINDS: &[(&str, usize)] = &[
     (WP_PROJECTION_RECEIPT, 4),
     (WP_WORK_ITEM_UPSERT, 11),
     (WP_PROJECTION_CHECKPOINT, 3),
+    (WP_CAL_COMMAND_RECEIPT, 8),
 ];
 
 pub fn supported(kind: &str) -> bool {
@@ -117,10 +126,13 @@ pub fn returning(kind: &str) -> bool {
     )
 }
 
-/// Owner-authored SELECT kinds served by the mounted owner-read route. The
-/// reply carries the typed result row without a TypeScript-authored query.
+/// Owner-authored SELECT kinds served by the mounted owner route. The reply
+/// carries the typed result row without a TypeScript-authored query.
 pub fn reading(kind: &str) -> bool {
-    kind == WP_DAILY_PLAN_READ
+    matches!(
+        kind,
+        WP_DAILY_PLAN_READ | WP_CAL_REMINDER_RECEIPT_READ | WP_CAL_REMINDER_HISTORY_READ
+    )
 }
 
 #[cfg(test)]
@@ -142,6 +154,9 @@ mod tests {
         assert!(is_calendar_write(WP_CAL_HISTORY_INSERT));
         assert!(!is_calendar_write(WP_DAILY_PLAN_WRITE));
         assert!(!is_calendar_write(WP_WORK_ITEM_UPSERT));
+        assert!(is_calendar_write(WP_CAL_COMMAND_RECEIPT));
+        assert!(validate(WP_CAL_COMMAND_RECEIPT, 8).is_ok());
+        assert!(validate(WP_CAL_COMMAND_RECEIPT, 7).is_err());
     }
 
     #[test]
@@ -153,9 +168,17 @@ mod tests {
     #[test]
     fn owner_read_kinds_are_exact_and_arity_fenced() {
         assert!(reading(WP_DAILY_PLAN_READ));
+        assert!(reading(WP_CAL_REMINDER_RECEIPT_READ));
+        assert!(reading(WP_CAL_REMINDER_HISTORY_READ));
         assert!(supported(WP_DAILY_PLAN_READ));
+        assert!(supported(WP_CAL_REMINDER_RECEIPT_READ));
+        assert!(supported(WP_CAL_REMINDER_HISTORY_READ));
         assert!(validate(WP_DAILY_PLAN_READ, 3).is_ok());
         assert!(validate(WP_DAILY_PLAN_READ, 2).is_err());
+        assert!(validate(WP_CAL_REMINDER_RECEIPT_READ, 8).is_ok());
+        assert!(validate(WP_CAL_REMINDER_RECEIPT_READ, 7).is_err());
+        assert!(validate(WP_CAL_REMINDER_HISTORY_READ, 4).is_ok());
+        assert!(validate(WP_CAL_REMINDER_HISTORY_READ, 3).is_err());
         assert!(!reading(WP_DAILY_PLAN_WRITE));
     }
 }

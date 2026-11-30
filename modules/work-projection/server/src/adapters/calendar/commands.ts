@@ -4,7 +4,7 @@ import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
 import { rescheduleRosterShift } from "@erpx/people-payroll-server/public/people-roster";
 import { publishInboxEvent } from "@erpx/collaboration-server/public/inbox";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
@@ -18,6 +18,7 @@ import { calendarCommandsPeoplePayrollFacts } from "@erpx/people-payroll-server/
 import { calendarCommandsIdentityAccessFacts } from "@erpx/identity-access-server/public/calendar-commands-facts";
 import { createCalendarCommands, type CalendarCommandsUnit } from "@erpx/work-projection-server/application/calendar/commands";
 import { nativeCalendarRead } from "@erpx/work-projection-ui/lib/native-calendar-read";
+import { nativeWorkCommandCommit } from "@erpx/work-projection-server/adapters/native-work-command";
 import { withRosterPurchasedTransaction } from "@erpx/people-payroll-server/public/roster-purchases";
 import {isManualCalendarCommand,withCalendarPurchasedTransaction} from '@erpx/work-projection-server/adapters/calendar/purchases';
 import {calendarCommandSchema,type CalendarCommand} from '@erpx/work-projection-server/public/rules/calendar-domain';
@@ -77,7 +78,7 @@ export function calendarCommandsUnit(db: SqlDatabase, roster?: {actor: WorkConte
         needPermission: (...args) => needPermission(db, ...args),
         warnings: (...args) => appointmentWarningMessages(db, ...args),
         replay: (...args) => replayCommand<Result>(db, ...args),
-        execute: (...args) => executeCommand(db, ...args),
+        execute: (...args) => nativeWorkCommandCommit(db, ...args),
         batch: effects => db.batch(effects),
         bindAttachments: (...args) => prepareAttachmentBinding(db, ...args),
         clearancePlan: (...args) => requireClearancePlan(db, ...args),

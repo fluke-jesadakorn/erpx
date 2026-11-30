@@ -7,11 +7,12 @@ use crate::domain::owner_write_registry::{
     WP_CAL_ANNOUNCEMENT_DATES, WP_CAL_ANNOUNCEMENT_STATUS, WP_CAL_ANNOUNCEMENT_UPSERT,
     WP_CAL_APPOINTMENT_CLONE, WP_CAL_APPOINTMENT_STATUS, WP_CAL_APPOINTMENT_UPDATE,
     WP_CAL_APPOINTMENT_UPSERT, WP_CAL_APPOINTMENT_VERSION_BUMP, WP_CAL_ATTENDEE_CLONE,
-    WP_CAL_ATTENDEE_DELETE, WP_CAL_ATTENDEE_INSERT, WP_CAL_ATTENDEE_REMINDER_UPDATE,
+    WP_CAL_COMMAND_RECEIPT, WP_CAL_ATTENDEE_DELETE, WP_CAL_ATTENDEE_INSERT, WP_CAL_ATTENDEE_REMINDER_UPDATE,
     WP_CAL_ATTENDEE_RESPONSE_UPDATE, WP_CAL_HISTORY_INSERT, WP_CAL_OCCURRENCE_EXCEPTION_CANCEL,
     WP_CAL_OCCURRENCE_EXCEPTION_UPSERT, WP_CAL_OCCURRENCE_RESPONSE_UPSERT,
     WP_CAL_PARTICIPANT_CLONE, WP_CAL_PARTICIPANT_DELETE, WP_CAL_PARTICIPANT_INSERT,
-    WP_CAL_REMINDER_DELIVERY_DELETE, WP_CAL_SERIES_DELETE, WP_CAL_SERIES_INSERT,
+    WP_CAL_REMINDER_DELIVERY_DELETE, WP_CAL_REMINDER_HISTORY_READ, WP_CAL_REMINDER_RECEIPT_READ,
+    WP_CAL_SERIES_DELETE, WP_CAL_SERIES_INSERT,
     WP_CAL_SERIES_UPSERT, WP_CAL_SERIES_UNTIL, WP_DAILY_PLAN_READ, WP_DAILY_PLAN_WRITE,
     WP_PAGE_LAYOUT_RECEIPT_SAVE, WP_PAGE_LAYOUT_SAVE, WP_PROJECTION_CHECKPOINT,
     WP_PROJECTION_RECEIPT, WP_QUICK_ACCESS_RECEIPT_SAVE, WP_QUICK_ACCESS_SAVE,
@@ -95,6 +96,10 @@ impl<'c> PgOwnerWrite<'c> {
                 "INSERT INTO staff_daily_plans(company_id,user_id,plan_date,items_json,version,last_command_id,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(company_id,user_id,plan_date) DO UPDATE SET items_json=excluded.items_json,version=excluded.version,last_command_id=excluded.last_command_id,updated_at=excluded.updated_at WHERE staff_daily_plans.version=$8",
             WP_DAILY_PLAN_READ =>
                 "SELECT items_json,version FROM staff_daily_plans WHERE company_id=$1 AND user_id=$2 AND plan_date=$3",
+            WP_CAL_REMINDER_RECEIPT_READ =>
+                "SELECT 1 FROM command_receipts r WHERE r.command_id=$1 AND r.actor_id=$2 AND r.operation=$3 AND r.authority_json::jsonb->>'companyId'=$4 AND (r.result_json::jsonb->>'id'=$5 OR r.record_id=$6 OR $7='calendar-'||r.command_id AND r.operation='calendar.appointment.reschedule') AND (r.result_json::jsonb->>'version')::bigint>=$8",
+            WP_CAL_REMINDER_HISTORY_READ =>
+                "SELECT count(DISTINCT h.version) versions FROM calendar_history h JOIN command_receipts r ON r.record_id=h.record_id AND r.actor_id=h.actor_id AND r.authority_json::jsonb->>'companyId'=h.company_id AND (r.result_json::jsonb->>'version')::bigint=h.version AND r.operation='calendar.'||CASE WHEN h.action LIKE 'appointment.status.%' THEN 'appointment.status' ELSE h.action END WHERE h.company_id=$1 AND h.source='appointment' AND h.record_id=$2 AND h.version>$3 AND h.version<=$4",
             WP_PAGE_LAYOUT_SAVE =>
                 "INSERT INTO page_layouts(company_id,owner_id,workspace_base,page_key,layout_json,version,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(company_id,owner_id,workspace_base,page_key) DO UPDATE SET layout_json=excluded.layout_json,version=excluded.version,updated_at=excluded.updated_at",
             WP_PAGE_LAYOUT_RECEIPT_SAVE =>
@@ -136,6 +141,95 @@ fn bind_all<'q>(mut query: BoundQuery<'q>, values: &'q [Value]) -> BoundQuery<'q
     query
 }
 
+/// Command-level receipt/audit/outbox for a native calendar command. The owner
+/// adapter writes the same `command_receipts` shape the retired TypeScript
+/// `executeCommand` produced, keyed by the caller's Idempotency-Key. The fixed
+/// values carry the caller's replay identity; no caller SQL is admitted.
+async fn command_receipt(
+    connection: &mut PgConnection,
+    command: &OwnerWriteCommand<'_>,
+    key: &str,
+) -> Result<Value, OwnerWriteError> {
+    let missing = || {
+        OwnerWriteError::from(BusinessError::invalid(
+            "WORK_COMMAND_RECEIPT_INVALID",
+            "Provide the complete native command receipt envelope.",
+        ))
+    };
+    let text = |index: usize| -> Result<&str, OwnerWriteError> {
+        command.values.get(index).and_then(Value::as_str).ok_or_else(missing)
+    };
+    let actor = text(0)?;
+    let operation = text(1)?;
+    let record_id = text(2)?;
+    let request_hash = text(3)?;
+    let result_json = text(4)?;
+    let authority_json = text(5)?;
+    let version = command.values.get(6).and_then(Value::as_i64).ok_or_else(missing)?;
+    let assignment_id = text(7)?;
+    if request_hash.len() != 64 || !request_hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(missing());
+    }
+    if serde_json::from_str::<Value>(authority_json).is_err()
+        || serde_json::from_str::<Value>(result_json).is_err()
+    {
+        return Err(missing());
+    }
+    let record_type = operation.split('.').take(2).collect::<Vec<_>>().join("_");
+    let stored = sqlx::query_scalar::<_, String>(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id RETURNING request_hash",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(actor)
+    .bind(request_hash)
+    .bind(record_id)
+    .bind(result_json)
+    .bind(command.now)
+    .bind(authority_json)
+    .fetch_one(&mut *connection)
+    .await?;
+    if stored != request_hash {
+        return Err(OwnerWriteError::from(BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        )));
+    }
+    sqlx::query(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$5,$9,(SELECT authority_json FROM command_receipts WHERE command_id=$2)) \
+         ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("wp-cal-audit-{key}"))
+    .bind(key)
+    .bind(actor)
+    .bind(assignment_id)
+    .bind(operation)
+    .bind(&record_type)
+    .bind(record_id)
+    .bind(version)
+    .bind(command.now)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("wp-cal-outbox-{key}"))
+    .bind(key)
+    .bind(operation)
+    .bind(&record_type)
+    .bind(record_id)
+    .bind(version)
+    .bind(result_json)
+    .bind(command.now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(serde_json::from_str(result_json).unwrap_or(Value::Null))
+}
+
 impl OwnerWritePort for PgOwnerWrite<'_> {
     type Error = OwnerWriteError;
 
@@ -147,18 +241,40 @@ impl OwnerWritePort for PgOwnerWrite<'_> {
         if !self.connection.is_in_transaction() {
             return Err(PersistenceError::new("WORK_OWNER_WRITE_TRANSACTION_REQUIRED").into());
         }
+        if command.kind == WP_CAL_COMMAND_RECEIPT {
+            return command_receipt(&mut *self.connection, command, key).await;
+        }
         let sql = Self::sql(command.kind).map_err(OwnerWriteError::from)?;
         let result = if reading(command.kind) {
-            let row = bind_all(sqlx::query(sql), command.values)
-                .fetch_optional(&mut *self.connection)
+            let rows = bind_all(sqlx::query(sql), command.values)
+                .fetch_all(&mut *self.connection)
                 .await?;
-            row.map(|row| {
-                json!({
-                    "items_json": row.try_get::<Option<String>, _>("items_json").ok().flatten(),
-                    "version": row.try_get::<i64, _>("version").unwrap_or(0),
-                })
-            })
-            .unwrap_or(Value::Null)
+            match command.kind {
+                WP_DAILY_PLAN_READ => rows
+                    .first()
+                    .map(|row| {
+                        json!({
+                            "items_json": row.try_get::<Option<String>, _>("items_json").ok().flatten(),
+                            "version": row.try_get::<i64, _>("version").unwrap_or(0),
+                        })
+                    })
+                    .unwrap_or(Value::Null),
+                WP_CAL_REMINDER_HISTORY_READ => rows
+                    .first()
+                    .map(|row| {
+                        json!({
+                            "versions": row.try_get::<i64, _>("versions").unwrap_or(0),
+                        })
+                    })
+                    .unwrap_or(Value::Null),
+                _ => {
+                    if rows.is_empty() {
+                        Value::Null
+                    } else {
+                        json!({"found": true})
+                    }
+                }
+            }
         } else if returning(command.kind) {
             let row = bind_all(sqlx::query(sql), command.values)
                 .fetch_optional(&mut *self.connection)

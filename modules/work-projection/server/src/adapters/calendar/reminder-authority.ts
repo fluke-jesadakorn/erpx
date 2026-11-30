@@ -8,8 +8,8 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {CalendarCommand} from '@erpx/work-projection-server/public/rules/calendar-domain';
 import {purchasedCapabilityPredicate,packageClockSql} from '@erpx/commercial-server/public/purchased-capability-sql';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
-import { nativeOwnerWrite } from "../native-owner-write";
-import { appointmentChildImageSql, commandReceiptSql, versionById, noopSql, reminderAttendeePointSql, reminderAttendeesSql } from '../read-tail-sql';
+import { nativeOwnerWrite, nativeOwnerWriteRow } from "../native-owner-write";
+import { appointmentChildImageSql, versionById, noopSql, reminderAttendeePointSql, reminderAttendeesSql } from '../read-tail-sql';
 /** Closed native aliases a/t. Responses and mutable row versions do not change
  * the captured reminder configuration; their current policy is checked live. */
 const configuration=`jsonb_build_object('record',to_jsonb(a)-ARRAY['version','updated_at'],'attendee',to_jsonb(t)-ARRAY['response','response_at'],'series',${appointmentChildImageSql("to_jsonb(s)-'version'",'calendar_series','s','a')},'exceptions',${appointmentChildImageSql("jsonb_agg(to_jsonb(e)-'version' ORDER BY e.occurrence_key)",'calendar_occurrence_exceptions','e','a')})::text`;
@@ -32,10 +32,10 @@ export async function captureCalendarReminderAuthority(database:SqlDatabase,acto
  return bound;
 }
 export async function requireCalendarReminderBinding(database:SqlDatabase,row:CalendarReminderAuthorization,image:string){
- const actor:WorkContext=JSON.parse(row.authority_json);
- if(actor.userId!==row.actor_id||actor.assignmentId!==row.assignment_id||actor.companyId!==row.company_id||row.source_hash!==hash(image)||!await database.prepare(commandReceiptSql('', " AND (r.result_json::jsonb->>'id'=? OR r.record_id=? OR ?='calendar-'||r.command_id AND r.operation='calendar.appointment.reschedule') AND (r.result_json::jsonb->>'version')::bigint>=?", 'r')).bind(row.command_id,row.actor_id,`calendar.${row.action}`,row.company_id,row.appointment_id,row.appointment_id,row.appointment_id,row.source_version).first())throw new ApiError(409,'CALENDAR_REMINDER_SOURCE_CHANGED','The original reminder command and configuration no longer match.');
+ const actor:WorkContext=JSON.parse(row.authority_json),key=hash(JSON.stringify([row.command_id,row.company_id,row.appointment_id,row.source_version]));
+ if(actor.userId!==row.actor_id||actor.assignmentId!==row.assignment_id||actor.companyId!==row.company_id||row.source_hash!==hash(image)||!await nativeOwnerWriteRow('wp_cal_reminder_receipt_read',[row.command_id,row.actor_id,`calendar.${row.action}`,row.company_id,row.appointment_id,row.appointment_id,row.appointment_id,row.source_version],`wp-reminder-receipt:${key}`,{companyId:row.company_id}))throw new ApiError(409,'CALENDAR_REMINDER_SOURCE_CHANGED','The original reminder command and configuration no longer match.');
  const sourceVersion=await database.prepare(appointmentVersionSql).bind(row.appointment_id,row.company_id).first<number>('version');
- if(!sourceVersion||sourceVersion<row.source_version||await database.prepare(`SELECT count(DISTINCT h.version) versions FROM calendar_history h JOIN command_receipts r ON r.record_id=h.record_id AND r.actor_id=h.actor_id AND r.authority_json::jsonb->>'companyId'=h.company_id AND (r.result_json::jsonb->>'version')::bigint=h.version AND r.operation='calendar.'||CASE WHEN h.action LIKE 'appointment.status.%' THEN 'appointment.status' ELSE h.action END WHERE h.company_id=? AND h.source='appointment' AND h.record_id=? AND h.version>? AND h.version<=?`).bind(row.company_id,row.appointment_id,row.source_version,sourceVersion).first<number>('versions')!==sourceVersion-row.source_version)throw new ApiError(409,'CALENDAR_REMINDER_SOURCE_CHANGED','The current Calendar version has no contiguous original command history.');
+ if(!sourceVersion||sourceVersion<row.source_version||(await nativeOwnerWriteRow<{versions:number}>('wp_cal_reminder_history_read',[row.company_id,row.appointment_id,row.source_version,sourceVersion],`wp-reminder-history:${key}`,{companyId:row.company_id}))?.versions!==sourceVersion-row.source_version)throw new ApiError(409,'CALENDAR_REMINDER_SOURCE_CHANGED','The current Calendar version has no contiguous original command history.');
  const recipient=await calendarCommandsIdentityAccessFacts(database).read28({value1:row.company_id,value2:[row.recipient_id],value3:Date.now()});if(recipient.results.length!==1)throw new ApiError(403,'CALENDAR_REMINDER_RECIPIENT_CHANGED','The original reminder recipient is no longer active.');
  return requireQueuedAccountAuthority(database,actor);
 }
