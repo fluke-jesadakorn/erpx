@@ -262952,47 +262952,62 @@
           "owner:files",
           "owner:finance"
         ],
-        "status": "ready_for_integration",
+        "status": "migrated",
         "claim": null,
         "baseSha": "6b17e817a5f2d02d694f3bae1c4fae6eb0d6edd4",
-        "implementedCommit": "f896fe97e7cc313284d75f94f80597f352594485",
-        "lastPushedSha": "f896fe97e7cc313284d75f94f80597f352594485",
+        "implementedCommit": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+        "lastPushedSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
         "checks": [
           {
-            "command": "cargo test -p erpx-files-server --test finance_attachment_command",
+            "command": "retirement:ts-writes modules/files/server/src + modules/finance/server/src (UPDATE literals)",
             "result": "passed",
-            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
-            "note": "4/4 unit tests: typed envelope has no SQL/plan, single command key, stale/foreign step denial, command shape fail-closed before IO."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "before": 13,
+            "after": 12,
+            "note": "The Finance attachment version bump no longer has a TypeScript write branch: the version step runs inside the Rust whole-command unit, and the TypeScript guard/step descriptors are deleted."
           },
           {
-            "command": "cargo test -p erpx-files-server --test finance_attachment_command_postgres",
+            "command": "cargo test -p erpx-files-server --test finance_attachment_command --test finance_attachment_command_postgres",
             "result": "passed",
-            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
-            "note": "4/4 PostgreSQL tests: guard-bind-step commit order, one receipt/audit/outbox key, replay, stale/unsupported denial, caller rollback."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "tests": 8,
+            "note": "4 unit + 4 PostgreSQL tests: guard -> Files bind -> version step in one unit, replay exactly once, stale/foreign fails closed, caller rollback stages nothing."
           },
           {
-            "command": "cargo test -p erpx-finance-server --test attachment_version_postgres",
+            "command": "cargo check -p erpx-platform-composition",
             "result": "passed",
-            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
-            "note": "5/5 existing Finance port tests incl. the mounted-HTTP separate-transaction disproof."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "The Files-owned FinanceAttachmentVersionPort is implemented over assert_attachment_version/bump_attachment_version on the SAME caller PgConnection and the single binding route is mounted."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "tsc --noEmit for the app and the tests project passed."
           },
           {
             "command": "bun scripts/testing/test.ts --check",
             "result": "passed",
-            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
-            "note": "Catalogue 2470 suites after registering the two new Files suites."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "TEST_CATALOGUE_VALID:33 modules, 2470 suites."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "Repository layout passed."
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Pushed the Files-owned caller-connection Finance version port and whole guard/bind/step command at f896fe97e7cc313284d75f94f80597f352594485 (unit 4/4, PostgreSQL 4/4, Finance disproof 5/5). Next: composition implements the port with assert/bump_attachment_version on the held connection, mounts one whole-command route, switches the Finance attachment callers, then retire.finance.attachment-version-guard-cut deletes the separate guard/step HTTP routes and TS descriptors.",
+        "nextAction": "Migrated at f39d8e154: the Files-owned caller-connection Finance version port, the whole guard/bind/step command and its mounted route POST /api/v1/holdings/{holding_slug}/files/finance-attachment-binding are live; the separate Finance guard/step HTTP routes and the TypeScript descriptors are deleted. The Files-owned residual TS SQL tail stays tracked by the retire.files.* family (live member: retire.files.read-tail-followup).",
         "handoff": {
-          "runId": "run-20261130-g5h",
+          "runId": "run-20261130-g5i",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T15:27:33.667Z",
-          "previousStatus": "in_progress",
-          "reason": "ready for integration",
-          "nextAction": "Pushed the Files-owned caller-connection Finance version port and whole guard/bind/step command at f896fe97e7cc313284d75f94f80597f352594485 (unit 4/4, PostgreSQL 4/4, Finance disproof 5/5). Next: composition implements the port with assert/bump_attachment_version on the held connection, mounts one whole-command route, switches the Finance attachment callers, then retire.finance.attachment-version-guard-cut deletes the separate guard/step HTTP routes and TS descriptors."
+          "at": "2026-11-30T17:11:24.515Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "integrated and migrated",
+          "nextAction": "Migrated at f39d8e154: the Files-owned caller-connection Finance version port, the whole guard/bind/step command and its mounted route POST /api/v1/holdings/{holding_slug}/files/finance-attachment-binding are live; the separate Finance guard/step HTTP routes and the TypeScript descriptors are deleted. The Files-owned residual TS SQL tail stays tracked by the retire.files.* family (live member: retire.files.read-tail-followup)."
         },
         "scopeRefinementRequired": false,
         "cutover": {
