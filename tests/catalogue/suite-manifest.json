@@ -145740,6 +145740,33 @@
       }
     },
     {
+      "id": "shared.testing.ts-sql-execution-audit.unit",
+      "lane": "unit",
+      "owner": "shared.testing",
+      "modules": [
+        "manage_erpx"
+      ],
+      "files": [
+        "tests/unit/shared.testing/ts-sql-execution-audit.test.ts"
+      ],
+      "verificationInputs": [
+        "scripts/testing/ts-sql-execution-audit.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "apps": [
+        "admin"
+      ],
+      "packages": [],
+      "ci": {
+        "critical": true,
+        "reason": "The SQL execution audit must distinguish real typed native clients from JSON-rendered or literal SQL still executed by TypeScript prepare/assertion calls."
+      }
+    },
+    {
       "id": "shared.testing.ts-reachability.unit",
       "lane": "unit",
       "owner": "shared.testing",

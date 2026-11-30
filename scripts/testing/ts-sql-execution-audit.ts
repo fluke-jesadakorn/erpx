@@ -113,6 +113,6 @@ export function audit(root = repositoryRoot): Finding[] {
 if (import.meta.main) {
   const findings = audit();
   for (const finding of findings) console.log(`${finding.path}:${finding.line}:${finding.kind}:${finding.snippet}`);
-  console.log(`TS_SQL_EXECUTION_AUDIT:${findings.length}`);
+  console.log(`TS_SQL_EXECUTION_AUDIT:${findings.length} (static call-site inventory; reachability requires entrypoint analysis)`);
   if (process.argv.includes("--check") && findings.length) process.exitCode = 1;
 }
