@@ -143,7 +143,7 @@ describe('Procurement read-tail r52 by-id EXISTS head dedupe', () => {
     expect(sha(src('read-tail-r50.ts'))).toBe('a22440f40b969c713465c4ad55110805176fb27c70500cc4c7584889110d919e');
     expect(sha(src('read-tail-r51.ts'))).toBe('08bd16f0507ba84fe3f9bf6285faea9c24126a871141c78707dcbdeb3f907958');
     expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
-    expect(sha(src('supplier-bills.ts'))).toBe('4a7eff55b3fc9fe5174a34b40834522c8ecd44a449de5e8d525c99d11a6b3340');
+    expect(sha(src('supplier-bills.ts'))).toBe('70f84b608a73a5c0d9b26ec7d8c09d378b6cdbddee677dec75ac449077de6786');
   });
 
   test('worktree SELECT count is 81 - 2 + 1 = 80, then r53 80 - 2 + 1 = 79, then r54 79 - 2 + 1 = 78', () => {

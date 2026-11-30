@@ -43,7 +43,7 @@ const ORACLES = [
 const BEFORE: Record<string, string> = {
   'read-tail-r23.ts': '81d376cdbbdce60b0703738bb627c732ebcc8347a9a9da79c0cce143701d5d96',
   'read-tail-r25.ts': 'd7c34051d679e09ed2389b10641a5456a7724f6bf0e3fe41487c5ce4523510a8',
-  'supplier-bills.ts': '3a090e090256352923f5511a92c7a505d1c8e4ee8c97f7c0af5895f2de6ffc97',
+  'supplier-bills.ts': '3646730269bed74f0ad0caa0b4eca559d5199c8bd737c22af960f52d5de023c1',
 };
 const revert = (s: string) => s
   .replace(/^import \{billMatchReceiptHead\} from '\.\/read-tail-r50';\n/m, '')
