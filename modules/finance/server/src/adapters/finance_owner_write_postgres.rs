@@ -334,6 +334,33 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_bank_import" => {
+            if count < 17 {
+                return Err(unavailable());
+            }
+            let rows = values[15].as_u64().ok_or_else(unavailable)? as usize;
+            if rows > 1000 || count != 16 + rows * 8 {
+                return Err(unavailable());
+            }
+            for (kind, start, end, arity) in [
+                ("finance_stmt_41", 0, 3, 3),
+                ("finance_stmt_42", 3, 15, 12),
+            ] {
+                let sql = statement_sql(kind, arity).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..end].to_vec(),
+                }));
+            }
+            for index in 0..rows {
+                let start = 16 + index * 8;
+                let sql = statement_sql("finance_stmt_43", 8).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..start + 8].to_vec(),
+                }));
+            }
+        }
         "collab_ai_policy" => {
             if count != 19 {
                 return Err(unavailable());

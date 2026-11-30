@@ -145,6 +145,7 @@ pub const SUPPORTED_KINDS: &[&str] = &[
     "collab_asset_disposal_prepare",
     "collab_asset_edit",
     "collab_bank_csv_mapping_insert",
+    "collab_bank_import",
     "collab_bank_import_file_insert",
     "collab_billing_correction_prepare",
     "collab_billing_correction_reject",
