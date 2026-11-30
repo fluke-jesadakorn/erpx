@@ -17,7 +17,9 @@ use erpx_collaboration_server::public::notification_statement::{
     asset_disposal_insert_statement, asset_disposal_retire_statement, asset_event_insert_statement,
     asset_insert_statement, asset_retire_statement, asset_update_statement,
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
-    billing_correction_insert_statement, billing_correction_reject_statement,
+    billing_correction_insert_statement, billing_correction_post_statement,
+    billing_correction_reject_statement, billing_invoice_paid_statement,
+    billing_refund_obligation_statement,
     books_account_mapping_statement, books_dimension_definition_statement,
     finance_accrual_event_created_statement, finance_accrual_event_decision_statement,
     finance_accrual_event_run_statement, finance_accrual_journal_insert_statement,
@@ -597,6 +599,62 @@ async fn collaboration_statements(
                     connection,
                     company,
                     &statement(&values[12..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_billing_correction_post" => {
+            if count != 11 {
+                return Err(unavailable());
+            }
+            built.push(
+                billing_invoice_paid_statement(connection, company, &statement(&values[..2], None, None)?)
+                    .await,
+            );
+            built.push(
+                billing_correction_post_statement(
+                    connection,
+                    company,
+                    &statement(&values[2..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_billing_correction_post_refund" => {
+            if count != 27 {
+                return Err(unavailable());
+            }
+            built.push(
+                billing_invoice_paid_statement(connection, company, &statement(&values[..2], None, None)?)
+                    .await,
+            );
+            built.push(
+                billing_correction_post_statement(
+                    connection,
+                    company,
+                    &statement(&values[2..11], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                billing_refund_obligation_statement(
+                    connection,
+                    company,
+                    &statement(&values[11..27], None, None)?,
+                )
+                .await,
+            );
+            let actor = values[3].as_str().ok_or_else(unavailable)?;
+            let refund = values[11].as_str().ok_or_else(unavailable)?;
+            built.push(
+                finance_refund_notification_statement(
+                    connection,
+                    company,
+                    refund,
+                    key,
+                    "Reviewed billing credit requires independent refund beneficiary approval",
+                    actor,
+                    "approval",
                 )
                 .await,
             );
