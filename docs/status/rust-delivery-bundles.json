@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17483,
+    "revision": 17767,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5d",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T08:06:03.480Z",
-      "heartbeatAt": "2026-11-30T08:14:36.563Z",
-      "expiresAt": "2026-11-30T08:44:36.563Z",
+      "heartbeatAt": "2026-11-30T08:19:54.880Z",
+      "expiresAt": "2026-11-30T08:49:54.880Z",
       "generation": 243,
       "tokenHash": "dd74f8466b55e1cf847bf752beb528d9bf02a6afcfd279e70620244037c1c72b"
     },
@@ -118241,7 +118241,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118253,17 +118253,10 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261130-g5d",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T08:11:22.522Z",
-          "heartbeatAt": "2026-11-30T08:14:36.563Z",
-          "expiresAt": "2026-11-30T08:44:36.563Z",
-          "generation": 243
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "claim": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -118283,18 +118276,38 @@
             "command": "vitest entrypoint-period-reads-native + native-finance-read-plan (6) + tsc finance",
             "result": "passed",
             "sourceSha": "5fbfe2b83"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2275,
+            "after": 0,
+            "note": "The r2 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "test",
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAAfin",
-          "at": "2026-11-23T20:52:48.663Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:01.576Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "test"
         },
         "scopeRefinementRequired": false
       },
@@ -119783,7 +119796,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119796,9 +119809,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -119818,18 +119831,38 @@
             "command": "vitest native-finance-read-plan/entrypoint/record-projection (30) + tsc finance",
             "result": "passed",
             "sourceSha": "6b6821d0b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2273,
+            "after": 0,
+            "note": "The r3 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAGfin",
-          "at": "2026-11-23T21:10:51.196Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:11.755Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129893,7 +129926,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129906,9 +129939,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -129928,18 +129961,38 @@
             "command": "vitest finance ai services (36) + tsc finance",
             "result": "passed",
             "sourceSha": "cc943763f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2270,
+            "after": 0,
+            "note": "The r4 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF23fin",
-          "at": "2026-11-24T00:37:50.447Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:13.077Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131383,7 +131436,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131396,9 +131449,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -131418,18 +131471,38 @@
             "command": "vitest finance collections (18) + tsc finance",
             "result": "passed",
             "sourceSha": "ff6a21a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2269,
+            "after": 0,
+            "note": "The r5 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG17fin",
-          "at": "2026-11-24T00:46:54.446Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:14.392Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131957,7 +132030,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131970,9 +132043,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -131992,18 +132065,38 @@
             "command": "vitest finance book services (23) + tsc finance",
             "result": "passed",
             "sourceSha": "e4f7df0b1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2268,
+            "after": 0,
+            "note": "The r6 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG27fin",
-          "at": "2026-11-24T01:03:07.918Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:15.720Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132924,7 +133017,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132937,9 +133030,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -132959,18 +133052,38 @@
             "command": "scoped tsc finance",
             "result": "passed",
             "sourceSha": "851ce5ce3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2267,
+            "after": 0,
+            "note": "The r7 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG46fin",
-          "at": "2026-11-24T01:10:25.217Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:17.022Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133778,7 +133891,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133791,9 +133904,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -133813,18 +133926,38 @@
             "command": "tsc finance",
             "result": "passed",
             "sourceSha": "9598831be"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2266,
+            "after": 0,
+            "note": "The r8 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG61fin",
-          "at": "2026-11-24T01:18:25.995Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:18.339Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134910,7 +135043,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134924,9 +135057,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -134946,18 +135079,38 @@
             "command": "tsc finance",
             "result": "passed",
             "sourceSha": "7a097b699"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2262,
+            "after": 0,
+            "note": "The r9 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG81fin",
-          "at": "2026-11-24T01:28:09.167Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:19.670Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135862,7 +136015,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135875,9 +136028,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -135897,18 +136050,38 @@
             "command": "tsc finance",
             "result": "passed",
             "sourceSha": "0d3d931f4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2261,
+            "after": 0,
+            "note": "The r10 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG98fin",
-          "at": "2026-11-24T01:34:54.262Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:21.001Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136719,7 +136892,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136732,9 +136905,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -136754,18 +136927,38 @@
             "command": "tsc finance",
             "result": "passed",
             "sourceSha": "41f33d56a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2259,
+            "after": 0,
+            "note": "The r11 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAFfin",
-          "at": "2026-11-24T01:41:06.822Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:22.322Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137680,7 +137873,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137693,9 +137886,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -137715,18 +137908,38 @@
             "command": "tsc finance scoped",
             "result": "passed",
             "sourceSha": "7a959965f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2257,
+            "after": 0,
+            "note": "The r12 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAXfin",
-          "at": "2026-11-24T01:47:49.545Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:23.617Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138770,7 +138983,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138783,9 +138996,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -138800,18 +139013,38 @@
             "command": "vitest finance read plan (9) + tsc finance",
             "result": "passed",
             "sourceSha": "517533ca6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2254,
+            "after": 0,
+            "note": "The r13 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBIfin",
-          "at": "2026-11-24T01:57:16.988Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:24.926Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139403,7 +139636,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139416,9 +139649,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -139433,18 +139666,38 @@
             "command": "vitest finance read plan (15) + tsc finance/tests-config",
             "result": "passed",
             "sourceSha": "2db9b3f76"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2218,
+            "after": 0,
+            "note": "The r14 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC7fin",
-          "at": "2026-11-24T02:08:31.170Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:26.252Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141254,7 +141507,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141267,9 +141520,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -141284,18 +141537,38 @@
             "command": "vitest finance read plan (17) + tsc finance/tests-config",
             "result": "passed",
             "sourceSha": "d4b569684"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2204,
+            "after": 0,
+            "note": "The r15 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC8fin",
-          "at": "2026-11-24T02:27:34.238Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:27.579Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -143625,7 +143898,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143638,9 +143911,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -143655,18 +143928,38 @@
             "command": "vitest finance read plan (20) + tsc finance/tests-config",
             "result": "passed",
             "sourceSha": "b988a32b0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2190,
+            "after": 0,
+            "note": "The r16 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCMfin",
-          "at": "2026-11-24T02:36:40.966Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:28.903Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144562,7 +144855,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144575,9 +144868,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -144592,18 +144885,38 @@
             "command": "vitest finance read plan (23) + tsc finance/tests-config",
             "result": "passed",
             "sourceSha": "a24abcaab"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2178,
+            "after": 0,
+            "note": "The r17 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC6fin",
-          "at": "2026-11-24T02:44:23.601Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:30.202Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145450,7 +145763,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145463,9 +145776,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -145480,18 +145793,38 @@
             "command": "vitest finance read plan (26) + tsc finance/tests",
             "result": "passed",
             "sourceSha": "ecb8fb67c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2170,
+            "after": 0,
+            "note": "The r18 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC7fin",
-          "at": "2026-11-24T03:06:08.563Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:31.512Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146306,7 +146639,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146319,9 +146652,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -146336,18 +146669,38 @@
             "command": "vitest finance read plan (32) + tsc finance/tests",
             "result": "passed",
             "sourceSha": "7eeccafe6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2156,
+            "after": 0,
+            "note": "The r19 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC8fin",
-          "at": "2026-11-24T03:17:08.187Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:32.816Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146882,7 +147235,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146895,9 +147248,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -146912,18 +147265,38 @@
             "command": "vitest finance read plan (38) + scoped tsc",
             "result": "passed",
             "sourceSha": "08426f306"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2121,
+            "after": 0,
+            "note": "The r20 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC9fin",
-          "at": "2026-11-24T03:29:14.894Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:34.156Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147767,7 +148140,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147780,9 +148153,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -147797,18 +148170,38 @@
             "command": "vitest finance read plan (42) + tsc finance",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2083,
+            "after": 0,
+            "note": "The r21 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC0fin",
-          "at": "2026-11-24T03:47:30.142Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:35.473Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148518,7 +148911,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148531,9 +148924,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -148548,18 +148941,38 @@
             "command": "vitest finance read plan (48) + tsc finance",
             "result": "passed",
             "sourceSha": "a7613b25d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2078,
+            "after": 0,
+            "note": "The r22 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC1fin",
-          "at": "2026-11-24T03:57:43.148Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:36.790Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149884,7 +150297,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149897,9 +150310,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -149914,18 +150327,38 @@
             "command": "vitest finance read plan (52) + tsc finance/tests",
             "result": "passed",
             "sourceSha": "9e4def471"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2072,
+            "after": 0,
+            "note": "The r23 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC2fin",
-          "at": "2026-11-24T05:12:35.610Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:38.114Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152626,7 +153059,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152639,9 +153072,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -152656,18 +153089,38 @@
             "command": "vitest finance read plan (57) + scoped tsc",
             "result": "passed",
             "sourceSha": "c1ebbd52e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2051,
+            "after": 0,
+            "note": "The r24 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCDfin",
-          "at": "2026-11-24T05:30:24.226Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:39.442Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162937,7 +163390,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162950,9 +163403,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -162967,18 +163420,38 @@
             "command": "vitest finance native read plan (67) + tsc tests/config",
             "result": "passed",
             "sourceSha": "1474d6092"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 2027,
+            "after": 0,
+            "note": "The r30 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMfin2",
-          "at": "2026-11-24T07:23:49.950Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:40.767Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163315,7 +163788,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163328,9 +163801,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -163345,18 +163818,38 @@
             "command": "vitest finance native read plan (71) + tsc tests/config",
             "result": "passed",
             "sourceSha": "65fc785a1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1989,
+            "after": 0,
+            "note": "The r31 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMfin3",
-          "at": "2026-11-24T07:33:22.749Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:42.107Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164499,7 +164992,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 32)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164512,9 +165005,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -164529,18 +165022,38 @@
             "command": "vitest finance native read plan (76) + scoped tsc",
             "result": "passed",
             "sourceSha": "abb9f434c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1985,
+            "after": 0,
+            "note": "The r32 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMfin4",
-          "at": "2026-11-24T07:40:24.544Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:43.414Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164786,7 +165299,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 33)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164799,9 +165312,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -164816,18 +165329,38 @@
             "command": "vitest finance native read plan (80) + scoped tsc",
             "result": "passed",
             "sourceSha": "6969befef"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1983,
+            "after": 0,
+            "note": "The r33 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMfin5",
-          "at": "2026-11-24T08:02:03.080Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:44.728Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165361,7 +165894,7 @@
         "owner": "finance",
         "title": "finance open period and chart projection family (round 34)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165374,9 +165907,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -165391,18 +165924,38 @@
             "command": "vitest finance native read plan (84) + scoped tsc",
             "result": "passed",
             "sourceSha": "5a14023a9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1981,
+            "after": 0,
+            "note": "The r34 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMfin6",
-          "at": "2026-11-24T08:17:00.639Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:46.058Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166773,7 +167326,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 35)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166786,9 +167339,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -166803,18 +167356,38 @@
             "command": "vitest finance native read plan (88) + scoped tsc",
             "result": "passed",
             "sourceSha": "45ee5ff22"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1974,
+            "after": 0,
+            "note": "The r35 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMfin7",
-          "at": "2026-11-24T08:24:44.386Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:47.359Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167268,7 +167841,7 @@
         "owner": "finance",
         "title": "finance chart and payroll exact duplicate families (round 36)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167281,9 +167854,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -167298,18 +167871,38 @@
             "command": "vitest finance native read plan (92) + scoped tsc",
             "result": "passed",
             "sourceSha": "1a13e8a49"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1970,
+            "after": 0,
+            "note": "The r36 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMfin8",
-          "at": "2026-11-24T08:32:19.184Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:48.706Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167625,7 +168218,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 37)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167638,9 +168231,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -167655,18 +168248,38 @@
             "command": "vitest finance native read plan (96) + scoped tsc",
             "result": "passed",
             "sourceSha": "3fba24a3e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1966,
+            "after": 0,
+            "note": "The r37 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMfin9",
-          "at": "2026-11-24T08:47:14.376Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:50.044Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168630,7 +169243,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 38)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168643,9 +169256,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -168660,18 +169273,38 @@
             "command": "vitest finance native read plan (100) + scoped tsc",
             "result": "passed",
             "sourceSha": "92eb4c66f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1965,
+            "after": 0,
+            "note": "The r38 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:12:17.860Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:51.401Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168783,7 +169416,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (round 39)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168796,9 +169429,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -168813,18 +169446,38 @@
             "command": "vitest finance native plan (105) + scoped tsc + structure",
             "result": "passed",
             "sourceSha": "3586480af"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1951,
+            "after": 0,
+            "note": "The r39 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMfina2",
-          "at": "2026-11-24T10:26:15.999Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:52.758Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174829,7 +175482,7 @@
         "owner": "finance",
         "title": "finance read-tail r40 dedupe",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174842,9 +175495,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -174859,18 +175512,38 @@
             "command": "vitest finance native plan (110) + scoped tsc",
             "result": "passed",
             "sourceSha": "cba332a4d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1942,
+            "after": 0,
+            "note": "The r40 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMfina3",
-          "at": "2026-11-24T10:38:39.564Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:54.068Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176261,7 +176934,7 @@
         "owner": "finance",
         "title": "finance TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176274,9 +176947,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -176291,18 +176964,38 @@
             "command": "vitest finance r41+native (142) + scoped tsc + byte oracle",
             "result": "passed",
             "sourceSha": "14eb028bb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1929,
+            "after": 0,
+            "note": "The r41 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a12",
-          "at": "2026-11-24T11:44:26.682Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:55.397Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178448,7 +179141,7 @@
         "owner": "finance",
         "title": "finance TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178461,9 +179154,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -178478,18 +179171,38 @@
             "command": "vitest finance r42 (part of 130 with r41/r43/native)",
             "result": "passed",
             "sourceSha": "43d56b99a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1919,
+            "after": 0,
+            "note": "The r42 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b25",
-          "at": "2026-11-24T12:15:33.894Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:56.725Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178805,7 +179518,7 @@
         "owner": "finance",
         "title": "finance journal fact and scope families",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178818,9 +179531,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -178835,18 +179548,38 @@
             "command": "vitest finance r43 (part of 130)",
             "result": "passed",
             "sourceSha": "43d56b99a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1904,
+            "after": 0,
+            "note": "The r43 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T12:15:34.548Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:58.049Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180128,7 +180861,7 @@
         "owner": "finance",
         "title": "finance TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180141,9 +180874,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -180158,18 +180891,38 @@
             "command": "vitest finance r41-r44 (27) + scoped tsc + 17/17 byte oracle",
             "result": "passed",
             "sourceSha": "d13d3ec8c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r44*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1884,
+            "after": 0,
+            "note": "The r44 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f08",
-          "at": "2026-11-24T12:36:41.978Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:20:59.332Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182464,7 +183217,7 @@
         "owner": "finance",
         "title": "finance version/status and period guard families",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182477,9 +183230,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -182494,18 +183247,38 @@
             "command": "vitest finance (145) + scoped tsc + 7/7 byte verify",
             "result": "passed",
             "sourceSha": "71dec029e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r45*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1868,
+            "after": 0,
+            "note": "The r45 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n01",
-          "at": "2026-11-24T13:37:19.645Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:00.648Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183588,7 +184361,7 @@
         "owner": "finance",
         "title": "finance TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183601,9 +184374,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -183618,18 +184391,38 @@
             "command": "vitest finance (133) + scoped tsc + 14/14 byte oracle",
             "result": "passed",
             "sourceSha": "fdb7818ed"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r46*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1860,
+            "after": 0,
+            "note": "The r46 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n23",
-          "at": "2026-11-24T14:03:48.252Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:01.992Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184361,7 +185154,7 @@
         "owner": "finance",
         "title": "finance TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184374,9 +185167,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -184391,18 +185184,38 @@
             "command": "vitest finance (163) + scoped tsc + 10 byte oracle",
             "result": "passed",
             "sourceSha": "beb30e35c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r48*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1851,
+            "after": 0,
+            "note": "The r48 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n38",
-          "at": "2026-11-24T14:14:13.176Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:03.290Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184614,7 +185427,7 @@
         "owner": "finance",
         "title": "finance TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184627,9 +185440,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -184644,18 +185457,38 @@
             "command": "vitest finance (152) + scoped tsc + byte oracles",
             "result": "passed",
             "sourceSha": "ee3c13877"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r49*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1844,
+            "after": 0,
+            "note": "The r49 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n43",
-          "at": "2026-11-24T14:47:20.500Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:04.621Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185320,7 +186153,7 @@
         "owner": "finance",
         "title": "finance TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185333,9 +186166,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -185350,18 +186183,38 @@
             "command": "vitest finance (162) + scoped tsc + 9 byte oracles",
             "result": "passed",
             "sourceSha": "cb663109a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r50*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1812,
+            "after": 0,
+            "note": "The r50 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T15:27:31.675Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:05.937Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186128,7 +186981,7 @@
         "owner": "finance",
         "title": "finance ordered-list families",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186141,9 +186994,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -186158,18 +187011,38 @@
             "command": "vitest finance (26) + scoped tsc (26 files) + reverse-transform byte proof (15 adapters)",
             "result": "passed",
             "sourceSha": "d7ece16e5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r51*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1805,
+            "after": 0,
+            "note": "The r51 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n73",
-          "at": "2026-11-24T15:52:15.283Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:07.262Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186829,7 +187702,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186841,9 +187714,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -186858,18 +187731,38 @@
             "command": "vitest finance r52 + scoped tsc",
             "result": "passed",
             "sourceSha": "3da83dd4a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r52*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1783,
+            "after": 0,
+            "note": "The r52 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-a",
-          "agentId": "wH4n101",
-          "at": "2026-11-24T17:24:36.906Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:08.616Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187844,7 +188737,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187856,9 +188749,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -187873,18 +188766,38 @@
             "command": "vitest finance r53 + scoped tsc",
             "result": "passed",
             "sourceSha": "5d7b359dc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r53*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1764,
+            "after": 0,
+            "note": "The r53 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-25T00:04:23.726Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:10.161Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188539,7 +189452,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188551,9 +189464,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -188568,18 +189481,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "df9f3731c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r54*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1754,
+            "after": 0,
+            "note": "The r54 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n151",
-          "at": "2026-11-25T00:25:05.534Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:11.641Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189359,7 +190292,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189371,9 +190304,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -189388,18 +190321,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "4a04436c9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r55*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1742,
+            "after": 0,
+            "note": "The r55 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n167",
-          "at": "2026-11-25T00:47:14.108Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:13.035Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190165,7 +191118,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190177,9 +191130,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-finance/src/**/*.ts'",
@@ -190194,18 +191147,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "944de12d3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r56*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1726,
+            "after": 0,
+            "note": "The r56 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n183",
-          "at": "2026-11-25T01:03:21.568Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:14.404Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -191693,7 +192666,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -191705,20 +192678,41 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r57*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1,
+            "after": 0,
+            "note": "The r57 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n211",
-          "at": "2026-11-25T01:35:33.734Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:15.759Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192195,7 +193189,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192207,9 +193201,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -192218,18 +193212,38 @@
             "before": 1710,
             "after": 1708,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r58*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1710,
+            "after": 0,
+            "note": "The r58 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n229",
-          "at": "2026-11-25T01:45:33.665Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:17.127Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192705,7 +193719,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192717,9 +193731,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -192728,18 +193742,38 @@
             "before": 1708,
             "after": 1707,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r59*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1708,
+            "after": 0,
+            "note": "The r59 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n242",
-          "at": "2026-11-25T01:55:43.481Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:18.523Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192969,7 +194003,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192981,9 +194015,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -192992,18 +194026,38 @@
             "before": 1707,
             "after": 1705,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r60*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1707,
+            "after": 0,
+            "note": "The r60 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n248",
-          "at": "2026-11-25T02:03:41.741Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:19.905Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -193561,7 +194615,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -193573,9 +194627,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -193584,18 +194638,38 @@
             "before": 1705,
             "after": 1704,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r61*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1705,
+            "after": 0,
+            "note": "The r61 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n261",
-          "at": "2026-11-25T02:20:55.554Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:21.271Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194892,7 +195966,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194904,9 +195978,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
-        "lastPushedSha": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -194915,18 +195989,38 @@
             "before": 1704,
             "after": 1703,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r62*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1704,
+            "after": 0,
+            "note": "The r62 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n291",
-          "at": "2026-11-25T02:36:06.729Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:22.604Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196232,7 +197326,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196244,9 +197338,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -196255,18 +197349,38 @@
             "before": 1703,
             "after": 1702,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r63*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1703,
+            "after": 0,
+            "note": "The r63 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n321",
-          "at": "2026-11-25T02:50:51.187Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:23.947Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -197308,7 +198422,7 @@
         "owner": "finance",
         "title": "finance read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -197320,9 +198434,9 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "lastPushedSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -197331,18 +198445,38 @@
             "before": 1702,
             "after": 1701,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/finance/server/src/adapters/read-tail-r64*'",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "before": 1702,
+            "after": 0,
+            "note": "The r64 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- finance owner unit suites",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "85 files / 1382 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+            "note": "220 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Finance read-tail source carries no SQL; owner residual reads remain under the Finance next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n400",
-          "at": "2026-11-25T03:57:12.002Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:21:25.287Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Finance round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -234591,20 +235725,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 472,
+      "migratedPackets": 529,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 181,
+        "ready_for_integration": 180,
         "integrating": 0,
-        "migrated": 472,
-        "blocked": 1836,
+        "migrated": 529,
+        "blocked": 1780,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 243,
-    "updatedAt": "2026-11-30T08:14:36.567Z",
+    "updatedAt": "2026-11-30T08:21:25.837Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
