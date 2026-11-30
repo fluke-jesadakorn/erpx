@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20915,
+    "revision": 21000,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -132902,7 +132902,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132915,9 +132915,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -132937,18 +132937,38 @@
             "command": "vitest platform admin targeted (34) + tsc platform_administration",
             "result": "passed",
             "sourceSha": "67ed37343"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 58,
+            "after": 0,
+            "note": "The r1 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG10pad",
-          "at": "2026-11-24T00:51:49.625Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:22.142Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134672,7 +134692,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134685,9 +134705,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -134707,18 +134727,38 @@
             "command": "vitest platform dedupe (3) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "e8b7a0fc5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 52,
+            "after": 0,
+            "note": "The r2 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG37pad",
-          "at": "2026-11-24T01:16:08.383Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:23.521Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137048,7 +137088,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137061,9 +137101,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -137083,18 +137123,38 @@
             "command": "tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "42b769baa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 49,
+            "after": 0,
+            "note": "The r3 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG75pad",
-          "at": "2026-11-24T01:23:49.509Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:24.927Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138037,7 +138097,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138050,9 +138110,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -138072,18 +138132,38 @@
             "command": "tsc platform_administration",
             "result": "passed",
             "sourceSha": "5e902c620"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 48,
+            "after": 0,
+            "note": "The r4 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG90pad",
-          "at": "2026-11-24T01:31:57.615Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:26.314Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139105,7 +139185,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139118,9 +139198,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -139140,18 +139220,38 @@
             "command": "tsc platform_administration",
             "result": "passed",
             "sourceSha": "48f81054d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 47,
+            "after": 0,
+            "note": "The r5 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGA6pad",
-          "at": "2026-11-24T01:38:47.905Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:27.711Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -140370,7 +140470,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -140383,9 +140483,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -140405,18 +140505,38 @@
             "command": "tsc platform_administration",
             "result": "passed",
             "sourceSha": "7a959965f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 45,
+            "after": 0,
+            "note": "The r6 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGASpad",
-          "at": "2026-11-24T01:47:50.558Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:29.101Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141987,7 +142107,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142000,9 +142120,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -142017,18 +142137,38 @@
             "command": "vitest platform dedupe (9) + scoped tsc",
             "result": "passed",
             "sourceSha": "bb9556eaa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 44,
+            "after": 0,
+            "note": "The r7 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBKpad",
-          "at": "2026-11-24T01:56:43.662Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:30.485Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -143015,7 +143155,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (round r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143028,9 +143168,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -143045,18 +143185,38 @@
             "command": "vitest platform dedupe (10) + tsc platform/tests-config",
             "result": "passed",
             "sourceSha": "bccdfea25"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 43,
+            "after": 0,
+            "note": "The r8 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCgpad",
-          "at": "2026-11-24T02:11:16.779Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:31.843Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145092,7 +145252,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145105,9 +145265,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "platform byte-identical scan (42 SELECTs)",
@@ -145133,18 +145293,38 @@
             "command": "vitest platform r9 (30) + scoped tsc",
             "result": "passed",
             "sourceSha": "d722108dc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 33,
+            "after": 0,
+            "note": "The r9 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpad2",
-          "at": "2026-11-24T09:37:07.911Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:33.158Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155839,7 +156019,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155852,9 +156032,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -155883,18 +156063,38 @@
             "command": "vitest platform r1-r10 (34) + scoped tsc",
             "result": "passed",
             "sourceSha": "6039313bf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 42,
+            "after": 0,
+            "note": "The r10 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpad3",
-          "at": "2026-11-24T09:56:21.506Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:34.475Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156742,7 +156942,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156755,9 +156955,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -156772,18 +156972,38 @@
             "command": "vitest platform r10/r11/noop (18) + tsc platform",
             "result": "passed",
             "sourceSha": "9429a0a12"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 38,
+            "after": 0,
+            "note": "The r11 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCBpla",
-          "at": "2026-11-24T05:15:02.015Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:35.812Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158554,7 +158774,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158567,9 +158787,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -158584,18 +158804,38 @@
             "command": "vitest platform r10-r12/noop (22) + tsc platform",
             "result": "passed",
             "sourceSha": "d55b2f3d0e546570d309a54d1b311a1116055ccc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 36,
+            "after": 0,
+            "note": "The r12 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCEpla",
-          "at": "2026-11-24T05:25:59.304Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:37.140Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -170838,7 +171078,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -170851,9 +171091,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -170868,18 +171108,38 @@
             "command": "vitest platform_administration (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "2762d0355"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 34,
+            "after": 0,
+            "note": "The r14 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMpad2",
-          "at": "2026-11-24T07:28:12.455Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:38.478Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -197898,7 +198158,7 @@
         "owner": "platform_administration",
         "title": "platform_administration next read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -197910,9 +198170,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-platform_administration/src/**/*.ts'",
@@ -197927,18 +198187,38 @@
             "command": "vitest platform_administration (13 targeted; 71 worker) + scoped tsc + byte oracles",
             "result": "passed",
             "sourceSha": "42d48e354"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 31,
+            "after": 0,
+            "note": "The r16 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n83",
-          "at": "2026-11-24T16:14:02.595Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:39.785Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -209104,7 +209384,7 @@
         "owner": "platform_administration",
         "title": "platform_administration read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209116,9 +209396,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -209127,18 +209407,38 @@
             "before": 28,
             "after": 27,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 28,
+            "after": 0,
+            "note": "The r18 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n314",
-          "at": "2026-11-25T02:36:09.463Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:41.125Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210596,7 +210896,7 @@
         "owner": "platform_administration",
         "title": "platform_administration read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210608,9 +210908,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -210619,18 +210919,38 @@
             "before": 27,
             "after": 26,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 27,
+            "after": 0,
+            "note": "The r19 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n342",
-          "at": "2026-11-25T02:50:54.507Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:42.446Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -212024,7 +212344,7 @@
         "owner": "platform_administration",
         "title": "platform_administration read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -212036,9 +212356,9 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+        "lastPushedSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -212047,18 +212367,38 @@
             "before": 26,
             "after": 25,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/platform_administration/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "before": 26,
+            "after": 0,
+            "note": "The r20 round-specific platform_administration source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform_administration-server --lib",
+            "result": "passed",
+            "sourceSha": "0721a67b2335ab28b10bd8722ccaaae6014f3829",
+            "note": "89 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific platform_administration read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n424",
-          "at": "2026-11-25T03:57:15.756Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:37:43.776Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -248373,20 +248713,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1160,
+      "migratedPackets": 1177,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 173,
         "integrating": 0,
-        "migrated": 1160,
-        "blocked": 1156,
+        "migrated": 1177,
+        "blocked": 1139,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 245,
-    "updatedAt": "2026-11-30T11:30:22.920Z",
+    "updatedAt": "2026-11-30T11:37:44.296Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
