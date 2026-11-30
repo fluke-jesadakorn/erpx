@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24287,
+    "revision": 24295,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261130-g5h",
+      "runId": "run-20261130-g5i",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-30T14:37:07.280Z",
-      "heartbeatAt": "2026-11-30T16:15:39.405Z",
-      "expiresAt": "2026-11-30T16:45:39.405Z",
-      "generation": 247,
-      "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
+      "startedAt": "2026-11-30T16:57:16.852Z",
+      "heartbeatAt": "2026-11-30T16:57:17.242Z",
+      "expiresAt": "2026-11-30T17:27:17.242Z",
+      "generation": 248,
+      "tokenHash": "d277465a2ebad59a93600984e265bf05fcd195277c5d568db0bdc33490ef0b8a"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -110708,8 +110708,15 @@
         "resources": [
           "owner:commerce"
         ],
-        "status": "blocked",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T16:57:24.872Z",
+          "heartbeatAt": "2026-11-30T16:57:24.872Z",
+          "expiresAt": "2026-11-30T17:27:24.872Z",
+          "generation": 248
+        },
         "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
         "implementedCommit": "fcd9f0814a7dc81da1451c92228e225718210b69",
         "lastPushedSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
@@ -110741,7 +110748,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261130-g5h",
           "agentId": "opencode-lead",
@@ -111191,8 +111198,15 @@
         "resources": [
           "owner:legal"
         ],
-        "status": "blocked",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T16:57:26.245Z",
+          "heartbeatAt": "2026-11-30T16:57:26.245Z",
+          "expiresAt": "2026-11-30T17:27:26.245Z",
+          "generation": 248
+        },
         "baseSha": "dbb5267714fb222c1665428fc0b7c9aec613e926",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -111340,7 +111354,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wN02",
@@ -117611,7 +117625,7 @@
         "owner": "records",
         "title": "Records TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -117625,7 +117639,14 @@
         "resources": [
           "owner:records"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T16:57:24.509Z",
+          "heartbeatAt": "2026-11-30T16:57:24.509Z",
+          "expiresAt": "2026-11-30T17:27:24.509Z",
+          "generation": 248
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -117645,7 +117666,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Dead-reader retirement landed at 3caeb4941. Remaining Records sites are live: native-records-read.ts:211 is the plan facade returning SQL, files/legal attachment images are compared inside the caller serializable transaction, and employee-request writes need composition ports. Next executable step: lead-owned caller-unit typed-rows port in platform/composition (records image read) plus the Files atomic attachment command, then native-records-read.ts and native_records_read_sql.rs can be deleted.",
         "handoff": {
           "runId": "run-20261130-g5h",
@@ -169721,7 +169742,7 @@
         "owner": "sales",
         "title": "sales TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169733,7 +169754,14 @@
         "resources": [
           "owner:sales"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T16:57:25.752Z",
+          "heartbeatAt": "2026-11-30T16:57:25.752Z",
+          "expiresAt": "2026-11-30T17:27:25.752Z",
+          "generation": 248
+        },
         "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -169753,7 +169781,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Blocked on mounts, per .scratch/dev/rust-migration/sales-read-tail-r18-report.md: (1) mount the authorized native_r3_followup_workspace read + strict client to delete the followup projection family (5 sites); (2) add GET notification settings and by-fulfillment id reads; (3) expose the sales_recipient/price-guard/lock ports; (4) replace the /sales/command-plan plan facade with data-returning reads. Oracle generators in package-obligations.ts are dead literals pinned by ~20 parity tests: lead decision needed before deletion.",
         "handoff": {
           "runId": "run-20261130-g5h",
@@ -209824,7 +209852,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209835,7 +209863,14 @@
         "resources": [
           "owner:procurement"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T16:57:25.313Z",
+          "heartbeatAt": "2026-11-30T16:57:25.313Z",
+          "expiresAt": "2026-11-30T17:27:25.313Z",
+          "generation": 248
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -209868,7 +209903,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Not native: the owner plan route returns allow-listed SQL that TypeScript prepares, so 80 Procurement audit sites remain. Next: a data-returning owner read route (execute sqlx in Rust) for these kinds, or move the owning commands into Rust; the supplier-bill detail route/presenter cutover covers 22 residual sites.",
         "handoff": {
           "runId": "run-20261130-g5h",
@@ -262978,7 +263013,7 @@
         "owner": "operations",
         "title": "Owner-local Rust reads on the caller serializable unit for the Operations transaction-bound heads",
         "kind": "migration",
-        "status": "pending",
+        "status": "in_progress",
         "workflowIds": [],
         "dependsOn": [],
         "requiredPorts": [],
@@ -262996,7 +263031,14 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T16:57:24.169Z",
+          "heartbeatAt": "2026-11-30T16:57:24.169Z",
+          "expiresAt": "2026-11-30T17:27:24.169Z",
+          "generation": 248
+        },
         "handoff": null,
         "baseSha": null,
         "implementedCommit": null,
@@ -263010,20 +263052,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2508,
-      "migratedPackets": 1864,
+      "migratedPackets": 1865,
       "statusCounts": {
-        "pending": 10,
-        "in_progress": 1,
+        "pending": 9,
+        "in_progress": 6,
         "ready_for_integration": 10,
         "integrating": 0,
-        "migrated": 1864,
-        "blocked": 616,
+        "migrated": 1865,
+        "blocked": 611,
         "deferred": 7,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T16:15:39.409Z",
+    "lastCoordinatorGeneration": 248,
+    "updatedAt": "2026-11-30T16:57:26.254Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -263031,10 +263073,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261130-g5g",
-      "runId": "run-20261130-g5h",
-      "at": "2026-11-30T14:37:07.281Z",
-      "reason": "Coordinator lease expired during source review; no competing coordination CLI or live ledger mutex remained. Reviewed dirty WIP, preserved unrelated edits, and retained the active Commercial worker session while re-establishing central coordination.",
+      "previousRunId": "run-20261130-g5h",
+      "runId": "run-20261130-g5i",
+      "at": "2026-11-30T16:57:16.854Z",
+      "reason": "Coordinator lease expired after the Finance attachment slice was integrated at f39d8e154 and pushed; all previous-run worker WIP reviewed (Finance committed, Operations/Records/Procurement/Commerce/Sales already landed or recorded as blocked)",
       "wipReviewed": true,
       "previousRunStopped": true
     },
