@@ -119,7 +119,7 @@ fn error_response(error: BusinessError) -> Response {
         .into_response()
 }
 
-fn bounded(body: serde_json::Value) -> Response {
+fn bounded<T: serde::Serialize>(body: T) -> Response {
     let mut response = (StatusCode::OK, Json(body)).into_response();
     for (name, value) in [
         (header::CACHE_CONTROL, "private, no-store"),
@@ -135,6 +135,11 @@ fn bounded(body: serde_json::Value) -> Response {
 
 /// One retained `hotelMetrics` row, rendered with its original snake_case
 /// column names so the payload is byte-parity with the retired TypeScript read.
+#[derive(Debug, serde::Serialize)]
+struct HomeMetricsPayload {
+    hotels: Vec<HotelMetricRow>,
+}
+
 #[derive(Debug, serde::Serialize)]
 struct HotelMetricRow {
     id: String,
@@ -286,7 +291,7 @@ async fn home_metrics(
         let rows = reader.hotel_metrics(&facts).await?;
         ensure_ordered(&rows)?;
         let hotels: Vec<HotelMetricRow> = rows.into_iter().map(HotelMetricRow::from).collect();
-        Ok::<_, BusinessError>(json!({"hotels": hotels}))
+        Ok::<_, BusinessError>(HomeMetricsPayload { hotels })
     }
     .await;
     match result {
