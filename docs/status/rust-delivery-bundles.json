@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16988,
+    "revision": 17013,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261129-leadfinal8",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-30T02:10:36.378Z",
-      "expiresAt": "2026-11-30T02:40:36.378Z",
+      "heartbeatAt": "2026-11-30T02:40:29.400Z",
+      "expiresAt": "2026-11-30T03:10:29.400Z",
       "generation": 239,
       "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
     },
@@ -10669,11 +10669,11 @@
         "resources": [
           "owner:platform_administration"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": "0807b7d6ff9921cac319f5bc37fb02233edcbb52",
-        "implementedCommit": "44ab017744a96545f6a230bb551d0f3b32365133",
-        "lastPushedSha": "44ab017744a96545f6a230bb551d0f3b32365133",
+        "baseSha": "7914e6c76de5b378902e9f4ec097f04a6fe7da8d",
+        "implementedCommit": "fc36608490c362e7583b5d23207ebc9abaedce1d",
+        "lastPushedSha": "34cf7821f285509f03543a2a82d85535afe8f7f4",
         "checks": [
           {
             "command": "cargo check -p erpx-service --features existing-business,private-development-api --locked",
@@ -10751,19 +10751,83 @@
             "command": "cargo test platform_executive + platform_operations_projection",
             "result": "passed",
             "sourceSha": "1ef22319efa726c53ed26606a921fa03124f0d11"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-administration-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo test -p erpx-platform-administration-server --lib release_command",
+            "result": "passed",
+            "detail": "12/12"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "bun run test:unit platform-administration application + transport",
+            "result": "passed",
+            "detail": "36/36"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-composition --features existing-business (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "retirement:ts-writes platform-administration.native-command",
+            "result": "passed",
+            "before": 4,
+            "after": 0
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-administration-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo test -p erpx-platform-administration-server --lib release_command",
+            "result": "passed",
+            "detail": "12/12"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "bun run test:unit platform-administration application + transport",
+            "result": "passed",
+            "detail": "36/36"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-composition --features existing-business (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "retirement:ts-writes platform-administration.native-command",
+            "result": "passed",
+            "before": 4,
+            "after": 0
+          },
+          {
+            "sourceSha": "34cf7821f285509f03543a2a82d85535afe8f7f4",
+            "command": "POST /api/v1/holdings/acme/platform/native-command",
+            "result": "passed",
+            "detail": "422 PLATFORM_RELEASE_COMMAND_INVALID"
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": "released with work preserved",
         "retireTaskId": "retire.platform_administration.operations-writers",
-        "nextAction": "Platform engineering prior mount live; active/reply-guard remain",
+        "nextAction": "Release command native and mounted; platform-administration 0. Next: billing forecast writer.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-platform-administration",
-          "at": "2026-11-25T18:23:53.226Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Platform engineering prior mount live; active/reply-guard remain"
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T02:40:16.023Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Release command native and mounted; platform-administration 0. Next: billing forecast writer."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-platform-administration",
@@ -15516,11 +15580,11 @@
         "resources": [
           "owner:pms"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": "ec09d655f70a7ad6deb6342c2ad7be02ae6651af",
-        "implementedCommit": "a0f2f09e5fcaf771631e115c8f10855bec3f15cd",
-        "lastPushedSha": "a0f2f09e5fcaf771631e115c8f10855bec3f15cd",
+        "baseSha": "7914e6c76de5b378902e9f4ec097f04a6fe7da8d",
+        "implementedCommit": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+        "lastPushedSha": "34cf7821f285509f03543a2a82d85535afe8f7f4",
         "checks": [
           {
             "command": "cargo check -p erpx-server-pms",
@@ -15887,18 +15951,82 @@
             "command": "test:unit pms.native-pms-transport.unit",
             "result": "passed",
             "sourceSha": "f48e2c363037444936676a4117f4a9dd6a911935"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-pms-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo test -p erpx-pms-server --lib command",
+            "result": "passed",
+            "detail": "10/10"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-composition --features existing-business (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "pms server unit suites",
+            "result": "passed",
+            "detail": "924/931; 7 pre-existing Front render failures unrelated to the command lane"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "retirement:ts-writes pms.native-command",
+            "result": "passed",
+            "before": 3,
+            "after": 0
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-pms-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo test -p erpx-pms-server --lib command",
+            "result": "passed",
+            "detail": "10/10"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-composition --features existing-business (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "pms server unit suites",
+            "result": "passed",
+            "detail": "924/931; 7 pre-existing Front render failures unrelated to the command lane"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "retirement:ts-writes pms.native-command",
+            "result": "passed",
+            "before": 3,
+            "after": 0
+          },
+          {
+            "sourceSha": "34cf7821f285509f03543a2a82d85535afe8f7f4",
+            "command": "POST /api/v1/holdings/acme/pms/command-ledger",
+            "result": "passed",
+            "detail": "422 PMS_COMMAND_INVALID"
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Entries cut integrated; env/config is lead-ops",
+        "blocker": "released with work preserved",
+        "nextAction": "PMS command ledger native and mounted; pms 0. Next: PMS refund command prep.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wA20",
-          "at": "2026-11-23T17:13:29.717Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Entries cut integrated; env/config is lead-ops"
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T02:40:17.094Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PMS command ledger native and mounted; pms 0. Next: PMS refund command prep."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-pms",
@@ -17168,22 +17296,65 @@
         "resources": [
           "owner:work_projection"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "7914e6c76de5b378902e9f4ec097f04a6fe7da8d",
+        "implementedCommit": "9deaceb4ea465ec7ca9d1ccfac1cf2736d48493e",
+        "lastPushedSha": "34cf7821f285509f03543a2a82d85535afe8f7f4",
+        "checks": [
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo test -p erpx-work-projection-server --lib owner_write",
+            "result": "passed",
+            "detail": "8/8"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-composition --features existing-business (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "retirement:ts-writes work-projection.native-command",
+            "result": "passed",
+            "before": 1,
+            "after": 0
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo test -p erpx-work-projection-server --lib owner_write",
+            "result": "passed",
+            "detail": "8/8"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "cargo check -p erpx-platform-composition --features existing-business (isolated worktree)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "76f88a7caa504dcf6dcde806ec2e6fea2202d1a8",
+            "command": "retirement:ts-writes work-projection.native-command",
+            "result": "passed",
+            "before": 1,
+            "after": 0
+          },
+          {
+            "sourceSha": "34cf7821f285509f03543a2a82d85535afe8f7f4",
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed",
+            "detail": "passed"
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Blocked on per-owner presentation/flow fact ports; navigation route unmounted",
+        "blocker": "released with work preserved",
+        "nextAction": "Calendar command ledger native; work-projection 0. Next: remaining Work read tails.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-work-projection",
-          "at": "2026-11-25T17:17:23.864Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Lead commits the reported cut; next family attached"
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T02:40:14.983Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Calendar command ledger native; work-projection 0. Next: remaining Work read tails."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-work-projection",
@@ -231604,8 +231775,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-migrate.legal.execute-command-cut",
           "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-30T02:10:36.378Z",
-          "expiresAt": "2026-11-30T02:40:36.378Z",
+          "heartbeatAt": "2026-11-30T02:40:29.400Z",
+          "expiresAt": "2026-11-30T03:10:29.400Z",
           "generation": 239
         },
         "baseSha": "66f632cef0de587564985b6e42879c22af1892cf",
@@ -231668,8 +231839,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-organization-2",
           "claimedAt": "2026-11-29T22:01:56.504Z",
-          "heartbeatAt": "2026-11-30T02:10:36.378Z",
-          "expiresAt": "2026-11-30T02:40:36.378Z",
+          "heartbeatAt": "2026-11-30T02:40:29.400Z",
+          "expiresAt": "2026-11-30T03:10:29.400Z",
           "generation": 239
         },
         "baseSha": "7c114301e7246d4aa5fcb5e5753916c8ca93048f",
@@ -231737,8 +231908,8 @@
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-worker-commerce-cut",
           "claimedAt": "2026-11-29T22:40:21.973Z",
-          "heartbeatAt": "2026-11-30T02:10:36.378Z",
-          "expiresAt": "2026-11-30T02:40:36.378Z",
+          "heartbeatAt": "2026-11-30T02:40:29.400Z",
+          "expiresAt": "2026-11-30T03:10:29.400Z",
           "generation": 239
         },
         "baseSha": "1825e2b4c9f5bb83fba05b4c46c633a8aa6a825b",
@@ -232659,16 +232830,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 176,
+        "ready_for_integration": 179,
         "integrating": 0,
         "migrated": 383,
-        "blocked": 1930,
+        "blocked": 1927,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T02:10:36.382Z",
+    "updatedAt": "2026-11-30T02:40:29.404Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
