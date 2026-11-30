@@ -2,7 +2,7 @@ import { ppRd21IdCompanyStatusVersionGuard } from './pp-read-tail-r21-sources';
 import { ppRd26RunIdGuard } from './pp-read-tail-r26-sources';
 import { readExportBytes, readIssuableItems, readIssuableRun, readOwnSlips, readPayment, readSlip } from './native-lane-8/client';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
-import { nativePeopleBatchA } from '@erpx/collaboration-server/adapters/native-people-batch-a';
+import { nativePeopleBatchA } from '@erpx/collaboration-server/public/native/native-people-batch-a';
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

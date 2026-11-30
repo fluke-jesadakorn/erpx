@@ -5,7 +5,7 @@ import { readRetainedPack, readStatutoryCountryPack, readStatutoryItems, readSta
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
 import { ppRd27IdCompanyEngagementApprovedVersionGuard } from './pp-read-tail-r27-sources';
 import { ppRd48IdCompanyVersionPairGuard } from './pp-read-tail-r48-sources';
-import { payrollStatutory } from '@erpx/collaboration-server/adapters/native-payroll-statutory';
+import { payrollStatutory } from '@erpx/collaboration-server/public/native/native-payroll-statutory';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import {payrollStatutoryDecisionEffects} from '@erpx/workflow-server/public/payroll-statutory-decision-effects';
 import "server-only";

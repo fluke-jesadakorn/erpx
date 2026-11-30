@@ -4,7 +4,7 @@ import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import { OPEN_PERIOD_COVERED_SQL } from './finance-read-tail-r34-sql';
 import {withFinancePurchasedCommand} from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceBillingCorrections } from '@erpx/collaboration-server/adapters/native-finance-billing-corrections';
+import { nativeFinanceBillingCorrections } from '@erpx/collaboration-server/public/native/native-finance-billing-corrections';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 import { createBillingCorrections } from '@erpx/finance-server/application/billing-corrections';
 import { billingCorrectionSchema, billingCorrectionDecisionSchema, type Row } from '@erpx/finance-server/domain/billing-corrections';
@@ -19,7 +19,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";

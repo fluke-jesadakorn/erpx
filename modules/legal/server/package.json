@@ -196,7 +196,8 @@
     "./domain/portal": "./src/domain/portal.ts",
     "./domain/deadlines": "./src/domain/deadlines.ts",
     "./domain/signing": "./src/domain/signing.ts",
-    "./adapters/native-processing-status/client": "./src/adapters/native-processing-status/client.ts"
+    "./adapters/native-processing-status/client": "./src/adapters/native-processing-status/client.ts",
+    "./public/native/client": "./src/public/native/client.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

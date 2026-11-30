@@ -6,7 +6,7 @@ import { bankCashLinesSql } from './finance-read-tail-r39-sql';
 import { bankTxnGuardSql } from './finance-read-tail-r48-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
-import { nativeFinanceBankAutomation } from '@erpx/collaboration-server/adapters/native-finance-bank-automation';
+import { nativeFinanceBankAutomation } from '@erpx/collaboration-server/public/native/native-finance-bank-automation';
 import { FINANCE_RD_BANK_IMPORTED_FILE, nativeFinanceReadFirst } from './native-finance-read';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import {financeBankPosCashAvailableSql} from '@erpx/pos-server/public/finance-bank-cash-source';
@@ -19,7 +19,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";

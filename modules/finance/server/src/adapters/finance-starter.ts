@@ -1,6 +1,6 @@
 import { withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import { finPeriodProbeByCompanySql } from './finance-read-tail-r57-sql';
-import { nativeFinanceStarter } from '@erpx/collaboration-server/adapters/native-finance-starter';
+import { nativeFinanceStarter } from '@erpx/collaboration-server/public/native/native-finance-starter';
 import 'server-only';
 import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
@@ -11,7 +11,7 @@ import { holdingResources } from '../../../../../platform/runtime/server/src/pub
 import { financeTransaction } from '@erpx/finance-server/public/finance-transactions';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
-import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import {nativeFinanceCommandCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { requireFinanceMoneyScale } from '@erpx/finance-server/public/finance-money-policy';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';

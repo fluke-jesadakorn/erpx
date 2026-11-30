@@ -1,7 +1,7 @@
 import {financeOwnedSnapshotSources as pmsSnapshotSources} from "@erpx/pms-server/public/finance-owned-snapshot-sources";
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import { financePostingGuard, financeReferenceOptions, type Lane4Actor } from './native-lane-4/client';
-import { nativePmsFinanceFacts } from '@erpx/collaboration-server/adapters/native-pms-finance-facts';
+import { nativePmsFinanceFacts } from '@erpx/collaboration-server/public/native/native-pms-finance-facts';
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 const query = async <T>(db: SqlDatabase, sql: string, ...values: unknown[]) => (await db

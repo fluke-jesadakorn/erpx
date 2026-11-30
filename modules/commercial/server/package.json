@@ -61,7 +61,8 @@
     "./domain/holding-usage": "./src/domain/holding-usage.ts",
     "./domain/packages": "./src/domain/packages.ts",
     "./domain/package-dependencies": "./src/domain/package-dependencies.ts",
-    "./domain/package-obligations": "./src/domain/package-obligations.ts"
+    "./domain/package-obligations": "./src/domain/package-obligations.ts",
+    "./public/native/native-owner-read": "./src/public/native/native-owner-read.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

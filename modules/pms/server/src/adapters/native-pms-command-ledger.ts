@@ -12,9 +12,9 @@ import {
   workflowActiveGrant,
 } from '@erpx/identity-access-server/public/workflow-command-authority';
 import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import { nativePmsConfiguration, NativePmsError } from '@erpx/pms-ui/public/native-pms';
-import type { NativePmsOwnerWrite } from '@erpx/pms-ui/adapters/server/native-pms-owner-write';
+import type { NativePmsOwnerWrite } from '@erpx/pms-ui/public/native/native-pms-owner-write';
 
 type Scope = { companyId: string; branchId: string | null; departmentId: null };
 type NativeWrite = SqlStatement & { __nativeWrite?: true; withContext(context: Record<string, unknown>): NativeWrite; run<T>(): Promise<unknown> };

@@ -163,7 +163,8 @@
     "./domain/approvals": "./src/domain/approvals.ts",
     "./domain/owner-command-ports": "./src/domain/owner-command-ports.ts",
     "./domain/job-projector": "./src/domain/job-projector.ts",
-    "./domain/flow-work": "./src/domain/flow-work.ts"
+    "./domain/flow-work": "./src/domain/flow-work.ts",
+    "./public/native/commands": "./src/public/native/commands.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

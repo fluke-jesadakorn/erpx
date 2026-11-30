@@ -8,7 +8,7 @@ import {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/pos
 import {holdingBindingBySlug,holdingResources} from "../../../../../../platform/runtime/server/src/public/runtime";
 import {currentSession} from "@erpx/identity-access-server/public/authorization";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {legalPortalBindingStatements} from "@erpx/collaboration-server/adapters/native-legal-portal-binding";
+import {legalPortalBindingStatements} from "@erpx/collaboration-server/public/native/native-legal-portal-binding";
 import {legalPortalRepository} from '@erpx/files-server/public/legal-portal-repository';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {legalPortalJournal} from "@erpx/workflow-server/public/legal-portal-journal";
@@ -19,7 +19,7 @@ import { legalEnvelopeSignerReadHead } from '../legal-read-tail-r43-sources';
 import type {DocumentVersion} from "@erpx/legal-server/domain/model";
 import {legalPortalActor,type PortalActor} from "@erpx/legal-server/domain/portal";
 import {createLegalPortalApplication,type LegalPortalWrite,type LegalPortalUnit,type LegalPortalRepository,type LegalPortalShare,type LegalPortalShareFacts} from "@erpx/legal-server/application/portal";
-import { legalPortalWrites } from '@erpx/collaboration-server/adapters/native-legal-portal-writes';
+import { legalPortalWrites } from '@erpx/collaboration-server/public/native/native-legal-portal-writes';
 import {legalSettingsEnabledSql,legalDocumentByIdSql,legalDestructionActiveSql} from '../legal-read-tail-r9-sources';
 import {legalPointByIdSql} from '../legal-read-tail-r32-sources';
 import {legalPointByIdAndKeySql} from '../legal-read-tail-r34-sources';

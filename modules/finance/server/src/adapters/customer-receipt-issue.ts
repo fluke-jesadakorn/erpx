@@ -11,7 +11,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 
 import { financeSalesCompanyName } from "@erpx/organization-server/public/finance-sales-company";
-import { customerReceipt } from '@erpx/collaboration-server/adapters/native-customer-receipt';
+import { customerReceipt } from '@erpx/collaboration-server/public/native/native-customer-receipt';
 
 export async function ensureCustomerReceipt(tx: SqlDatabase, actor: WorkContext, paymentId: string) {
   const existing = await tx.prepare(receiptIdByPaymentSql(' AND company_id=?')).bind(paymentId, actor.companyId).first<{ id: string }>(); if (existing) return existing;

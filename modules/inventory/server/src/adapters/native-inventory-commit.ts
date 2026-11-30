@@ -10,7 +10,7 @@ import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store
 import { createWorkflowCommandGuards } from '@erpx/identity-access-server/public/workflow-command-authority';
 import { financialConstraintError, workContextGuards } from '@erpx/workflow-server/public/command-guards';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
-import { INVENTORY_NATIVECommand } from '@erpx/inventory-ui/adapters/server/native-inventory-command';
+import { INVENTORY_NATIVECommand } from '@erpx/inventory-ui/public/native/native-inventory-command';
 
 const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 

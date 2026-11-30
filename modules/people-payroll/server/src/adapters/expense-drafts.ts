@@ -2,7 +2,7 @@ import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import { ppRd51AccountingCategoryGuard } from './pp-read-tail-r51-sources';
 import { PP_RD23_FINANCE_EXPENSE_DRAFT_REJECTED_GUARD } from './pp-read-tail-r23-sources';
 import { ppRd29FinancePartySupplierSql } from './pp-read-tail-r29-sources';
-import { expenseDrafts } from '@erpx/collaboration-server/adapters/native-expense-drafts';
+import { expenseDrafts } from '@erpx/collaboration-server/public/native/native-expense-drafts';
 import{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements}from '@erpx/people-payroll-server/adapters/expense-requirements';
 export{nativeExpenseEmployment,nativeExpenseRequirements,expenseRequirements};
 

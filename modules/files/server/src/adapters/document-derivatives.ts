@@ -13,7 +13,7 @@ import {sha256} from '@erpx/platform-runtime-server/public/crypto';
 import {attachmentUploadsFrozen,attachmentsV2ReadOnly} from '@erpx/files-server/public/attachments/feature';
 import {createDocumentDerivativeApplication,type DocumentDerivativeRepository} from '@erpx/files-server/application/document-derivatives';
 import type {DocumentPageInput,DocumentPageSource} from '@erpx/files-server/domain/document-derivatives';
-import { nativeDocumentDerivativeStatements } from '@erpx/collaboration-server/adapters/native-document-derivatives';
+import { nativeDocumentDerivativeStatements } from '@erpx/collaboration-server/public/native/native-document-derivatives';
 import {ATTACHMENT_STAR_ID_HEAD_SQL} from './read-tail-r44-source-sql';
 import {SUM_BYTES_ATTACHMENT_HEAD_SQL} from './read-tail-r49-source-sql';
 export async function saveDocumentPage(db:SqlDatabase,files:FileStore,actor:WorkContext,attachmentId:string,input:DocumentPageInput,key:string){

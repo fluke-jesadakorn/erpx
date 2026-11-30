@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import type {CalendarPurchaseControls} from '@erpx/work-projection-ui/lib/calendar-purchases';

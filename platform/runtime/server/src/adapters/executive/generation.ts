@@ -1,4 +1,4 @@
-import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/adapters/server/native-runtime-command';
+import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/public/native/native-runtime-command';
 import { executiveGenerationJobsSql } from '../read-tail-sql';
 import { executiveGenerationQuota } from '@erpx/agent-server/public/executive-generation-quota';
 import { clearExecutiveGenerationAssertion } from '@erpx/workflow-server/public/executive-generation-assertions';

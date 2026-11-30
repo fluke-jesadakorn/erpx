@@ -12,7 +12,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { StaffPolicyIdentityAccessFacts } from '@erpx/identity-access-server/public/operations-staff-policy-facts';
 import { StaffPolicyOrganizationFacts } from '@erpx/organization-server/public/operations-staff-policy-facts';
-import { nativeSystemNotificationStatement } from '@erpx/collaboration-server/adapters/native-system-notification';
+import { nativeSystemNotificationStatement } from '@erpx/collaboration-server/public/native/native-system-notification';
 import {operationsOwnerVersionExists} from './identity-policy-version-guard';
 import {operationsProjectSourceExists} from './project-source-exists';
 import {operationsJoinSourceExists} from './join-source-exists';

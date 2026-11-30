@@ -7,7 +7,7 @@ import { APPROVED_SECONDARY_CHART_RULE_SQL } from './finance-read-tail-r15-sql';
 import { APPROVED_SECONDARY_CHART_CORRELATED_GUARD } from './finance-read-tail-r41-sql';
 import { OPEN_PERIOD_LIST_ASC_SQL } from './finance-read-tail-r34-sql';
 import { instrumentRunExistsSql } from './finance-read-tail-r64-sql';
-import { nativeFinanceInstruments } from '@erpx/collaboration-server/adapters/native-finance-instruments';
+import { nativeFinanceInstruments } from '@erpx/collaboration-server/public/native/native-finance-instruments';
 import "server-only";
 import type { z } from "zod";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
@@ -17,7 +17,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { financeTransaction, financeOwnedTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";

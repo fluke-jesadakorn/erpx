@@ -16,7 +16,7 @@ import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
-import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import {nativeFinanceCommandCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { type Row, ownershipEditionSchema, acquisitionEditionSchema, groupEvidenceDecisionSchema } from '@erpx/finance-server/domain/finance-group-ownership';
 import { createFinanceGroupOwnershipApplication, type FinanceGroupOwnershipRepository, type FinanceGroupOwnershipPorts } from '@erpx/finance-server/application/finance-group-ownership';

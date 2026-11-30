@@ -5,7 +5,7 @@ import {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-origin
 import {
   nativeGuidedIntakeOptions,
   nativeGuidedIntakePrepare,
-} from "@erpx/operations-ui/adapters/server/native-operations";
+} from "@erpx/operations-ui/public/native/native-operations";
 
 type Context = { params: Promise<{ holdingSlug: string }> };
 const headers = { "Cache-Control": "private, no-store" };

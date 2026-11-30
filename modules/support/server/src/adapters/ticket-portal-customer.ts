@@ -10,7 +10,7 @@ import {bufferedAttachmentRead} from '@erpx/files-server/public/private-attachme
 import {portalValidBindingRead,supportTicketPortalImage} from '@erpx/support-server/adapters/ticket-portal-sources';
 import {type TicketPortalRow} from '@erpx/support-server/adapters/ticket-portal';
 import {ticketPortalCapability,ticketPortalChanged,ticketPortalDigest,withSupportTicketPortalUnit} from '@erpx/support-server/adapters/ticket-portal-unit';
-import { supportTicketPortalFileAccess } from '@erpx/collaboration-server/adapters/native-attachment-access-event';
+import { supportTicketPortalFileAccess } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 type CustomerActor=Pick<CustomerPortalSessionActor,'userId'|'email'|'holdingId'>;
 const normalized=(actor:CustomerActor)=>({...actor,email:actor.email.toLowerCase()});
 const identityKey=(actor:CustomerActor)=>ticketPortalDigest({userId:actor.userId,email:actor.email.toLowerCase(),holdingId:actor.holdingId??null});

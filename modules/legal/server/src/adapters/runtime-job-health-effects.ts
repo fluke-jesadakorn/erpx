@@ -1,4 +1,4 @@
-import { nativeLegalJobHealth } from "@erpx/collaboration-server/adapters/native-legal-job-health";
+import { nativeLegalJobHealth } from "@erpx/collaboration-server/public/native/native-legal-job-health";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function runtimeLegalJobHealthEffects(db: SqlDatabase, holdingId: string) {

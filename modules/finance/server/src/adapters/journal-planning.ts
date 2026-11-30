@@ -7,7 +7,7 @@ import { PERIOD_BY_ID_SQL } from './finance-read-tail-r33-sql';
 
 
 import type { JournalPlan } from '@erpx/finance-server/application/journal';
-import { financeJournalPlanning } from '@erpx/collaboration-server/adapters/native-finance-journal-planning';
+import { financeJournalPlanning } from '@erpx/collaboration-server/public/native/native-finance-journal-planning';
 import type { JournalInput } from '@erpx/finance-server/domain/finance';
 
 import { createJournalPreparation } from '@erpx/finance-server/application/journal';

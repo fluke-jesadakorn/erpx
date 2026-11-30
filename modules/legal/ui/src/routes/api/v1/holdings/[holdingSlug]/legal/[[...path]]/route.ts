@@ -48,8 +48,8 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { legalReadScope } from "@erpx/legal-server/public/purchases";
 import { nativeLegalAvailable, nativeLegalCommand, nativeLegalCommandSelected, nativeLegalDetail, nativeLegalExport, nativeLegalFailure, nativeLegalRegister } from "@erpx/legal-ui/lib/native-legal";
 import { createAttachmentSet, reserveAttachmentFile, completeAttachmentUpload, scanAttachmentNow } from "@erpx/files-server/public/attachments/service";
-import { nativeRuleImpactRead } from "../../../../../../../../../server/src/adapters/native-rule-impact/client";
-import { nativeProcessingStatusRead } from "../../../../../../../../../server/src/adapters/native-processing-status/client";
+import { nativeRuleImpactRead } from "@erpx/legal-server/public/native/client";
+import { nativeProcessingStatusRead } from "@erpx/legal-server/public/native/client";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
 function nativeFailure(error: unknown): never { const failure = nativeLegalFailure(error); if (failure) throw new ApiError(failure.status, failure.code, failure.message); throw error; }

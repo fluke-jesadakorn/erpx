@@ -10,7 +10,7 @@ import { withFinancePurchasedRead, withFinancePurchasedCommand, withFinanceConfi
 import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
 import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
 import { ACTIVE_CHART_NAV_SQL } from './finance-read-tail-r34-sql';
-import { nativeFinanceBooks } from '@erpx/collaboration-server/adapters/native-finance-books';
+import { nativeFinanceBooks } from '@erpx/collaboration-server/public/native/native-finance-books';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import type { z } from "zod";
@@ -21,7 +21,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";

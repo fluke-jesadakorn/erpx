@@ -18,7 +18,7 @@ import {organizationOverview,organizationNodeChangeSchema,previewOrganizationNod
 import { nativeOrganizationAcceptance, nativeOrganizationChange, nativeOrganizationFailure, nativeOrganizationOverview, nativeOrganizationPositionMoveCommand, nativeOrganizationPositionMoveList, nativeOrganizationPositionSave, nativeOrganizationWorkspace } from "@erpx/organization-ui/lib/native-organization";
 import { ownedPeoplePayrollRun, ownedPeoplePayrollRuns, ownedPeoplePayrollSummary } from "@erpx/people-payroll-ui/public/native-payroll-summary-owned";
 import { nativePeoplePayrollCommand, nativePeoplePayrollFailure, peoplePayrollPageContext } from "@erpx/people-payroll-ui/public/native-payroll-summary-page";
-import { createNativeWorkforceClient, nativeWorkforceConfigured, nativeWorkforceConfiguration, nativeWorkforceFailure } from "@erpx/people-payroll-ui/adapters/server/native-workforce";
+import { createNativeWorkforceClient, nativeWorkforceConfigured, nativeWorkforceConfiguration, nativeWorkforceFailure } from "@erpx/people-payroll-ui/public/native/native-workforce";
 import { companyAcceptanceSubmitSchema, companyAcceptanceDecisionSchema, companyAcceptanceRevokeSchema, submitCompanyBusinessAcceptance, decideCompanyBusinessAcceptance, revokeCompanyBusinessAcceptance } from "@erpx/finance-server/public/company-business-acceptance";
 import { grantSchema,grantPersonAccess,revokePersonAccess,invitePerson,retryInvitationDelivery,revokeInvitation } from "@erpx/identity-access-server/public/account-access";
 import { directorySchema, directoryUpdateSchema, directoryStatusSchema, saveDirectoryPerson, setDirectoryStatus } from "@erpx/people-payroll-server/public/people-directory";

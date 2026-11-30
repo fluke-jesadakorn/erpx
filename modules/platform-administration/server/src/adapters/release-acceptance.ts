@@ -17,7 +17,7 @@ import {authorityGuard,companyAuthority} from "@erpx/operations-server/public/st
 import {prepareAttachmentBinding} from "@erpx/files-server/public/attachments/service";
 import {createReleaseAcceptanceApplication,type ReleaseRepository} from "@erpx/platform-administration-server/application/release-acceptance";
 import type {ReleaseRow,ReviewRow} from "@erpx/platform-administration-server/domain/release-acceptance";
-import { nativeReleaseEvents } from '@erpx/collaboration-server/adapters/native-release-events';
+import { nativeReleaseEvents } from '@erpx/collaboration-server/public/native/native-release-events';
 
 /** Code-owned guard SQL repeated across release command steps. Kept here once so
  * owner guards never repeat the same fixed statement in every command step. */

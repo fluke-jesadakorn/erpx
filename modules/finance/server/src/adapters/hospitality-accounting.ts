@@ -5,7 +5,7 @@ import { pmsAccountKeys, type Snapshot } from "@erpx/pms-server/public/rules/pms
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { financeHotelAccount } from '@erpx/collaboration-server/adapters/native-finance-hotel-account';
+import { financeHotelAccount } from '@erpx/collaboration-server/public/native/native-finance-hotel-account';
 
 export const pmsAccountCategory = (key: string) => ['revenue','service'].includes(key) ? 'revenue' : ['advance','deposit','tax'].includes(key) ? 'liability' : ['consumption','commission','cashDifference'].includes(key) ? 'expense' : 'asset';
 export const pmsAccountCode = (key: string) => `PMS-${key.replace(/[A-Z]/g, c => `-${c}`).toUpperCase()}`;

@@ -8,7 +8,7 @@ import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards} from "@erpx/legal-server/adapters/legal/access";
 import {refuseLegalSigning} from "@erpx/legal-server/domain/signing";
 import {createLegalSigningApplication,type LegalEnvelopeView} from "@erpx/legal-server/application/signing";
-import { legalSigningReferences } from '@erpx/collaboration-server/adapters/native-legal-signing-references';
+import { legalSigningReferences } from '@erpx/collaboration-server/public/native/native-legal-signing-references';
 import { legalExistsPointGuardHeadSql } from '../legal-read-tail-r40-sources';
 import { legalEnvelopeSignerReadHead } from '../legal-read-tail-r43-sources';
 export function assertLegalSigningEnabled():never{return refuseLegalSigning((status,code,message)=>new ApiError(status,code,message));}

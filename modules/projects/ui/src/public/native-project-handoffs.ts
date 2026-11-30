@@ -1,7 +1,7 @@
 import 'server-only';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import type { ProjectGraph } from '@erpx/projects-server/domain/graph';
+import type { ProjectGraph } from '@erpx/projects-server/public/native/graph';
 import {
   NativeProjectsError,
   directHttp,

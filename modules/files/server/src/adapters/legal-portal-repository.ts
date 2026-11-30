@@ -3,8 +3,8 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import {legalPortalStorageAllowance} from "@erpx/manage-erpx-server/public/legal-portal-storage-allowance";
 import type {PortalAttachmentWrite,PortalAttachmentUnit,PortalAttachmentRepository,PortalAttachmentStageScope,PortalAttachmentRecoverySource} from "@erpx/legal-server/public/portal-attachment-contracts";
-import { legalAccessEvents } from '@erpx/collaboration-server/adapters/native-legal-access-events';
-import { legalPortalStagedStatements } from '@erpx/collaboration-server/adapters/native-legal-portal-staged';
+import { legalAccessEvents } from '@erpx/collaboration-server/public/native/native-legal-access-events';
+import { legalPortalStagedStatements } from '@erpx/collaboration-server/public/native/native-legal-portal-staged';
 import {usedStorageSql,pendingStorageSql} from './attachments/service-repository';
 import {PRIVATE_IMAGE_COLUMNS_SQL} from './read-tail-r28-source-sql';
 function unit(db:SqlDatabase):PortalAttachmentUnit{const nativeAccess=legalAccessEvents(db),nativeStaged=legalPortalStagedStatements(db);const writes=new WeakMap<PortalAttachmentWrite,SqlStatement>();function stage(statement:SqlStatement):PortalAttachmentWrite{const write:PortalAttachmentWrite={owner:"files"};writes.set(write,statement);return write;}

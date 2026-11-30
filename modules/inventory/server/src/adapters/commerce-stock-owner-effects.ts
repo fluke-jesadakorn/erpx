@@ -1,6 +1,6 @@
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {run} from '@erpx/platform-runtime-server/public/runtime/sql';
-import { nativeInventoryStatement } from '@erpx/inventory-ui/adapters/server/native-inventory-command';
+import { nativeInventoryStatement } from '@erpx/inventory-ui/public/native/native-inventory-command';
 export function commerceCommerceStockEffects(db:SqlDatabase){return {prepareCommerceStock1: (facts: {
             fact0: string | number | null;
             fact1: string | number | null;

@@ -26,7 +26,7 @@ personAccess,
 } from "@erpx/people-payroll-server/public/people-directory";
 
 import { getPerson } from "@erpx/people-payroll-server/public/people-payroll";
-import { nativePayGroups } from "@erpx/people-payroll-server/adapters/people-payroll";
+import { nativePayGroups } from "@erpx/people-payroll-server/public/native/people-payroll";
 
 
 

@@ -3,7 +3,7 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {legalDestructionSourceFacts} from "@erpx/files-server/public/legal-destruction-source-facts";
 import type {DestructionDocument,DestructionUpload,LegalDestructionManifest} from "@erpx/legal-server/domain/destruction-sources";
 import {createLegalDestructionApplication} from "@erpx/legal-server/application/destruction-sources";
-import { legalDestructionStatements } from '@erpx/collaboration-server/adapters/native-legal-destruction-events';
+import { legalDestructionStatements } from '@erpx/collaboration-server/public/native/native-legal-destruction-events';
 import {legalDisposedGuardSql} from '../legal-read-tail-r39-sources';
 import {legalItemKeyHeadSql} from '../legal-read-tail-r54-sources';
 import {legalExternalUploadShareJoinHead} from '../legal-read-tail-r44-sources';

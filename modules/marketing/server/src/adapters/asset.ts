@@ -1,4 +1,4 @@
-import { nativeCreateAsset } from '@erpx/marketing-ui/adapters/server/native-marketing-wave2';
+import { nativeCreateAsset } from '@erpx/marketing-ui/public/native/native-marketing-wave2';
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";

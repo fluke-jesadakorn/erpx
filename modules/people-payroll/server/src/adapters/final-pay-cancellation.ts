@@ -1,7 +1,7 @@
 import 'server-only';
 import {PP_RD15_FINAL_PAY_VALID_SQL} from './pp-read-tail-r15-sources';
 import { ppRd26CommandReceiptPriorSql } from './pp-read-tail-r26-sources';
-import { payrollFinalPayCancellation } from '@erpx/collaboration-server/adapters/native-payroll-final-pay-cancellation';
+import { payrollFinalPayCancellation } from '@erpx/collaboration-server/public/native/native-payroll-final-pay-cancellation';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';

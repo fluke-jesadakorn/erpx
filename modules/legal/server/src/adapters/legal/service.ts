@@ -32,7 +32,7 @@ import {tables,access,enabled,visibility,guards,lock,eligible,personGuard} from 
 import {legalPeople} from "@erpx/legal-server/adapters/legal/assignees";
 import type {LegalItem,LegalDetail,DocumentVersion} from "@erpx/legal-server/domain/model";
 import {createLegalRegisterApplication,type LegalWrite,type LegalListQuery} from "@erpx/legal-server/application/service";
-import { legalService } from '@erpx/collaboration-server/adapters/native-legal-service';
+import { legalService } from '@erpx/collaboration-server/public/native/native-legal-service';
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
   for (const [name, value] of Object.entries(values)) {

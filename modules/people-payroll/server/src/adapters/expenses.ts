@@ -20,7 +20,7 @@ import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "
 import { hospitalityOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
-import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/adapters/native-expense-effects';
+import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 import { expenseNativeEffects as financeExpenseEffects } from "@erpx/finance-server/public/expense-native-effects";
 import { createExpenseDetail, createExpenseOptions } from "@erpx/people-payroll-server/application/expense-projections";
 import { authorizeExpenseReversal, createTransitionExpense, createPrepareExpensePosting, createReverseExpense } from "@erpx/people-payroll-server/application/expense-lifecycle";

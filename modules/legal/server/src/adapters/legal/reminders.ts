@@ -2,7 +2,7 @@ import {legalQueuedPurchasePredicate} from '@erpx/legal-server/adapters/queued-p
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {featureSpecs} from "@erpx/legal-ui/lib/legal/features";
-import {legalFeatureNotices,legalSlaNotices,legalEscalationNotices,legalDeadlineNotice,legalEnvelopeExpire} from "@erpx/collaboration-server/adapters/native-legal-reminder-notifications";
+import {legalFeatureNotices,legalSlaNotices,legalEscalationNotices,legalDeadlineNotice,legalEnvelopeExpire} from "@erpx/collaboration-server/public/native/native-legal-reminder-notifications";
 import {legalRuntimePredicate} from "@erpx/legal-server/adapters/legal/runtime-gate";
 import {createLegalReminderWorker} from "@erpx/legal-server/application/reminders";
 import {legalWave3Cte} from '../native-legal-wave3';

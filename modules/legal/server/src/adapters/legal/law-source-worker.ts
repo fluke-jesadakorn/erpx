@@ -1,7 +1,7 @@
 import "server-only";
 import type {SqlDatabase,FileStore} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {legalSourceNotification} from "@erpx/collaboration-server/adapters/native-legal-law-source-notification";
+import {legalSourceNotification} from "@erpx/collaboration-server/public/native/native-legal-law-source-notification";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {hash} from "@erpx/legal-server/adapters/legal/service";

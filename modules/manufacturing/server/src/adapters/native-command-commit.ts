@@ -4,7 +4,7 @@ import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtim
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { financialConstraintError } from '@erpx/workflow-server/public/command-guards';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
 import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
 import { createWorkflowCommandGuards, workflowActiveContext, workflowActiveGrant } from '@erpx/identity-access-server/public/workflow-command-authority';

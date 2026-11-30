@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { posImagesCommerceFacts } from "@erpx/commerce-server/public/pos-images-facts";
 import { posImageSourceFacts } from "@erpx/files-server/public/pos-images-facts";
 import {withPosProductImageRead} from '@erpx/pos-server/adapters/product-image-read';
-import { writeAttachmentEvents1 as nativeWriteAttachmentEvents1 } from '@erpx/collaboration-server/adapters/native-attachment-access-event';
+import { writeAttachmentEvents1 as nativeWriteAttachmentEvents1 } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 function unit(db: SqlDatabase, files: FileStore): PosImagesUnit {
     return {
         readPosCatalog1: (facts: {

@@ -9,7 +9,7 @@ import {documentAccess} from "@erpx/legal-server/public/legal/documents";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {createLegalProcessingApplication,type LegalProcessingKind} from "@erpx/legal-server/application/processing";
-import { legalTrustProcessing } from '@erpx/collaboration-server/adapters/native-legal-trust-processing';
+import { legalTrustProcessing } from '@erpx/collaboration-server/public/native/native-legal-trust-processing';
 import { legalRateCountPrefix } from '../legal-read-tail-r19-sources';
 import { nativeInspectionSourceRead } from '../native-legal-auxiliary';
 function application(db:SqlDatabase,a:WorkContext){return createLegalProcessingApplication({actor:()=>a,access:(actor,id)=>access(db,actor,id),documents:{access:(actor,id)=>documentAccess(db,actor,id)},clock:{now:()=>Date.now()},error:(status,code,message)=>new ApiError(status,code,message),repository:{

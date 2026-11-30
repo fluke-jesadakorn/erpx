@@ -2,7 +2,7 @@ import { companyIdRowsSql } from './finance-read-tail-r56-sql';
 import{companyRates}from '@erpx/finance-server/public/company-money-rates';
 import { withFinanceConfigurationCommand } from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceOwnerWriteSystem } from './native-finance-owner-write';
-import { nativeFinanceCommit } from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import { nativeFinanceCommit } from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { createCompanyMoney } from '@erpx/finance-server/application/company-money';
 import type { CarrySource, SnapshotSource, SnapshotInput } from '@erpx/finance-server/domain/company-money';
 import "server-only";

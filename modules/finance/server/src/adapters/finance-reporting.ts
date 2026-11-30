@@ -4,7 +4,7 @@ import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import { EARLIER_PERIODS_GUARD_SQL, PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import { CHART_ID_BY_COMPANY_SQL } from './finance-read-tail-r36-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceReporting } from '@erpx/collaboration-server/adapters/native-finance-reporting';
+import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native/native-finance-reporting';
 import { nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_REPORT_REVISION, FINANCE_RD_REPORT_PROFILE, FINANCE_RD_REPORT_PACKAGE_LIST, FINANCE_RD_REPORT_CLOSING_LIST, FINANCE_RD_REPORT_ACCOUNT_LIST, FINANCE_RD_REPORT_STATEMENT_HISTORY, FINANCE_RD_REPORT_PREVIOUS_PACKAGE, FINANCE_RD_REPORT_NEXT_EDITION } from './native-finance-read';
 import {financeReportingCompanyFacts} from '@erpx/organization-server/public/finance-reporting-company-facts';
 import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
@@ -17,7 +17,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';

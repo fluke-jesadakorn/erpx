@@ -1,4 +1,4 @@
-import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/adapters/server/native-runtime-command';
+import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/public/native/native-runtime-command';
 import { applicationOrigin } from "@erpx/platform-runtime-ui/lib/application-origins";
 import {holdingRoutingEnabled,activeHoldingHosts} from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { drainProvisioning } from "@erpx/identity-access-server/public/technology";

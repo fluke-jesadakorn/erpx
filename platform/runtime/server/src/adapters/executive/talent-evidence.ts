@@ -1,4 +1,4 @@
-import { recordExecutiveEvidenceAccess } from '@erpx/platform-runtime-ui/adapters/server/native-executive-evidence';
+import { recordExecutiveEvidenceAccess } from '@erpx/platform-runtime-ui/public/native/native-executive-evidence';
 import "server-only";
 import { nativeHoldingConfiguration } from "@erpx/platform-native-sdk/holding-target";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

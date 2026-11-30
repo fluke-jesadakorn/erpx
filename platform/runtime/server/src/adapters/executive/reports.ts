@@ -1,4 +1,4 @@
-import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/adapters/server/native-runtime-command';
+import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/public/native/native-runtime-command';
 import { executiveReportSources as peopleSources } from '@erpx/people-payroll-server/public/executive-report-sources';
 import { executiveReportSources as identitySources } from '@erpx/identity-access-server/public/executive-report-sources';
 import "server-only";

@@ -1,7 +1,7 @@
 import{units,requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck}from '@erpx/legal-server/adapters/attachment-read-state';
 export{requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck};
 import 'server-only';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
 import {featureSpecs} from '@erpx/legal-ui/lib/legal/features';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';

@@ -16,7 +16,7 @@ import {previewLegalImport} from "@erpx/legal-server/domain/operations";
 import type {LegalItem} from "@erpx/legal-server/domain/model";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalOperationsApplication,type LegalOperationUnit,type LegalOperationsRepository} from "@erpx/legal-server/application/operations";
-import { legalOperations } from '@erpx/collaboration-server/adapters/native-legal-operations';
+import { legalOperations } from '@erpx/collaboration-server/public/native/native-legal-operations';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
 import { legalEnvelopeSignerReadHead } from '../legal-read-tail-r43-sources';
 import {legalEventsByItemSql} from '../legal-read-tail-r18-sources';

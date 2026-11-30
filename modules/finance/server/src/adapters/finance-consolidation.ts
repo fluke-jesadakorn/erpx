@@ -14,7 +14,7 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import {decimalToMinor,minorToDecimal} from '@erpx/finance-server/public/money-primitives';
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
-import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import {nativeFinanceCommandCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { type ConsolidationRun, type ConsolidationElimination, type ConsolidationAccount, consolidationRunSchema, consolidationDecisionSchema, consolidationEliminationSchema, consolidationEliminationDecisionSchema, type EliminationAction, transition } from '@erpx/finance-server/domain/finance-consolidation';
 import { createFinanceConsolidationApplication, type FinanceConsolidationRepository, type FinanceConsolidationPorts } from '@erpx/finance-server/application/finance-consolidation';

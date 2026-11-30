@@ -24,7 +24,7 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";

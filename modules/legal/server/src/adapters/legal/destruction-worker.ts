@@ -6,7 +6,7 @@ import type {SqlDatabase,FileStore} from "@erpx/platform-runtime-server/public/r
 import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {validateLegalDestructionSources,sealLegalDestructionSources} from "@erpx/legal-server/adapters/legal/destruction-sources";
 import {createLegalDestructionWorker,type LegalDestructionWork} from "@erpx/legal-server/application/destruction-worker";
-import { legalDestructionWorker } from '@erpx/collaboration-server/adapters/native-legal-destruction-worker';
+import { legalDestructionWorker } from '@erpx/collaboration-server/public/native/native-legal-destruction-worker';
 import {legalHoldGuardPrefix,legalHoldGuardSuffix} from '../legal-hold-guard-sources';
 import {legalHoldActiveSql} from '../legal-read-tail-r23-sources';
 import {legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';

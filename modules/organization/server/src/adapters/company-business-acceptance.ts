@@ -11,7 +11,7 @@ import type {SqlStatement} from "@erpx/platform-runtime-server/public/runtime/ty
 import type {AcceptanceRow,EventRow} from "@erpx/organization-server/domain/company-business-acceptance";
 import {companyAcceptanceFacts as operationsFacts} from "@erpx/operations-server/public/company-acceptance-facts";
 import {companyAcceptanceFacts as people_payrollFacts} from "@erpx/people-payroll-server/public/company-acceptance-facts";
-import {companyAcceptanceFacts as collaborationFacts} from "@erpx/collaboration-server/adapters/native-company-acceptance-facts";
+import {companyAcceptanceFacts as collaborationFacts} from "@erpx/collaboration-server/public/native/native-company-acceptance-facts";
 import {companyAcceptanceFacts as identity_accessFacts} from "@erpx/identity-access-server/public/company-acceptance-facts";
 import { nativeOrgAll, nativeOrgSql, nativeOrgStatement } from './native-organization-owner-write';
 export {companyAcceptanceSubmitSchema,companyAcceptanceDecisionSchema,companyAcceptanceRevokeSchema} from "@erpx/organization-server/domain/company-business-acceptance";

@@ -1,7 +1,7 @@
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {PortalCommand} from "@erpx/customer-360-server/public/portal-command-contract";
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import { workflowWave3Statement } from './native-workflow-wave3';
 export function clearCustomerPortalAssertions(db:SqlDatabase,key:string,companyId:string) { return nativeClearCommandAssertions(db, companyId, key); }
 export async function auditCustomerPortalCommand(db:SqlDatabase,command:PortalCommand,eventId:string) {

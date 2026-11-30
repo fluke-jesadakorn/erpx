@@ -21,7 +21,7 @@ import {transitWorkItem} from '@erpx/inventory-server/domain/transit';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createInventoryTransitApplication,type InventoryTransitRepository} from '@erpx/inventory-server/application/transit';
 import {nativeInventoryReadAll,nativeInventoryReadFirst,INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION,INVENTORY_RD_POSTED_TRANSIT_TRANSFER,INVENTORY_RD_TRANSFER_BY_ID,INVENTORY_RD_TRANSIT_DISPATCH_LINES,INVENTORY_RD_TRANSIT_DETAIL_LOTS,INVENTORY_RD_SELECTABLE_TRANSIT_LOTS} from './native-inventory-read';
 import {inventoryTransitSources as owner0} from '@erpx/finance-server/public/inventory-transit-sources';
-import {inventoryTransitSources as owner1} from '@erpx/collaboration-server/adapters/native-inventory-transit-notification';
+import {inventoryTransitSources as owner1} from '@erpx/collaboration-server/public/native/native-inventory-transit-notification';
 import {inventoryTransitSources as owner2} from '@erpx/commerce-server/public/inventory-transit-sources';
 import {inventoryTransitSources as owner3} from '@erpx/files-server/public/inventory-transit-sources';
 const activeScope="d.company_id=? AND (?::text IS NULL OR d.source_branch_id=? OR d.target_branch_id=?)";

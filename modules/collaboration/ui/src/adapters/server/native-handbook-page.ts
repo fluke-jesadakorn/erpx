@@ -2,8 +2,8 @@ import 'server-only';
 import {headers} from 'next/headers';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import type {HandbookListRow, HandbookRevision} from '@erpx/collaboration-server/domain/handbook';
-import type {HandbookPurchaseControls} from '@erpx/collaboration-server/domain/handbook-purchases';
+import type {HandbookListRow, HandbookRevision} from '@erpx/collaboration-server/public/native/handbook';
+import type {HandbookPurchaseControls} from '@erpx/collaboration-server/public/native/handbook-purchases';
 import {createNativeHandbookClient} from './native-handbook';
 
 export type HandbookAccess = {

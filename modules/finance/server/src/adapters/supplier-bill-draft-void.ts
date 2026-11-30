@@ -1,5 +1,5 @@
 import {financeOwnedSnapshotSources as commerceSnapshotSources} from "@erpx/commerce-server/public/finance-owned-snapshot-sources";
-import { financeSupplierBill } from '@erpx/collaboration-server/adapters/native-finance-supplier-bill';
+import { financeSupplierBill } from '@erpx/collaboration-server/public/native/native-finance-supplier-bill';
 import {financeOwnedSnapshotSources as procurementSnapshotSources} from "@erpx/procurement-server/public/finance-owned-snapshot-sources";
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";

@@ -12,7 +12,7 @@ import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
 import {createLegalReferencesApplication} from "@erpx/legal-server/application/references";
 import type {LegalReferenceKind} from "@erpx/legal-server/domain/references";
-import { legalSigningReferences } from '@erpx/collaboration-server/adapters/native-legal-signing-references';
+import { legalSigningReferences } from '@erpx/collaboration-server/public/native/native-legal-signing-references';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
 import {legalRateCountPrefix} from '../legal-read-tail-r19-sources';
 /** Exact projection of the native `references` auxiliary read; no view SQL remains in TypeScript. */

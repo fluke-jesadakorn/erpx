@@ -1,4 +1,4 @@
-import { nativeCreateCandidate, nativeRecordEngagement, nativeReviewAsset } from '@erpx/marketing-ui/adapters/server/native-marketing-wave2';
+import { nativeCreateCandidate, nativeRecordEngagement, nativeReviewAsset } from '@erpx/marketing-ui/public/native/native-marketing-wave2';
 import {filterMarketingPurchasedWork} from "@erpx/marketing-server/adapters/record-purchases";
 import {marketingEvidenceCandidateRows,marketingEvidenceEventRows} from "./executive-evidence-rows";
 import {

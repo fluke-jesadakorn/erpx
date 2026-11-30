@@ -2,7 +2,7 @@ import { intercompanyPairPointSql } from './finance-read-tail-r42-sql';
 import { acquisitionReadSql } from './finance-read-tail-r48-sql';
 import { groupReportEditionSql } from './finance-read-tail-r62-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { financeGroupEditions } from '@erpx/collaboration-server/adapters/native-finance-group-editions';
+import { financeGroupEditions } from '@erpx/collaboration-server/public/native/native-finance-group-editions';
 import { groupCompanyPurchases, groupEditionPurchases, requireGroupCompanyHistory, groupHistoryPredicate, groupSourceSql, groupEditionHistorySql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import {groupReportingPersonNames} from '@erpx/people-payroll-server/public/finance-group-person-facts';
 import { intercompanyPairSchema } from '@erpx/finance-server/public/finance-intercompany-pairs';
@@ -22,7 +22,7 @@ import { intercompanyPairWorkspace } from "@erpx/finance-server/public/finance-i
 import { intercompanyPairSource } from "@erpx/finance-server/public/finance-intercompany-pairs";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
-import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import {nativeFinanceCommandCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { type Row, groupReportEditionSchema, groupReportDecisionSchema } from '@erpx/finance-server/domain/finance-group-editions';
 import { createFinanceGroupEditionsApplication, type FinanceGroupEditionsRepository, type FinanceGroupEditionsPorts } from '@erpx/finance-server/application/finance-group-editions';

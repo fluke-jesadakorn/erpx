@@ -3,7 +3,7 @@ import {captureWorkCommandContext} from '@erpx/work-projection-ui/lib/command-co
 import {retainWorkCommandCompletion} from '@erpx/work-projection-ui/lib/command-completion';
 import {announceWorkChange} from '@erpx/work-projection-ui/lib/work-refresh';
 import {validPosWorkspaceReceipt} from '@erpx/pos-ui/lib/workspace-command';
-import type {roomChargeReversalQueue} from '@erpx/pos-server/adapters/room-charge-reversal-queue';
+import type {roomChargeReversalQueue} from '@erpx/pos-server/public/native/room-charge-reversal-queue';
 
 export type RoomChargeReviewRow=Awaited<ReturnType<typeof roomChargeReversalQueue>>[number];
 export type RoomChargeReviewOwner={userId:string;companyId:string;property?:{id:string;companyId:string;branchId:string;version:number}};

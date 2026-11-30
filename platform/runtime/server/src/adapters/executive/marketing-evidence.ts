@@ -1,4 +1,4 @@
-import { recordExecutiveEvidenceAccess } from '@erpx/platform-runtime-ui/adapters/server/native-executive-evidence';
+import { recordExecutiveEvidenceAccess } from '@erpx/platform-runtime-ui/public/native/native-executive-evidence';
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";

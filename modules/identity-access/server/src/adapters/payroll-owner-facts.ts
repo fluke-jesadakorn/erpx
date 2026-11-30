@@ -1,5 +1,5 @@
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
-import {stagePayrollAdvanceNotification,stagePayrollCorrectionNotification} from "@erpx/collaboration-server/adapters/native-payroll-notification";
+import {stagePayrollAdvanceNotification,stagePayrollCorrectionNotification} from "@erpx/collaboration-server/public/native/native-payroll-notification";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {identitySnapshotSources as peoplepayrollSnapshotSources} from '@erpx/people-payroll-server/public/identity-snapshot-sources';
 const peoplepayrollSources=peoplepayrollSnapshotSources();

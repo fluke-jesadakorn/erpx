@@ -113,7 +113,8 @@
     "./domain/pos": "./src/domain/pos.ts",
     "./public/native-customer-search": "./src/public/native-customer-search.ts",
     "./adapters/native_customer_search/client": "./src/adapters/native_customer_search/client.ts",
-    "./adapters/native_room_charges/client": "./src/adapters/native_room_charges/client.ts"
+    "./adapters/native_room_charges/client": "./src/adapters/native_room_charges/client.ts",
+    "./public/native/room-charge-reversal-queue": "./src/public/native/room-charge-reversal-queue.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

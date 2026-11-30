@@ -7,7 +7,7 @@ import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import {withRefundBankEvidenceConfirmation,withRefundBankEvidenceWorkspace,type RefundBankEvidenceReadScope} from '@erpx/finance-server/adapters/refund-bank-evidence';
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
 import { OPEN_PERIOD_LIST_ASC_SQL } from './finance-read-tail-r34-sql';
-import { nativeFinanceRefunds } from '@erpx/collaboration-server/adapters/native-finance-refunds';
+import { nativeFinanceRefunds } from '@erpx/collaboration-server/public/native/native-finance-refunds';
 import {withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import {financeRefundHistoryPredicate} from "@erpx/finance-server/adapters/document-purchases";
 import {financePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
@@ -32,7 +32,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit,nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit,nativeFinanceCommandCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import type { WorkItem } from "@erpx/work-projection-ui/lib/work-item";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";

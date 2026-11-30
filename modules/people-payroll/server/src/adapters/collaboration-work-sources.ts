@@ -2,7 +2,7 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import type { Row } from '@erpx/collaboration-server/public/collaboration-work';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { randomUUID } from 'node:crypto';
-import { nativeCollaborationReadStatement } from '@erpx/collaboration-server/adapters/native-card-history-statement';
+import { nativeCollaborationReadStatement } from '@erpx/collaboration-server/public/native/native-card-history-statement';
 
 /** Native-owned eligible-people read for the Collaboration workspace. The
  * SQL text is issued by the owner against the authorized Company selection;

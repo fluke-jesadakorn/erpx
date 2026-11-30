@@ -6,7 +6,7 @@ import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import { ISSUED_THAI_DOCUMENT_BY_ID_SQL } from './finance-read-tail-r31-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { FINANCE_ADVISORY_XACT_LOCK_SQL } from "./advisory-lock-dedupe-sql";
-import { nativeFinanceThaiDocuments } from '@erpx/collaboration-server/adapters/native-finance-thai-documents';
+import { nativeFinanceThaiDocuments } from '@erpx/collaboration-server/public/native/native-finance-thai-documents';
 import { salesInvoiceLines } from "@erpx/finance-server/adapters/sales-lines";
 import type { IssueSummary } from '@erpx/finance-server/domain/thai-documents';
 import { createThaiDocuments } from '@erpx/finance-server/application/thai-documents';
@@ -18,7 +18,7 @@ import { type ThaiDocumentSnapshot } from "@erpx/finance-ui/lib/finance-thai-doc
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";

@@ -1,7 +1,7 @@
 import { posDailyAccountNetSql } from './finance-read-tail-r39-sql';
 import { finPartyIdNameByCompanySql } from './finance-read-tail-r57-sql';
 import { financeSnapshotSources as posSnapshot } from "@erpx/pos-server/public/finance-snapshot-sources";
-import { financePosFacts } from '@erpx/collaboration-server/adapters/native-finance-pos-facts';
+import { financePosFacts } from '@erpx/collaboration-server/public/native/native-finance-pos-facts';
 import "server-only";
 import {one,all,run} from '@erpx/platform-runtime-server/public/runtime/sql';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";

@@ -21,7 +21,8 @@
     "./public/native-supplier-promise-history-owned": "./src/public/native-supplier-promise-history-owned.ts",
     "./public/native-supplier-bill-command-owned": "./src/public/native-supplier-bill-command-owned.ts",
     "./public/native-supplier-bill-detail-owned": "./src/public/native-supplier-bill-detail-owned.ts",
-    "./adapters/server/native-procurement-command": "./src/adapters/server/native-procurement-command.ts"
+    "./adapters/server/native-procurement-command": "./src/adapters/server/native-procurement-command.ts",
+    "./public/native/native-procurement-command": "./src/public/native/native-procurement-command.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

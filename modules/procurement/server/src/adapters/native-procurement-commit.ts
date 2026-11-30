@@ -11,7 +11,7 @@ import { clearWorkflowCommandAssertions } from '@erpx/workflow-server/public/com
 import { workContextGuards, financialConstraintError } from '@erpx/workflow-server/public/command-guards';
 import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
-import { PROCUREMENT_NATIVECommand, nativeProcurementWriteOf, type NativeProcurementFollowup, type NativeProcurementReceiptEnvelope, type NativeProcurementWrite } from '@erpx/procurement-ui/adapters/server/native-procurement-command';
+import { PROCUREMENT_NATIVECommand, nativeProcurementWriteOf, type NativeProcurementFollowup, type NativeProcurementReceiptEnvelope, type NativeProcurementWrite } from '@erpx/procurement-ui/public/native/native-procurement-command';
 
 const { workflowAssignmentGuard } = createWorkflowCommandGuards(assertion);
 

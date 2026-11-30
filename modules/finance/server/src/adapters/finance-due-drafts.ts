@@ -3,7 +3,7 @@ import { columnByIdSql } from './finance-read-tail-r53-sql';
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import { COMMAND_RECEIPT_EXISTS_SQL } from './finance-read-tail-r15-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead, requireFinanceCurrentAuthority } from "@erpx/finance-server/adapters/purchase-boundary";
-import { financeDueDrafts, financeDueDraftsWorker } from '@erpx/collaboration-server/adapters/native-finance-due-drafts';
+import { financeDueDrafts, financeDueDraftsWorker } from '@erpx/collaboration-server/public/native/native-finance-due-drafts';
 import { financePackageEnforcementMode, holdingPurchaseReadLocks, checkPurchasedCapability } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { purchasedCapabilityPredicate, packageClockSql } from "@erpx/commercial-server/public/purchased-capability-sql";
 import { flushFinanceDeferredEffects } from "@erpx/finance-server/adapters/finance-transactions";

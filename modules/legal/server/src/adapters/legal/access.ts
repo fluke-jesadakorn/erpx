@@ -9,7 +9,7 @@ import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type { LegalItem, LegalKind } from "@erpx/legal-server/public/rules/model";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
-import { legalEvent } from '@erpx/collaboration-server/adapters/native-legal-event';
+import { legalEvent } from '@erpx/collaboration-server/public/native/native-legal-event';
 import {legalCompanyAdvisoryLockSql,legalFilesAdvisoryLockSql,legalDestructionActiveSql,legalSettingsEnabledSql} from '../legal-read-tail-r9-sources';
 import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import {legalMemberEditExistsSql} from '../legal-read-tail-r25-sources';

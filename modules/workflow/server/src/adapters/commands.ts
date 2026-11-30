@@ -1,5 +1,5 @@
 import type {SqlDatabase,SqlStatement,SqlResult} from '@erpx/platform-runtime-server/public/runtime/types';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import {createWorkflowCommandGuards,workflowActiveContext,workflowActiveGrant} from '@erpx/identity-access-server/public/workflow-command-authority';

@@ -13,7 +13,7 @@ import { requireWorkContext, publicScope } from "@erpx/identity-access-server/pu
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { QualityCancellationHistory } from "@erpx/quality-ui/components/quality-cancellation-history";
 import { nativeQualityAlerts, nativeQualityCancellationHistory, nativeQualityDetailCore, type NativeQualityDetailCore, type NativeQualityQueueAlert } from "@erpx/quality-ui/public/native-quality";
-import { holdingResources } from "@erpx/platform-runtime-server/public/runtime";
+import { holdingResources } from "@erpx/platform-runtime-server/public/native/runtime";
 import { qualityEvidenceDescriptors } from "@erpx/files-server/public/quality-evidence-descriptors";
 import { accessPage } from "@erpx/work-projection-server/public/page-error";
 import styles from "@erpx/platform-workplace/routes/holdings/[holdingSlug]/_presenters/quality/[id]/quality-detail.module.css";

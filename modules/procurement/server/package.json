@@ -78,7 +78,8 @@
     "./domain/supplier-promises": "./src/domain/supplier-promises.ts",
     "./domain/request-progress": "./src/domain/request-progress.ts",
     "./public/purchases": "./src/public/purchases.ts",
-    "./testing/supplier-bill-oracle": "./src/testing/supplier-bill-oracle.ts"
+    "./testing/supplier-bill-oracle": "./src/testing/supplier-bill-oracle.ts",
+    "./public/native/supplier-bills": "./src/public/native/supplier-bills.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

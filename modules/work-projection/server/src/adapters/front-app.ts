@@ -11,7 +11,7 @@ import { frontOrigin } from "@erpx/platform-shared-ui/lib/front-host";
 import { iamRoles } from "@erpx/identity-access-server/public/iam-store";
 import { readWorkSelection, selectWorkRole, restoreWorkSelection } from "@erpx/work-projection-server/public/work-role-store";
 import {nativeBrandIdentityWorkspace} from "@erpx/brand-ui/lib/native-brand-identity";
-import type {ActiveBrandIdentity} from "@erpx/brand-server/domain/identity";
+import type {ActiveBrandIdentity} from "@erpx/brand-server/public/native/identity";
 
 
 import type {SqlDatabase,FileStore} from "@erpx/platform-runtime-server/public/runtime/types";

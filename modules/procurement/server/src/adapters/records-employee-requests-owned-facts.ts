@@ -1,5 +1,5 @@
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeProcurementStatement } from '@erpx/procurement-ui/adapters/server/native-procurement-command';
+import { nativeProcurementStatement } from '@erpx/procurement-ui/public/native/native-procurement-command';
 import {nativeProcurementReadAll,nativeProcurementReadFirst,PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT,PROCUREMENT_RD_REQUEST_ALLOCATIONS,PROCUREMENT_RD_REQUEST_ORDER_LINK,PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION,PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION} from "./native-procurement-read";
 export function EmployeeRequestsProcurementOwnedFacts(database: SqlDatabase) {
     /** Owner-native active-quotation count. The statement is planned by the

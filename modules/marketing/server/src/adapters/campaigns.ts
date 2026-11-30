@@ -1,5 +1,5 @@
-import { nativeCreateCampaign } from '@erpx/marketing-ui/adapters/server/native-marketing-wave2';
-import { nativeCampaignCostLink, nativeMarketingStatement } from '@erpx/marketing-ui/adapters/server/native-marketing-command';
+import { nativeCreateCampaign } from '@erpx/marketing-ui/public/native/native-marketing-wave2';
+import { nativeCampaignCostLink, nativeMarketingStatement } from '@erpx/marketing-ui/public/native/native-marketing-command';
 import 'server-only';
 
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";

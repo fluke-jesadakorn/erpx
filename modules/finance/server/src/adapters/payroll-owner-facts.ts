@@ -6,7 +6,7 @@ import { BANK_STATEMENT_VERSION_GUARD_SQL } from './finance-read-tail-r18-sql';
 import {financeSnapshotSources} from "@erpx/people-payroll-server/public/finance-snapshot-sources";
 import { OPEN_PERIOD_LIST_SQL } from './finance-read-tail-r15-sql';
 import { ACTIVE_CHART_NAV_SQL } from './finance-read-tail-r34-sql';
-import { financePayrollOwner } from '@erpx/collaboration-server/adapters/native-finance-payroll-owner';
+import { financePayrollOwner } from '@erpx/collaboration-server/public/native/native-finance-payroll-owner';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 export function payrollFinanceFacts(database: SqlDatabase) {

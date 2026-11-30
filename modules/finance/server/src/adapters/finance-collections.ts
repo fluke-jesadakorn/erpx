@@ -4,7 +4,7 @@ import { tableByIdSql } from './finance-read-tail-r49-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead,requireFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { CHART_BASE_CURRENCY_BY_ID_SQL } from './finance-read-tail-r15-sql';
 import { COLLECTIONS_TOOL_GUARD_SQL } from './finance-read-tail-r18-sql';
-import { nativeFinanceCollections } from '@erpx/collaboration-server/adapters/native-finance-collections';
+import { nativeFinanceCollections } from '@erpx/collaboration-server/public/native/native-finance-collections';
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
 import type { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -12,7 +12,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";

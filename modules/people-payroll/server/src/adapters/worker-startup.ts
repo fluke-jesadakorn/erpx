@@ -1,4 +1,4 @@
-import { nativeWorkerStartup } from "@erpx/collaboration-server/adapters/native-worker-startup";
+import { nativeWorkerStartup } from "@erpx/collaboration-server/public/native/native-worker-startup";
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';

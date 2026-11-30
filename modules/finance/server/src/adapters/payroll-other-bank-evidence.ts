@@ -5,12 +5,12 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
-import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import {nativeFinanceCommandCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import {assertPayrollOtherRemittanceUnit,type PayrollOtherSource} from '@erpx/people-payroll-server/public/finance-other-remittance-sources';
 import {payrollOtherDescriptions,type PayrollOtherBankEvidenceInput,type PayrollOtherBankEvidenceResult,type PayrollOtherLiabilityKind,type PayrollOtherBankEvidenceIgnoreInput,type PayrollOtherBankEvidenceIgnoreResult} from '@erpx/people-payroll-server/public/payroll-other-remittance-contract';
 import type {BankImportInput,FinanceBankPorts} from '@erpx/finance-server/application/bank';
 import {payrollOtherBankMarker,payrollOtherFinanceState,payrollOtherReferencesUnchanged,type PayrollOtherFinanceState,type NativeRow} from '@erpx/finance-server/adapters/payroll-other-remittance-facts';
-import { financeBankIgnore } from '@erpx/collaboration-server/adapters/native-finance-bank-ignore';
+import { financeBankIgnore } from '@erpx/collaboration-server/public/native/native-finance-bank-ignore';
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new ApiError(409,'PAYROLL_REMITTANCE_SOURCE_CHANGED','The original Payroll liability or exact bank observation changed.');
 export type PayrollOtherBankWitness={runId:string;source:PayrollOtherSource;request:PayrollOtherBankEvidenceInput};

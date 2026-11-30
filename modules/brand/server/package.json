@@ -27,7 +27,8 @@
     "./application/business-document": "./src/application/business-document.ts",
     "./domain/identity": "./src/domain/identity.ts",
     "./domain/policy": "./src/domain/policy.ts",
-    "./domain/branding": "./src/domain/branding.ts"
+    "./domain/branding": "./src/domain/branding.ts",
+    "./public/native/identity": "./src/public/native/identity.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

@@ -33,7 +33,9 @@
     "./lib/holding-paths": "./src/lib/holding-paths.ts",
     "./public/server": "./src/public/server.ts",
     "./adapters/server/native-executive-evidence": "./src/adapters/server/native-executive-evidence.ts",
-    "./adapters/server/native-runtime-command": "./src/adapters/server/native-runtime-command.ts"
+    "./adapters/server/native-runtime-command": "./src/adapters/server/native-runtime-command.ts",
+    "./public/native/native-runtime-command": "./src/public/native/native-runtime-command.ts",
+    "./public/native/native-executive-evidence": "./src/public/native/native-executive-evidence.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

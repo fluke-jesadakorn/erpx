@@ -14,7 +14,7 @@ import {hash} from "@erpx/legal-server/adapters/legal/service";
 import {createLegalLawCorpusApplication} from "@erpx/legal-server/application/law-corpus";
 import {officialLawUrl as canonicalUrl,bangkokSourceCheckDate as checkDate,type ReviewRow} from "@erpx/legal-server/domain/law-corpus";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
-import { legalLawCorpus } from '@erpx/collaboration-server/adapters/native-legal-law-corpus';
+import { legalLawCorpus } from '@erpx/collaboration-server/public/native/native-legal-law-corpus';
 import { legalAttachmentAvailableSql } from '../legal-read-tail-r47-sources';
 import { legalDisposedGuardSql } from '../legal-read-tail-r39-sources';
 import { legalCorpusSourceCleanHead } from '../legal-read-tail-r48-sources';

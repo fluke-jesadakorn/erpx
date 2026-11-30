@@ -4,7 +4,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import { payrollDeductions } from '@erpx/collaboration-server/adapters/native-payroll-deductions';
+import { payrollDeductions } from '@erpx/collaboration-server/public/native/native-payroll-deductions';
 import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createPayrollDeductionApplication,type PayrollDeductionMutation,type PayrollDeductionItem} from '@erpx/people-payroll-server/application/payroll-deductions';export async function preparePayrollDeductionConsumption(write:SqlDatabase,actor:WorkContext,runId:string,journalId:string,receivableAccountId:string|undefined,key:string){try{return await createPayrollDeductionApplication({clock:{now:Date.now},items:async runId=>(await write.prepare(ppRd35PayrollItemsByRun('id,engagement_id,input_snapshot_json,result_json', ' ORDER BY id')).bind(runId).all<PayrollDeductionItem>()).results,stage:async (m:PayrollDeductionMutation)=>{const{actor,runId,journalId,receivableAccountId,key,now,installments}=m; const guards:SqlStatement[]=[
   write.prepare(`SELECT a.id FROM hr_payroll_advances a WHERE a.id IN (SELECT advance_id FROM hr_payroll_advance_repayments WHERE id IN (${installments.map(()=>'?').join(',')})) ORDER BY a.id FOR UPDATE`).bind(...installments.map(row=>row.id)),
   write.prepare(`SELECT id FROM hr_payroll_advance_repayments WHERE id IN (${installments.map(()=>'?').join(',')}) ORDER BY id FOR UPDATE`).bind(...installments.map(row=>row.id)),

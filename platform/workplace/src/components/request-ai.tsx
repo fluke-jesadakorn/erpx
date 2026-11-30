@@ -7,7 +7,7 @@ import { workFetch } from "@erpx/work-projection-ui/lib/work-fetch";
 import { useEffect, useState } from "react";
 import { useHydrated } from "@erpx/platform-ui/components/use-hydrated";
 import {useStaffCommand} from '@erpx/work-projection-ui/components/use-staff-command';
-import type { NativeRequestAiStatus } from "@erpx/records-ui/adapters/server/native-employee-request-ai";
+import type { NativeRequestAiStatus } from "@erpx/records-ui/public/native/native-employee-request-ai";
 import styles from "@erpx/platform-workplace/components/services.module.css";
 type Status = NativeRequestAiStatus;
 export function RequestAi({

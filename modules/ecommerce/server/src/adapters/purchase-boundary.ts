@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import type {EcommercePurchaseControls} from '@erpx/ecommerce-ui/lib/purchase-controls';

@@ -5,7 +5,7 @@ import { platformOwnerProjectionSources as recordsPlatformSources } from "@erpx/
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeProcurementStatement } from '@erpx/procurement-ui/adapters/server/native-procurement-command';
+import { nativeProcurementStatement } from '@erpx/procurement-ui/public/native/native-procurement-command';
 import {samePerson} from "@erpx/identity-access-ui/lib/iam";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";

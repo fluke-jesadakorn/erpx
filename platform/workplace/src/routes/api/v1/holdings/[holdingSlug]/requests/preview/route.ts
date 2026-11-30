@@ -1,6 +1,6 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
-import {nativeEmployeeRequestPreview} from '@erpx/records-ui/adapters/server/native-employee-request-preview';
+import {nativeEmployeeRequestPreview} from '@erpx/records-ui/public/native/native-employee-request-preview';
 import { errorResponse } from "@erpx/platform-runtime-server/public/http";
 export async function POST(request:Request,context:{params:Promise<{holdingSlug:string}>}){try{
  const actor=await requireWorkContext((await context.params).holdingSlug),raw=await request.json();

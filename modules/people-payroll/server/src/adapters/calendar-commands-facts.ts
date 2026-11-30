@@ -2,7 +2,7 @@ import {ppRd36TwoPredTail} from './pp-read-tail-r36-sources';
 import {nativeCalendarRetirementNotification} from "./native-calendar-retirement-notification";
 import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
 import {ppRd40UnlinkedUserByCompany} from './pp-read-tail-r40-sources';
-import { nativePeopleBatchB } from '@erpx/collaboration-server/adapters/native-people-batch-b';
+import { nativePeopleBatchB } from '@erpx/collaboration-server/public/native/native-people-batch-b';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
 const organizationFinalSources=organizationFinalOwnerProjections();

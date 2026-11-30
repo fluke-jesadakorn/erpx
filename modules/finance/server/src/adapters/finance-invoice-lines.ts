@@ -3,7 +3,7 @@ import { INVOICE_EXISTS_PREFIX } from './finance-read-tail-r30-sql';
 import { versionStatusGuard } from './finance-read-tail-r45-sql';
 import{currentInvoiceLines}from '@erpx/finance-server/public/invoice-line-read';
 import "server-only";
-import { financeInvoiceLines } from '@erpx/collaboration-server/adapters/native-finance-invoice-lines';
+import { financeInvoiceLines } from '@erpx/collaboration-server/public/native/native-finance-invoice-lines';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";

@@ -1,5 +1,5 @@
 import { flushFinanceDeferredEffects } from "@erpx/finance-server/public/finance-transactions";
-import { nativeClearCommandAssertionsMany } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertionsMany } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";

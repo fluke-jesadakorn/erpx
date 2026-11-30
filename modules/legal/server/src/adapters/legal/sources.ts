@@ -20,7 +20,7 @@ import {uploadDocument} from "@erpx/legal-server/adapters/legal/documents";
 import {createLegalPreservationApplication,type LegalPreservationWork} from "@erpx/legal-server/application/sources";
 import {legalPreservationInput} from '@erpx/legal-server/domain/sources';
 import {isLegalEvidenceAttachmentType} from '@erpx/legal-server/adapters/evidence-attachment-read';
-import { legalFilePreservation } from '@erpx/collaboration-server/adapters/native-legal-file-preservation';
+import { legalFilePreservation } from '@erpx/collaboration-server/public/native/native-legal-file-preservation';
 import {legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
 function work(db:SqlDatabase,files:FileStore,a:WorkContext):LegalPreservationWork{return {
  lock:async()=>{await db.prepare(legalFilesAdvisoryLockSql).run();},source:id=>legalPreservationSource(db,a.companyId,id),owner:{request:id=>getEmployeeRequest(db,a,id),task:id=>getTask(db,a,id),expense:id=>readExpenseForLegal(a,id,db),leave:id=>legalLeaveSource(db,a.holdingId,id,a),expensePayment:id=>readExpensePaymentForLegal(a,id,db),invoicePayment:id=>invoicePaymentOwner(db,a,id)},content:async id=>(await attachmentContent(db,files,a,id,"original")).object,file:key=>files.get(key),replay:(key,id,input)=>replayCommand(db,a,key,"legal.document.upload",id,input),upload:(id,version,name,type,bytes,key)=>uploadDocument(db,files,a,id,version,name,type,bytes,key),

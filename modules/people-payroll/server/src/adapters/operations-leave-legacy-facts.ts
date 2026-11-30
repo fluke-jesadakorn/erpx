@@ -1,4 +1,4 @@
-import { nativeLeaveLegacy } from "@erpx/collaboration-server/adapters/native-leave-legacy";
+import { nativeLeaveLegacy } from "@erpx/collaboration-server/public/native/native-leave-legacy";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {
   nativePeoplePayrollReadAll,

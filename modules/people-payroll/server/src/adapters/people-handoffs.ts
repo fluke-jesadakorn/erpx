@@ -3,7 +3,7 @@ import { ppRd62PeopleEmailGuard } from './pp-read-tail-r62-sources';
 import { PP_RD22_ACTIVE_PERSON_VERSION_GUARD } from './pp-read-tail-r22-sources';
 import { ppRd33FourColByIdCompany } from './pp-read-tail-r33-sources';
 import { ppRd34ActivePayGroupProjection } from './pp-read-tail-r34-sources';
-import { nativePeopleHandoffs } from "@erpx/collaboration-server/adapters/native-people-handoffs";
+import { nativePeopleHandoffs } from "@erpx/collaboration-server/public/native/native-people-handoffs";
 import {withTalentPurchasedRead,withTalentHirePurchasedCommand,withTalentPrivacyPurchasedCommand} from "@erpx/talent-server/public/purchases";
 import "server-only";
 import { z } from "zod";

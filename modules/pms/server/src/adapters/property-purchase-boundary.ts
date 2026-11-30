@@ -1,5 +1,5 @@
 import { flushFinanceDeferredEffects } from "@erpx/finance-server/public/finance-transactions";
-import { nativeClearCommandAssertionsMany } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertionsMany } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";

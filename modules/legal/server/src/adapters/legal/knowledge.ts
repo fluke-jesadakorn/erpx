@@ -8,7 +8,7 @@ import {access,visibility} from "@erpx/legal-server/adapters/legal/access";
 import {documentAccess} from "@erpx/legal-server/public/legal/documents";
 import {createLegalKnowledgeApplication} from "@erpx/legal-server/application/knowledge";
 import {validateLegalAiCitations as validateCitations,type LegalEvidenceSource,type LegalAiEvidence} from "@erpx/legal-server/domain/knowledge";
-import { legalAccessEvent } from '@erpx/collaboration-server/adapters/native-legal-access-event';
+import { legalAccessEvent } from '@erpx/collaboration-server/public/native/native-legal-access-event';
 import { nativeLegalAuxiliaryRead } from '../native-legal-auxiliary';
 import { nativeLegalTextApproved } from '../native-lane-26/client';
 import { legalActiveDestructionGuardHead } from '../legal-read-tail-r46-sources';

@@ -1,5 +1,5 @@
 import {recordPeoplePlacementLevelHistory} from "@erpx/organization-server/public/people-placement-level-history";
-import { nativeOrganizationDraftPlacement } from '@erpx/collaboration-server/adapters/native-organization-draft-placement';
+import { nativeOrganizationDraftPlacement } from '@erpx/collaboration-server/public/native/native-organization-draft-placement';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {ClaimedDraftRequest} from '@erpx/organization-server/public/draft-contract';
 import type {DraftDefinition} from "@erpx/organization-ui/lib/organization-draft";

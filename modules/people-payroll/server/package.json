@@ -512,7 +512,9 @@
     "./domain/leave-evidence": "./src/domain/leave-evidence.ts",
     "./domain/spending-templates": "./src/domain/spending-templates.ts",
     "./expense": "./src/expense.ts",
-    "./adapters/native-leave-policies": "./src/adapters/native-leave-policies.ts"
+    "./adapters/native-leave-policies": "./src/adapters/native-leave-policies.ts",
+    "./public/native/native-leave-policies": "./src/public/native/native-leave-policies.ts",
+    "./public/native/people-payroll": "./src/public/native/people-payroll.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

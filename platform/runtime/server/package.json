@@ -124,6 +124,7 @@
     "./public/executive/pos-evidence-contract": "./src/public/executive/pos-evidence-contract.ts",
     "./public/executive/operations-access": "./src/public/executive/operations-access.ts",
     "./public/executive/generation": "./src/public/executive/generation.ts",
+    "./public/executive/ezze-demo": "./src/public/executive/ezze-demo.ts",
     "./public/executive/metric-projection-contract": "./src/public/executive/metric-projection-contract.ts",
     "./public/executive/metrics": "./src/public/executive/metrics.ts",
     "./public/executive/metric-sources": "./src/public/executive/metric-sources.ts",
@@ -165,7 +166,8 @@
     "./domain/executive/metrics": "./src/domain/executive/metrics.ts",
     "./domain/executive/metric-sources": "./src/domain/executive/metric-sources.ts",
     "./public/native-http": "./src/public/native-http.ts",
-    "./public/runtime/holding-scope": "./src/public/runtime/holding-scope.ts"
+    "./public/runtime/holding-scope": "./src/public/runtime/holding-scope.ts",
+    "./public/native/runtime": "./src/public/native/runtime.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

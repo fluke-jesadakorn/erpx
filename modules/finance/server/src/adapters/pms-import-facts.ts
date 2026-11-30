@@ -1,5 +1,5 @@
 import "server-only";
-import { financePmsImport } from '@erpx/collaboration-server/adapters/native-finance-pms-import';
+import { financePmsImport } from '@erpx/collaboration-server/public/native/native-finance-pms-import';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function pmsImportFinanceFacts(db: SqlDatabase) {
     return {

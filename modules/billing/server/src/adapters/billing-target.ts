@@ -1,4 +1,4 @@
-import {nativeCommercialOwnerRead,COMMERCIAL_RD_USAGE_METER,COMMERCIAL_RD_USAGE_SEAT,COMMERCIAL_RD_USAGE_SNAPSHOT} from '@erpx/commercial-server/adapters/native-owner-read';
+import {nativeCommercialOwnerRead,COMMERCIAL_RD_USAGE_METER,COMMERCIAL_RD_USAGE_SEAT,COMMERCIAL_RD_USAGE_SNAPSHOT} from '@erpx/commercial-server/public/native/native-owner-read';
 import 'server-only';
 import type {PoolClient} from 'pg';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';

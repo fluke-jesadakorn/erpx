@@ -12,7 +12,7 @@ import type {LegalKind} from '@erpx/legal-server/domain/model';
 import {inLegalOwnerUnit} from '@erpx/legal-server/adapters/purchases';
 import {visibility} from '@erpx/legal-server/adapters/legal/access';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
-import { legalRetentionAuthorization } from '@erpx/collaboration-server/adapters/native-legal-retention-authorization';
+import { legalRetentionAuthorization } from '@erpx/collaboration-server/public/native/native-legal-retention-authorization';
 import { legalHoldActiveSql } from './legal-read-tail-r23-sources';
 import { legalOrderedKeyHeadSql } from './legal-read-tail-r54-sources';
 type Source={id:string;item_id:string;company_id:string;kind:LegalKind;item_version:number;requested_by:string;approved_by:string|null;image:string};

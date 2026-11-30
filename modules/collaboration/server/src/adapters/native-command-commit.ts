@@ -15,7 +15,7 @@ import { clearWorkflowCommandAssertions } from '@erpx/workflow-server/public/com
 import { workContextGuards, financialConstraintError } from '@erpx/workflow-server/public/command-guards';
 import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
-import type { CommandActor } from '@erpx/workflow-server/domain/commands';
+import type { CommandActor } from '@erpx/workflow-server/public/native/commands';
 import {
   isNativeOwnerWrite,
   type NativeOwnerWrite,

@@ -24,8 +24,8 @@ import { createFlowRoutingSourceRepository as support_flow_routing } from '@erpx
 import { createFlowRoutingSourceRepository as records_flow_routing } from '@erpx/records-server/public/workflow-flow-routing-facts';
 import { createFlowRoutingSourceRepository as people_payroll_flow_routing } from '@erpx/people-payroll-server/public/workflow-flow-routing-facts';
 import { createFlowRoutingSourceRepository as identity_access_flow_routing } from '@erpx/identity-access-server/public/workflow-flow-routing-facts';
-import { stageWorkflowNotification } from '@erpx/collaboration-server/adapters/native-workflow-notification';
-import { stageWorkflowInvoicingNotification } from '@erpx/collaboration-server/adapters/native-workflow-invoicing-notification';
+import { stageWorkflowNotification } from '@erpx/collaboration-server/public/native/native-workflow-notification';
+import { stageWorkflowInvoicingNotification } from '@erpx/collaboration-server/public/native/native-workflow-invoicing-notification';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { stageWorkflowPostedOrderRevision } from '@erpx/commerce-server/public/workflow-command-effects';
 import { workflowRecord } from '@erpx/workflow-server/adapters/document-sources';

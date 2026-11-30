@@ -1,4 +1,4 @@
-import { nativeBetaOnboarding } from "@erpx/collaboration-server/adapters/native-beta-onboarding";
+import { nativeBetaOnboarding } from "@erpx/collaboration-server/public/native/native-beta-onboarding";
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 /** Effects bind the caller's transaction; this owner is the only source of its table mutations. */
 export function betaOnboardingEffects(db:SqlDatabase){return {preparePerson(person:string,id:string,company:string,name:string,email:string,id2:string,now:number,now2:number){return nativeBetaOnboarding(db).person(company,[person, id, company, name, email, id2, now, now2]);},

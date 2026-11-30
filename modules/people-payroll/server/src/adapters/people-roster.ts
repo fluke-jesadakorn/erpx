@@ -18,7 +18,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { type ShiftWithWeek } from '@erpx/people-payroll-server/domain/people-roster';
 import { createPeopleRosterApplication, type PeopleRosterPorts } from '@erpx/people-payroll-server/application/people-roster';
 import { rosterOrganizationFacts } from '@erpx/organization-server/public/people-roster-facts';
-import { rosterNotifications } from '@erpx/collaboration-server/adapters/native-roster-notifications';
+import { rosterNotifications } from '@erpx/collaboration-server/public/native/native-roster-notifications';
 import { rosterIdentityFacts } from '@erpx/identity-access-server/public/people-roster-facts';
 import { rosterCommandSchema, type RosterCommand } from '@erpx/people-payroll-server/domain/roster';
 import { rosterPurchasedAccess, rosterPurchasePurpose, withRosterCoveragePurchasedTransaction, withRosterPurchasedTransaction } from '@erpx/people-payroll-server/adapters/roster-purchases';

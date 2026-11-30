@@ -1,5 +1,5 @@
 import {financeOwnedSnapshotSources as commerceSnapshotSources} from "@erpx/commerce-server/public/finance-owned-snapshot-sources";
-import { financeCommerceFacts } from '@erpx/collaboration-server/adapters/native-finance-commerce-facts';
+import { financeCommerceFacts } from '@erpx/collaboration-server/public/native/native-finance-commerce-facts';
 import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";

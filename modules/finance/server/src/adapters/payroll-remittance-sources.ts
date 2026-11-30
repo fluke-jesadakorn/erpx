@@ -1,7 +1,7 @@
 import {financeOwnedSnapshotSources as peoplepayrollSnapshotSources} from "@erpx/people-payroll-server/public/finance-owned-snapshot-sources";
 import { ACCOUNT_SELECT_PREFIX } from './finance-read-tail-r30-sql';
 import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
-import { financePayrollRemittance } from '@erpx/collaboration-server/adapters/native-finance-payroll-remittance';
+import { financePayrollRemittance } from '@erpx/collaboration-server/public/native/native-finance-payroll-remittance';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';import {assertion} from "@erpx/workflow-server/public/command-assertions";import type {PostedRun} from '@erpx/people-payroll-server/public/payroll-remittance-contract';export function payrollRemittanceSources(database:SqlDatabase){return {postedRun(runId:string,companyId:string){return database.prepare(`SELECT r.id,r.version,r.currency,r.period_end,j.chart_id,p.journal_id
     ${peoplepayrollSnapshotSources().payroll_remittance_sources_hr_payroll_runs_r_from} ${peoplepayrollSnapshotSources().payroll_remittance_sources_hr_payroll_postings_p_join} ON p.run_id=r.id
     JOIN finance_journals j ON j.id=p.journal_id AND j.status='posted'

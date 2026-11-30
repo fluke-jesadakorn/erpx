@@ -12,7 +12,7 @@ import { lock } from "@erpx/legal-server/adapters/legal/access";
 import { hash } from "@erpx/legal-server/adapters/legal/service";
 import type { LegalWrite } from "@erpx/legal-server/application/service";
 import { createLegalTrustApplication, type LegalTrustMaterial } from "@erpx/legal-server/application/trust";
-import { legalTrustProcessing } from '@erpx/collaboration-server/adapters/native-legal-trust-processing';
+import { legalTrustProcessing } from '@erpx/collaboration-server/public/native/native-legal-trust-processing';
 import { nativeLegalAuxiliaryRead } from '../native-legal-auxiliary';
 import { nativeLegalTrustMaterial } from '../native-lane-26/client';
 import { legalRateCountPrefix } from '../legal-read-tail-r19-sources';

@@ -13,7 +13,7 @@ import {access,guards,eligible,personGuard,lock} from "@erpx/legal-server/adapte
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {featureSpecs,featureKinds,type FeatureRow} from "@erpx/legal-ui/lib/legal/features";
 import {createLegalFeaturesApplication} from "@erpx/legal-server/application/features";
-import { legalFeatureStatements } from '@erpx/collaboration-server/adapters/native-legal-features';
+import { legalFeatureStatements } from '@erpx/collaboration-server/public/native/native-legal-features';
 import {legalMembershipSql} from '../legal-members-read-sources';
 import {legalDocumentsItemPairSql} from '../legal-read-tail-r9-sources';
 import {legalByIdAndItemSql} from '../legal-read-tail-r27-sources';

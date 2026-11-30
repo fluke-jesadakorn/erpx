@@ -14,7 +14,7 @@ import {access,guards,lock} from "@erpx/legal-server/adapters/legal/access";
 import {legalDestructionManifest} from "@erpx/legal-server/adapters/legal/destruction-sources";
 import {createLegalRetentionApplication} from "@erpx/legal-server/application/retention";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
-import { legalRetention } from '@erpx/collaboration-server/adapters/native-legal-retention';
+import { legalRetention } from '@erpx/collaboration-server/public/native/native-legal-retention';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
 import {legalHoldGuardPrefix,legalHoldGuardSuffix} from '../legal-hold-guard-sources';
 import {legalRetentionPolicySelectSql} from '../legal-read-tail-r18-sources';

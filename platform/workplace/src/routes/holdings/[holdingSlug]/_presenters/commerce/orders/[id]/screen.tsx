@@ -41,7 +41,7 @@ import { supplierPromiseDetail } from "@erpx/procurement-server/public/supplier-
 import { ownedSupplierPromiseDetail, ownedSupplierPromiseHistory } from "@erpx/procurement-ui/public/native-supplier-promise-history-owned";
 import { SupplierBillCapture } from "@erpx/records-ui/components/loaders/modules--supplier-bill-console";
 import { supplierBillWorkspace } from "@erpx/procurement-server/public/supplier-bill-matching";
-import { nativeSupplierBillPolicy } from "@erpx/procurement-server/adapters/supplier-bills";
+import { nativeSupplierBillPolicy } from "@erpx/procurement-server/public/native/supplier-bills";
 import { SupplierPromiseConsole } from "@erpx/records-ui/components/loaders/modules--supplier-promise-console";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { landedCostsForOrder, landedCostOptions } from "@erpx/inventory-server/public/inventory-landed-costs";

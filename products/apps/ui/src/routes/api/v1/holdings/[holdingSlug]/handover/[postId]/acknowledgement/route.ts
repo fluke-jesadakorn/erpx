@@ -2,7 +2,7 @@ import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destinatio
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { handoverAcknowledgement } from "@erpx/operations-server/public/handover";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
-import { NativeHandoverAckError, nativeAcknowledgeHandover } from "@erpx/operations-ui/adapters/server/native-handover-ack";
+import { NativeHandoverAckError, nativeAcknowledgeHandover } from "@erpx/operations-ui/public/native/native-handover-ack";
 import { holdingResources } from "../../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 
 export const dynamic = "force-dynamic";

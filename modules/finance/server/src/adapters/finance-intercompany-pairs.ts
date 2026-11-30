@@ -16,7 +16,7 @@ import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {createIntercompanyPairService,type IntercompanyPairRepository} from '@erpx/finance-server/application/intercompany-pairs';

@@ -12,7 +12,7 @@ import {nativeLegalCommandCommit} from "../native-legal-command";
 import {access,guards,eligible,personGuard,lock} from "@erpx/legal-server/adapters/legal/access";
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalGovernanceApplication} from "@erpx/legal-server/application/governance";
-import { legalGovernance } from '@erpx/collaboration-server/adapters/native-legal-governance';
+import { legalGovernance } from '@erpx/collaboration-server/public/native/native-legal-governance';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
 import {legalMembershipSql} from '../legal-members-read-sources';
 import {legalSignerAccessPrefix,legalSignerAccessSuffix} from '../legal-signer-access-sources';

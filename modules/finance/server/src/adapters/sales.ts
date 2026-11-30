@@ -10,7 +10,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
 import { calculateInvoiceLines } from "@erpx/finance-server/domain/finance-invoice-lines";
-import { financeSalesDefaults } from '@erpx/collaboration-server/adapters/native-finance-sales-defaults';
+import { financeSalesDefaults } from '@erpx/collaboration-server/public/native/native-finance-sales-defaults';
 import { salesInvoiceDraftSchema, salesDefaultsSchema, salesDefaultsDecisionSchema, salesQuerySchema, type SalesDefaults, type ReceiptSnapshot } from "@erpx/finance-server/domain/sales";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

@@ -13,7 +13,7 @@ import { hospitalityOwnerProjectionSources as filesProjectionSources } from "@er
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
-import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/adapters/native-expense-effects';
+import {expenseNativeEffects as filesExpenseEffects} from '@erpx/collaboration-server/public/native/native-expense-effects';
 
 import { createSaveExpensePayment, createRevokePaymentSlip } from "@erpx/people-payroll-server/application/expense-evidence";
 import { createExpensePaymentCommands } from "@erpx/people-payroll-server/application/expense-commands";

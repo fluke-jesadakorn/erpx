@@ -18,7 +18,7 @@ import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { listCountryPacks, payrollPostingOptions } from "@erpx/people-payroll-server/public/people-payroll";
-import { nativePayGroups } from "@erpx/people-payroll-server/adapters/people-payroll";
+import { nativePayGroups } from "@erpx/people-payroll-server/public/native/people-payroll";
 import { thaiPayrollConfiguration } from "@erpx/people-payroll-server/public/payroll-statutory";
 import { getPayrollSchedule } from "@erpx/people-payroll-server/public/payroll-readiness";
 import { isThaiHotelPayrollMockEnabled } from "@erpx/platform-runtime-server/public/simulation-only-adapters";

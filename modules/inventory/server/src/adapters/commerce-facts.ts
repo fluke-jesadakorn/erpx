@@ -3,7 +3,7 @@ import { inventoryExecutiveOwnerProjections as qualityProjectionSources } from "
 import "server-only";
 import {noLaterLedgerMovementSql,noLotBalanceSql,lotBalanceGuardSql,reservedStockAggSql,qualityHeldExistsSql,lotBalanceRowsHeadSql} from './read-tail-sql';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeInventoryStatement } from '@erpx/inventory-ui/adapters/server/native-inventory-command';
+import { nativeInventoryStatement } from '@erpx/inventory-ui/public/native/native-inventory-command';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {Row} from "@erpx/commerce-server/public/commerce-contracts";
 import {nativeInventoryReadAll,nativeInventoryReadFirst,INVENTORY_RD_IN_TRANSIT_CURRENCY_TOTALS,INVENTORY_RD_FULFILLMENT_LOT_ALLOCATION,INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE,INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE} from './native-inventory-read';

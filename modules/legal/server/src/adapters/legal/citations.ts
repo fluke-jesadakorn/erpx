@@ -8,7 +8,7 @@ import { lawCitation, legalEvidenceDocumentAvailableSql } from "@erpx/legal-serv
 import { legalCorpusSourceCleanHead } from '../legal-read-tail-r48-sources';
 import { createLegalCitationQuery } from "@erpx/legal-server/application/citations";
 import { nativeLegalCitationChunk } from '../native-lane-26/client';
-import { legalAccessEvent } from '@erpx/collaboration-server/adapters/native-legal-access-event';
+import { legalAccessEvent } from '@erpx/collaboration-server/public/native/native-legal-access-event';
 export function legalCitation(db: SqlDatabase, actor: WorkContext, sourceId: string, asOf?: unknown) {
   return createLegalCitationQuery({ law: (id, asOf) => lawCitation(db, actor, id, asOf), document: id => documentAccess(db, actor, id), item: id => access(db, actor, id), clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, error: (status, code, message) => new ApiError(status, code, message),
     chunk: id => nativeLegalCitationChunk(actor, id),

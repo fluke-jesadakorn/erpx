@@ -5,7 +5,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { financeOwnedReversal } from '@erpx/collaboration-server/adapters/native-finance-owned-reversal';
+import { financeOwnedReversal } from '@erpx/collaboration-server/public/native/native-finance-owned-reversal';
 /** Owner supplies the journal reference; never exposed as a public journal command. */
 export async function prepareOwnedJournalReversal(db: SqlDatabase, actor: WorkContext, journalId: string, sourceType: "book_adjustment" | "business_recognition" | "instrument_payment" | "asset_policy_depreciation", sourceId: string, input: {
     periodId: string;

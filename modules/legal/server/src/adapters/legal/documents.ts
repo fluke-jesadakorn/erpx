@@ -21,7 +21,7 @@ import {createLegalDocumentApplication,readLegalDocumentBytes,type DocumentStora
 import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {legalDocumentProvider} from "@erpx/legal-server/adapters/legal/document-provider";
 import {nativeLane26Scope} from '../native-lane-26/client';
-import { legalDocuments } from '@erpx/collaboration-server/adapters/native-legal-documents';
+import { legalDocuments } from '@erpx/collaboration-server/public/native/native-legal-documents';
 import {legalDocumentByIdSql,legalFilesAdvisoryLockSql} from '../legal-read-tail-r9-sources';
 import {legalDisposedDocumentPrefix} from '../legal-read-tail-r20-sources';
 import {legalApprovedCycleSql} from '../legal-read-tail-r22-sources';

@@ -1,5 +1,5 @@
 import 'server-only';
-import { financeExpansionEvidence } from '@erpx/collaboration-server/adapters/native-finance-expansion-evidence';
+import { financeExpansionEvidence } from '@erpx/collaboration-server/public/native/native-finance-expansion-evidence';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { sha256 } from '@erpx/platform-runtime-server/public/crypto';

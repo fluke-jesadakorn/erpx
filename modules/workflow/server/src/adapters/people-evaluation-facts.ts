@@ -1,6 +1,6 @@
 import "server-only";
 import {nativeWorkflowWrite} from './native-workflow-write';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function peopleEvaluationWorkflowFacts(database: SqlDatabase) {
     return { stageEvaluationAuthorityEffect(key: string, companyId: string) { return nativeClearCommandAssertions(database, companyId, key); },

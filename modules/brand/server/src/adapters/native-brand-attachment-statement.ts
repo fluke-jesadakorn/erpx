@@ -1,7 +1,7 @@
 import 'server-only';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import { nativeNotificationStatement } from '@erpx/collaboration-server/adapters/native-notification-statement';
+import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
 
 type BrandTarget = 'holding_brand' | 'branch_brand' | 'company_storefront_brand';
 

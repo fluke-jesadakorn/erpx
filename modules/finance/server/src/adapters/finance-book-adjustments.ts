@@ -9,7 +9,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance-owned-reversal";
@@ -20,7 +20,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {createBookAdjustments,type BookAdjustmentRepository} from '@erpx/finance-server/application/book-adjustments';
 import type {BookAdjustmentRow as Row,bookAdjustmentSchema,bookAdjustmentReversalSchema} from '@erpx/finance-server/domain/book-adjustments';
 import {nativeWorkflowWrite} from '@erpx/workflow-server/public/native-workflow-evidence';
-import { financeBookAdjustments } from '@erpx/collaboration-server/adapters/native-finance-book-adjustments';
+import { financeBookAdjustments } from '@erpx/collaboration-server/public/native/native-finance-book-adjustments';
 export {bookAdjustmentSchema,bookAdjustmentReversalSchema} from '@erpx/finance-server/domain/book-adjustments';
 const bookAdjustmentByIdSql = tableByIdSql('finance_book_adjustments');
 async function nativeBookAdjustmentWorkspace(write:SqlDatabase,actor:WorkContext){  return (

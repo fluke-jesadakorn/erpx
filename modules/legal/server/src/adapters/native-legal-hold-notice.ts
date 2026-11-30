@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { nativeNotificationStatement } from '@erpx/collaboration-server/adapters/native-notification-statement';
+import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
 
 /** Native-owned legal preservation-hold notification CTE statement. */
 export function nativeLegalHoldNotice(

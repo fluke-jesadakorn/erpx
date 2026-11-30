@@ -1,6 +1,6 @@
 import 'server-only';
 import { BANK_STATEMENT_VERSION_GUARD_SQL } from './finance-read-tail-r18-sql';
-import { financePayrollOther } from '@erpx/collaboration-server/adapters/native-finance-payroll-other';
+import { financePayrollOther } from '@erpx/collaboration-server/public/native/native-finance-payroll-other';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';

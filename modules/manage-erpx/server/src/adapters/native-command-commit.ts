@@ -5,7 +5,7 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
 import { replayCommand } from '@erpx/workflow-server/public/commands';
 import { financialConstraintError } from '@erpx/workflow-server/public/command-guards';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import { nativeOwnerWrite } from './native-owner-write';
 import { prepareOwnerCommandStatements } from '@erpx/workflow-server/public/command-policies';
 import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';

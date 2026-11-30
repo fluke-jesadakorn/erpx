@@ -1,8 +1,8 @@
 import { staffHandler } from "@erpx/work-projection-server/public/staff-api";
-import type { StaffRequestContext } from "@erpx/work-projection-server/domain/staff-api";
+import type { StaffRequestContext } from "@erpx/work-projection-server/public/native/staff-api";
 import {
   nativeStaffSettingsCommand,
-} from "@erpx/operations-ui/adapters/server/native-staff-settings";
+} from "@erpx/operations-ui/public/native/native-staff-settings";
 import {
   headSchema,
   levelAssignmentSchema,

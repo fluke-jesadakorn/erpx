@@ -1,4 +1,4 @@
-import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/adapters/server/native-runtime-command';
+import { nativeRuntimeStatement } from '@erpx/platform-runtime-ui/public/native/native-runtime-command';
 import { executiveReportSharesSql, executiveReportsSql } from '../read-tail-sql';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import "server-only";

@@ -6,7 +6,7 @@ import { pmsWorkspace } from "../../public/pms";
 import { pmsHome, pmsHotelSources } from "@erpx/pms-server/public/pms/home";
 import {postAction,postComments,postView,postDraftSchema,publishPost,savePostDraft} from '@erpx/collaboration-server/public/social-home';
 import { handoverAcknowledgement, publishHandover } from "@erpx/operations-server/public/handover";
-import { nativeAcknowledgeHandoverServer } from "@erpx/operations-ui/adapters/server/native-handover-ack";
+import { nativeAcknowledgeHandoverServer } from "@erpx/operations-ui/public/native/native-handover-ack";
 import { textSuggestions, mentionsSchema } from "@erpx/collaboration-server/public/social-text";
 import {readablePost} from '@erpx/collaboration-server/public/social-source';
 import { createPmsHomeApi, type PmsHomeApiRepository } from "@erpx/pms-server/application/home-api";

@@ -17,7 +17,7 @@ import type { BetaEnvironment } from "@erpx/manage-erpx-server/public/beta-confi
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { captureJobAuthority, requireJobAuthority } from "@erpx/identity-access-server/public/iam-jobs";
 import { iamMutationGuards } from "@erpx/identity-access-server/public/iam-store";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";

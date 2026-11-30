@@ -1,5 +1,5 @@
 import {messagingAttachmentCommandBoundary,type MessagingAttachmentPurchase} from "@erpx/collaboration-server/public/messaging-attachment-purchases";
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {ecommerceAttachmentCommandBoundary,type EcommerceAttachmentPurchase} from "@erpx/ecommerce-server/public/attachment-purchases";
 import {workTaskAttachmentCommandBoundary,type WorkTaskAttachmentPurchase} from "@erpx/operations-server/public/task-attachment-purchases";
 import {portalAttachmentCommandBoundary,type PortalAttachmentPurchase} from "@erpx/customer-authority-server/public/attachment-purchases";

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import { nativeNotificationStatement } from '@erpx/collaboration-server/adapters/native-notification-statement';
+import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
 
 type Facts = { value1: string; value2: string; value3: string; value4: string; value5: number; value6: string; value7: number };
 

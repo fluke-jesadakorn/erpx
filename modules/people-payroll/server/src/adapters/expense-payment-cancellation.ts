@@ -1,6 +1,6 @@
 import 'server-only';
 import { ppRd29FinanceExpenseTreasurySql } from './pp-read-tail-r29-sources';
-import { nativePeopleBatchA } from '@erpx/collaboration-server/adapters/native-people-batch-a';
+import { nativePeopleBatchA } from '@erpx/collaboration-server/public/native/native-people-batch-a';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';

@@ -10,7 +10,7 @@ import { holdingResources } from '../../../../../platform/runtime/server/src/pub
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
-import {nativeFinanceCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
+import {nativeFinanceCommit} from '@erpx/finance-ui/public/native/native-finance-owner-envelope';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 export async function financeCompanyTools(actor: WorkContext) { return withFinancePurchasedRead(actor,db=>companyToolService(db).financeCompanyTools(actor),"finance.accounting",true); }
 export async function requireFinanceTool(db: SqlDatabase, companyId: string, tool: FinanceTool) { return companyToolService(db).requireFinanceTool(companyId, tool); }

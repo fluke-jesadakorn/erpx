@@ -1,7 +1,7 @@
 import "server-only";
 import {talentActorScopeSelect} from './talent-scope-sql';
 import {talentExistsSelect} from './talent-read-tail-r36-sources';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";

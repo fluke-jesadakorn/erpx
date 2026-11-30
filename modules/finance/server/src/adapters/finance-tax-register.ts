@@ -3,7 +3,7 @@ import { idCompanyStatusVersionGuard, aggByCompany } from './finance-read-tail-r
 import { TAX_SOURCE_APPROVED_INVOICE_SQL, TAX_SOURCE_APPROVED_COMMERCE_RETURN_SQL, TAX_SOURCE_APPROVED_BILLING_CREDIT_SQL } from './finance-read-tail-r24-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_TAX_PROFILE,FINANCE_RD_TAX_PACKAGE,FINANCE_RD_TAX_CORRECTION,FINANCE_RD_TAX_ENTRY,FINANCE_RD_TAX_PREVIOUS_ENTRY,FINANCE_RD_TAX_ORIGINAL_ENTRY,FINANCE_RD_TAX_PENDING_FAMILY,FINANCE_RD_TAX_PROFILES,FINANCE_RD_TAX_CHART,FINANCE_RD_TAX_CURRENT_ENTRY,FINANCE_RD_TAX_PENDING_CORRECTION_COUNT,FINANCE_RD_TAX_CLOSE_PROFILE} from "./native-finance-read";
-import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/adapters/native-finance-tax-register';
+import { nativeFinanceTaxRegister } from '@erpx/collaboration-server/public/native/native-finance-tax-register';
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 import {financeTaxSourceVersion} from "@erpx/commerce-server/public/finance-tax-source-version";
 import {financeOwnedSnapshotSources as commerceSnapshotSources} from "@erpx/commerce-server/public/finance-owned-snapshot-sources";
@@ -18,7 +18,7 @@ import type { WorkContext } from "@erpx/identity-access-server/public/authorizat
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";

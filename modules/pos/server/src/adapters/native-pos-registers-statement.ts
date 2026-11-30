@@ -2,7 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import { nativeNotificationStatement } from '@erpx/collaboration-server/adapters/native-notification-statement';
+import { nativeNotificationStatement } from '@erpx/collaboration-server/public/native/native-notification-statement';
 import type { PosRow } from '@erpx/pos-server/domain/pos-model';
 
 /** Owner-issued POS registers list for caller-owned workspace transactions.

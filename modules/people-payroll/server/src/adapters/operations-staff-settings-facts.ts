@@ -1,7 +1,7 @@
 import { PP_RD22_ENGAGEMENT_VERSION_GUARD } from './pp-read-tail-r22-sources';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
-import { nativePeopleBatchC } from '@erpx/collaboration-server/adapters/native-people-batch-c';
+import { nativePeopleBatchC } from '@erpx/collaboration-server/public/native/native-people-batch-c';
 const organizationFinalSources=organizationFinalOwnerProjections();
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";

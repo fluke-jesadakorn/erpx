@@ -1,6 +1,6 @@
 import { ppRd21IdCompanyStatusVersionGuard } from './pp-read-tail-r21-sources';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
-import { nativePeopleBatchC } from '@erpx/collaboration-server/adapters/native-people-batch-c';
+import { nativePeopleBatchC } from '@erpx/collaboration-server/public/native/native-people-batch-c';
 import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";

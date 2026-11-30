@@ -8,7 +8,7 @@ import { platformOwnerProjectionSources as people_payrollPlatformSources } from 
 import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeProcurementStatement } from '@erpx/procurement-ui/adapters/server/native-procurement-command';
+import { nativeProcurementStatement } from '@erpx/procurement-ui/public/native/native-procurement-command';
 import type {invoiceFromDeliverySchema} from '@erpx/commerce-server/public/commerce';
 import type {z} from "zod";
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';

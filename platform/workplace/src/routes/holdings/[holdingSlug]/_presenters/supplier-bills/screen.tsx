@@ -5,7 +5,7 @@ import {requireWorkContext,publicScope} from "@erpx/identity-access-server/publi
 import {workspaceBase} from "@erpx/work-projection-ui/lib/workspace";
 import {pageError} from "@erpx/work-projection-server/public/page-error";
 import {supplierBillCaptureOptions,supplierBillWorkspace} from "@erpx/procurement-server/public/supplier-bill-matching";
-import {nativeSupplierBillPolicy} from "@erpx/procurement-server/adapters/supplier-bills";
+import {nativeSupplierBillPolicy} from "@erpx/procurement-server/public/native/supplier-bills";
 import {SupplierBillCapture,SupplierInvoicePolicy} from "@erpx/procurement-ui/components/supplier-bill-console";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import { PageContent, Card, Table, TableFrame } from "@erpx/platform-ui/components/foundation";

@@ -1,6 +1,6 @@
 import { INTERCOMPANY_BY_ID_SQL } from './finance-read-tail-r39-sql';
 import { withFinancePurchasedCommand, withFinancePurchasedRead } from "@erpx/finance-server/adapters/purchase-boundary";
-import { nativeFinanceIntercompany } from '@erpx/collaboration-server/adapters/native-finance-intercompany';
+import { nativeFinanceIntercompany } from '@erpx/collaboration-server/public/native/native-finance-intercompany';
 import { groupCompanyPurchases, groupRecordPurchases, groupHistoryPredicate, groupSourceSql, groupRecordHistorySql } from "@erpx/finance-server/adapters/group-purchase-sources";
 import "server-only";
 import type { z } from "zod";
@@ -8,7 +8,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import {decimalToMinor} from '@erpx/finance-server/public/money-primitives';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "@erpx/finance-ui/public/native/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";

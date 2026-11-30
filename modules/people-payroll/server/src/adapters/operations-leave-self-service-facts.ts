@@ -1,6 +1,6 @@
 import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';
 import "server-only";
-import { nativePeopleBatchA } from '@erpx/collaboration-server/adapters/native-people-batch-a';
+import { nativePeopleBatchA } from '@erpx/collaboration-server/public/native/native-people-batch-a';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 export function leaveEmployeeFacts(database: SqlDatabase) {
     return { readSaveSelfServiceLeaveEmployee(person_id: string, companyId: string) {

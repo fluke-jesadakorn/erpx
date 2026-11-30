@@ -1,4 +1,4 @@
-import { nativeMarketingStatement } from '@erpx/marketing-ui/adapters/server/native-marketing-command';
+import { nativeMarketingStatement } from '@erpx/marketing-ui/public/native/native-marketing-command';
 import 'server-only';
 import {createHash,randomUUID} from 'node:crypto';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';

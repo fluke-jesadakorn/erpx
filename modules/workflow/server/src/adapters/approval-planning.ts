@@ -1,6 +1,6 @@
 
 import {nativeWorkflowWrite} from './native-workflow-write';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import { createApprovalsSourceRepository as organization_approvals } from '@erpx/organization-server/public/workflow-approvals-facts';
 import { createApprovalsSourceRepository as identity_access_approvals } from '@erpx/identity-access-server/public/workflow-approvals-facts';
 import { createApprovalsSourceRepository as people_payroll_approvals } from '@erpx/people-payroll-server/public/workflow-approvals-facts';

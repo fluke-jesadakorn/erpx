@@ -1,5 +1,5 @@
 import "server-only";
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {createHash} from 'node:crypto';
 import type { SqlDatabase, TransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
@@ -7,7 +7,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { hash } from "@erpx/legal-server/public/legal/service";
 import { projectCustomerPortalAccess, lockCustomerPortalBinding, customerPortalIdentityExists, prepareCustomerPortalEvidenceChange } from "@erpx/customer-authority-server/public/portal-access";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
-import { notifyCustomerPortalStaff } from "@erpx/collaboration-server/adapters/native-customer-portal-notification";
+import { notifyCustomerPortalStaff } from "@erpx/collaboration-server/public/native/native-customer-portal-notification";
 import { customerPortalWorkContext } from "@erpx/customer-360-server/domain/portal";
 import { auditCustomerPortalCommand, enqueueCustomerPortalCommand, clearCustomerPortalAssertions } from "@erpx/workflow-server/public/customer-portal-events";
 import { createCustomerPortalApplication, type PortalRepository } from "@erpx/customer-360-server/application/portal";
@@ -19,7 +19,7 @@ import {customerPortalOwnedUnit} from '@erpx/customer-authority-server/public/po
 import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import { customerPortalActions } from '@erpx/collaboration-server/adapters/native-customer-portal-actions';
+import { customerPortalActions } from '@erpx/collaboration-server/public/native/native-customer-portal-actions';
 import { RD_COMPANY_SCOPE_PORTAL_RELEASE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY, nativeC360ReadStatement } from './native-customer-360-read';
 
 function portalRepository(db: SqlDatabase,owned=false,assertRequestAuthority?:()=>Promise<void>): PortalRepository {

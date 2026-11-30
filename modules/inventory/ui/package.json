@@ -37,7 +37,8 @@
     "./adapters/server/native-inventory-command": "./src/adapters/server/native-inventory-command.ts",
     "./lib/native-availability": "./src/lib/native-availability.ts",
     "./routes/holdings/[holdingSlug]/inventory-quality/stock/register/page": "./src/routes/holdings/[holdingSlug]/inventory-quality/stock/register/page.tsx",
-    "./lib/native-inventory-command": "./src/lib/native-inventory-command.ts"
+    "./lib/native-inventory-command": "./src/lib/native-inventory-command.ts",
+    "./public/native/native-inventory-command": "./src/public/native/native-inventory-command.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

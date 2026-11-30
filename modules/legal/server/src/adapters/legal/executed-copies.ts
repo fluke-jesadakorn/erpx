@@ -15,7 +15,7 @@ import {nativeLegalCommandCommit} from "../native-legal-command";
 import {nativeExecutedCopiesRead,nativeLane26Scope,type NativeExecutedCopyRead} from '../native-lane-26/client';
 import type {ExecutedCopy} from "@erpx/legal-server/domain/model";
 import {createExecutedCopyApplication,type ExecutedCopySource} from "@erpx/legal-server/application/executed-copies";
-import { legalExecutedCopies } from '@erpx/collaboration-server/adapters/native-legal-executed-copies';
+import { legalExecutedCopies } from '@erpx/collaboration-server/public/native/native-legal-executed-copies';
 import {legalMembershipExistsSql} from '../legal-members-read-sources';
 function application(db:SqlDatabase,a:WorkContext){
  const nativeExec=legalExecutedCopies(db,a.companyId,a.userId);

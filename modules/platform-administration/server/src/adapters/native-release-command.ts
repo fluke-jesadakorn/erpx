@@ -6,7 +6,7 @@ import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/pu
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
 import { createWorkflowCommandGuards } from '@erpx/identity-access-server/public/workflow-command-authority';
 import { iamMutationGuards } from '@erpx/identity-access-server/public/iam-store';
-import { nativeClearCommandAssertions } from '@erpx/collaboration-server/adapters/native-command-assertions';
+import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 
 /**
  * Strict server-side transport and executor for the native Platform

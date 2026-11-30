@@ -25,7 +25,7 @@ import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public
 import { employeeRequestSchema, type EmployeeRequest, requestOwn as purerequestOwn } from '@erpx/records-server/domain/employee-requests';
 import { createEmployeeRequestsApplication, type EmployeeRequestsRepository } from '@erpx/records-server/application/employee-requests';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
-import { nativeRecordsStatement } from '@erpx/records-ui/adapters/server/native-records-command';
+import { nativeRecordsStatement } from '@erpx/records-ui/public/native/native-records-command';
 export { employeeRequestSchema } from '@erpx/records-server/domain/employee-requests';
 export { requestActionSchema } from '@erpx/records-server/domain/employee-requests';
 export type { EmployeeRequest } from '@erpx/records-server/domain/employee-requests';

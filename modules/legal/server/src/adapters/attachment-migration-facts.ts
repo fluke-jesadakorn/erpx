@@ -1,4 +1,4 @@
-import { nativeBackfillAttachment } from "@erpx/collaboration-server/adapters/native-backfill-attachment";
+import { nativeBackfillAttachment } from "@erpx/collaboration-server/public/native/native-backfill-attachment";
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {legalExternalUploadShareJoinHead} from "./legal-read-tail-r44-sources";
 import contract from "./attachment-migration-facts-sources.json" with { type: "json" };

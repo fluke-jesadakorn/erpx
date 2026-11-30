@@ -10,7 +10,7 @@ import { companyAuthority } from "@erpx/operations-server/public/staff-policy";
 import { serviceTeamOptions } from "@erpx/support-server/public/service-team-options";
 import { serviceCoverageSettingsHistory } from "@erpx/support-server/public/flow-settings-facts";
 import { leavePolicySettingsHistory } from "@erpx/people-payroll-server/public/flow-settings-facts";
-import { nativeActiveLeavePolicySettings } from "@erpx/people-payroll-server/adapters/native-leave-policies";
+import { nativeActiveLeavePolicySettings } from "@erpx/people-payroll-server/public/native/native-leave-policies";
 import { spendingSettingsHistory } from "@erpx/workflow-server/public/flow-settings-facts";
 import { createFlowSettingsHubQuery } from "@erpx/work-projection-server/application/flow-settings-hub";
 

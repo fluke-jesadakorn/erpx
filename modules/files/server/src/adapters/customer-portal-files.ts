@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {CustomerPortalSessionActor} from "@erpx/customer-360-server/public/portal-contract";
 import {customerPortalPurchaseScope} from '@erpx/customer-authority-server/public/portal-read-purchases';
-import { recordCustomerPortalFileAccess as nativeRecordCustomerPortalFileAccess } from '@erpx/collaboration-server/adapters/native-attachment-access-event';
+import { recordCustomerPortalFileAccess as nativeRecordCustomerPortalFileAccess } from '@erpx/collaboration-server/public/native/native-attachment-access-event';
 import {scansAggSql} from './read-tail-dedupe-sql';
 import {EVENT_ID_PROJECTION_HEAD_SQL} from './read-tail-r52-source-sql';
 /** Preview reads never upgrade these source leases to attachment writes. The

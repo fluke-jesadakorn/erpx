@@ -32,7 +32,7 @@ import {withPeoplePurchasedRead,withPeoplePurchasedCommand,peopleOverviewPurchas
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead, withPayrollPaymentCommand, withPayrollPaymentRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import {peopleVerifiedContextProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-verified-context-projections";
 const organizationFinalSources=organizationFinalOwnerProjections();
-import {payrollDecisionNotificationEffects} from '@erpx/collaboration-server/adapters/native-payroll-decision-notification';
+import {payrollDecisionNotificationEffects} from '@erpx/collaboration-server/public/native/native-payroll-decision-notification';
 import { readListPage } from "@erpx/work-projection-server/public/list-page";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {organizationGuard} from '@erpx/organization-server/public/organization-graph-guard';
