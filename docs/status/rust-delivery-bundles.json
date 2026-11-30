@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24295,
+    "revision": 24297,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5i",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T16:57:16.852Z",
-      "heartbeatAt": "2026-11-30T16:57:17.242Z",
-      "expiresAt": "2026-11-30T17:27:17.242Z",
+      "heartbeatAt": "2026-11-30T17:19:34.202Z",
+      "expiresAt": "2026-11-30T17:49:34.202Z",
       "generation": 248,
       "tokenHash": "d277465a2ebad59a93600984e265bf05fcd195277c5d568db0bdc33490ef0b8a"
     },
@@ -19223,11 +19223,19 @@
             "sourceSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
             "after": 4461,
             "note": "Re-run after audit hardening: 4461 static sites across 1116 files. SQL-text planning, .sql values prepared by TypeScript, and separate-transaction facades remain prohibited."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "a702ba171a1cbfec3215e0de04388fdc2e4ba4c3",
+            "before": 4461,
+            "after": 4453,
+            "note": "Re-run after the Finance attachment whole-command cut (f39d8e154) and the Operations/Records/Procurement owner cuts: 4453 static TypeScript SQL execution sites remain, so audit.runtime stays blocked."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "strict-execution-audit",
-        "nextAction": "Keep blocked at the current 4461-site strict audit. After owner migrations reduce reachable execution, rerun the audit, mounted-route/transaction proofs, architecture/typecheck/structure checks and authorized environment health on the exact pushed SHA before integration.final.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on the strict TypeScript SQL execution audit (4453 sites at a702ba171). The owner wave under run-20261130-g5i is converting plan facades into data-returning Rust routes; after each slice lands, rerun the audit, the mounted-route and transaction proofs, typecheck/structure/catalogue checks and the authorized environment health on the exact pushed SHA before integration.final.",
         "handoff": {
           "runId": "run-20261130-g5h",
           "agentId": "opencode-lead",
@@ -53034,7 +53042,7 @@
         "resources": [
           "shared-integration"
         ],
-        "status": "ready_for_integration",
+        "status": "blocked",
         "claim": null,
         "baseSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
         "implementedCommit": "234c965648d0c5abb6eea32062a3dce267244a0b",
@@ -53043,36 +53051,28 @@
           {
             "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
             "result": "failed",
-            "sourceSha": "6b17e817a5f2d02d694f3bae1c4fae6eb0d6edd4",
-            "before": 1768,
-            "after": 4371,
-            "note": "Expanded AST coverage now follows indirect SQL renderers, checks assertion SQL arguments, and includes prepare/query/execute call sites. 4371 static execution sites across 1054 server files remain; reachability requires entrypoint analysis. The increase is audit coverage, not new SQL."
+            "sourceSha": "a702ba171a1cbfec3215e0de04388fdc2e4ba4c3",
+            "before": 4461,
+            "after": 4453,
+            "note": "Current strict inventory: 4453 static TypeScript SQL execution sites. Owner wave in flight (Operations, Records, Commerce, Procurement, Sales, Legal, Quality) converts plan facades and owner-local statements into Rust sqlx execution; the gate stays failed until the count reaches zero."
           },
           {
             "command": "bun scripts/testing/test.ts unit --suite=shared.testing.ts-sql-execution-audit.unit",
             "result": "passed",
-            "sourceSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
-            "note": "3/3 fixture tests pass, including native-plan sql-value, bare sql, destructured renderer and string name-collision cases."
-          },
-          {
-            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
-            "result": "failed",
-            "sourceSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
-            "before": 4371,
-            "after": 4461,
-            "note": "Static call-site inventory only: 4461 sites across 1116 files after adding native-plan/.sql detection; no finding was removed. Reachability still requires entrypoint analysis, so the gate remains failed."
+            "sourceSha": "a702ba171a1cbfec3215e0de04388fdc2e4ba4c3",
+            "note": "The hardened audit fixtures (native-plan sql-value, bare sql, destructured renderer, string arguments) still pass."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Hardened audit pushed at 234c965648d0c5abb6eea32062a3dce267244a0b: 4461 static TypeScript SQL execution sites across 1116 server files, 0 findings removed, 90 native-plan/.sql sites and destructured taint added, identifier-only taint removes string collisions. Owner migrations must now trace entrypoints and retire real execution; the gate stays failed until the count reaches zero. See .scratch/dev/rust-migration/ts-sql-execution-audit-triage-report.md.",
+        "blocker": "handoff",
+        "nextAction": "Blocked at 4453 static TypeScript SQL execution sites (from 4461 at 234c96564). The owner wave under run-20261130-g5i converts each owner plan facade into a data-returning Rust route and moves owner-local statements into owner-local sqlx reads; each landed slice is recorded with its exact before/after audit count. Next: fold the owner wave results into this gate and re-run the audit on the pushed SHA until the count is zero.",
         "handoff": {
-          "runId": "run-20261130-g5h",
+          "runId": "run-20261130-g5i",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T15:21:07.632Z",
-          "previousStatus": "in_progress",
-          "reason": "ready for integration",
-          "nextAction": "Hardened audit pushed at 234c965648d0c5abb6eea32062a3dce267244a0b: 4461 static TypeScript SQL execution sites across 1116 server files, 0 findings removed, 90 native-plan/.sql sites and destructured taint added, identifier-only taint removes string collisions. Owner migrations must now trace entrypoints and retire real execution; the gate stays failed until the count reaches zero. See .scratch/dev/rust-migration/ts-sql-execution-audit-triage-report.md."
+          "at": "2026-11-30T17:23:45.020Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "strict audit still reports call sites",
+          "nextAction": "Blocked at 4453 static TypeScript SQL execution sites (from 4461 at 234c96564). The owner wave under run-20261130-g5i converts each owner plan facade into a data-returning Rust route and moves owner-local statements into owner-local sqlx reads; each landed slice is recorded with its exact before/after audit count. Next: fold the owner wave results into this gate and re-run the audit on the pushed SHA until the count is zero."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -110713,8 +110713,8 @@
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T16:57:24.872Z",
-          "heartbeatAt": "2026-11-30T16:57:24.872Z",
-          "expiresAt": "2026-11-30T17:27:24.872Z",
+          "heartbeatAt": "2026-11-30T17:19:34.202Z",
+          "expiresAt": "2026-11-30T17:49:34.202Z",
           "generation": 248
         },
         "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
@@ -111203,8 +111203,8 @@
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T16:57:26.245Z",
-          "heartbeatAt": "2026-11-30T16:57:26.245Z",
-          "expiresAt": "2026-11-30T17:27:26.245Z",
+          "heartbeatAt": "2026-11-30T17:19:34.202Z",
+          "expiresAt": "2026-11-30T17:49:34.202Z",
           "generation": 248
         },
         "baseSha": "dbb5267714fb222c1665428fc0b7c9aec613e926",
@@ -114501,8 +114501,15 @@
         "nextAction": "Pushed workspace/detail native reads at 9e3a6cf03 and fixed the Quality PostgreSQL migration root at 234c96564; detail-core PostgreSQL 1/1 passes at f896fe97e. Remaining before migrated: quality.quality.integration needs the composition-booted ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG path (raw vitest fails closed with NATIVE_WORKFLOW_READ_UNAVAILABLE), authenticated browser proof, and the owner-wide read-plan literal classification.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
-        "claim": null,
+        "status": "integrating",
+        "claim": {
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T17:19:35.195Z",
+          "heartbeatAt": "2026-11-30T17:19:35.195Z",
+          "expiresAt": "2026-11-30T17:49:35.195Z",
+          "generation": 248
+        },
         "baseSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
         "implementedCommit": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
         "lastPushedSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
@@ -114570,7 +114577,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
@@ -117643,8 +117650,8 @@
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T16:57:24.509Z",
-          "heartbeatAt": "2026-11-30T16:57:24.509Z",
-          "expiresAt": "2026-11-30T17:27:24.509Z",
+          "heartbeatAt": "2026-11-30T17:19:34.202Z",
+          "expiresAt": "2026-11-30T17:49:34.202Z",
           "generation": 248
         },
         "baseSha": null,
@@ -169758,8 +169765,8 @@
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T16:57:25.752Z",
-          "heartbeatAt": "2026-11-30T16:57:25.752Z",
-          "expiresAt": "2026-11-30T17:27:25.752Z",
+          "heartbeatAt": "2026-11-30T17:19:34.202Z",
+          "expiresAt": "2026-11-30T17:49:34.202Z",
           "generation": 248
         },
         "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
@@ -209867,8 +209874,8 @@
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T16:57:25.313Z",
-          "heartbeatAt": "2026-11-30T16:57:25.313Z",
-          "expiresAt": "2026-11-30T17:27:25.313Z",
+          "heartbeatAt": "2026-11-30T17:19:34.202Z",
+          "expiresAt": "2026-11-30T17:49:34.202Z",
           "generation": 248
         },
         "baseSha": null,
@@ -263050,8 +263057,8 @@
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T16:57:24.169Z",
-          "heartbeatAt": "2026-11-30T16:57:24.169Z",
-          "expiresAt": "2026-11-30T17:27:24.169Z",
+          "heartbeatAt": "2026-11-30T17:19:34.202Z",
+          "expiresAt": "2026-11-30T17:49:34.202Z",
           "generation": 248
         },
         "handoff": null,
@@ -263067,20 +263074,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2508,
-      "migratedPackets": 1865,
+      "migratedPackets": 1866,
       "statusCounts": {
         "pending": 9,
         "in_progress": 6,
-        "ready_for_integration": 10,
-        "integrating": 0,
-        "migrated": 1865,
+        "ready_for_integration": 8,
+        "integrating": 1,
+        "migrated": 1866,
         "blocked": 611,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 248,
-    "updatedAt": "2026-11-30T16:57:26.254Z",
+    "updatedAt": "2026-11-30T17:19:35.214Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
