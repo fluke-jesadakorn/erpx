@@ -96,7 +96,7 @@ describe('Identity access read-tail r42 wiring', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r42.ts', '6a871bef3a8c472ac8ba3ba66fb54732e799b55b0b82ab31bcf3e715d457a28e'],
       ['adapters/people-template-attributes.ts', '1ef200b1b038dec3d071ab0e968d9ed819ef6d71d1a863be2a225ac0bef6ec05'],
-      ['adapters/records-employee-requests-facts.ts', 'd6e061939be29065276ca254c49b829a44152819193ff78190f1cd37f98f7e27'],
+      ['adapters/records-employee-requests-facts.ts', 'aee2b25a39289610be72651f74e8ded24e07dad66837ccc39703a0db8e285f67'],
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],
