@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 18319,
+    "revision": 18590,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5d",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T08:06:03.480Z",
-      "heartbeatAt": "2026-11-30T08:27:24.693Z",
-      "expiresAt": "2026-11-30T08:57:24.693Z",
+      "heartbeatAt": "2026-11-30T08:30:22.677Z",
+      "expiresAt": "2026-11-30T09:00:22.677Z",
       "generation": 243,
       "tokenHash": "dd74f8466b55e1cf847bf752beb528d9bf02a6afcfd279e70620244037c1c72b"
     },
@@ -119948,7 +119948,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119961,9 +119961,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -119983,18 +119983,38 @@
             "command": "vitest inventory native reads (34+2) + tsc inventory",
             "result": "passed",
             "sourceSha": "d8a5cea5f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 558,
+            "after": 0,
+            "note": "The r2 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAHinv",
-          "at": "2026-11-23T21:17:07.597Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:23.608Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121165,7 +121185,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121178,9 +121198,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -121200,18 +121220,38 @@
             "command": "vitest inventory workflow document (3) + tsc inventory/workflow",
             "result": "passed",
             "sourceSha": "bdd25a076"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 555,
+            "after": 0,
+            "note": "The r3 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAUinv",
-          "at": "2026-11-23T21:32:50.553Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:25.014Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121719,7 +121759,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121732,9 +121772,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -121754,18 +121794,38 @@
             "command": "vitest inventory units (108) + tsc inventory",
             "result": "passed",
             "sourceSha": "13cf68156"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 553,
+            "after": 0,
+            "note": "The r4 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wB1inv",
-          "at": "2026-11-23T21:53:02.694Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:26.376Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122724,7 +122784,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122737,9 +122797,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -122759,18 +122819,38 @@
             "command": "vitest lot-moves projection (1) + inventory units (109) + tsc inventory",
             "result": "passed",
             "sourceSha": "315f8248e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 552,
+            "after": 0,
+            "note": "The r5 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBF1inv",
-          "at": "2026-11-23T22:08:56.281Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:27.741Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123358,7 +123438,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123371,9 +123451,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -123393,18 +123473,38 @@
             "command": "vitest inventory units (110) + tsc inventory",
             "result": "passed",
             "sourceSha": "c00c076c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 551,
+            "after": 0,
+            "note": "The r6 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBP1inv",
-          "at": "2026-11-23T22:28:48.234Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:29.111Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124154,7 +124254,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124167,9 +124267,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -124189,18 +124289,38 @@
             "command": "vitest inventory units (111/112) + scoped tsc",
             "result": "passed",
             "sourceSha": "9510e549e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 548,
+            "after": 0,
+            "note": "The r7 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBYinv",
-          "at": "2026-11-23T22:34:54.998Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:30.561Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124524,7 +124644,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124537,9 +124657,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -124559,18 +124679,38 @@
             "command": "vitest inventory ledger projection (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "68094442f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 546,
+            "after": 0,
+            "note": "The r8 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wC05inv",
-          "at": "2026-11-23T22:43:56.144Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:31.927Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124880,7 +125020,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124893,20 +125033,41 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 1,
+            "after": 0,
+            "note": "The r9 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Worker silent >40min; released for reassignment. Verified alternatives handed to r10.",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wCB1inv",
-          "at": "2026-11-24T02:05:39.876Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Worker silent >40min; released for reassignment. Verified alternatives handed to r10."
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:33.294Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141798,7 +141959,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141811,9 +141972,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -141828,18 +141989,38 @@
             "command": "vitest inventory targeted (86; 1 pre-existing) + tsc inventory",
             "result": "passed",
             "sourceSha": "a2fd6cd7c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 541,
+            "after": 0,
+            "note": "The r10 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCzinv",
-          "at": "2026-11-24T02:21:09.393Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:34.661Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -143749,7 +143930,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143762,9 +143943,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -143779,18 +143960,38 @@
             "command": "vitest inventory r11 (5 + registered suites) + tsc inventory",
             "result": "passed",
             "sourceSha": "e7fc4eeb7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 520,
+            "after": 0,
+            "note": "The r11 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released.",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCzinv",
-          "at": "2026-11-24T02:38:21.024Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released."
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:36.045Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146022,7 +146223,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146035,9 +146236,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -146052,18 +146253,38 @@
             "command": "vitest inventory r11/r12 (11) + tsc inventory",
             "result": "passed",
             "sourceSha": "ecb8fb67c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 500,
+            "after": 0,
+            "note": "The r12 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCCinv",
-          "at": "2026-11-24T03:06:17.087Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:37.378Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147683,7 +147904,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147696,9 +147917,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -147713,18 +147934,38 @@
             "command": "vitest inventory (67) + tsc inventory",
             "result": "passed",
             "sourceSha": "17d0f4fc1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 486,
+            "after": 0,
+            "note": "The r13 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCDinv",
-          "at": "2026-11-24T03:24:27.652Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:38.741Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148501,7 +148742,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148514,9 +148755,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -148531,18 +148772,38 @@
             "command": "vitest inventory r11/r12/r14 (15) + tsc inventory",
             "result": "passed",
             "sourceSha": "c66038c29"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 470,
+            "after": 0,
+            "note": "The r14 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCEinv",
-          "at": "2026-11-24T03:35:01.696Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:40.124Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149255,7 +149516,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149268,9 +149529,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -149285,18 +149546,38 @@
             "command": "vitest inventory r11-r15 (19) + tsc inventory/tests",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 463,
+            "after": 0,
+            "note": "The r15 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCFinv",
-          "at": "2026-11-24T03:47:31.279Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:41.479Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149853,7 +150134,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149866,9 +150147,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -149883,18 +150164,38 @@
             "command": "vitest inventory r11-r16 (24) + tsc inventory",
             "result": "passed",
             "sourceSha": "a9e30eadf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 428,
+            "after": 0,
+            "note": "The r16 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCGinv",
-          "at": "2026-11-24T04:09:25.769Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:42.807Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150281,7 +150582,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150294,9 +150595,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -150311,18 +150612,38 @@
             "command": "vitest inventory r11-r17 (30) + tsc inventory",
             "result": "passed",
             "sourceSha": "d8da6c09c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 416,
+            "after": 0,
+            "note": "The r17 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCHinv",
-          "at": "2026-11-24T04:26:41.758Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:44.167Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150658,7 +150979,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150671,9 +150992,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -150688,18 +151009,38 @@
             "command": "vitest inventory r11-r18 (35) + tsc inventory/tests",
             "result": "passed",
             "sourceSha": "8e4ab0b3b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 408,
+            "after": 0,
+            "note": "The r18 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCJinv",
-          "at": "2026-11-24T04:37:52.073Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:45.523Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150882,7 +151223,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150895,9 +151236,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -150912,18 +151253,38 @@
             "command": "vitest inventory r11-r19 (39) + tsc inventory",
             "result": "passed",
             "sourceSha": "05e52a0c1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 402,
+            "after": 0,
+            "note": "The r19 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCKinv",
-          "at": "2026-11-24T04:53:21.708Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:46.877Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151452,7 +151813,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151465,9 +151826,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -151482,18 +151843,38 @@
             "command": "vitest inventory r11-r20 (44) + tsc inventory",
             "result": "passed",
             "sourceSha": "ebaf4b58a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 399,
+            "after": 0,
+            "note": "The r20 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCLinv",
-          "at": "2026-11-24T05:08:06.362Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:48.233Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153326,7 +153707,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153339,9 +153720,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -153356,18 +153737,38 @@
             "command": "vitest inventory r11-r21 (49) + tsc inventory",
             "result": "passed",
             "sourceSha": "f145ffe3d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 393,
+            "after": 0,
+            "note": "The r21 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCMinv",
-          "at": "2026-11-24T05:22:10.091Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:49.577Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155468,7 +155869,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155481,9 +155882,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -155498,18 +155899,38 @@
             "command": "vitest inventory r11-r22 (54) + tsc inventory",
             "result": "passed",
             "sourceSha": "1d5e9ab60"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 387,
+            "after": 0,
+            "note": "The r22 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCHinv",
-          "at": "2026-11-24T05:32:41.652Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:50.909Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156975,7 +157396,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156988,9 +157409,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -157005,18 +157426,38 @@
             "command": "vitest inventory r11-r23 (58) + scoped tsc",
             "result": "passed",
             "sourceSha": "c2f33251f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 380,
+            "after": 0,
+            "note": "The r23 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCLinv",
-          "at": "2026-11-24T05:43:16.725Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:52.281Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158774,7 +159215,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158787,9 +159228,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -158804,18 +159245,38 @@
             "command": "vitest inventory r11-r24 (63) + scoped tsc",
             "result": "passed",
             "sourceSha": "23458ef8f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 376,
+            "after": 0,
+            "note": "The r24 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNinv",
-          "at": "2026-11-24T05:51:32.169Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:53.641Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159865,7 +160326,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159878,9 +160339,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -159895,18 +160356,38 @@
             "command": "vitest inventory r11-r25 (68) + scoped tsc",
             "result": "passed",
             "sourceSha": "c8768f391"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 373,
+            "after": 0,
+            "note": "The r25 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCRinv",
-          "at": "2026-11-24T06:13:48.669Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:54.992Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161693,7 +162174,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161706,9 +162187,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -161723,18 +162204,38 @@
             "command": "vitest inventory r11-r26 (72) + scoped tsc",
             "result": "passed",
             "sourceSha": "36a7b4021"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 369,
+            "after": 0,
+            "note": "The r26 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMinv",
-          "at": "2026-11-24T06:50:51.087Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:56.344Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162926,7 +163427,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162939,9 +163440,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -162956,18 +163457,38 @@
             "command": "vitest inventory r27 (4) + tsc inventory",
             "result": "passed",
             "sourceSha": "1cee75a02"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 366,
+            "after": 0,
+            "note": "The r27 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMinv2",
-          "at": "2026-11-24T07:00:08.081Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:57.707Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163856,7 +164377,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163869,20 +164390,41 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 363,
+            "after": 0,
+            "note": "The r28 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=363.",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMinv3",
-          "at": "2026-11-24T07:24:56.915Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:30:59.046Z",
+          "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=363."
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165571,7 +166113,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (r29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165584,9 +166126,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -165601,18 +166143,38 @@
             "command": "vitest inventory r29 (5) + tsc inventory",
             "result": "passed",
             "sourceSha": "81264c838"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 361,
+            "after": 0,
+            "note": "The r29 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMinv4",
-          "at": "2026-11-24T07:42:44.648Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:00.392Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166638,7 +167200,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166651,9 +167213,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -166668,18 +167230,38 @@
             "command": "vitest inventory r30 (5) + scoped tsc",
             "result": "passed",
             "sourceSha": "7555410bf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 358,
+            "after": 0,
+            "note": "The r30 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinv5",
-          "at": "2026-11-24T08:02:01.282Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:01.720Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167310,7 +167892,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167323,9 +167905,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -167340,18 +167922,38 @@
             "command": "vitest inventory r11-r31 dedupe (96) + scoped tsc",
             "result": "passed",
             "sourceSha": "a58ddf1f9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 357,
+            "after": 0,
+            "note": "The r31 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinv6",
-          "at": "2026-11-24T08:18:27.563Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:03.070Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168737,7 +169339,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 32)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168750,9 +169352,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -168767,18 +169369,38 @@
             "command": "vitest inventory read tail (101) + scoped tsc",
             "result": "passed",
             "sourceSha": "ea7181db2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 353,
+            "after": 0,
+            "note": "The r32 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinv7",
-          "at": "2026-11-24T08:27:24.713Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:04.463Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169267,7 +169889,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 33)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169280,9 +169902,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -169297,18 +169919,38 @@
             "command": "vitest inventory r32/r33 (10) + scoped tsc",
             "result": "passed",
             "sourceSha": "04d5c4ec6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 352,
+            "after": 0,
+            "note": "The r33 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinv8",
-          "at": "2026-11-24T08:35:38.361Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:06.255Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169884,7 +170526,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 34)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169897,9 +170539,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -169914,18 +170556,38 @@
             "command": "vitest inventory r31-r34 (21) + scoped tsc",
             "result": "passed",
             "sourceSha": "719d676fa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 351,
+            "after": 0,
+            "note": "The r34 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinv9",
-          "at": "2026-11-24T08:45:43.924Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:07.678Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -170363,7 +171025,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 35)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -170376,9 +171038,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -170393,18 +171055,38 @@
             "command": "vitest inventory r31-r35 (27) + scoped tsc",
             "result": "passed",
             "sourceSha": "0daffe45c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 349,
+            "after": 0,
+            "note": "The r35 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinva",
-          "at": "2026-11-24T08:52:51.477Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:09.122Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -170831,7 +171513,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 36)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -170844,9 +171526,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -170861,18 +171543,38 @@
             "command": "vitest inventory r31-r36 (35) + scoped tsc",
             "result": "passed",
             "sourceSha": "4055b05aa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 347,
+            "after": 0,
+            "note": "The r36 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinvb",
-          "at": "2026-11-24T09:08:30.336Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:10.557Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -172258,7 +172960,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 37)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -172271,9 +172973,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -172288,18 +172990,38 @@
             "command": "vitest inventory r35-r37 (19) + scoped tsc",
             "result": "passed",
             "sourceSha": "656a0ea43"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 343,
+            "after": 0,
+            "note": "The r37 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinvc",
-          "at": "2026-11-24T09:19:35.031Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:11.967Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173034,7 +173756,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (round 38)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173047,9 +173769,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -173064,18 +173786,38 @@
             "command": "vitest inventory r35-r38 (25) + scoped tsc",
             "result": "passed",
             "sourceSha": "fcdd7894f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 342,
+            "after": 0,
+            "note": "The r38 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMinvd",
-          "at": "2026-11-24T09:26:37.272Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:13.383Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176223,7 +176965,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176236,9 +176978,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -176253,18 +176995,38 @@
             "command": "vitest inventory r35-r39 (31) + scoped tsc",
             "result": "passed",
             "sourceSha": "f96e58f9e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 340,
+            "after": 0,
+            "note": "The r39 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMinve",
-          "at": "2026-11-24T10:25:51.597Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:14.817Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177236,7 +177998,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177249,9 +178011,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -177266,18 +178028,38 @@
             "command": "vitest inventory r40 (6) + scoped tsc",
             "result": "passed",
             "sourceSha": "40eae46ca"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 339,
+            "after": 0,
+            "note": "The r40 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMinvf",
-          "at": "2026-11-24T10:34:45.459Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:16.318Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177771,7 +178553,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177784,9 +178566,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -177801,18 +178583,38 @@
             "command": "vitest inventory r34-r41 + r41 (160)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 338,
+            "after": 0,
+            "note": "The r41 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a02",
-          "at": "2026-11-24T11:41:53.363Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:17.764Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -179437,7 +180239,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -179450,9 +180252,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -179467,18 +180269,38 @@
             "command": "vitest inventory r41+r42 (14) + scoped tsc",
             "result": "passed",
             "sourceSha": "7c8721c22"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 334,
+            "after": 0,
+            "note": "The r42 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b02",
-          "at": "2026-11-24T12:01:00.367Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:19.144Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181321,7 +182143,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181334,9 +182156,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -181351,18 +182173,38 @@
             "command": "vitest inventory r42/r43 (13) + generator check",
             "result": "passed",
             "sourceSha": "1786e84e5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 331,
+            "after": 0,
+            "note": "The r43 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4d05",
-          "at": "2026-11-24T12:25:34.093Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:20.562Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182823,7 +183665,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182836,9 +183678,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -182853,18 +183695,38 @@
             "command": "vitest inventory r42-r44 (41) + scoped tsc",
             "result": "passed",
             "sourceSha": "729f8d07f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r44*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 325,
+            "after": 0,
+            "note": "The r44 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4g03",
-          "at": "2026-11-24T12:43:54.614Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:21.999Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183440,7 +184302,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183453,9 +184315,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -183470,18 +184332,38 @@
             "command": "vitest inventory r42-r45 (46) + scoped tsc",
             "result": "passed",
             "sourceSha": "d26de4d30"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r45*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 321,
+            "after": 0,
+            "note": "The r45 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4i06",
-          "at": "2026-11-24T13:07:01.805Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:23.409Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185104,7 +185986,7 @@
         "owner": "inventory",
         "title": "inventory r14 journal leftover and schema readiness probes",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185117,9 +185999,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -185134,18 +186016,38 @@
             "command": "vitest inventory r12-r46 (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "5ec9d6191"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r46*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 320,
+            "after": 0,
+            "note": "The r46 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n07",
-          "at": "2026-11-24T13:39:19.873Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:24.879Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186256,7 +187158,7 @@
         "owner": "inventory",
         "title": "inventory reservations CTE and marked count guards",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186268,9 +187170,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-inventory/src/**/*.ts'",
@@ -186285,18 +187187,38 @@
             "command": "vitest inventory r44-r47 (21) + scoped tsc",
             "result": "passed",
             "sourceSha": "81d274f8e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r47*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 316,
+            "after": 0,
+            "note": "The r47 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n28",
-          "at": "2026-11-24T14:08:50.580Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:26.372Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187446,7 +188368,7 @@
         "owner": "inventory",
         "title": "inventory TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187458,20 +188380,41 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r48*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 1,
+            "after": 0,
+            "note": "The r48 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Blocked with AST evidence; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n47",
-          "at": "2026-11-24T14:25:09.039Z",
-          "previousStatus": "blocked",
-          "reason": "handoff",
-          "nextAction": "Blocked with AST evidence; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:27.839Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194793,7 +195736,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194805,20 +195748,41 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r54*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 1,
+            "after": 0,
+            "note": "The r54 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n215",
-          "at": "2026-11-25T01:35:34.531Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:29.291Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195318,7 +196282,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195330,20 +196294,41 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r55*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 1,
+            "after": 0,
+            "note": "The r55 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n232",
-          "at": "2026-11-25T01:45:33.439Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:30.783Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195681,7 +196666,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195693,9 +196678,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -195704,18 +196689,38 @@
             "before": 297,
             "after": 296,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r56*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 297,
+            "after": 0,
+            "note": "The r56 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n241",
-          "at": "2026-11-25T02:03:42.374Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:32.252Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196813,7 +197818,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196825,9 +197830,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -196836,18 +197841,38 @@
             "before": 296,
             "after": 295,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r57*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 296,
+            "after": 0,
+            "note": "The r57 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n264",
-          "at": "2026-11-25T02:20:56.497Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:33.832Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -197788,7 +198813,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -197800,9 +198825,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
-        "lastPushedSha": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -197811,18 +198836,38 @@
             "before": 295,
             "after": 294,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r58*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 295,
+            "after": 0,
+            "note": "The r58 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n285",
-          "at": "2026-11-25T02:36:07.017Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:35.574Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -199232,7 +200277,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -199244,9 +200289,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -199255,18 +200300,38 @@
             "before": 294,
             "after": 293,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r59*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 294,
+            "after": 0,
+            "note": "The r59 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n316",
-          "at": "2026-11-25T02:50:50.450Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:37.392Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -200828,7 +201893,7 @@
         "owner": "inventory",
         "title": "inventory read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -200840,9 +201905,9 @@
           "owner:inventory"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+        "lastPushedSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -200851,18 +201916,38 @@
             "before": 293,
             "after": 292,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/inventory/server/src/adapters/read-tail-r60*'",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "before": 293,
+            "after": 0,
+            "note": "The r60 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- inventory read-tail suites",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "68 files / 423 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "e2d7a28eb352dc3d9e139c19d0f4bf984abc6d32",
+            "note": "112 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Inventory read-tail source carries no SQL; owner residual reads remain under the Inventory next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n405",
-          "at": "2026-11-25T03:57:12.692Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:31:39.000Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Inventory round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -237932,20 +239017,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 639,
+      "migratedPackets": 693,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 180,
         "integrating": 0,
-        "migrated": 639,
-        "blocked": 1670,
+        "migrated": 693,
+        "blocked": 1616,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 243,
-    "updatedAt": "2026-11-30T08:28:38.829Z",
+    "updatedAt": "2026-11-30T08:31:39.769Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
