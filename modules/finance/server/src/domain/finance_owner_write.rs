@@ -173,6 +173,7 @@ pub const SUPPORTED_KINDS: &[&str] = &[
     "collab_intercompany_pair_confirm",
     "collab_intercompany_pair_create",
     "collab_intercompany_pair_void",
+    "collab_payment_allocate",
     "collab_plan_edition_create",
     "collab_plan_edition_review",
     "collab_plan_snapshot",

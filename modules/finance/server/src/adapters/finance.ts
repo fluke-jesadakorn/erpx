@@ -78,6 +78,7 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -460,9 +461,8 @@ function invoiceService(provided?: SqlDatabase) {
             ]);
         }, commitVoid: async ({ actor, invoiceId, expectedVersion, key, now }) => {
             const write = await db(actor);
-            return executeCommand(write, actor, key, "finance.invoice.void", { expectedVersion }, invoiceId, expectedVersion + 1, { id: invoiceId, status: "voided", version: expectedVersion + 1 }, [
+            return nativeFinanceCommit(write, actor, key, "finance.invoice.void", { expectedVersion }, invoiceId, expectedVersion + 1, { id: invoiceId, status: "voided", version: expectedVersion + 1 }, 'finance_stmt_20', [now, invoiceId], [
                 assertion(write, key, "draft", INVOICE_EXISTS_PREFIX + " AND status='draft' AND source_type='standalone' AND version=?)", [invoiceId, actor.companyId, expectedVersion]),
-                await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_20', [now, invoiceId]),
             ]);
         } });
 }
@@ -537,13 +537,10 @@ function paymentService(provided?: SqlDatabase) {
             return executeCommand(write, actor, id, "finance.payment.reverse", input, paymentId, input.expectedVersion + 1, { id: paymentId, status: "voided", version: input.expectedVersion + 1, reversalJournalId: reversal }, steps);
         }, commitAllocation: async ({ actor, paymentId, input, key, amount, now }) => {
             const write = await db(actor);
-            return executeCommand(write, actor, key, "finance.payment.allocate", input, paymentId, input.expectedVersion + 1, { paymentId, invoiceId: input.invoiceId, allocated: minorToDecimal(amount) }, [
+            return nativeFinanceCommit(write, actor, key, "finance.payment.allocate", input, paymentId, input.expectedVersion + 1, { paymentId, invoiceId: input.invoiceId, allocated: minorToDecimal(amount) }, 'collab_payment_allocate', [`allocation-${key}`, actor.companyId, paymentId, input.invoiceId, amount, amount, amount, actor.userId, now, amount, amount, now, paymentId, amount, amount, amount, now, input.invoiceId], [
                 assertion(write, key, "supplier-reservation", SUPPLIER_RESERVATION_GUARD_SQL, [input.invoiceId]),
                 assertion(write, key, "targets", "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_invoices i ON i.id=? JOIN finance_journals j ON j.id=p.journal_id WHERE p.id=? AND p.company_id=? AND i.company_id=p.company_id AND i.source_type!='expense_claim' AND p.party_id=i.party_id AND p.currency=i.currency AND p.version=? AND p.status IN ('released','settled') AND j.status='posted' AND i.status IN ('posted','partially_paid') AND ((p.kind='receipt' AND i.kind='receivable') OR (p.kind='payment' AND i.kind='payable')) AND p.outstanding_minor>=? AND i.outstanding_minor>=?)", [input.invoiceId, paymentId, actor.companyId, input.expectedVersion, amount, amount]),
                 assertion(write, key, "allocation-history", "EXISTS(SELECT 1 FROM finance_payments p JOIN finance_journals pj ON pj.id=p.journal_id JOIN finance_periods period ON period.id=pj.period_id JOIN finance_charts c ON c.id=pj.chart_id JOIN finance_invoices i ON i.id=? JOIN finance_journals ij ON ij.id=i.journal_id WHERE p.id=? AND p.company_id=? AND period.company_id=p.company_id AND period.state='open' AND pj.entry_date>=ij.entry_date AND pj.chart_id=ij.chart_id AND p.currency=c.base_currency AND i.fx_rate_micros=1000000 AND COALESCE(p.fx_rate_micros,1000000)=1000000 AND EXISTS(SELECT 1 FROM finance_journal_lines l WHERE l.journal_id=pj.id AND l.account_id=CASE WHEN i.kind='receivable' THEN i.debit_account_id ELSE i.credit_account_id END))", [input.invoiceId, paymentId, actor.companyId]),
-                await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_38', [`allocation-${key}`, actor.companyId, paymentId, input.invoiceId, amount, amount, amount, actor.userId, now]),
-                await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_39', [amount, amount, now, paymentId]),
-                await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_40', [amount, amount, amount, now, input.invoiceId]),
             ]);
         }, commitExport: async ({ actor, id, input, output }) => saveCommand(await db(actor), actor, id, 'finance.payment.export', input, output, []), reviewPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return write.prepare(PAYMENT_FULL_ROW_SQL).bind(paymentId, actor.companyId).first<FinanceRow>(); },
         releasedApprovedPayment: async (facts) => { const { paymentId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN2_APPROVED_PAYMENT, [paymentId, actor.companyId], await db(actor)); },
@@ -638,7 +635,7 @@ function fxService(provided?: SqlDatabase) {
             ]);
         },
         decidedRun: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN3_FX_RUN_PERIOD, [runId, actor.companyId], write); },
-        commitReject: async (facts) => { const { actor, key, input, runId, now } = facts; const write = await db(actor); return executeCommand(write, actor, key, "finance.fx-revaluation.reject", input, runId, 2, { id: runId, status: "rejected", version: 2 }, [assertion(write, key, "run", "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1 AND created_by!=?)", [runId, actor.companyId, actor.userId]), await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_47', [input.proof, actor.userId, now, runId]), financeOwnerDecisionEffects(write).appendRetainedLayoutDecision({id:crypto.randomUUID(),commandId:key,recordId:runId,action:"finance.fx-revaluation.reject",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:1,inputDigest:await hash(input),createdAt:now})]); },
+        commitReject: async (facts) => { const { actor, key, input, runId, now } = facts; const write = await db(actor); return nativeFinanceCommit(write, actor, key, "finance.fx-revaluation.reject", input, runId, 2, { id: runId, status: "rejected", version: 2 }, 'finance_stmt_47', [input.proof, actor.userId, now, runId], [assertion(write, key, "run", "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs WHERE id=? AND company_id=? AND status='prepared' AND version=1 AND created_by!=?)", [runId, actor.companyId, actor.userId]), financeOwnerDecisionEffects(write).appendRetainedLayoutDecision({id:crypto.randomUUID(),commandId:key,recordId:runId,action:"finance.fx-revaluation.reject",actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:1,inputDigest:await hash(input),createdAt:now})]); },
         runPeriod: async (facts) => { const { run, actor } = facts; const write = await db(actor); return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN3_PERIOD_BY_ID, [run.period_id], write); },
         commitApproval: async (facts) => {
             const { actor, key, input, runId, journal: plan, gain, loss, run, calculated, now } = facts;

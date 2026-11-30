@@ -333,6 +333,22 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_payment_allocate" => {
+            if count != 18 {
+                return Err(unavailable());
+            }
+            for (kind, start, end, arity) in [
+                ("finance_stmt_38", 0, 9, 9),
+                ("finance_stmt_39", 9, 13, 4),
+                ("finance_stmt_40", 13, 18, 5),
+            ] {
+                let sql = statement_sql(kind, arity).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..end].to_vec(),
+                }));
+            }
+        }
         "collab_plan_edition_create" => built.push(
             finance_plan_edition_create_statement(connection, company, &statement(values, None, None)?)
                 .await,
