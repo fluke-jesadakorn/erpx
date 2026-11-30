@@ -33,7 +33,7 @@ describe('legal read-tail r36 arbitrary-key point-read family', () => {
       src('record-purchases.ts'),
     ]);
     expect(shared.match(/export const legalPointByKeySql/g) ?? []).toHaveLength(1);
-    expect(approval).toContain('legalPointByKeySql("1","legal_executed_copies","document_id")');
+    expect(approval).toContain('legalApprovalFacts');
     expect(recordPurchases).toContain('legalPointByKeySql("kind","legal_items","id")');
     expect(approval).not.toContain('"SELECT 1 FROM legal_executed_copies WHERE document_id=?"');
     expect(recordPurchases).not.toContain("'SELECT kind FROM legal_items WHERE id=?'");

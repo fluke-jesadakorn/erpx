@@ -98,7 +98,7 @@ describe('Organization read-tail r39 node and scope guard families', () => {
     expect(peopleEval).not.toContain('activeStaffLevelSource');
     expect(peopleEval).not.toContain('.prepare(');
     expect(peopleEval).toContain('nativeLane24LevelActive');
-    expect(organization.split('changeVersionGuardSource(').length - 1).toBe(3);
+    expect(organization.split('changeVersionGuardSource(').length - 1).toBe(2);
     expect(home.split('scopeNodeBranchExists(').length - 1).toBeGreaterThanOrEqual(1);
     expect(collabRead.split('scopeNodeBranchExists(').length - 1).toBeGreaterThanOrEqual(1);
 

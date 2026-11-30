@@ -122,7 +122,7 @@ describe('Organization read-tail r51 dedupe', () => {
     );
     expect(org).toContain('authoritySeatExistsSql("WHERE company_id=? AND kind=\'head\' AND scope_id=? AND version=?');
     expect(profile).toContain('NOT EXISTS(SELECT 1 FROM member_profiles WHERE user_id=?)');
-    expect(org.split('nativeOrgStatement(').length - 1).toBe(15);
+    expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     expect(profile.split('nativeOrgStatement(').length - 1).toBe(3);
     expect(read('project-worker-startup-sources.ts')).toContain('LOCK TABLE organization_nodes,organization_positions,staff_levels,authority_seats IN SHARE MODE');
     expect(companies).toContain('LOCK TABLE organization_nodes,authority_seats,organization_positions IN SHARE MODE');

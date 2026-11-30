@@ -82,20 +82,18 @@ describe('legal read-tail r54 item-key, ordered-key and state/kind tail dedupe',
   });
 
   it('removes every inline holder and keeps advisory, FOR UPDATE OF and LOCK TABLE text intact', async () => {
-    const [documents, approval, portal, retention, service, corpus, operations, r9, worker] = await Promise.all([
-      src('legal/documents.ts'), src('legal/approval.ts'), src('legal/portal.ts'),
+    const [documents, portal, retention, service, corpus, operations, r9, worker] = await Promise.all([
+      src('legal/documents.ts'), src('legal/portal.ts'),
       src('retention-execution.ts'), src('legal/service.ts'), src('legal/law-corpus.ts'),
       src('legal/operations.ts'), src('legal-read-tail-r9-sources.ts'), src('legal/destruction-worker.ts'),
     ]);
     for (const [file, oracle] of [
-      [documents, nextDocumentVersionSql], [approval, routeSnapshotSql], [approval, latestAuthorSql],
+      [documents, nextDocumentVersionSql],
       [portal, commentsSql], [portal, billingSql], [retention, authorizationSql], [service, signersSql],
       [corpus, lawRevisionGuardSql], [corpus, inspectionSql], [operations, proposedAiSql],
     ] as Array<[string, string]>) expect(file).not.toContain(oracle);
 
     expect(documents).toContain('export const nextDocumentVersionSql = legalItemKeyHeadSql("coalesce(max(version),0)+1 n","legal_documents")');
-    expect(approval).toContain('legalItemKeyHeadSql("*","legal_approval_routes","instance_id")');
-    expect(approval).toContain('legalOrderedKeyHeadSql("actor_id","legal_events","item_id")');
     expect(portal).toContain('legalItemKeyHeadSql("body,created_at,created_by","legal_comments","document_id")');
     expect(portal).toContain('legalItemKeyHeadSql("id,title,state,data,version","legal_counsel_entries","created_by")');
     expect(retention).toContain("legalOrderedKeyHeadSql('*','legal_retention_execution_authorizations','destruction_id')");

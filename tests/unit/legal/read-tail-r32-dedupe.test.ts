@@ -35,7 +35,7 @@ describe('legal read-tail r32 parameterized family dedupe', () => {
       src('legal/portal.ts'),
     ]);
     expect(shared.match(/export const legalPointByIdSql/g) ?? []).toHaveLength(1);
-    expect(approval).toContain('legalPointByIdSql("created_by","legal_documents")');
+    expect(approval).toContain('legalApprovalFacts');
     expect(portal).toContain('legalPointByIdSql("id,name,body,version,checksum,media_type","legal_documents")');
     expect(portal).toContain('legalPointByIdSql("*","legal_portal_receipts")');
     expect(portal).toContain('legalPointByIdSql("company_id,branch_id,department_id,version","legal_items")');

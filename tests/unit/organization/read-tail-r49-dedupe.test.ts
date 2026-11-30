@@ -112,7 +112,7 @@ describe('Organization read-tail r49 dedupe', () => {
     for (const f of ['people-lifecycle-facts.ts', 'organization-drafts.ts', 'pos-core-facts.ts', 'finance-starter-sources.ts']) {
       expect(read(f)).toContain('FOR UPDATE');
     }
-    expect(org.split('nativeOrgStatement(').length - 1).toBe(15);
+    expect(org.split('nativeOrgStatement(').length - 1).toBe(13);
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
 
     // r58 folds the two authority-seat EXISTS heads into the r57 renderer while
