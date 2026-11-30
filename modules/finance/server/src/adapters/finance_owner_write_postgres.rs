@@ -15,6 +15,8 @@ use erpx_collaboration_server::public::notification_statement::{
     asset_disposal_insert_statement, asset_event_insert_statement, asset_insert_statement,
     asset_retire_statement, asset_update_statement,
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
+    finance_calc_event_decide_statement, finance_calc_event_prepare_statement,
+    finance_calc_run_decide_statement, finance_calc_run_prepare_statement,
     finance_collection_prepare_statement, finance_company_tool_set_statement,
     finance_group_entity_statement, finance_intercompany_claim_statement,
     finance_intercompany_claims_clear_statement, finance_intercompany_event_statement,
@@ -202,6 +204,53 @@ async fn collaboration_statements(
                     connection,
                     company,
                     &statement(&values[2..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_calc_run_prepare" => {
+            if count != 21 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_calc_run_prepare_statement(
+                    connection,
+                    company,
+                    &statement(&values[..16], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_calc_event_prepare_statement(
+                    connection,
+                    company,
+                    &statement(&values[16..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_calc_run_review" | "collab_calc_run_approve" => {
+            if count != 12 {
+                return Err(unavailable());
+            }
+            let column = if kind.ends_with("_review") {
+                "reviewed_by"
+            } else {
+                "approved_by"
+            };
+            built.push(
+                finance_calc_run_decide_statement(
+                    connection,
+                    company,
+                    &statement(&values[..4], None, Some(column))?,
+                )
+                .await,
+            );
+            built.push(
+                finance_calc_event_decide_statement(
+                    connection,
+                    company,
+                    &statement(&values[4..], None, None)?,
                 )
                 .await,
             );

@@ -12,6 +12,7 @@ import "server-only";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -59,19 +60,14 @@ function engineService(provided?: SqlDatabase) {
         commitPreparedCalculation: async (facts) => {
             const { actor, key, parsed, runId, output, sourceHash, result, explanation, now } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, "finance.calculation.prepare", parsed, runId, 1, output, [
-                await nativeFinanceEngines(write, actor.companyId).runPrepare([runId, actor.companyId, actor.holdingId, parsed.kind, parsed.policyId ?? null, parsed.policyVersion, parsed.periodId ?? null, parsed.currency, parsed.currencyScale, sourceHash, JSON.stringify(parsed.input), JSON.stringify(result), JSON.stringify(explanation), actor.userId, now, now]),
-                await nativeFinanceEngines(write, actor.companyId).eventPrepare([crypto.randomUUID(), runId, actor.userId, await digest(result), now]),
-            ]);
+            return nativeFinanceCommit(write, actor, key, "finance.calculation.prepare", parsed, runId, 1, output, 'collab_calc_run_prepare', [runId, actor.companyId, actor.holdingId, parsed.kind, parsed.policyId ?? null, parsed.policyVersion, parsed.periodId ?? null, parsed.currency, parsed.currencyScale, sourceHash, JSON.stringify(parsed.input), JSON.stringify(result), JSON.stringify(explanation), actor.userId, now, now, crypto.randomUUID(), runId, actor.userId, await digest(result), now]);
         },
         run: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return write.prepare(CALCULATION_RUN_POINT_SQL).bind(runId, actor.companyId).first<Row>(); },
         commitCalculationDecision: async (facts) => {
             const { actor, key, operation, input, runId, version, output, run, action, next, now } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, operation, input, runId, version, output, [
+            return nativeFinanceCommit(write, actor, key, operation, input, runId, version, output, action === "review" ? 'collab_calc_run_review' : 'collab_calc_run_approve', [next, now, actor.userId, runId, crypto.randomUUID(), runId, version, action, actor.userId, input.reason, await digest(JSON.parse(String(run.result_json))), now], [
                 assertion(write, key, "run-version", "EXISTS(SELECT 1 FROM finance_calculation_runs WHERE id=? AND company_id=? AND status=? AND version=?)", [runId, actor.companyId, run.status, run.version]),
-                await nativeFinanceEngines(write, actor.companyId).runDecide([next, now, actor.userId, runId], action === "review" ? "reviewed_by" : "approved_by"),
-                await nativeFinanceEngines(write, actor.companyId).eventDecide([crypto.randomUUID(), runId, version, action, actor.userId, input.reason, await digest(JSON.parse(String(run.result_json))), now]),
             ]);
         },
         runDetail: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return write.prepare(CALCULATION_RUN_POINT_SQL).bind(runId, actor.companyId).first<Row>(); },
