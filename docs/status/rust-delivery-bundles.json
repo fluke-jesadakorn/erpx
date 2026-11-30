@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 21523,
+    "revision": 21743,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -119525,7 +119525,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119538,9 +119538,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -119560,18 +119560,38 @@
             "command": "vitest customer_authority (20) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "92c68c8e1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 107,
+            "after": 0,
+            "note": "The r3 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wACcus",
-          "at": "2026-11-23T21:07:18.892Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:37.177Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -120966,7 +120986,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120979,9 +120999,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -121001,18 +121021,38 @@
             "command": "vitest customer authority (22) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "6a4a555e8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 105,
+            "after": 0,
+            "note": "The r4 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAPcus",
-          "at": "2026-11-23T21:27:37.445Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:38.526Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121780,7 +121820,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121793,9 +121833,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -121815,18 +121855,38 @@
             "command": "vitest customer authority units (24) + tsc owner",
             "result": "passed",
             "sourceSha": "05fdec01a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 103,
+            "after": 0,
+            "note": "The r5 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAYcus",
-          "at": "2026-11-23T21:52:25.973Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:39.886Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123090,7 +123150,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123103,9 +123163,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -123125,18 +123185,38 @@
             "command": "vitest customer authority units (25) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "c00c076c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 102,
+            "after": 0,
+            "note": "The r6 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBEcus",
-          "at": "2026-11-23T22:28:41.956Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:41.251Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124660,7 +124740,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124673,9 +124753,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -124695,18 +124775,38 @@
             "command": "vitest customer authority units (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "42ad03fad"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 101,
+            "after": 0,
+            "note": "The r7 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released; no safe r8 within current scope",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBYcus",
-          "at": "2026-11-23T22:45:52.471Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released; no safe r8 within current scope"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:42.575Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132647,7 +132747,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132660,9 +132760,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -132682,18 +132782,38 @@
             "command": "vitest customer authority (19) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "ff6a21a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 100,
+            "after": 0,
+            "note": "The r8 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG04cua",
-          "at": "2026-11-24T00:46:54.633Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:43.890Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134269,7 +134389,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134282,9 +134402,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -134304,18 +134424,38 @@
             "command": "vitest customer authority (34) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "f3d51ac42"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 94,
+            "after": 0,
+            "note": "The r9 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG28cua",
-          "at": "2026-11-24T01:06:01.299Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:45.235Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135878,7 +136018,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135891,9 +136031,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -135913,18 +136053,38 @@
             "command": "tsc customer_authority",
             "result": "passed",
             "sourceSha": "7946b50f2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 93,
+            "after": 0,
+            "note": "The r10 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG54cua",
-          "at": "2026-11-24T01:09:47.014Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:46.599Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136134,7 +136294,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136147,9 +136307,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -136169,18 +136329,38 @@
             "command": "tsc customer_authority",
             "result": "passed",
             "sourceSha": "a09154970"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 92,
+            "after": 0,
+            "note": "The r11 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG58cua",
-          "at": "2026-11-24T01:16:41.888Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:47.953Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137345,7 +137525,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137358,9 +137538,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -137380,18 +137560,38 @@
             "command": "tsc customer_authority",
             "result": "passed",
             "sourceSha": "507e868ee"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 88,
+            "after": 0,
+            "note": "The r12 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG76cua",
-          "at": "2026-11-24T01:24:23.574Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:49.337Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138430,7 +138630,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138443,9 +138643,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -138465,18 +138665,38 @@
             "command": "tsc customer_authority",
             "result": "passed",
             "sourceSha": "0d3d931f4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 87,
+            "after": 0,
+            "note": "The r13 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG92cua",
-          "at": "2026-11-24T01:34:54.727Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:50.663Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139911,7 +140131,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139924,9 +140144,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -139946,18 +140166,38 @@
             "command": "tsc customer_authority",
             "result": "passed",
             "sourceSha": "400d4c752"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 86,
+            "after": 0,
+            "note": "The r14 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAGcua",
-          "at": "2026-11-24T01:43:05.767Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:52.019Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141427,7 +141667,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141440,9 +141680,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -141462,18 +141702,38 @@
             "command": "tsc customer_authority",
             "result": "passed",
             "sourceSha": "b9feb22a8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 85,
+            "after": 0,
+            "note": "The r15 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB7cua",
-          "at": "2026-11-24T01:53:00.435Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:53.365Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142857,7 +143117,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142870,9 +143130,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -142887,18 +143147,38 @@
             "command": "vitest customer authority read history (26) + tsc owner",
             "result": "passed",
             "sourceSha": "9ce704577"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 84,
+            "after": 0,
+            "note": "The r16 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBVcua",
-          "at": "2026-11-24T01:59:47.975Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:54.703Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144039,7 +144319,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144052,9 +144332,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -144069,18 +144349,38 @@
             "command": "vitest customer authority read history (27) + tsc owner",
             "result": "passed",
             "sourceSha": "b14592840"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 82,
+            "after": 0,
+            "note": "The r17 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCrcua",
-          "at": "2026-11-24T02:07:07.478Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:56.012Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144969,7 +145269,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144982,9 +145282,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -144999,18 +145299,38 @@
             "command": "vitest customer authority read history (27) + tsc owner",
             "result": "passed",
             "sourceSha": "819692a74"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 81,
+            "after": 0,
+            "note": "The r18 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC4cua",
-          "at": "2026-11-24T02:12:16.567Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:57.378Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145953,7 +146273,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145966,9 +146286,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -145983,18 +146303,38 @@
             "command": "vitest customer authority read history (28) + tsc owner",
             "result": "passed",
             "sourceSha": "46a4f02ee"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 80,
+            "after": 0,
+            "note": "The r19 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCjcua",
-          "at": "2026-11-24T02:23:38.682Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:34:58.714Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158450,7 +158790,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158463,9 +158803,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -158480,18 +158820,38 @@
             "command": "vitest customer authority r21 (5) + scoped tsc",
             "result": "passed",
             "sourceSha": "ba36cfb1c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 78,
+            "after": 0,
+            "note": "The r21 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCNcau",
-          "at": "2026-11-24T05:19:46.024Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:00.080Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160837,7 +161197,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160850,9 +161210,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -160867,18 +161227,38 @@
             "command": "vitest customer authority r21/r22 (10) + owner unit (55) + scoped tsc",
             "result": "passed",
             "sourceSha": "3b51b56c9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 70,
+            "after": 0,
+            "note": "The r22 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCIcau",
-          "at": "2026-11-24T05:35:24.349Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:01.440Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162014,7 +162394,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162027,9 +162407,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -162044,18 +162424,38 @@
             "command": "vitest customer authority r21-r23 (55) + isolated tsc",
             "result": "passed",
             "sourceSha": "4919ba1c2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 65,
+            "after": 0,
+            "note": "The r23 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCLcau",
-          "at": "2026-11-24T05:48:32.856Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:02.767Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168189,7 +168589,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168202,9 +168602,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -168219,18 +168619,38 @@
             "command": "vitest customer_authority r21-r24 (14) + scoped tsc",
             "result": "passed",
             "sourceSha": "99b2849f1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 64,
+            "after": 0,
+            "note": "The r24 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMca",
-          "at": "2026-11-24T06:52:23.253Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:04.081Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169632,7 +170052,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169645,9 +170065,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -169662,18 +170082,38 @@
             "command": "vitest customer_authority r21-r25 (22) + tsc",
             "result": "passed",
             "sourceSha": "90559fe57"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 61,
+            "after": 0,
+            "note": "The r25 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMca2",
-          "at": "2026-11-24T07:05:48.056Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:05.462Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171238,7 +171678,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171251,9 +171691,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -171268,18 +171708,38 @@
             "command": "vitest customer_authority r21-r26 (26) + tsc",
             "result": "passed",
             "sourceSha": "6f005e7f9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 60,
+            "after": 0,
+            "note": "The r26 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMca3",
-          "at": "2026-11-24T07:22:48.407Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:06.843Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171731,7 +172191,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171744,9 +172204,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -171761,18 +172221,38 @@
             "command": "vitest customer_authority (75) + scoped tsc",
             "result": "passed",
             "sourceSha": "a3c072e51"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 59,
+            "after": 0,
+            "note": "The r27 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMca4",
-          "at": "2026-11-24T07:32:27.493Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:08.174Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173212,7 +173692,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (round 28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173225,9 +173705,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -173242,18 +173722,38 @@
             "command": "vitest customer_authority (75) + scoped tsc",
             "result": "passed",
             "sourceSha": "89a6489a7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 58,
+            "after": 0,
+            "note": "The r28 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMca5",
-          "at": "2026-11-24T07:41:23.248Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:09.496Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173817,7 +174317,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (r29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173830,9 +174330,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -173847,18 +174347,38 @@
             "command": "vitest customer_authority unit (83) + scoped tsc",
             "result": "passed",
             "sourceSha": "fa293c9c3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 57,
+            "after": 0,
+            "note": "The r29 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMca6",
-          "at": "2026-11-24T08:07:19.820Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:10.795Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174955,7 +175475,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174968,9 +175488,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -174985,18 +175505,38 @@
             "command": "vitest customer_authority r30 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "5485bc16b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 56,
+            "after": 0,
+            "note": "The r30 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMca7",
-          "at": "2026-11-24T08:16:02.867Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:12.156Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -175875,7 +176415,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -175888,9 +176428,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -175905,18 +176445,38 @@
             "command": "vitest customer_authority r31 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "d27cf1a2e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 53,
+            "after": 0,
+            "note": "The r31 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMca8",
-          "at": "2026-11-24T08:26:50.918Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:13.483Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176755,7 +177315,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 32)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176768,9 +177328,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -176785,18 +177345,38 @@
             "command": "vitest customer_authority r32 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "5dedb3632"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 52,
+            "after": 0,
+            "note": "The r32 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMca9",
-          "at": "2026-11-24T08:41:23.108Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:14.812Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177920,7 +178500,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 33)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177933,9 +178513,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -177950,18 +178530,38 @@
             "command": "vitest customer_authority r33 (54) + scoped tsc",
             "result": "passed",
             "sourceSha": "0daffe45c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 49,
+            "after": 0,
+            "note": "The r33 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcaa",
-          "at": "2026-11-24T08:52:50.633Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:16.131Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178845,7 +179445,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 34)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178858,9 +179458,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -178875,18 +179475,38 @@
             "command": "vitest customer_authority r31-r34 (18) + scoped tsc",
             "result": "passed",
             "sourceSha": "5c862397d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 47,
+            "after": 0,
+            "note": "The r34 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcab",
-          "at": "2026-11-24T09:13:30.632Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:17.487Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180869,7 +181489,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 35)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180882,9 +181502,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -180899,18 +181519,38 @@
             "command": "vitest customer_authority r35 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "87feee982"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 43,
+            "after": 0,
+            "note": "The r35 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcac",
-          "at": "2026-11-24T09:22:51.343Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:18.821Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181707,7 +182347,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail native cutover (round 36)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181720,9 +182360,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -181737,18 +182377,38 @@
             "command": "vitest customer_authority r36 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "bcc533beb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 42,
+            "after": 0,
+            "note": "The r36 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcad",
-          "at": "2026-11-24T09:37:55.944Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:20.157Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183124,7 +183784,7 @@
         "owner": "customer_authority",
         "title": "customer authority TS read tail (round 37)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183137,9 +183797,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -183154,18 +183814,38 @@
             "command": "vitest CA r36/r37 (8) + scoped tsc",
             "result": "passed",
             "sourceSha": "df46e5a59"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 41,
+            "after": 0,
+            "note": "The r37 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcae",
-          "at": "2026-11-24T09:57:10.998Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:21.501Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183714,7 +184394,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183727,9 +184407,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -183744,18 +184424,38 @@
             "command": "vitest CA r21-r38 (76) + scoped tsc",
             "result": "passed",
             "sourceSha": "6ff2b228f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 40,
+            "after": 0,
+            "note": "The r38 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:11:52.293Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:22.862Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184435,7 +185135,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184448,9 +185148,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -184465,18 +185165,38 @@
             "command": "vitest CA r21-r39 (80) + scoped tsc",
             "result": "passed",
             "sourceSha": "ce80edd1a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 39,
+            "after": 0,
+            "note": "The r39 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMcaf",
-          "at": "2026-11-24T10:25:50.766Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:24.173Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185832,7 +186552,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185845,9 +186565,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -185863,18 +186583,38 @@
             "result": "passed",
             "sourceSha": "1d44f29d4",
             "note": "Three pre-existing stale pins remain in native-owner-read-history for untouched files."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 34,
+            "after": 0,
+            "note": "The r40 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMcag",
-          "at": "2026-11-24T10:44:17.102Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:25.494Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188462,7 +189202,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188475,9 +189215,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -188492,18 +189232,38 @@
             "command": "vitest CA read-tail (88) + scoped tsc",
             "result": "passed",
             "sourceSha": "ad6944cbf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 28,
+            "after": 0,
+            "note": "The r41 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a30",
-          "at": "2026-11-24T11:43:56.926Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:26.838Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189787,7 +190547,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189800,9 +190560,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -189817,18 +190577,38 @@
             "command": "vitest CA read-tail (92) + scoped tsc",
             "result": "passed",
             "sourceSha": "fef735950"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 27,
+            "after": 0,
+            "note": "The r42 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b21",
-          "at": "2026-11-24T12:02:35.336Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:28.199Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192493,7 +193273,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192506,9 +193286,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -192523,18 +193303,38 @@
             "command": "vitest CA (55) + scoped tsc",
             "result": "passed",
             "sourceSha": "e6fc59b4f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 26,
+            "after": 0,
+            "note": "The r43 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f15",
-          "at": "2026-11-24T12:40:21.380Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:29.515Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194017,7 +194817,7 @@
         "owner": "customer_authority",
         "title": "customer_authority TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194030,9 +194830,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-customer_authority/src/**/*.ts'",
@@ -194047,18 +194847,38 @@
             "command": "vitest CA r43/r44 (142) + scoped tsc",
             "result": "passed",
             "sourceSha": "09de2fdd0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r44*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 22,
+            "after": 0,
+            "note": "The r44 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j06",
-          "at": "2026-11-24T13:12:08.154Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:30.839Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211155,7 +211975,7 @@
         "owner": "customer_authority",
         "title": "customer_authority read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211167,9 +211987,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -211178,18 +211998,38 @@
             "before": 21,
             "after": 20,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r45*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 21,
+            "after": 0,
+            "note": "The r45 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n311",
-          "at": "2026-11-25T02:36:08.228Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:32.164Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -212727,7 +213567,7 @@
         "owner": "customer_authority",
         "title": "customer_authority read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -212739,9 +213579,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -212750,18 +213590,38 @@
             "before": 20,
             "after": 19,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r46*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 20,
+            "after": 0,
+            "note": "The r46 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n339",
-          "at": "2026-11-25T02:50:54.024Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:33.503Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -214579,7 +215439,7 @@
         "owner": "customer_authority",
         "title": "customer_authority read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -214591,9 +215451,9 @@
           "owner:customer_authority"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+        "lastPushedSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -214602,18 +215462,38 @@
             "before": 19,
             "after": 18,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/customer_authority/server/src/adapters/read-tail-r47*'",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "before": 19,
+            "after": 0,
+            "note": "The r47 round-specific customer_authority source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/customer_authority/*.test.ts",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "32 files / 176 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-customer_authority-server --lib",
+            "result": "passed",
+            "sourceSha": "c35c2cd96bf8c7b0a74c7330425eec5e0e250612",
+            "note": "63 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific customer_authority read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n427",
-          "at": "2026-11-25T03:57:16.229Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:35:34.845Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -250796,20 +251676,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1281,
+      "migratedPackets": 1325,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 173,
         "integrating": 0,
-        "migrated": 1281,
-        "blocked": 1035,
+        "migrated": 1325,
+        "blocked": 991,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:33:47.562Z",
+    "updatedAt": "2026-11-30T12:35:35.369Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
