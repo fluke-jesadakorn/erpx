@@ -10,8 +10,11 @@ use erpx_identity_access_server::public::{
     SystemAccountClock,
     effective_authority::HoldingWorkAuthorizer,
 };
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::CompanyId;
+use erpx_platform_runtime_server::public::http_support::HeaderMap;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
+use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -1250,6 +1253,26 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_COLLABORATION_NATIVE_COMMAND_INVALID")?,
     );
 
+    // Workflow: browser native command envelope.
+    router = router.merge(
+        erpx_workflow_server::public::native_command::native_command_router(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    erpx_workflow_server::public::native_command::NativeCommandHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(WorkflowNativeCommandBackend::new(pools[i + 1].clone())),
+                    }
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_WORKFLOW_NATIVE_COMMAND_INVALID")?,
+    );
+
     // Finance lane 6: chart-list read.
     router = router.merge(
         erpx_finance_server::public::native_lane_6::router_for_holdings(
@@ -1999,4 +2022,104 @@ pub fn mount(
     router = crate::billing_r3::mount(router, config, pools)?;
 
     Ok(router)
+}
+
+struct WorkflowNativeCommandBackend {
+    pool: DatabasePool,
+}
+
+impl WorkflowNativeCommandBackend {
+    fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+fn workflow_native_invalid() -> BusinessError {
+    BusinessError::new(
+        FailureKind::InvalidInput,
+        "WORKFLOW_NATIVE_COMMAND_INVALID",
+        "Use one bounded native Workflow command.",
+    )
+}
+
+fn workflow_native_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "WORKFLOW_NATIVE_COMMAND_UNAVAILABLE",
+        "The native Workflow command is unavailable.",
+    )
+}
+
+fn workflow_native_header<'a>(
+    headers: &'a HeaderMap,
+    name: &str,
+) -> Result<&'a str, BusinessError> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(workflow_native_invalid)
+}
+
+impl erpx_workflow_server::public::native_command::NativeCommandHttpBackend
+    for WorkflowNativeCommandBackend
+{
+    fn execute<'a>(
+        &'a self,
+        request: erpx_workflow_server::public::native_command::NativeCommandHttpRequest<'a>,
+    ) -> erpx_workflow_server::public::native_command::NativeCommandHttpFuture<'a> {
+        Box::pin(async move {
+            let company = workflow_native_header(request.headers, "x-erpx-context-company")?;
+            let actor = request
+                .headers
+                .get("x-erpx-context-user")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("system");
+            let assignment = request
+                .headers
+                .get("x-erpx-context-assignment")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("");
+            let command = request.command.clone();
+            let key = request.key.as_str().to_owned();
+            let now = if request.command.now > 0 {
+                request.command.now
+            } else {
+                SystemAccountClock.now().get()
+            };
+            let pool = self.pool.clone();
+            let company = company.to_owned();
+            let actor = actor.to_owned();
+            let assignment = assignment.to_owned();
+            PgUnitOfWork::new(pool)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let command = command.clone();
+                    let key = key.clone();
+                    let actor = actor.clone();
+                    let assignment = assignment.clone();
+                    let company = company.clone();
+                    Box::pin(async move {
+                        erpx_workflow_server::public::native_command::execute_native_command(
+                            connection,
+                            &command,
+                            &key,
+                            &actor,
+                            &assignment,
+                            &company,
+                            now,
+                        )
+                        .await
+                        .map_err(|error| match error {
+                            PgTransactionError::Business(error) => error,
+                            PgTransactionError::Persistence(_) => workflow_native_unavailable(),
+                        })
+                    })
+                })
+                .await
+                .map_err(|error| match error {
+                    PgTransactionError::Business(error) => error,
+                    PgTransactionError::Persistence(_) => workflow_native_unavailable(),
+                })
+        })
+    }
 }
