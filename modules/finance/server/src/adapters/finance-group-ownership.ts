@@ -15,7 +15,8 @@ import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-mo
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
-import { replayCommand as nativeReplayCommand, executeCommand as nativeExecuteCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
+import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { type Row, ownershipEditionSchema, acquisitionEditionSchema, groupEvidenceDecisionSchema } from '@erpx/finance-server/domain/finance-group-ownership';
 import { createFinanceGroupOwnershipApplication, type FinanceGroupOwnershipRepository, type FinanceGroupOwnershipPorts } from '@erpx/finance-server/application/finance-group-ownership';
@@ -111,7 +112,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 .bind(holdingId)
                 .all<Row>();
         } };
-    return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeExecuteCommand(database, ...args) }, prepare: async (holding) => {
+    return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;

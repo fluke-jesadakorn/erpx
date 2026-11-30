@@ -10,7 +10,8 @@ import { lockFinanceStarterCompany, financeStarterOrganizationNodes } from '@erp
 import { holdingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { financeTransaction } from '@erpx/finance-server/public/finance-transactions';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
 import { requireFinanceMoneyScale } from '@erpx/finance-server/public/finance-money-policy';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -29,4 +30,4 @@ function nativeStarter(provided?: SqlDatabase) { let pending: Promise<SqlDatabas
         statements.push(await nativeFinanceStarter(db, actor.companyId).dimension([dimension.id, actor.companyId, dimension.code, dimension.name, actor.userId, now]));
         for (const value of dimension.values)
             statements.push(await nativeFinanceStarter(db, actor.companyId).dimensionValue([value.id, actor.companyId, dimension.id, value.code, value.name, now]));
-    } return executeCommand(db, actor, key, op, input, id, 1, { id, periodId: plan.periodId, currency: 'THB', preset: input.preset, version: 1, accountCount: plan.accounts.length, policyReviewRequired: true }, statements); } }); }
+    } return nativeFinanceCommandCommit(db, actor, key, op, input, id, 1, { id, periodId: plan.periodId, currency: 'THB', preset: input.preset, version: 1, accountCount: plan.accounts.length, policyReviewRequired: true }, statements); } }); }

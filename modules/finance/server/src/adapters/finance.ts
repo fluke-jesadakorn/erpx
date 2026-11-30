@@ -77,7 +77,7 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -113,7 +113,7 @@ async function hash(value: unknown) {
 }
 async function priorCommand<Result=Record<string,unknown>>(write:SqlDatabase,actor:WorkContext,id:string,operation:string,input:unknown){return createFinancePrior<Result>({error:(...args)=>new ApiError(...args),receiptRecordId:async key=>(await financeCommandReceipts(write).record(key))?.record_id??null,legacyCommandExists:async key=>!!await nativeFinanceReadFirst(FINANCE_RD_FIN_COMMAND_EXISTS, [key], write),replay:async(actor,key,operation,id,input)=>replayCommand<Result>(write,actor,key,operation,id,input)})(actor,id,operation,input);}
 async function saveCommand<Result extends Record<string,unknown>>(write: SqlDatabase, actor: WorkContext, id: string, operation: string, input: unknown, result: Result, statements: SqlStatement[]) {
-    return executeCommand(write, actor, id, operation, input, String(result.id ?? result.chartId ?? id), Number(result.version ?? 1), result, statements);
+    return nativeFinanceCommandCommit(write, actor, id, operation, input, String(result.id ?? result.chartId ?? id), Number(result.version ?? 1), result, statements);
 }
 
 async function financeOwnedDatabase(actor: WorkContext, provided?: SqlDatabase, readOnly = false) {
@@ -638,7 +638,7 @@ function fxService(provided?: SqlDatabase) {
             const { actor, key, input, runId, journal: plan, gain, loss, run, calculated, now } = facts;
             const write = await db(actor);
             const journal = plan ? journals.get(plan.result.id)! : null;
-            return executeCommand(write, actor, key, "finance.fx-revaluation.approve", input, runId, 2, { id: runId, status: "posted", version: 2, journalId: journal?.result.id ?? null, gain: minorToDecimal(gain), loss: minorToDecimal(loss) }, [
+            return nativeFinanceCommandCommit(write, actor, key, "finance.fx-revaluation.approve", input, runId, 2, { id: runId, status: "posted", version: 2, journalId: journal?.result.id ?? null, gain: minorToDecimal(gain), loss: minorToDecimal(loss) }, [
                 assertion(write, key, "run", "EXISTS(SELECT 1 FROM finance_fx_revaluation_runs r JOIN finance_periods p ON p.id=r.period_id WHERE r.id=? AND r.company_id=? AND r.status='prepared' AND r.version=1 AND r.created_by!=? AND p.state='open')", [runId, actor.companyId, actor.userId]),
                 assertion(write, key, "posted-run", FX_RUN_POSTED_GUARD_SQL, [run.period_id, run.chart_id]),
                 ...calculated.exposures.map((row, index) => assertion(write, key, `invoice-${index}`, INVOICE_EXISTS_PREFIX + " AND version=? AND outstanding_minor=?)", [row.invoiceId, actor.companyId, row.version, row.transactionOutstanding])),

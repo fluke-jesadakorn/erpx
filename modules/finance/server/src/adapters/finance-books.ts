@@ -20,8 +20,9 @@ import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -130,7 +131,7 @@ decisionCommit:async(facts)=>{const {actor,id,input,action,key,op,rule,now,rows,
     steps.push(
         await nativeFinanceBooks(db, actor.companyId).ruleDecision([action === "approve" ? "approved" : "rejected", actor.userId, input.reason, now, id,]),
     );
-    return executeCommand(
+    return nativeFinanceCommandCommit(
       db,
       actor,
       key,

@@ -11,8 +11,9 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import "server-only";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -73,5 +74,5 @@ function engineService(provided?: SqlDatabase) {
         runDetail: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return write.prepare(CALCULATION_RUN_POINT_SQL).bind(runId, actor.companyId).first<Row>(); },
         events: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return (await write.prepare("SELECT * FROM finance_calculation_events WHERE run_id=? ORDER BY version").bind(runId).all<Row>()).results; },
         period: async (facts) => { const { periodId, actor } = facts; const write = await db(actor); return write.prepare(PERIOD_BY_ID_SQL).bind(periodId, actor.companyId).first<Row>(); },
-        commitCloseSnapshot: async (facts) => { const { actor, key, periodId, period, output, values, sourceVersion, now } = facts; const write = await db(actor); return executeCommand(write, actor, key, "finance.close.check", { periodId }, periodId, Number(period.close_version), output, await Promise.all(values.map(async check => await nativeFinanceEngines(write, actor.companyId).closeCheck([crypto.randomUUID(), actor.companyId, periodId, check.key, sourceVersion, check.status, check.count, JSON.stringify(check), now, actor.userId])))); } });
+        commitCloseSnapshot: async (facts) => { const { actor, key, periodId, period, output, values, sourceVersion, now } = facts; const write = await db(actor); return nativeFinanceCommandCommit(write, actor, key, "finance.close.check", { periodId }, periodId, Number(period.close_version), output, await Promise.all(values.map(async check => await nativeFinanceEngines(write, actor.companyId).closeCheck([crypto.randomUUID(), actor.companyId, periodId, check.key, sourceVersion, check.status, check.count, JSON.stringify(check), now, actor.userId])))); } });
 }

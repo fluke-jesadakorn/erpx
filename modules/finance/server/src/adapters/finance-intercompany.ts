@@ -7,8 +7,9 @@ import type { z } from "zod";
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import {decimalToMinor} from '@erpx/finance-server/public/money-primitives';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -31,10 +32,10 @@ workspace:async(actor)=>{  const [transactions, groupEntities, availableCompanie
 return {transactions:transactions.results,groupEntities:groupEntities.results,availableCompanies};},
 company:(id)=>financeIntercompanyActiveCompany(write,id),
 existingEntity:async(actor,companyId)=>write.prepare("SELECT id FROM finance_group_entities WHERE holding_id=? AND company_id=?").bind(actor.holdingId, companyId).first<{ id: string }>(),
-createEntityCommit:async(facts)=>{const {actor,input,key,id,now}=facts;return executeCommand(write, actor, key, "finance.group-entity.create", input, id, 1, { id, companyId: input.companyId, status: "active", version: 1 }, [
+createEntityCommit:async(facts)=>{const {actor,input,key,id,now}=facts;return nativeFinanceCommandCommit(write, actor, key, "finance.group-entity.create", input, id, 1, { id, companyId: input.companyId, status: "active", version: 1 }, [
     assertion(write, key, "group-entity-unique", "NOT EXISTS(SELECT 1 FROM finance_group_entities WHERE holding_id=? AND company_id=?)", [actor.holdingId, input.companyId]),
     await nativeFinanceIntercompany(write, actor.companyId).groupEntity([id, actor.holdingId, input.companyId, input.reportingName, input.functionalCurrency, actor.userId, now, now]),
-  ], { companyId: input.companyId, branchId: null, departmentId: null });},
+  ]);},
 createCommit:async(facts)=>{const {actor,input,key,id,now,result,amount}=facts;return nativeFinanceCommit(write, actor, key, "finance.intercompany.create", input, id, 1, result, 'collab_finance_intercompany_create', [
     id, actor.holdingId, actor.companyId, input.targetCompanyId, input.reference, input.currency, amount, input.sourceJournalId ?? null, input.targetJournalId ?? null, actor.userId, now,
     `intercompany-event-${key}`, id, actor.holdingId, "created", null, "unmatched", actor.userId, 1, "Intercompany item prepared for independent matching.", JSON.stringify({ sourceJournalId: input.sourceJournalId ?? null, targetJournalId: input.targetJournalId ?? null }), now,

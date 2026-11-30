@@ -17,8 +17,9 @@ import { z } from "zod";
 import { type ThaiDocumentSnapshot } from "@erpx/finance-ui/lib/finance-thai-document";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -64,7 +65,7 @@ function documentService(provided?: SqlDatabase) {
             const { actor, commandId, operation, input, invoiceId, issue } = facts;
             const write = await db(actor);
             const nativeIssue = issues.get(issue!.id)!;
-            return executeCommand(write, actor, commandId, operation, input, invoiceId, input.expectedVersion, { id: issue.id, documentNumber: issue.documentNumber, sha256: issue.sha256, status: "issued" }, [
+            return nativeFinanceCommandCommit(write, actor, commandId, operation, input, invoiceId, input.expectedVersion, { id: issue.id, documentNumber: issue.documentNumber, sha256: issue.sha256, status: "issued" }, [
                 assertion(write, commandId, "invoice-source", "EXISTS(SELECT 1 FROM finance_invoices i JOIN finance_journals j ON j.id=i.journal_id WHERE i.id=? AND i.company_id=? AND i.version=? AND i.status IN ('posted','partially_paid','paid') AND j.status='posted')", [invoiceId, actor.companyId, input.expectedVersion]),
                 assertion(write, commandId, "single-document", "NOT EXISTS(SELECT 1 FROM finance_issued_thai_documents WHERE invoice_id=? AND document_kind='tax_invoice')", [invoiceId]), ...nativeIssue!.steps,
             ]);
@@ -103,7 +104,7 @@ function documentService(provided?: SqlDatabase) {
             const guards = [assertion(write, commandId, 'amendment', idCompanyStatusVersionGuard("finance_thai_document_changes", "draft"), [id, actor.companyId, input.expectedVersion]), assertion(write, commandId, 'current-document', THAI_DOC_ACTIVE_GUARD_SQL, [original.id])];
             if (issue)
                 guards.push(assertion(write, commandId, 'financial-source', original.payment_id ? "EXISTS(SELECT 1 FROM finance_payments WHERE id=? AND company_id=? AND status='settled')" : INVOICE_EXISTS_PREFIX + " AND status IN ('posted','partially_paid','paid'))", [original.payment_id ?? original.invoice_id, actor.companyId]));
-            return executeCommand(write, actor, commandId, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, replacementDocumentId: issue?.id ?? null }, [
+            return nativeFinanceCommandCommit(write, actor, commandId, operation, input, id, input.expectedVersion + 1, { id, status, version: input.expectedVersion + 1, replacementDocumentId: issue?.id ?? null }, [
                 ...guards, ...(nativeIssue?.steps ?? []),
                 ...(issue ? [await nativeFinanceThaiDocuments(write, actor.companyId).eventSupersede([`thai-supersede-${commandId}`, original.id, actor.companyId, issue.id, input.reason, actor.userId, commandId, now])] : []),
                 await nativeFinanceThaiDocuments(write, actor.companyId).changeDecision([status, issue?.id ?? null, actor.userId, input.reason, now, now, id]),

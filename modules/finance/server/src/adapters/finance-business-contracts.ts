@@ -24,7 +24,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { financeTransaction, financeOwnedTransaction } from "@erpx/finance-server/public/finance-transactions";
@@ -295,7 +296,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
         }, requireMoneyScale: (...args) => inward(() => requireFinanceMoneyScale(read(), ...args)), requireTool: (...args) => inward(() => requireFinanceTool(read(), ...args)), transaction: work => inward(() => owned ? work(bindPorts(() => owned,base,owned,async () => {})) : financeTransaction(base(), db => work(bindPorts(() => db, base, db, async (holdingId) => { await holdingResources(holdingId); })))), ownedTransaction: (available, work) => inward(() => financeOwnedTransaction(base(), available ? owned : undefined, db => work(bindPorts(() => db, base, db, async (holdingId) => { await holdingResources(holdingId); })))), createInvoice: (actor, input, key) => inward(async () => await createInvoice(actor, input, key, undefined, read()) as {
             id: string;
             version: number;
-        }), prepareJournal: (...args) => inward(() => prepareJournal(read(), ...args)), prepareReversal: (...args) => inward(() => prepareOwnedJournalReversal(read(), ...args)), commands: { replay: (...args) => inward(() => replayCommand(read(), ...args)), commit: (...args) => inward(() => executeCommand(read(), ...args)) } };
+        }), prepareJournal: (...args) => inward(() => prepareJournal(read(), ...args)), prepareReversal: (...args) => inward(() => prepareOwnedJournalReversal(read(), ...args)), commands: { replay: (...args) => inward(() => replayCommand(read(), ...args)), commit: (...args) => inward(() => nativeFinanceCommandCommit(read(), ...args)) } };
 }
 function application(owned?: SqlDatabase,readDatabase?:SqlDatabase) {
     let db: SqlDatabase | undefined=readDatabase;

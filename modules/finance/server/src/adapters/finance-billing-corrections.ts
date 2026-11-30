@@ -18,7 +18,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";

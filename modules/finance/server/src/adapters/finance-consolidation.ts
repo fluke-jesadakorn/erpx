@@ -13,7 +13,8 @@ import { requirePermission } from "@erpx/identity-access-server/public/iam-permi
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import {decimalToMinor,minorToDecimal} from '@erpx/finance-server/public/money-primitives';
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
-import { replayCommand as nativeReplayCommand, executeCommand as nativeExecuteCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
+import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { type ConsolidationRun, type ConsolidationElimination, type ConsolidationAccount, consolidationRunSchema, consolidationDecisionSchema, consolidationEliminationSchema, consolidationEliminationDecisionSchema, type EliminationAction, transition } from '@erpx/finance-server/domain/finance-consolidation';
 import { createFinanceConsolidationApplication, type FinanceConsolidationRepository, type FinanceConsolidationPorts } from '@erpx/finance-server/application/finance-consolidation';
@@ -127,7 +128,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
         readConsolidationDetailRow(id: string, holdingId: string) { return database.prepare(groupSourceSql(CONSOLIDATION_RUN_BY_ID_SQL, [consolidationHistorySql("r",historySql)])).bind(id, holdingId).first<ConsolidationRun>(); },
         readConsolidationDetailEffect(id: string) { return database.prepare(groupSourceSql(consolidationEliminationsSql('run_id=?'), [purchasedRunGuardSql(consolidationHistorySql("purchased_run",historySql))])).bind(id).all<ConsolidationElimination>(); },
         readConsolidationEliminationDetailElimination(id: string, holdingId: string) { return database.prepare('SELECT e.* FROM finance_consolidation_eliminations e JOIN finance_consolidation_runs r ON r.id=e.run_id WHERE e.id=? AND r.holding_id=?').bind(id, holdingId).first<ConsolidationElimination>(); } };
-    return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeExecuteCommand(database, ...args) }, prepare: async (holding) => {
+    return { repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;

@@ -17,7 +17,8 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import { financeTransaction, financeOwnedTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
@@ -219,7 +220,7 @@ function bindPorts(read: () => SqlDatabase, base: () => SqlDatabase, owned: SqlD
             if (error instanceof ApiError)
                 throw new BusinessRuleError(error.status, error.code, error.message);
             throw error;
-        } }, requireTool: (...args) => inward(() => requireFinanceTool(read(), ...args)), transaction: work => inward(() => owned ? work(bindPorts(read,base,owned,prepare)) : financeTransaction(base(), db => work(bindPorts(() => db, base, db, async (holdingId) => { await holdingResources(holdingId); })))), ownedTransaction: (available, work) => inward(() => financeOwnedTransaction(base(), available ? owned : undefined, db => work(bindPorts(() => db, base, db, async (holdingId) => { await holdingResources(holdingId); })))), carrying: (...args) => inward(() => assetCarryingEvidence(read(), ...args)), prepareJournal: (...args) => inward(() => prepareJournal(read(), ...args)), prepareReversal: (...args) => inward(() => prepareOwnedJournalReversal(read(), ...args)), commands: { replay: (...args) => inward(() => replayCommand(read(), ...args)), commit: (...args) => inward(() => executeCommand(read(), ...args)) } };
+        } }, requireTool: (...args) => inward(() => requireFinanceTool(read(), ...args)), transaction: work => inward(() => owned ? work(bindPorts(read,base,owned,prepare)) : financeTransaction(base(), db => work(bindPorts(() => db, base, db, async (holdingId) => { await holdingResources(holdingId); })))), ownedTransaction: (available, work) => inward(() => financeOwnedTransaction(base(), available ? owned : undefined, db => work(bindPorts(() => db, base, db, async (holdingId) => { await holdingResources(holdingId); })))), carrying: (...args) => inward(() => assetCarryingEvidence(read(), ...args)), prepareJournal: (...args) => inward(() => prepareJournal(read(), ...args)), prepareReversal: (...args) => inward(() => prepareOwnedJournalReversal(read(), ...args)), commands: { replay: (...args) => inward(() => replayCommand(read(), ...args)), commit: (...args) => inward(() => nativeFinanceCommandCommit(read(), ...args)) } };
 }
 function application(owned?: SqlDatabase) { let db: SqlDatabase | undefined; const read = () => { if (!db)
     throw Error('ASSET_POLICY_CONTEXT_REQUIRED'); return owned ?? db; }; const base=()=>{if(!db)throw Error('ASSET_POLICY_CONTEXT_REQUIRED');return db;}; return createAssetPolicyApplication<SqlStatement>(bindPorts(read, base, owned, async (holdingId) => { db = (await holdingResources(holdingId)).write; })); }

@@ -18,8 +18,9 @@ import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
-import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
+import {nativeFinanceCommandCommit,nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -84,7 +85,7 @@ line:async(actor,id)=>write
       )
       .bind(id, actor.companyId)
       .first<LedgerRow>(),
-proposeCommit:async(facts)=>{const {actor,key,op,input,id,source,now,allocations}=facts;return executeCommand(
+proposeCommit:async(facts)=>{const {actor,key,op,input,id,source,now,allocations}=facts;return nativeFinanceCommandCommit(
     write,
     actor,
     key,
@@ -153,7 +154,7 @@ decisionCommit:async(facts)=>{const {actor,id,input,key,op,group,prepared,curren
     steps.push(
         await nativeFinanceBankAutomation(write, actor.companyId).matchGroupDecision([status, status, actor.userId, status, actor.userId, now, id]),
     );
-    return executeCommand(
+    return nativeFinanceCommandCommit(
       write,
       actor,
       key,

@@ -21,7 +21,8 @@ import { groupOwnershipWorkspace } from "@erpx/finance-server/public/finance-gro
 import { intercompanyPairWorkspace } from "@erpx/finance-server/public/finance-intercompany-pairs";
 import { intercompanyPairSource } from "@erpx/finance-server/public/finance-intercompany-pairs";
 import { holdingResources as nativeHoldingResources } from '../../../../../platform/runtime/server/src/public/runtime';
-import { replayCommand as nativeReplayCommand, executeCommand as nativeExecuteCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand as nativeReplayCommand } from '@erpx/workflow-server/public/commands';
+import {nativeFinanceCommandCommit} from '../../../ui/src/adapters/server/native-finance-owner-envelope';
 import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public/http';
 import { type Row, groupReportEditionSchema, groupReportDecisionSchema } from '@erpx/finance-server/domain/finance-group-editions';
 import { createFinanceGroupEditionsApplication, type FinanceGroupEditionsRepository, type FinanceGroupEditionsPorts } from '@erpx/finance-server/application/finance-group-editions';
@@ -141,7 +142,7 @@ function nativePorts(provided?: SqlDatabase, owned = false, inheritedHistory?: (
                 .bind(holdingId, companyId, id)
                 .first<Row>();
         } };
-    return { repository, parseIntercompanyPair: value => intercompanyPairSchema.parse(value), clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeExecuteCommand(database, ...args) }, prepare: async (holding) => {
+    return { repository, parseIntercompanyPair: value => intercompanyPairSchema.parse(value), clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, commands: { replay: (...args) => nativeReplayCommand(database, ...args), commit: (...args) => nativeFinanceCommandCommit(database, ...args) }, prepare: async (holding) => {
             historySql=await groupHistoryPredicate();
             if (!provided)
                 database = (await nativeHoldingResources(holding)).write;

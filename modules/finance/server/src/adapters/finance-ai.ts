@@ -110,7 +110,7 @@ dailyExists:async(actor,day,policy)=>db.prepare("SELECT id FROM finance_ai_propo
 scanSucceeded:async(policy)=>{return (await nativeFinanceOwnerWriteSystem(db, policy.company_id, 'ai_stmt_15', [policy.company_id,policy.version])).run();},
 scanFailed:async(policy,message,nextScan)=>{return (await nativeFinanceOwnerWriteSystem(db, policy.company_id, 'ai_stmt_16', [message,nextScan,policy.company_id,policy.version])).run();}}),draftStatements:async(facts:FinanceAiDraftPlan)=>{const {actor,id,invoiceId,input,key,row,policy,snapshot,provider}=facts;  return [
     policyGuard(db, key, policy), aiSnapshotGuard(db, key, provider),
-    // executeCommand inserts this invoice-update receipt before domain steps.
+    // The native command receipt is inserted before domain steps.
     assertion(db, key, "finance-ai-source", `${financeRevisionSql}=?`, [actor.companyId, snapshot.companyRevision + 1]),
     assertion(db, key, "finance-ai-proposal", "EXISTS(SELECT 1 FROM finance_ai_proposals WHERE id=? AND company_id=? AND state='ready' AND version=?)", [id, actor.companyId, row.version]),
     await nativeFinanceOwnerWriteSystem(db, actor.companyId, 'ai_stmt_17', [key, Date.now(), id]),

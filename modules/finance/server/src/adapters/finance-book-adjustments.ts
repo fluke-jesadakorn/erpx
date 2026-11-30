@@ -8,7 +8,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommandCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { prepareOwnedJournalReversal } from "@erpx/finance-server/public/finance-owned-reversal";
@@ -89,7 +90,7 @@ validateJournal:async(actor,input,id,currency,key)=>{    await prepareJournal(
       },
       key,
     ); },
-prepareCommit:async(facts)=>{const {actor,input,key,op,id,source,createdAt,updatedAt}=facts;return executeCommand(
+prepareCommit:async(facts)=>{const {actor,input,key,op,id,source,createdAt,updatedAt}=facts;return nativeFinanceCommandCommit(
       db,
       actor,
       key,
@@ -121,7 +122,7 @@ preparePosting:async(actor,content,id,currency,key)=>{const journal=await prepar
             "posted",
           )
 ;journals.set(String(journal.result.id),journal);return String(journal.result.id);},
-decisionCommit:async(facts)=>{const {actor,id,input,key,op,status,version,journalId,updatedAt,evidenceId,inputHash,evidenceAt}=facts;const journal=journalId?journals.get(journalId):null; return executeCommand(
+decisionCommit:async(facts)=>{const {actor,id,input,key,op,status,version,journalId,updatedAt,evidenceId,inputHash,evidenceAt}=facts;const journal=journalId?journals.get(journalId):null; return nativeFinanceCommandCommit(
       db,
       actor,
       key,
@@ -156,7 +157,7 @@ prepareReversal:async(actor,journalId,id,input,key)=>{    const reversal = await
       input,
       key,
     );reversals.set(reversal.id,reversal);return reversal.id;},
-reverseCommit:async(facts)=>{const {actor,id,input,key,op,reversalId,updatedAt}=facts;const reversal=reversals.get(reversalId)!;return executeCommand(
+reverseCommit:async(facts)=>{const {actor,id,input,key,op,reversalId,updatedAt}=facts;const reversal=reversals.get(reversalId)!;return nativeFinanceCommandCommit(
       db,
       actor,
       key,
