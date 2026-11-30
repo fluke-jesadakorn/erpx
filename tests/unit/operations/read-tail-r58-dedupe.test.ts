@@ -62,7 +62,8 @@ describe('operations read-tail r58 projection-source head consolidation', () => 
       src('read-tail-r58-sources.ts'), src('staff-facts.ts'), src('executive-task-cohort.ts'),
     ]);
     expect(helper.match(/export const OPERATIONS_PROJECTION_FROM_SOURCE/g)).toHaveLength(1);
-    expect(helper).toContain('`SELECT ${projection} FROM (${source})`');
+    expect(helper).toContain('wrapped = true');
+    expect(helper).toContain('(${source})` : source');
     expect(cohort.match(/OPERATIONS_PROJECTION_FROM_SOURCE\(/g)).toHaveLength(1);
     expect(cohort).toContain("from './read-tail-r58-sources'");
     expect(cohort).not.toContain('SELECT ${projection} FROM (');
@@ -105,7 +106,7 @@ describe('operations read-tail r58 projection-source head consolidation', () => 
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(62);
   });
 });

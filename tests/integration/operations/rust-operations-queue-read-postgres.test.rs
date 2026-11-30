@@ -3,6 +3,9 @@
 #![allow(dead_code)]
 #[path = "../../support/operations/rust-operations-database.rs"]
 mod fixture;
+use erpx_operations_server::public::native_lane_28::{
+    ExceptionCandidateRead, PgExceptionCandidateRead,
+};
 use erpx_operations_server::public::queue_read::*;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -221,6 +224,30 @@ async fn hidden_sources_are_excluded_and_detail_is_a_scoped_not_found() {
         assert_eq!(other.exceptions[0].row.id, "exception-foreign-company");
         assert_eq!(other.policies[0].id, "policy-foreign");
         tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn native_exception_candidates_are_owner_scoped_and_sqlx_executed() {
+    fixture::with_database(1, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        let reader = PgExceptionCandidateRead::new(holding.clone());
+        let rows = reader.candidates("company", "branch", "").await.unwrap();
+        let ids = rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>();
+        assert!(ids.contains(&"exception-open"));
+        assert!(ids.contains(&"exception-closed"));
+        assert!(!ids.iter().any(|id| matches!(
+            *id,
+            "exception-field" | "exception-foreign-branch" | "exception-foreign-company"
+        )));
+        let other = reader.candidates("company", "south", "").await.unwrap();
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].id, "exception-foreign-branch");
+        let foreign = reader.candidates("other", "", "").await.unwrap();
+        assert_eq!(foreign.len(), 1);
+        assert_eq!(foreign[0].id, "exception-foreign-company");
     })
     .await;
 }

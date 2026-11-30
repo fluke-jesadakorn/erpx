@@ -80,8 +80,9 @@ describe('operations read-tail r61 jsonb image head retirement', () => {
     expect(r55).toContain('OPERATIONS_EXISTS_HEAD');
     expect(r56).toContain('OPERATIONS_SELECT_1_FROM');
     expect(r57).toContain('OPERATIONS_OWNER_PROJECTION_ID_HEAD');
-    expect(r58).toContain('`SELECT ${projection} FROM (${source})`');
-    expect(alias).toContain('`SELECT ${alias}.* FROM ${table} ${alias} WHERE ${tail}`');
+    expect(r58).toContain('wrapped = true');
+    expect(alias).toContain('OPERATIONS_PROJECTION_FROM_SOURCE(');
+    expect(alias).not.toContain('SELECT ');
   });
 
   it('retirement:ts-statements lowers the operations SELECT KPI from 63 to 62', async () => {
@@ -94,7 +95,7 @@ describe('operations read-tail r61 jsonb image head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(63);
   });
 });

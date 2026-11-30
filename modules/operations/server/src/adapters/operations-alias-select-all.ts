@@ -1,8 +1,7 @@
 import 'server-only';
-
-/** Canonical alias-qualified SELECT-all head shared by the Operations read tail.
- *  Alias, table and the WHERE/ORDER tail are the only varying bytes; every
- *  rendering is byte-identical to the retired inline literal. Binds and locks
- *  are unchanged. */
+import { OPERATIONS_PROJECTION_FROM_SOURCE } from './read-tail-r58-sources';
+/** Alias-qualified select-all head, rendered from the canonical owner
+ *  projection helper. The retired inline alias-qualified literal is gone;
+ *  every rendering stays byte-identical to the pre-r63 owner statements. */
 export const operationsAliasSelectAll = (alias: string, table: string, tail: string) =>
-  `SELECT ${alias}.* FROM ${table} ${alias} WHERE ${tail}`;
+  OPERATIONS_PROJECTION_FROM_SOURCE(`${alias}.*`, `${table} ${alias}`, `WHERE ${tail}`, false);

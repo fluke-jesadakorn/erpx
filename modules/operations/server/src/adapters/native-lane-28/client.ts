@@ -269,6 +269,85 @@ export async function nativeLane28LevelHistory(
   return payload.data.history as readonly NativeLevelHistoryRow[];
 }
 
+/** Owner exception candidate row. Keys stay snake_case: the retired owner
+ *  application port consumes the row unchanged after its source-visibility
+ *  check. The native owner executes the statement; this bridge carries only
+ *  scope values and rejects any malformed payload without a TS fallback. */
+export type NativeExceptionCandidate = Readonly<{
+  id: string;
+  company_id: string;
+  branch_id: string | null;
+  department_id: string | null;
+  area: string;
+  source_kind: string;
+  source_id: string;
+  source_version: number;
+  source_reference_json: string;
+  policy_id: string;
+  policy_snapshot_json: string;
+  title: string;
+  issue: string;
+  priority: string;
+  status: string;
+  owner_id: string;
+  escalation_owner_id: string | null;
+  resolution: string | null;
+  created_by: string;
+  resolved_by: string | null;
+  reviewed_by: string | null;
+  version: number;
+  created_at: number;
+  updated_at: number;
+  due_at: number;
+}>;
+
+const candidateTextKeys = [
+  'id', 'company_id', 'area', 'source_kind', 'source_id', 'source_reference_json',
+  'policy_id', 'policy_snapshot_json', 'title', 'issue', 'priority', 'status',
+  'owner_id', 'created_by',
+] as const;
+const candidateOptionalTextKeys = [
+  'branch_id', 'department_id', 'escalation_owner_id', 'resolution', 'resolved_by', 'reviewed_by',
+] as const;
+const candidateIntegerKeys = [
+  'source_version', 'version', 'created_at', 'updated_at', 'due_at',
+] as const;
+
+function candidate(value: unknown): NativeExceptionCandidate {
+  if (!record(value)) return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  for (const key of candidateTextKeys) if (typeof value[key] !== 'string') return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  for (const key of candidateOptionalTextKeys) if (value[key] !== null && typeof value[key] !== 'string') return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  for (const key of candidateIntegerKeys) if (!Number.isSafeInteger(value[key])) return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  if (value.company_id !== undefined && typeof value.company_id === 'string' && !identifier(value.company_id))
+    return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  return value as unknown as NativeExceptionCandidate;
+}
+
+/** Read the owner-planned exception candidates on the native route. Only the
+ *  bounded company/branch/department scope crosses the wire; the statement is
+ *  selected and executed by the Rust owner. No TypeScript SQL is emitted. */
+export async function nativeLane28ExceptionCandidates(
+  companyId: string,
+  branchId: string | null,
+  departmentId: string | null,
+  actor?: Lane28WorkContext,
+): Promise<readonly NativeExceptionCandidate[]> {
+  if (!identifier(companyId)) return unavailable('OPERATIONS_LANE28_COMPANY_INVALID', 'Use one bounded Operations company identity.');
+  if (branchId !== null && !identifier(branchId)) return unavailable('OPERATIONS_LANE28_SCOPE_INVALID', 'Use one bounded Operations branch identity.');
+  if (departmentId !== null && !identifier(departmentId)) return unavailable('OPERATIONS_LANE28_SCOPE_INVALID', 'Use one bounded Operations department identity.');
+  const config = configuration();
+  const target = selectHolding(config, actor, companyId);
+  const payload = await call(config, target, 'exception-candidates', {
+    'x-erpx-context-company': companyId,
+    'x-erpx-context-branch': branchId ?? '',
+    'x-erpx-context-department': departmentId ?? '',
+  });
+  if (!record(payload) || !record(payload.data) || !Array.isArray(payload.data.candidates))
+    return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  if (payload.data.candidates.length > 200) return unavailable('OPERATIONS_LANE28_RESPONSE_INVALID');
+  return payload.data.candidates.map(candidate);
+}
+
 /** True when the native lane-28 owner transport is configured. */
 export function nativeLane28Configured(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return environment[ENV] !== undefined;

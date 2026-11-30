@@ -107,7 +107,7 @@ describe('operations read-tail r62 attachment owner-scope native cutover', () =>
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(61);
   });
 });

@@ -1,12 +1,56 @@
 //! Application port and handler. No SQL lives here: the owner reader owns
 //! statement execution and the handler owns validation and response assembly.
 
-use super::domain::{LevelHistoryRow, StaffLevelFacts, validate_company, validate_engagement};
+use super::domain::{
+    LevelHistoryRow, StaffLevelFacts, validate_company, validate_engagement,
+};
+use super::exception_candidates::validate_scope;
+use crate::domain::field_exceptions::Exception;
 use erpx_platform_shared_server::public::BusinessError;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 pub type StaffLevelReadFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type ExceptionCandidateFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+
+/// Owner port for the bounded exception-candidate read. The owner executes the
+/// statement with sqlx; scope values are the only caller input.
+pub trait ExceptionCandidateRead: Send + Sync {
+    fn candidates<'a>(
+        &'a self,
+        company: &'a str,
+        branch: &'a str,
+        department: &'a str,
+    ) -> ExceptionCandidateFuture<'a, Vec<Exception>>;
+}
+
+#[derive(Clone)]
+pub struct ExceptionCandidateHandler {
+    reader: Arc<dyn ExceptionCandidateRead>,
+}
+
+impl ExceptionCandidateHandler {
+    pub fn new(reader: Arc<dyn ExceptionCandidateRead>) -> Self {
+        Self { reader }
+    }
+
+    pub fn candidates<'a>(
+        &'a self,
+        company: &'a str,
+        branch: &'a str,
+        department: &'a str,
+    ) -> ExceptionCandidateFuture<'a, Vec<Exception>> {
+        let reader = self.reader.clone();
+        let company = company.to_owned();
+        let branch = branch.to_owned();
+        let department = department.to_owned();
+        Box::pin(async move {
+            validate_scope(&company, &branch, &department)?;
+            reader.candidates(&company, &branch, &department).await
+        })
+    }
+}
 
 /// Composition injects the owner reader behind this port. The owner executes
 /// the statements and applies the aggregation; the router only transports the

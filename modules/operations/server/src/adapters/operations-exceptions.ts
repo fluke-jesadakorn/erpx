@@ -12,12 +12,19 @@ import { createOperationsExceptionsApplication, type OperationsExceptionsReposit
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { OperationsExceptionsIdentityAccessFacts } from '@erpx/identity-access-server/public/operations-operations-exceptions-facts';
 import { nativeOperationsReadAll, OPERATIONS_RD_OPERATIONS_QUEUE_POLICIES, OPERATIONS_RD_OPERATIONS_EXCEPTION_EVENTS } from './native-operations-read';
-import { operationsAliasSelectAll } from './operations-alias-select-all';
-const scope = "e.company_id=? AND (?::text IS NULL OR e.branch_id=?) AND (?::text IS NULL OR e.department_id=?)";
+import { nativeLane28ExceptionCandidates } from './native-lane-28/client';
 function application() {
     let database!: SqlDatabase;
     const repository: OperationsExceptionsRepository<SqlStatement> = {
-        readOperationsWorkspaceCandidatespoliciespeople(value: (string | null)[]) { return database.prepare(operationsAliasSelectAll('e','operations_exceptions',`${scope} AND e.source_kind<>'field_service_order' ORDER BY e.updated_at DESC LIMIT 200`)).bind(...value).all<Exception>(); },
+        async readOperationsWorkspaceCandidatespoliciespeople(value: (string | null)[]) {
+            // The owner executes the bounded candidate statement with sqlx on
+            // the mounted native lane-28 route. This port only transports the
+            // scope and keeps the Records source-visibility check below.
+            const rows = await nativeLane28ExceptionCandidates(
+                String(value[0]), value[1] ?? null, value[3] ?? null,
+            );
+            return { results: rows as readonly Exception[] as Exception[] };
+        },
         readOperationsWorkspaceCandidatespoliciespeople2(companyId: string) { return nativeOperationsReadAll<Row>(OPERATIONS_RD_OPERATIONS_QUEUE_POLICIES,[companyId],database); },
         readOperationsWorkspaceCandidatespoliciespeople3(...args) { return OperationsExceptionsIdentityAccessFacts(database).readOperationsWorkspaceCandidatespoliciespeople3(...args); },
         readOperationsExceptionDetailEffect(recordId: string) { return nativeOperationsReadAll<Row>(OPERATIONS_RD_OPERATIONS_EXCEPTION_EVENTS,[recordId],database); } };

@@ -75,7 +75,8 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
       src('operations-alias-select-all.ts'), src('routines.ts'),
     ]);
     expect(helper.match(/export const operationsAliasSelectAll/g)).toHaveLength(1);
-    expect(helper).toContain('`SELECT ${alias}.* FROM ${table} ${alias} WHERE ${tail}`');
+    expect(helper).toContain('OPERATIONS_PROJECTION_FROM_SOURCE(');
+    expect(helper).not.toContain('SELECT ');
     expect(routines).not.toContain('operationsAliasSelectAll(');
     expect(routines).not.toContain('SELECT t.* FROM routine_templates t WHERE');
     expect(routines).not.toContain('templateSelect');
@@ -112,7 +113,7 @@ describe('operations read-tail r59 alias-qualified select-all head retirement', 
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(65);
   });
 });

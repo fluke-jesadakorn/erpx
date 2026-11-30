@@ -131,7 +131,7 @@ describe('operations work-package-obligations native cutover', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(58);
   });
 });

@@ -111,7 +111,7 @@ describe('operations read-tail r11 task-detail attachments native cutover', () =
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(60);
   });
 });

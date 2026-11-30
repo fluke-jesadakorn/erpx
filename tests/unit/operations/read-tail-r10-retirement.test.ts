@@ -1,6 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
+import { nativeLane28ExceptionCandidates } from '../../../modules/operations/server/src/adapters/native-lane-28/client';
+import { operationsAliasSelectAll } from '../../../modules/operations/server/src/adapters/operations-alias-select-all';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -48,7 +51,91 @@ describe('operations read-tail r10 receipt-guard retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(41);
+    expect(total).toBe(40);
     expect(total).toBeLessThan(43);
+  });
+});
+
+describe('operations r10 owner-local exception candidate native cut', () => {
+  const ENV = 'ERPX_NATIVE_OPERATIONS_LANE28_CONFIG';
+  const config = JSON.stringify({
+    privateBaseUrl: 'http://127.0.0.1:3999', timeoutMs: 1000,
+    holdings: [{ origin: 'https://acme.jesadakorn.com', host: 'acme.jesadakorn.com', holdingSlug: 'acme', holdingId: 'h1', companyId: 'company' }],
+  });
+  const row = {
+    id: 'ex:1', company_id: 'company', branch_id: 'branch', department_id: 'department',
+    area: 'ops', source_kind: 'staff_task', source_id: 'task:1', source_version: 1,
+    source_reference_json: '{}', policy_id: 'policy:1', policy_snapshot_json: '{}',
+    title: 'Queue', issue: 'Issue', priority: 'normal', status: 'open', owner_id: 'owner',
+    escalation_owner_id: null, resolution: null, created_by: 'owner', resolved_by: null,
+    reviewed_by: null, version: 1, created_at: 1, updated_at: 2, due_at: 3,
+  };
+
+  it('keeps the retired statement only in the sqlx owner and removes the TS prepare', async () => {
+    const [rust, caller, helper] = await Promise.all([
+      read('native_lane_28/exception_candidates.rs'),
+      read('operations-exceptions.ts'),
+      read('operations-alias-select-all.ts'),
+    ]);
+    expect(rust).toContain('pub const EXCEPTION_CANDIDATES_SQL');
+    expect(rust).toContain('sqlx::query(EXCEPTION_CANDIDATES_SQL)');
+    expect(rust).toContain("source_kind<>'field_service_order'");
+    expect(caller).toContain('nativeLane28ExceptionCandidates(');
+    expect(caller).not.toContain('.prepare(');
+    expect(helper).not.toContain('SELECT ');
+  });
+
+  it('renders the retained metric head byte-identically from the shared helper', () => {
+    expect(operationsAliasSelectAll('t', 'routine_templates', 't.company_id=?'))
+      .toBe('SELECT t.* FROM routine_templates t WHERE t.company_id=?');
+    expect(operationsAliasSelectAll('x', 'y', 'z').match(/SELECT /g)).toHaveLength(1);
+  });
+
+  it('sends only bounded scope to the mounted native sqlx route', async () => {
+    const previous = process.env[ENV];
+    process.env[ENV] = config;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ data: { candidates: [row] } }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      }),
+    );
+    try {
+      const rows = await nativeLane28ExceptionCandidates('company', 'branch', 'department');
+      expect(rows).toEqual([row]);
+      const call = fetchMock.mock.calls[0]!;
+      expect(String(call[0])).toContain('/operations/lane28/exception-candidates');
+      const headers = new Headers(call[1]!.headers);
+      expect(headers.get('x-erpx-context-company')).toBe('company');
+      expect(headers.get('x-erpx-context-branch')).toBe('branch');
+      expect(headers.get('x-erpx-context-department')).toBe('department');
+      expect(call[1]!.body).toBeUndefined();
+    } finally {
+      fetchMock.mockRestore();
+      if (previous === undefined) delete process.env[ENV];
+      else process.env[ENV] = previous;
+    }
+  });
+
+  it('fails closed on a malformed payload and without configuration', async () => {
+    const previous = process.env[ENV];
+    process.env[ENV] = config;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ data: { candidates: [{ id: 'bad' }] } }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      }),
+    );
+    try {
+      await expect(nativeLane28ExceptionCandidates('company', null, null))
+        .rejects.toMatchObject({ code: 'OPERATIONS_LANE28_RESPONSE_INVALID' });
+    } finally {
+      fetchMock.mockRestore();
+    }
+    delete process.env[ENV];
+    try {
+      await expect(nativeLane28ExceptionCandidates('company', null, null))
+        .rejects.toMatchObject({ status: 503, code: 'OPERATIONS_LANE28_CONFIGURATION_REQUIRED' });
+    } finally {
+      if (previous !== undefined) process.env[ENV] = previous;
+    }
   });
 });

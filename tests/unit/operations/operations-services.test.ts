@@ -297,6 +297,9 @@ describe('Legacy routine access native read',()=>{
 });
 describe('Operations exceptions native reads',()=>{
   const nativeConfig=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
+  const lane28Config=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',host:'acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
+  const candidate={id:'ex',company_id:'company',branch_id:null,department_id:null,area:'a',source_kind:'staff_task',source_id:'src',source_version:1,source_reference_json:'{}',policy_id:'policy',policy_snapshot_json:'{}',title:'T',issue:'I',priority:'normal',status:'open',owner_id:'owner',escalation_owner_id:null,resolution:null,created_by:'owner',resolved_by:null,reviewed_by:null,version:1,created_at:1,updated_at:1,due_at:2};
+  const candidates=()=>new Response(JSON.stringify({data:{candidates:[candidate]}}),{status:200,headers:{'content-type':'application/json'}});
   const policiesSql='SELECT * FROM operations_queue_policies WHERE company_id=? AND NOT (jsonb_typeof(source_kinds_json::jsonb)=\'array\' AND source_kinds_json::jsonb<>\'[]\'::jsonb AND source_kinds_json::jsonb <@ \'["field_service_order"]\'::jsonb) ORDER BY area,revision DESC';
   const eventsSql='SELECT * FROM operations_exception_events WHERE exception_id=? ORDER BY version';
   const plan=(sql:string,values:unknown[])=>new Response(JSON.stringify({data:{statements:[{sql,values}]}}),{status:200,headers:{'content-type':'application/json'}});
@@ -309,6 +312,7 @@ describe('Operations exceptions native reads',()=>{
    });
    const db={prepare,batch} as unknown as SqlDatabase;
    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=nativeConfig;
+   process.env.ERPX_NATIVE_OPERATIONS_LANE28_CONFIG=lane28Config;
    vi.resetModules();
    vi.doMock('@erpx/platform-runtime-server/public/runtime',()=>({holdingResources:async()=>({write:db})}));
    vi.doMock('@erpx/identity-access-server/public/operations-operations-exceptions-facts',()=>({OperationsExceptionsIdentityAccessFacts:()=>({readOperationsWorkspaceCandidatespoliciespeople3:async()=>({results:[]})})}));
@@ -323,21 +327,42 @@ describe('Operations exceptions native reads',()=>{
    vi.doUnmock('@erpx/records-server/public/source-record-policy');
    vi.resetModules();
    delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+   delete process.env.ERPX_NATIVE_OPERATIONS_LANE28_CONFIG;
   };
-  test('workspace queue policies delegate to the native owner plan without local SQL',async()=>{
+  test('workspace candidates come from the native sqlx owner and policies from the native plan',async()=>{
    harness([{area:'a'}],[]);
-   const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(plan(policiesSql,['company']));
+   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(input:RequestInfo|URL)=>
+     String(input).includes('exception-candidates') ? candidates() : plan(policiesSql,['company']));
    try{
     const {operationsWorkspace}=await import('../../../modules/operations/server/src/adapters/operations-exceptions');
     const result=await operationsWorkspace(actor);
     expect(result.policies).toHaveLength(1);
-    expect(String(fetchMock.mock.calls[0]![0])).toContain('/operations/command-plan');
-    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({kind:'operations_rd_operations_queue_policies',values:['company']});
+    expect(result.exceptions).toHaveLength(1);
+    const kinds=fetchMock.mock.calls.map(call=>String(call[0]));
+    expect(kinds.some(url=>url.includes('/operations/lane28/exception-candidates'))).toBe(true);
+    expect(kinds.some(url=>url.includes('/operations/command-plan'))).toBe(true);
+    expect(fetchMock.mock.calls.some(call=>JSON.parse(String(call[1]?.body??'{}')).kind==='operations_rd_operations_queue_policies')).toBe(true);
+   }finally{fetchMock.mockRestore();restore();}
+  });
+  test('workspace queue policies delegate to the native owner plan without local SQL',async()=>{
+   harness([{area:'a'}],[]);
+   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(input:RequestInfo|URL)=>
+     String(input).includes('exception-candidates') ? candidates() : plan(policiesSql,['company']));
+   try{
+    const {operationsWorkspace}=await import('../../../modules/operations/server/src/adapters/operations-exceptions');
+    const result=await operationsWorkspace(actor);
+    expect(result.policies).toHaveLength(1);
+    expect(result.exceptions).toHaveLength(1);
+    const kinds=fetchMock.mock.calls.map(call=>String(call[0]));
+    expect(kinds.some(url=>url.includes('/operations/lane28/exception-candidates'))).toBe(true);
+    expect(kinds.some(url=>url.includes('/operations/command-plan'))).toBe(true);
+    expect(fetchMock.mock.calls.some(call=>JSON.parse(String(call[1]?.body??'{}')).kind==='operations_rd_operations_queue_policies')).toBe(true);
    }finally{fetchMock.mockRestore();restore();}
   });
   test('exception detail history delegates to the native owner plan without local SQL',async()=>{
    harness([],[{version:1,action:'open'}]);
-   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_input:RequestInfo|URL,init?:RequestInit)=>{
+   const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(input:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(input).includes('exception-candidates'))return candidates();
     const kind=JSON.parse(String(init?.body)).kind;
     return plan(kind==='operations_rd_operations_exception_events'?eventsSql:policiesSql,['ex']);
    });
@@ -345,7 +370,11 @@ describe('Operations exceptions native reads',()=>{
     const {operationsExceptionDetail}=await import('../../../modules/operations/server/src/adapters/operations-exceptions');
     const result=await operationsExceptionDetail(actor,'ex');
     expect(result.history).toHaveLength(1);
-    const kinds=fetchMock.mock.calls.map(call=>JSON.parse(String(call[1]!.body)).kind);
+    const kinds=fetchMock.mock.calls.flatMap(call=>{
+      const body=call[1]?.body;
+      if(typeof body!=='string')return [];
+      try{return [String(JSON.parse(body).kind)];}catch{return [];}
+    });
     expect(kinds).toContain('operations_rd_operations_exception_events');
    }finally{fetchMock.mockRestore();restore();}
   });
@@ -879,7 +908,7 @@ describe('Operations read-tail r41 retirement',()=>{
     walk(root);
     // r42 deduped the social task-origin EXISTS family and r43 deduped the
     // command-receipt version guard; the r41 BEFORE=110 baseline is unchanged.
-    expect(space).toBe(41);
+    expect(space).toBe(40);
     expect(space).toBeLessThan(110);
   });
 });
@@ -919,7 +948,7 @@ describe('Operations read-tail r42 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(41);
+    expect(space).toBe(40);
     expect(space).toBeLessThan(110);
   });
 });
@@ -955,7 +984,7 @@ describe('Operations read-tail r43 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(41);
+    expect(space).toBe(40);
     expect(space).toBeLessThan(109);
   });
 });
@@ -999,7 +1028,7 @@ describe('Operations read-tail r44 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(41);
+    expect(space).toBe(40);
     expect(space).toBeLessThan(108);
   });
 });
@@ -1047,7 +1076,7 @@ describe('Operations read-tail r45 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(41);
+    expect(space).toBe(40);
     expect(space).toBeLessThan(107);
   });
 });
@@ -1063,15 +1092,15 @@ describe('Operations read-tail r46 retirement',()=>{
     expect(operationsAliasSelectAll('t','staff_tasks',metricTail)).toBe("SELECT t.* FROM staff_tasks t WHERE ${visibility.sql} AND ${cohort.sql} AND ${purchase.where}");
     expect(operationsAliasSelectAll('x','y','z').match(/SELECT /g)).toHaveLength(1);
   });
-  test('the family keeps one canonical literal and no local SELECT at its call sites',()=>{
+  test('the exception candidate read is native and the retained metric renderer delegates',()=>{
     const ops=source('operations-exceptions.ts'),metric=source('executive-metric-projections.ts');
-    expect(ops).toContain("operationsAliasSelectAll('e','operations_exceptions',");
+    expect(ops).toContain('nativeLane28ExceptionCandidates(');
+    expect(ops).not.toContain('operationsAliasSelectAll(');
     expect(metric).toContain("operationsAliasSelectAll('t','staff_tasks',");
-    expect(ops.match(/operationsAliasSelectAll\(/g)).toHaveLength(1);
     expect(metric.match(/operationsAliasSelectAll\(/g)).toHaveLength(1);
     expect(ops).not.toContain('SELECT e.* FROM operations_exceptions e WHERE ${scope}');
     expect(metric).not.toContain('SELECT t.* FROM staff_tasks t WHERE ${visibility.sql}');
-    expect(source('operations-alias-select-all.ts').match(/SELECT /g)).toHaveLength(1);
+    expect(source('operations-alias-select-all.ts').match(/SELECT /g) ?? []).toHaveLength(0);
   });
   test('LOCK TABLE and the r29-r45 helpers remain untouched',()=>{
     expect(source('work-package-obligation-sources.ts')).toContain('LOCK TABLE');
@@ -1094,7 +1123,7 @@ describe('Operations read-tail r46 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(41);
+    expect(space).toBe(40);
     expect(space).toBeLessThan(106);
   });
 });
