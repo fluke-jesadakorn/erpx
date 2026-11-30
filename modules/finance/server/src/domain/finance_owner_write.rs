@@ -210,6 +210,7 @@ pub const SUPPORTED_KINDS: &[&str] = &[
     "collab_wh_package_decision",
     "collab_wh_package_insert",
     "collab_year_closing",
+    "collab_year_closing_decision",
     "commerce_allocation_insert",
     "commerce_invoice_adjust",
     "commerce_invoice_insert",

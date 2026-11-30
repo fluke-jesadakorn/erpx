@@ -45,7 +45,7 @@ use erpx_collaboration_server::public::notification_statement::{
     finance_refund_notification_statement, finance_statement_event_decision_statement,
     finance_statement_event_prepared_statement, finance_statement_package_decision_statement,
     finance_statement_package_insert_statement, finance_tax_identity_supersede_statement,
-    finance_year_closing_insert_statement,
+    finance_year_closing_decision_statement, finance_year_closing_insert_statement,
     finance_tax_identity_upsert_statement, hospitality_tax_doc_decide_statement,
     hospitality_tax_doc_record_statement, refund_instruction_export_statement,
     refund_instruction_insert_statement, refund_instruction_resolve_statement,
@@ -314,6 +314,27 @@ async fn collaboration_statements(
                     connection,
                     company,
                     &statement(&values[8..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_year_closing_decision" => {
+            if count != 16 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_year_closing_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[..7], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_statement_event_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[7..], None, None)?,
                 )
                 .await,
             );
