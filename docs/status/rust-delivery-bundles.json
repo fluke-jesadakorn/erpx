@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24281,
+    "revision": 24282,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5h",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T14:37:07.280Z",
-      "heartbeatAt": "2026-11-30T15:37:23.303Z",
-      "expiresAt": "2026-11-30T16:07:23.303Z",
+      "heartbeatAt": "2026-11-30T15:48:52.242Z",
+      "expiresAt": "2026-11-30T16:18:52.242Z",
       "generation": 247,
       "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
     },
@@ -117611,7 +117611,7 @@
         "owner": "records",
         "title": "Records TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -117625,48 +117625,35 @@
         "resources": [
           "owner:records"
         ],
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T15:35:17.561Z",
-          "heartbeatAt": "2026-11-30T15:37:23.303Z",
-          "expiresAt": "2026-11-30T16:07:23.303Z",
-          "generation": 247
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [
           {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
+            "command": "TS strict execution audit modules/records",
             "result": "passed",
-            "sourceSha": "e021c610d",
-            "owner": "records",
-            "before": 57,
-            "after": 55,
-            "note": "Three duplicate employee-request override SELECTs collapsed to the canonical native owner read."
+            "sourceSha": "3caeb4941",
+            "note": "Records audit sites 22->21: the unreachable beta monthly-count reader (db.prepare) is deleted; the live agent consumer keeps the fixed owner head."
           },
           {
-            "command": "cargo check -p erpx-server-records",
+            "command": "bun scripts/testing/test.ts unit tests/unit/records/monthly-count-head-cutover.test.ts",
             "result": "passed",
-            "sourceSha": "e021c610d"
-          },
-          {
-            "command": "vitest record-services/organization/native-read-tail/owner-projections (123)",
-            "result": "passed",
-            "sourceSha": "e021c610d"
+            "sourceSha": "3caeb4941",
+            "tests": 3,
+            "note": "3 passed; the cutover test pins the retired reader and the absence of db.prepare."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Module-first resume: 13 Records server files still hold static TS SQL execution (attachments-service-facts, beta-management-sources, commerce-entrypoint-facts, commerce-owner-sources, department-override-facts, employee-requests-read, employee-requests, legal-attachment-read-sources, native-records-read sql-value, records, source-record-policy, workflow-document-sources, workflow-flow-routing-facts). Cut the safe families onto existing mounted native reads, delete replaced TS, and record exact ports for the rest.",
+        "blocker": "handoff",
+        "nextAction": "Dead-reader retirement landed at 3caeb4941. Remaining Records sites are live: native-records-read.ts:211 is the plan facade returning SQL, files/legal attachment images are compared inside the caller serializable transaction, and employee-request writes need composition ports. Next executable step: lead-owned caller-unit typed-rows port in platform/composition (records image read) plus the Files atomic attachment command, then native-records-read.ts and native_records_read_sql.rs can be deleted.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wY05",
-          "at": "2026-11-23T19:42:35.292Z",
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T16:07:42.114Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Paused at 55; cross-owner cutovers next"
+          "reason": "partial cut; blocked on ports",
+          "nextAction": "Dead-reader retirement landed at 3caeb4941. Remaining Records sites are live: native-records-read.ts:211 is the plan facade returning SQL, files/legal attachment images are compared inside the caller serializable transaction, and employee-request writes need composition ports. Next executable step: lead-owned caller-unit typed-rows port in platform/composition (records image read) plus the Files atomic attachment command, then native-records-read.ts and native_records_read_sql.rs can be deleted."
         },
         "scopeRefinementRequired": false
       },
@@ -127596,80 +127583,41 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T15:28:01.296Z",
-          "heartbeatAt": "2026-11-30T15:37:23.303Z",
-          "expiresAt": "2026-11-30T16:07:23.303Z",
-          "generation": 247
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
         "lastPushedSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
         "checks": [
           {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
+            "command": "cargo test -p erpx-operations-server",
             "result": "passed",
-            "sourceSha": "e13d93d59",
-            "owner": "operations",
-            "before": 196,
-            "after": 195,
-            "note": "work_record_project project-task-exists predicate deduped in record-purchases."
+            "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
+            "note": "Suite totals 110/13/2/3/7/6/6/6/4/3/4/11 passed, including the new native_exception_candidates_are_owner_scoped_and_sqlx_executed real-PostgreSQL test."
           },
           {
-            "command": "cargo check -p erpx-server-operations + services/transport (93)",
+            "command": "bun scripts/testing/test.ts unit <20 modified Operations suites>",
             "result": "passed",
-            "sourceSha": "e13d93d59"
+            "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
+            "tests": 251,
+            "note": "251 passed; the registered engineering case title was restored after the cut."
           },
           {
-            "command": "tsc operations + root",
+            "command": "retirement:ts-statements modules/operations/server/src 41->40",
             "result": "passed",
-            "sourceSha": "e13d93d59"
-          },
-          {
-            "command": "vitest operations.read-tail-r62-native",
-            "result": "passed",
-            "sourceSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
-            "note": "6/6"
-          },
-          {
-            "command": "vitest run tests/unit/operations",
-            "result": "passed-with-preexisting",
-            "sourceSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
-            "note": "296/299; 3 unrelated failures"
-          },
-          {
-            "command": "cargo check -p erpx-server-operations",
-            "result": "passed",
-            "sourceSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
-            "note": "compiles"
-          },
-          {
-            "command": "cargo test -p erpx-server-operations r62_attachment_owner_scope_sql_matches_retired_typescript_literal",
-            "result": "passed",
-            "sourceSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
-            "note": "1 passed"
-          },
-          {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-operations/src/**/*.ts'",
-            "result": "passed",
-            "sourceSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
-            "before": 58,
-            "after": 58,
-            "note": "r62 cut already landed; 61->60 nextAction stale"
+            "sourceSha": "6b4c99f5faae9b1d4476023520e3d6564a1bd4df",
+            "note": "The owner candidate SELECT is gone; the alias head now renders from the canonical owner projection helper."
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Fold the remaining safe owner-local Operations read heads at current module-first source into native Rust reads, record a strictly lower retirement KPI, and report exact composition/cross-owner ports for the rest. Preserve the 58 baseline and all existing WIP.",
+        "nextAction": "Rust native execution: 1 GET route (/api/v1/holdings/{holding_slug}/operations/lane28/exception-candidates) plus PgExceptionCandidateRead sqlx reads merged into the already-mounted lane-28 router, no composition edit. Next bounded Operations families per .scratch/dev/rust-migration/operations-read-tail-r10-report.md; TS SQL execution in this owner remains for the plan-facade families and needs the same owner-local route pattern.",
         "handoff": {
-          "runId": "run-20261127-e",
-          "agentId": "worker-operations",
-          "at": "2026-11-27T01:47:52.026Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "released with work preserved",
-          "nextAction": "r62 attachment owner scope already landed (KPI 58); re-baseline residual owner-local heads into a fresh family"
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T16:07:42.114Z",
+          "previousStatus": "in_progress",
+          "reason": "integrated",
+          "nextAction": "Rust native execution: 1 GET route (/api/v1/holdings/{holding_slug}/operations/lane28/exception-candidates) plus PgExceptionCandidateRead sqlx reads merged into the already-mounted lane-28 router, no composition edit. Next bounded Operations families per .scratch/dev/rust-migration/operations-read-tail-r10-report.md; TS SQL execution in this owner remains for the plan-facade families and needs the same owner-local route pattern."
         },
         "scopeRefinementRequired": false
       },
@@ -209735,7 +209683,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "integrating",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209746,38 +209694,48 @@
         "resources": [
           "owner:procurement"
         ],
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T15:37:22.516Z",
-          "heartbeatAt": "2026-11-30T15:37:23.303Z",
-          "expiresAt": "2026-11-30T16:07:23.303Z",
-          "generation": 247
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [
           {
-            "command": "retirement:ts-statements -- ':(glob)packages/server-procurement/src/**/*.ts'",
-            "result": "failed",
-            "sourceSha": "dc82d535b",
-            "owner": "procurement",
-            "before": 95,
-            "after": 95,
-            "note": "3 RFQ kinds added but call sites were already deduped into shared helpers; literal KPI unchanged. Native migration valid but no retirement delta; reverted pending a bounded helper-removal slice."
+            "command": "retirement:ts-statements modules/procurement/server/src 73->70",
+            "result": "passed",
+            "sourceSha": "a5e657a5c",
+            "note": "read-tail-r45.ts deleted; four reads moved onto the allow-listed owner read registry."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit <14 modified Procurement suites>",
+            "result": "passed",
+            "sourceSha": "a5e657a5c",
+            "tests": 106,
+            "note": "106 passed including the byte-oracle pins."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "a5e657a5c",
+            "tests": 64,
+            "note": "64 passed; the new kinds and their byte-oracle test are registered."
+          },
+          {
+            "command": "TS strict execution audit modules/procurement",
+            "result": "not-native",
+            "sourceSha": "a5e657a5c",
+            "note": "84->80 call sites remain because TypeScript still prepares the planned SQL on its open unit."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Lead decision/next family recorded",
+        "blocker": "handoff",
+        "nextAction": "Not native: the owner plan route returns allow-listed SQL that TypeScript prepares, so 80 Procurement audit sites remain. Next: a data-returning owner read route (execute sqlx in Rust) for these kinds, or move the owning commands into Rust; the supplier-bill detail route/presenter cutover covers 22 residual sites.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-procurement",
-          "at": "2026-11-25T17:24:39.663Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "handoff",
-          "nextAction": "Lead decision/next family recorded"
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T16:07:42.114Z",
+          "previousStatus": "in_progress",
+          "reason": "literal retirement only",
+          "nextAction": "Not native: the owner plan route returns allow-listed SQL that TypeScript prepares, so 80 Procurement audit sites remain. Next: a data-returning owner read route (execute sqlx in Rust) for these kinds, or move the owning commands into Rust; the supplier-bill detail route/presenter cutover covers 22 residual sites."
         },
         "scopeRefinementRequired": false
       },
@@ -228726,8 +228684,8 @@
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T15:27:33.864Z",
-          "heartbeatAt": "2026-11-30T15:37:23.303Z",
-          "expiresAt": "2026-11-30T16:07:23.303Z",
+          "heartbeatAt": "2026-11-30T15:48:52.242Z",
+          "expiresAt": "2026-11-30T16:18:52.242Z",
           "generation": 247
         },
         "baseSha": null,
@@ -262887,17 +262845,17 @@
       "migratedPackets": 1863,
       "statusCounts": {
         "pending": 9,
-        "in_progress": 4,
+        "in_progress": 3,
         "ready_for_integration": 10,
-        "integrating": 2,
+        "integrating": 1,
         "migrated": 1863,
-        "blocked": 612,
+        "blocked": 614,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T15:37:23.315Z",
+    "updatedAt": "2026-11-30T15:48:52.247Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
