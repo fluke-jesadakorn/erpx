@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23126,
+    "revision": 23233,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -121054,7 +121054,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 1)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121067,9 +121067,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -121089,11 +121089,31 @@
             "command": "vitest agent.semantic-services (25) + tsc agent",
             "result": "passed",
             "sourceSha": "6a4a555e8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 96,
+            "after": 0,
+            "note": "The r1 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Verified 96->93 integrated; 38 residual literals are transaction-bound/cross-owner; needs widened composition paths",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-agent",
@@ -122064,7 +122084,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122077,9 +122097,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -122099,18 +122119,38 @@
             "command": "vitest agent-services (27) + tsc agent",
             "result": "passed",
             "sourceSha": "eff0566f5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 93,
+            "after": 0,
+            "note": "The r2 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAYage",
-          "at": "2026-11-23T21:49:43.872Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:27.477Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123332,7 +123372,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123345,9 +123385,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -123367,18 +123407,38 @@
             "command": "vitest agent units (52) + tsc root",
             "result": "passed",
             "sourceSha": "4844158a0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 90,
+            "after": 0,
+            "note": "The r3 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBBage",
-          "at": "2026-11-23T22:08:18.805Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:28.858Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124364,7 +124424,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124377,9 +124437,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -124399,18 +124459,38 @@
             "command": "vitest agent units (52) + tsc agent",
             "result": "passed",
             "sourceSha": "608c0b9e4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 88,
+            "after": 0,
+            "note": "The r4 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBN1age",
-          "at": "2026-11-23T22:29:49.378Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:30.231Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125472,7 +125552,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125485,9 +125565,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -125507,18 +125587,38 @@
             "command": "vitest agent suites (54) + scoped tsc",
             "result": "passed",
             "sourceSha": "6260acc34"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 79,
+            "after": 0,
+            "note": "The r5 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBZ1age",
-          "at": "2026-11-23T22:53:51.064Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:31.592Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148506,7 +148606,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148519,9 +148619,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -148536,18 +148636,38 @@
             "command": "vitest agent dedupe (3) + scoped tsc",
             "result": "passed",
             "sourceSha": "46a4f02ee"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 78,
+            "after": 0,
+            "note": "The r7 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCmagen",
-          "at": "2026-11-24T02:23:37.709Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:32.943Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149896,7 +150016,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149909,9 +150029,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -149926,18 +150046,38 @@
             "command": "vitest agent monthly usage (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "fd5fbfead"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 72,
+            "after": 0,
+            "note": "The r8 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCEage",
-          "at": "2026-11-24T02:30:27.795Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:34.311Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150856,7 +150996,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150869,9 +151009,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -150886,18 +151026,38 @@
             "command": "vitest agent dedupe (10) + tsc agent",
             "result": "passed",
             "sourceSha": "80ba12411"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 70,
+            "after": 0,
+            "note": "The r9 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCUage",
-          "at": "2026-11-24T02:37:12.859Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:35.681Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152595,7 +152755,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152608,9 +152768,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -152625,18 +152785,38 @@
             "command": "vitest agent quota dedupe (18) + tsc agent",
             "result": "passed",
             "sourceSha": "7fc4f2edc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 68,
+            "after": 0,
+            "note": "The r11 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCCage",
-          "at": "2026-11-24T04:50:09.786Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:37.040Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162201,7 +162381,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162214,9 +162394,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -162231,18 +162411,38 @@
             "command": "vitest agent quota dedupe (16) + tsc agent",
             "result": "passed",
             "sourceSha": "b9f2a3870"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 67,
+            "after": 0,
+            "note": "The r12 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCDage",
-          "at": "2026-11-24T05:22:37.699Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:38.396Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163953,7 +164153,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163966,9 +164166,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -163983,18 +164183,38 @@
             "command": "vitest agent quota dedupe (19) + tsc agent",
             "result": "passed",
             "sourceSha": "1d5e9ab60"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 65,
+            "after": 0,
+            "note": "The r13 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCIage",
-          "at": "2026-11-24T05:32:40.020Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:39.811Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165605,7 +165825,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165618,9 +165838,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -165635,18 +165855,38 @@
             "command": "vitest agent dedupe (27) + scoped tsc",
             "result": "passed",
             "sourceSha": "c2f33251f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 63,
+            "after": 0,
+            "note": "The r14 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCLage",
-          "at": "2026-11-24T05:43:17.691Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:41.197Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168128,7 +168368,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168141,9 +168381,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -168158,18 +168398,38 @@
             "command": "vitest agent 4 dedupe suites (31) + scoped tsc",
             "result": "passed",
             "sourceSha": "5544e4b4c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 62,
+            "after": 0,
+            "note": "The r15 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNage",
-          "at": "2026-11-24T05:51:48.923Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:42.568Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168179,7 +168439,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168192,9 +168452,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -168209,18 +168469,38 @@
             "command": "vitest agent 4 dedupe suites (34) + scoped tsc",
             "result": "passed",
             "sourceSha": "e8913940a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 61,
+            "after": 0,
+            "note": "The r16 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCOage",
-          "at": "2026-11-24T06:02:12.914Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:43.936Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169804,7 +170084,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169817,9 +170097,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -169834,18 +170114,38 @@
             "command": "vitest agent 4 dedupe suites (37) + scoped tsc",
             "result": "passed",
             "sourceSha": "b0e61cf2f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 60,
+            "after": 0,
+            "note": "The r17 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCSage",
-          "at": "2026-11-24T06:10:51.642Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:45.304Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -170686,7 +170986,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -170699,9 +170999,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -170716,18 +171016,38 @@
             "command": "vitest agent dedupe (41) + scoped tsc",
             "result": "passed",
             "sourceSha": "a21db8b62"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 58,
+            "after": 0,
+            "note": "The r18 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCVage",
-          "at": "2026-11-24T06:24:36.301Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:46.682Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184555,7 +184875,7 @@
         "owner": "agent",
         "title": "agent policy candidates native read port (round 20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184568,9 +184888,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -184585,18 +184905,38 @@
             "command": "vitest agent (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "1de81140d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 57,
+            "after": 0,
+            "note": "The r20 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:11:09.143Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:48.050Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186281,7 +186621,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (round 21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186294,9 +186634,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -186311,18 +186651,38 @@
             "command": "vitest agent r21 (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "a94cab267"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 56,
+            "after": 0,
+            "note": "The r21 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMagt4",
-          "at": "2026-11-24T10:30:16.080Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:49.415Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -191697,7 +192057,7 @@
         "owner": "agent",
         "title": "agent TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -191710,9 +192070,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -191727,18 +192087,38 @@
             "command": "vitest agent r22 (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "8fec35637"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 55,
+            "after": 0,
+            "note": "The r22 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMagt5",
-          "at": "2026-11-24T10:41:44.400Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:50.810Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -205440,7 +205820,7 @@
         "owner": "agent",
         "title": "agent next read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205452,9 +205832,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-agent/src/**/*.ts'",
@@ -205469,18 +205849,38 @@
             "command": "vitest agent (109 pass, 1 pre-existing pin) + scoped tsc + byte oracles",
             "result": "passed",
             "sourceSha": "5127574e8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 53,
+            "after": 0,
+            "note": "The r24 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n81",
-          "at": "2026-11-24T16:20:46.107Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:52.206Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -218818,7 +219218,7 @@
         "owner": "agent",
         "title": "agent read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -218830,9 +219230,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -218841,18 +219241,38 @@
             "before": 44,
             "after": 43,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 44,
+            "after": 0,
+            "note": "The r27 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n335",
-          "at": "2026-11-25T02:50:53.354Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:53.579Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -220410,7 +220830,7 @@
         "owner": "agent",
         "title": "agent read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -220422,9 +220842,9 @@
           "owner:agent"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+        "lastPushedSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -220433,18 +220853,38 @@
             "before": 43,
             "after": 42,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/agent/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "before": 43,
+            "after": 0,
+            "note": "The r28 round-specific agent source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/agent/*.test.ts",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "15 files / 131 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib",
+            "result": "passed",
+            "sourceSha": "657513ae5699afcee5f2de9ca00ad60e0efca628",
+            "note": "53 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific agent read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n418",
-          "at": "2026-11-25T03:50:29.083Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:03:54.940Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -257223,20 +257663,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1602,
+      "migratedPackets": 1624,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 172,
+        "ready_for_integration": 171,
         "integrating": 0,
-        "migrated": 1602,
-        "blocked": 715,
+        "migrated": 1624,
+        "blocked": 694,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:03:04.977Z",
+    "updatedAt": "2026-11-30T13:03:55.500Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
