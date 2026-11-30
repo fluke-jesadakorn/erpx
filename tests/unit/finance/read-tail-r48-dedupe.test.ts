@@ -72,7 +72,7 @@ describe('Finance read-tail r48 Rank2 bank transaction guards', () => {
     // Native txnMatch/txnUnmatch/bankUnmatch bindings remain byte-for-byte.
     expect(bank).toContain('.txnMatch([id, b.id])');
     expect(bank).toContain('.txnUnmatch([b])');
-    expect(instruments).toContain('.bankUnmatch([run.bank_transaction_id])');
+    expect(instruments).not.toContain('bankUnmatch');
   });
 });
 

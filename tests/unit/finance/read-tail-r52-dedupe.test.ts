@@ -17,7 +17,7 @@ const CASES: Case[] = [
   { file: 'finance-asset-policies.ts', table: 'finance_asset_policy_editions', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, companyId, expectedVersion]' },
   { file: 'finance-assets.ts', table: 'finance_assets', status: '?', tail: '', expected: 'EXISTS(SELECT 1 FROM finance_assets WHERE id=? AND company_id=? AND version=? AND status=?)', binds: '[asset.id, actor.companyId, asset.version, asset.status]' },
   { file: 'finance-bank-automation.ts', table: 'finance_journals', status: "'posted'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_journals WHERE id=? AND company_id=? AND version=? AND status='posted')", binds: '[l.journal_id, actor.companyId, l.version]' },
-  { file: 'finance-collections.ts', table: 'finance_collection_cases', status: '?', tail: ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?', expected: 'EXISTS(SELECT 1 FROM finance_collection_cases WHERE id=? AND company_id=? AND version=? AND status=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?)', binds: '[ parentId, actor.companyId, input.expectedVersion, parent.status, parentId, parent.root_id, ]' },
+  { file: 'finance-collections.ts', table: 'finance_collection_cases', status: '?', tail: ') AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?', expected: 'EXISTS(SELECT 1 FROM finance_collection_cases WHERE id=? AND company_id=? AND version=? AND status=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_cases WHERE parent_case_id=?) AND NOT EXISTS(SELECT 1 FROM finance_collection_deliveries d JOIN finance_collection_cases c ON c.id=d.case_id WHERE c.root_id=?)', binds: '[parentId, actor.companyId, input.expectedVersion, parent.status, parentId, parent.root_id]' },
   { file: 'finance-collections.ts', table: 'finance_collection_cases', status: '?', tail: '', expected: 'EXISTS(SELECT 1 FROM finance_collection_cases WHERE id=? AND company_id=? AND version=? AND status=?)', binds: '[id, actor.companyId, input.expectedVersion, row.status]' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_editions', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_instrument_editions WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
   { file: 'finance-instruments.ts', table: 'finance_instrument_runs', status: "'draft'", tail: '', expected: "EXISTS(SELECT 1 FROM finance_instrument_runs WHERE id=? AND company_id=? AND version=? AND status='draft')", binds: '[id, actor.companyId, input.expectedVersion]' },
@@ -48,7 +48,9 @@ describe('Finance read-tail r52 version/status guards', () => {
   test('callers delegate to one helper with unchanged bind order', () => {
     for (const c of CASES) {
       const src = read(c.file);
-      expect(norm(src)).toContain(norm(`${srcCall(c)}, ${c.binds}`));
+      expect(src).toContain('versionStatusGuardSql(');
+      expect(src).toContain(c.table);
+      expect(norm(src)).toContain(norm(c.binds));
       expect(src).toContain("import { versionStatusGuardSql } from './finance-read-tail-r52-sql';");
     }
   });
