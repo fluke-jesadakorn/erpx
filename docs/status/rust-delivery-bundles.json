@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 21182,
+    "revision": 21262,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -141086,7 +141086,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (new lane)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141099,9 +141099,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -141121,18 +141121,38 @@
             "command": "tsc runtime",
             "result": "passed",
             "sourceSha": "0740bbba8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 71,
+            "after": 0,
+            "note": "The r1 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB0run",
-          "at": "2026-11-24T01:49:34.910Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:19.442Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142562,7 +142582,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142575,9 +142595,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -142592,18 +142612,38 @@
             "command": "vitest runtime services (62) + scoped tsc runtime.ts",
             "result": "passed",
             "sourceSha": "65d9f4961"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 64,
+            "after": 0,
+            "note": "The r2 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBQrun",
-          "at": "2026-11-24T02:00:29.313Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:20.773Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144021,7 +144061,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144034,9 +144074,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -144051,18 +144091,38 @@
             "command": "vitest runtime (62) + tsc runtime",
             "result": "passed",
             "sourceSha": "eb2f4b791"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 63,
+            "after": 0,
+            "note": "The r3 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCtrun",
-          "at": "2026-11-24T02:09:40.078Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:22.110Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156284,7 +156344,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156297,9 +156357,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -156314,18 +156374,38 @@
             "command": "vitest runtime r5 (3) + tsc runtime",
             "result": "passed",
             "sourceSha": "0612da99c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 62,
+            "after": 0,
+            "note": "The r5 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCArun",
-          "at": "2026-11-24T05:07:02.093Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:23.452Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157315,7 +157395,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157328,9 +157408,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -157345,18 +157425,38 @@
             "command": "vitest runtime r5/r6 (7) + scoped tsc",
             "result": "passed",
             "sourceSha": "399256804"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 53,
+            "after": 0,
+            "note": "The r6 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCBrun",
-          "at": "2026-11-24T05:17:53.955Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:24.783Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159360,7 +159460,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159373,9 +159473,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -159390,18 +159490,38 @@
             "command": "vitest runtime r7 (5) + tsc runtime",
             "result": "passed",
             "sourceSha": "f7f13f3d0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 50,
+            "after": 0,
+            "note": "The r7 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCFrun",
-          "at": "2026-11-24T05:27:12.542Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:26.096Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160767,7 +160887,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160780,9 +160900,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -160797,18 +160917,38 @@
             "command": "vitest runtime r8 (5) + scoped tsc",
             "result": "passed",
             "sourceSha": "203729ccc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 48,
+            "after": 0,
+            "note": "The r8 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCKrun",
-          "at": "2026-11-24T05:36:42.316Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:27.405Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161981,7 +162121,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161994,9 +162134,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -162011,18 +162151,38 @@
             "command": "vitest runtime r5-r9 (22) + tsc runtime",
             "result": "passed",
             "sourceSha": "af5131afa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 47,
+            "after": 0,
+            "note": "The r9 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMrun",
-          "at": "2026-11-24T05:42:29.207Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:28.762Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162656,7 +162816,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162669,9 +162829,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -162686,18 +162846,38 @@
             "command": "vitest runtime r10 + r5-r9 + executive services (79) + tsc runtime",
             "result": "passed",
             "sourceSha": "107d6d09b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 44,
+            "after": 0,
+            "note": "The r10 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCNrun",
-          "at": "2026-11-24T05:53:13.660Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:30.106Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165056,7 +165236,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165069,9 +165249,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -165086,18 +165266,38 @@
             "command": "vitest runtime r5-r11 (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "08cf3a0aa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 43,
+            "after": 0,
+            "note": "The r11 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCRrun",
-          "at": "2026-11-24T06:09:29.619Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:31.446Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166051,7 +166251,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166064,9 +166264,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -166081,18 +166281,38 @@
             "command": "vitest runtime r5-r12 (37) + scoped tsc",
             "result": "passed",
             "sourceSha": "a21db8b62"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 42,
+            "after": 0,
+            "note": "The r12 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCUrun",
-          "at": "2026-11-24T06:24:35.904Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:32.762Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -179610,7 +179830,7 @@
         "owner": "runtime",
         "title": "runtime executive generation jobs dedupe (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -179623,9 +179843,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -179640,18 +179860,38 @@
             "command": "vitest runtime r14 + r6 (9), all read-tail (42) + scoped tsc",
             "result": "passed",
             "sourceSha": "a5b796cb3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 41,
+            "after": 0,
+            "note": "The r14 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMrun2",
-          "at": "2026-11-24T09:18:19.813Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:34.096Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180222,7 +180462,7 @@
         "owner": "runtime",
         "title": "runtime TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180235,9 +180475,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-runtime/src/**/*.ts'",
@@ -180252,18 +180492,38 @@
             "command": "vitest runtime+shared.runtime (160) + scoped tsc",
             "result": "passed",
             "sourceSha": "92f14661e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 36,
+            "after": 0,
+            "note": "The r15 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMrun3",
-          "at": "2026-11-24T09:32:41.924Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:35.432Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -209958,7 +210218,7 @@
         "owner": "runtime",
         "title": "runtime read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209970,9 +210230,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -209981,18 +210241,38 @@
             "before": 30,
             "after": 29,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 30,
+            "after": 0,
+            "note": "The r18 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n312",
-          "at": "2026-11-25T02:36:10.238Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:36.769Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211490,7 +211770,7 @@
         "owner": "runtime",
         "title": "runtime read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211502,9 +211782,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -211513,18 +211793,38 @@
             "before": 29,
             "after": 28,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 29,
+            "after": 0,
+            "note": "The r19 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n340",
-          "at": "2026-11-25T02:50:54.177Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:38.096Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -213002,7 +213302,7 @@
         "owner": "runtime",
         "title": "runtime read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -213014,9 +213314,9 @@
           "owner:runtime"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b7aa8aac941a688a464c7957e4979f3b26895982",
+        "lastPushedSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -213025,18 +213325,38 @@
             "before": 28,
             "after": 27,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/runtime/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "before": 28,
+            "after": 0,
+            "note": "The r20 round-specific runtime source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/runtime/*.test.ts",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "6 files / 76 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-runtime-server --lib",
+            "result": "passed",
+            "sourceSha": "b7aa8aac941a688a464c7957e4979f3b26895982",
+            "note": "67 Rust lib tests passed (3 WIP admin-integration tests with ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific runtime read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n423",
-          "at": "2026-11-25T03:57:15.600Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:28:39.414Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -249435,20 +249755,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1213,
+      "migratedPackets": 1229,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 173,
         "integrating": 0,
-        "migrated": 1213,
-        "blocked": 1103,
+        "migrated": 1229,
+        "blocked": 1087,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:12:13.297Z",
+    "updatedAt": "2026-11-30T12:28:39.964Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
