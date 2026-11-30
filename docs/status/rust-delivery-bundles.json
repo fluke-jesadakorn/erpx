@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24278,
+    "revision": 24281,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5h",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T14:37:07.280Z",
-      "heartbeatAt": "2026-11-30T15:28:01.992Z",
-      "expiresAt": "2026-11-30T15:58:01.992Z",
+      "heartbeatAt": "2026-11-30T15:37:23.303Z",
+      "expiresAt": "2026-11-30T16:07:23.303Z",
       "generation": 247,
       "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
     },
@@ -110713,8 +110713,8 @@
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T15:28:01.633Z",
-          "heartbeatAt": "2026-11-30T15:28:01.992Z",
-          "expiresAt": "2026-11-30T15:58:01.992Z",
+          "heartbeatAt": "2026-11-30T15:37:23.303Z",
+          "expiresAt": "2026-11-30T16:07:23.303Z",
           "generation": 247
         },
         "baseSha": "89cf1fc2547a1bad396f281fe620266bf9914034",
@@ -117830,8 +117830,8 @@
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T15:35:17.561Z",
-          "heartbeatAt": "2026-11-30T15:35:17.561Z",
-          "expiresAt": "2026-11-30T16:05:17.561Z",
+          "heartbeatAt": "2026-11-30T15:37:23.303Z",
+          "expiresAt": "2026-11-30T16:07:23.303Z",
           "generation": 247
         },
         "baseSha": null,
@@ -127801,8 +127801,8 @@
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T15:28:01.296Z",
-          "heartbeatAt": "2026-11-30T15:28:01.992Z",
-          "expiresAt": "2026-11-30T15:58:01.992Z",
+          "heartbeatAt": "2026-11-30T15:37:23.303Z",
+          "expiresAt": "2026-11-30T16:07:23.303Z",
           "generation": 247
         },
         "baseSha": null,
@@ -169833,7 +169833,7 @@
         "owner": "sales",
         "title": "sales TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "integrating",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169845,13 +169845,20 @@
         "resources": [
           "owner:sales"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T15:37:21.786Z",
+          "heartbeatAt": "2026-11-30T15:37:23.303Z",
+          "expiresAt": "2026-11-30T16:07:23.303Z",
+          "generation": 247
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "No duplicate groups; new AST test needs catalogue registration; no further safe cut",
         "handoff": {
           "runId": "run-20261125-g",
@@ -209922,7 +209929,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "integrating",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209933,7 +209940,14 @@
         "resources": [
           "owner:procurement"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T15:37:22.516Z",
+          "heartbeatAt": "2026-11-30T15:37:23.303Z",
+          "expiresAt": "2026-11-30T16:07:23.303Z",
+          "generation": 247
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -209949,7 +209963,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "nextAction": "Lead decision/next family recorded",
         "handoff": {
           "runId": "run-20261125-g",
@@ -228906,8 +228920,8 @@
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T15:27:33.864Z",
-          "heartbeatAt": "2026-11-30T15:28:01.992Z",
-          "expiresAt": "2026-11-30T15:58:01.992Z",
+          "heartbeatAt": "2026-11-30T15:37:23.303Z",
+          "expiresAt": "2026-11-30T16:07:23.303Z",
           "generation": 247
         },
         "baseSha": null,
@@ -263068,8 +263082,8 @@
       "statusCounts": {
         "pending": 9,
         "in_progress": 4,
-        "ready_for_integration": 12,
-        "integrating": 0,
+        "ready_for_integration": 10,
+        "integrating": 2,
         "migrated": 1863,
         "blocked": 612,
         "deferred": 7,
@@ -263077,7 +263091,7 @@
       }
     },
     "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T15:35:17.573Z",
+    "updatedAt": "2026-11-30T15:37:23.315Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
