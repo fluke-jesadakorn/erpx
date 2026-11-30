@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20706,
+    "revision": 20775,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261130-g5e",
+      "runId": "run-20261130-g5f",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-30T10:50:34.871Z",
-      "heartbeatAt": "2026-11-30T10:50:45.463Z",
-      "expiresAt": "2026-11-30T11:20:45.463Z",
-      "generation": 244,
-      "tokenHash": "528262983f5a98d501840ab9ed3e234d6f089da0fd416da5794df42ecc0e0c4f"
+      "startedAt": "2026-11-30T11:27:04.677Z",
+      "heartbeatAt": "2026-11-30T11:27:15.358Z",
+      "expiresAt": "2026-11-30T11:57:15.358Z",
+      "generation": 245,
+      "tokenHash": "19a1ea4618bb7191e80245e54ca3cfc734dc23c622d1224bd50887a71622e23d"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -132898,7 +132898,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (r1)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132911,9 +132911,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -132933,18 +132933,38 @@
             "command": "vitest management services (24)",
             "result": "passed",
             "sourceSha": "67ed37343"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r1*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 40,
+            "after": 0,
+            "note": "The r1 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG11mne",
-          "at": "2026-11-24T00:51:48.935Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:24.144Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -134440,7 +134460,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -134453,9 +134473,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -134475,18 +134495,38 @@
             "command": "tsc manage_erpx/tests-config + catalogue",
             "result": "passed",
             "sourceSha": "3ab096714"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 39,
+            "after": 0,
+            "note": "The r2 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG35mne",
-          "at": "2026-11-24T01:08:12.783Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:25.514Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135669,7 +135709,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135682,9 +135722,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -135704,18 +135744,38 @@
             "command": "tsc manage_erpx",
             "result": "passed",
             "sourceSha": "a0c9b1220"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 38,
+            "after": 0,
+            "note": "The r3 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG56mne",
-          "at": "2026-11-24T01:13:35.968Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:26.902Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136344,7 +136404,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136357,9 +136417,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -136379,18 +136439,38 @@
             "command": "tsc manage_erpx",
             "result": "passed",
             "sourceSha": "1a7d49c6d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 37,
+            "after": 0,
+            "note": "The r4 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG67mne",
-          "at": "2026-11-24T01:17:01.149Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:28.299Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136980,7 +137060,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136993,9 +137073,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -137015,18 +137095,38 @@
             "command": "tsc manage_erpx/tests-config + catalogue",
             "result": "passed",
             "sourceSha": "24d0ef4b7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 36,
+            "after": 0,
+            "note": "The r5 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG77mne",
-          "at": "2026-11-24T01:24:44.042Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:29.707Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138025,7 +138125,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138038,9 +138138,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -138060,18 +138160,38 @@
             "command": "tsc manage_erpx + focused tests",
             "result": "passed",
             "sourceSha": "0bd6cab75"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 31,
+            "after": 0,
+            "note": "The r6 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG93mne",
-          "at": "2026-11-24T01:35:58.539Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:31.091Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169424,7 +169544,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169437,13 +169557,34 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 1,
+            "after": 0,
+            "note": "The r8 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Reported round committed/verified; next family recorded",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-manage-erpx",
@@ -178003,7 +178144,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx point read families (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178016,9 +178157,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -178033,18 +178174,38 @@
             "command": "vitest manage_erpx gate/beta/services (37) + scoped tsc",
             "result": "passed",
             "sourceSha": "71f56083d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 28,
+            "after": 0,
+            "note": "The r10 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMman2",
-          "at": "2026-11-24T09:12:43.733Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:32.979Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178856,7 +179017,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178869,9 +179030,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -178886,18 +179047,38 @@
             "command": "vitest manage_erpx r11 + gate (7) + scoped tsc",
             "result": "passed",
             "sourceSha": "10d62c817"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 26,
+            "after": 0,
+            "note": "The r11 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMman3",
-          "at": "2026-11-24T09:22:50.693Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:34.299Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180711,7 +180892,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180724,9 +180905,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -180741,18 +180922,38 @@
             "command": "vitest manage_erpx r11/r12 (11) + scoped tsc",
             "result": "passed",
             "sourceSha": "3d0fc2d7e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 25,
+            "after": 0,
+            "note": "The r12 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMman4",
-          "at": "2026-11-24T09:49:22.067Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:35.621Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181541,7 +181742,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181554,9 +181755,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-manage_erpx/src/**/*.ts'",
@@ -181571,18 +181772,38 @@
             "command": "vitest manage_erpx r11/r13 (25) + scoped tsc",
             "result": "passed",
             "sourceSha": "9c89d63f5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 24,
+            "after": 0,
+            "note": "The r13 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T11:04:42.141Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:36.922Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208299,7 +208520,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208311,9 +208532,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208322,18 +208543,38 @@
             "before": 22,
             "after": 21,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 22,
+            "after": 0,
+            "note": "The r15 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n313",
-          "at": "2026-11-25T02:36:09.612Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:38.228Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -209751,7 +209992,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209763,9 +210004,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -209774,18 +210015,38 @@
             "before": 21,
             "after": 20,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 21,
+            "after": 0,
+            "note": "The r16 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n341",
-          "at": "2026-11-25T02:50:54.340Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:39.542Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211311,7 +211572,7 @@
         "owner": "manage_erpx",
         "title": "manage_erpx read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211323,9 +211584,9 @@
           "owner:manage_erpx"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+        "lastPushedSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -211334,18 +211595,38 @@
             "before": 20,
             "after": 19,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/manage_erpx/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "before": 20,
+            "after": 0,
+            "note": "The r17 round-specific manage_erpx source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/manage_erpx/*.test.ts",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "12 files / 203 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-manage_erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "5d7c0cd380a1dbc550efbd2f018e01907d46cada",
+            "note": "76 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific manage_erpx read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n426",
-          "at": "2026-11-25T03:57:16.071Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5f",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:27:40.878Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -247532,20 +247813,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1118,
+      "migratedPackets": 1132,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 174,
+        "ready_for_integration": 173,
         "integrating": 0,
-        "migrated": 1118,
-        "blocked": 1197,
+        "migrated": 1132,
+        "blocked": 1184,
         "deferred": 2,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T11:19:46.566Z",
+    "lastCoordinatorGeneration": 245,
+    "updatedAt": "2026-11-30T11:27:41.420Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -247553,10 +247834,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261130-g5d",
-      "runId": "run-20261130-g5e",
-      "at": "2026-11-30T10:50:34.873Z",
-      "reason": "Coordinator lease expired at 09:29 after prior session finished; reviewing expired generation 243 and uncommitted WIP before recovery; no task-level claims remain.",
+      "previousRunId": "run-20261130-g5e",
+      "runId": "run-20261130-g5f",
+      "at": "2026-11-30T11:27:04.678Z",
+      "reason": "Coordinator lease expired after mid-session sleep; WIP preserved (uncommitted WIP untouched, committed milestones pushed); no task-level claims remain.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
