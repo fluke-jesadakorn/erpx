@@ -8,7 +8,8 @@
 //! admitted owner statement and commits the receipt/audit/outbox ledger in
 //! that same unit. No TypeScript writer or SQL mirror remains on this path.
 use erpx_procurement_server::public::native_command::{
-    PgNativeCommandRepository, admit, execute_native_command,
+    NativeLedgerCommand, PgNativeCommandRepository, admit, execute_native_command,
+    execute_native_ledger_command,
 };
 use erpx_procurement_server::public::native_command_http::{
     NativeCommand, NativeCommandHttpBackend, NativeCommandHttpFuture, NativeCommandHttpRequest,
@@ -126,6 +127,86 @@ async fn ledger(
     Ok(())
 }
 
+/// Write the caller's workflow-compatible receipt/audit/outbox ledger for one
+/// admitted family. The stored fingerprint comes from the caller envelope so
+/// the retained TypeScript replay verifies an identical request.
+async fn ledger_envelope(
+    connection: &mut PgConnection,
+    caller: &Caller,
+    command: &NativeLedgerCommand,
+    key: &str,
+    now: i64,
+    rows: u64,
+) -> Result<(), Error> {
+    let operation = command.envelope.operation.as_str();
+    let record_id = command.envelope.record_id.as_str();
+    let result_json = serde_json::to_string(&command.envelope.result)
+        .map_err(|_| BusinessError::invalid("PROCUREMENT_NATIVE_COMMAND_REQUEST_INVALID", "Use one bounded native command."))?;
+    let authority_json = serde_json::to_string(&command.envelope.authority)
+        .map_err(|_| BusinessError::invalid("PROCUREMENT_NATIVE_COMMAND_REQUEST_INVALID", "Use one bounded native command."))?;
+    let version = command
+        .envelope
+        .result
+        .get("version")
+        .and_then(serde_json::Value::as_i64)
+        .filter(|value| *value >= 1)
+        .unwrap_or(1);
+    let stored = sqlx::query_scalar::<_, String>(
+        "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id RETURNING request_hash",
+    )
+    .bind(key)
+    .bind(operation)
+    .bind(&caller.user_id)
+    .bind(&command.envelope.request_hash)
+    .bind(record_id)
+    .bind(&result_json)
+    .bind(now)
+    .bind(&authority_json)
+    .fetch_one(&mut *connection)
+    .await?;
+    if stored != command.envelope.request_hash {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        )
+        .into());
+    }
+    let record_type = operation.split('.').take(2).collect::<Vec<_>>().join("_");
+    sqlx::query(
+        "INSERT INTO audit_events(id,command_id,actor_id,assignment_id,action,record_type,record_id,record_version,purpose,created_at,authority_json) \
+         VALUES($1,$2,$3,$4,$9,$5,$6,$7,$9,$8,(SELECT authority_json FROM command_receipts WHERE command_id=$2)) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("procurement-native-audit-{key}"))
+    .bind(key)
+    .bind(&caller.user_id)
+    .bind(&caller.assignment_id)
+    .bind(&record_type)
+    .bind(operation)
+    .bind(record_id)
+    .bind(version)
+    .bind(now)
+    .bind(operation)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO outbox_events(id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,payload_json,created_at) \
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(format!("procurement-native-outbox-{key}"))
+    .bind(key)
+    .bind(operation)
+    .bind(&record_type)
+    .bind(record_id)
+    .bind(version)
+    .bind(serde_json::json!({"rows": rows}).to_string())
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
+
 /// Composition-owned backend: `holding` owns owner rows, `clock` supplies the
 /// committed timestamp.
 pub struct ProcurementNativeBackend<C> {
@@ -169,6 +250,20 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for ProcurementN
                 self.clock.now().get()
             };
             admit(&command)?;
+            // A workflow-compatible envelope carries replay identity, so the
+            // whole typed family and its receipt/audit/outbox ledger run in
+            // one serializable owner unit under the caller's key.
+            let ledger_command = if request.command.operation.is_some()
+                || request.command.record_id.is_some()
+                || request.command.request_hash.is_some()
+                || request.command.result.is_some()
+                || request.command.authority.is_some()
+                || !request.command.statements.is_empty()
+            {
+                Some(request.command.to_ledger_command()?)
+            } else {
+                None
+            };
             let company_label = caller.company_id.clone();
             let kind_label = kind.clone();
             let pool = self
@@ -184,15 +279,42 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for ProcurementN
                     let write_key = write_key.clone();
                     let caller = caller.clone();
                     let kind = kind.clone();
+                    let ledger_command = ledger_command.clone();
                     Box::pin(async move {
                         let mut repository = PgNativeCommandRepository::new(connection);
-                        let outcome =
-                            execute_native_command(&write_command, &write_key, &mut repository)
+                        let rows = match &ledger_command {
+                            Some(ledger) => {
+                                let outcome = execute_native_ledger_command(
+                                    ledger,
+                                    &write_key,
+                                    &mut repository,
+                                )
                                 .await
                                 .map_err(PgTransactionError::Business)?;
-                        drop(repository);
-                        ledger(connection, &caller, &kind, &write_key, now, outcome.rows).await?;
-                        Ok(outcome.rows)
+                                drop(repository);
+                                ledger_envelope(
+                                    connection, &caller, ledger, &write_key, now, outcome.rows,
+                                )
+                                .await?;
+                                outcome.rows
+                            }
+                            None => {
+                                let outcome = execute_native_command(
+                                    &write_command,
+                                    &write_key,
+                                    &mut repository,
+                                )
+                                .await
+                                .map_err(PgTransactionError::Business)?;
+                                drop(repository);
+                                ledger(
+                                    connection, &caller, &kind, &write_key, now, outcome.rows,
+                                )
+                                .await?;
+                                outcome.rows
+                            }
+                        };
+                        Ok(rows)
                     })
                 })
                 .await
