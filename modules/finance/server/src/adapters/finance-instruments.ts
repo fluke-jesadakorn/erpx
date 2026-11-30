@@ -17,6 +17,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { financeTransaction, financeOwnedTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
 import { requireFinanceMoneyScale } from "@erpx/finance-server/public/finance-money-policy";
@@ -74,19 +75,7 @@ pendingRuns:async(id)=>db
         )
         .bind(id)
         .first(),
-prepareEditionCommit:async(facts)=>{const {actor,input,key,op,id,e,now}=facts;return executeCommand(
-      db,
-      actor,
-      key,
-      op,
-      input,
-      id,
-      1,
-      { id, status: "draft", version: 1, principal: e.calculation.principal },
-      [
-          await nativeFinanceInstruments(db, actor.companyId).editionInsert([id, actor.companyId, e.parent?.root_id ?? id, e.parent?.id ?? null, input.kind, input.number, input.name, input.chartId, Number(e.parent?.edition ?? 0) + 1, JSON.stringify(input), JSON.stringify(e.calculation), e.hash, actor.userId, input.reason, now, now,]),
-      ],
-    );},
+prepareEditionCommit:async(facts)=>{const {actor,input,key,op,id,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, input, id, 1, { id, status: "draft", version: 1, principal: e.calculation.principal }, 'collab_instrument_edition_insert', [id, actor.companyId, e.parent?.root_id ?? id, e.parent?.id ?? null, input.kind, input.number, input.name, input.chartId, Number(e.parent?.edition ?? 0) + 1, JSON.stringify(input), JSON.stringify(e.calculation), e.hash, actor.userId, input.reason, now, now]);},
 decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,status,parentUpdatedAt,updatedAt}=facts;const journal=journalId?journals.get(journalId):null;      const steps: SqlStatement[] = [];
     if (e?.parent)
       steps.push(
@@ -123,19 +112,7 @@ decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,stat
       },
       steps,
     );},
-prepareRunCommit:async(facts)=>{const {actor,id,input,key,op,runId,e,now}=facts;return executeCommand(
-      db,
-      actor,
-      key,
-      op,
-      { id, input },
-      runId,
-      1,
-      { id: runId, status: "draft", version: 1, result: e.result },
-      [
-          await nativeFinanceInstruments(db, actor.companyId).runInsert([runId, actor.companyId, id, input.kind, e.ordinal, JSON.stringify(input), JSON.stringify(e.result), e.hash, input.bankTransactionId, actor.userId, input.reason, now, now,]),
-      ],
-    );},
+prepareRunCommit:async(facts)=>{const {actor,id,input,key,op,runId,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, { id, input }, runId, 1, { id: runId, status: "draft", version: 1, result: e.result }, 'collab_instrument_run_insert', [runId, actor.companyId, id, input.kind, e.ordinal, JSON.stringify(input), JSON.stringify(e.result), e.hash, input.bankTransactionId, actor.userId, input.reason, now, now]);},
 run:async(actor,id)=>db
     .prepare(
       tableByIdSql('finance_instrument_runs'),

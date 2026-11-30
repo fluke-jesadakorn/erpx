@@ -19,6 +19,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -56,9 +57,7 @@ async function replay<Result=Record<string,unknown>>(
       )
     : null;
 }
-function nativeBankAutomation(provided?:SqlDatabase,owned=false){let write:SqlDatabase;const transaction=async<T>(run:()=>Promise<T>,message:string):Promise<T>=>{if(owned)return run();if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED',message);return financeTransaction(write,async tx=>{const prior=write;write=tx;try{return await run()}finally{write=prior}})};return createBankAutomation({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,ready:async actor=>{write=provided??(await holdingResources(actor.holdingId)).write},now:Date.now,id:()=>crypto.randomUUID(),hash:sha256,tool:actor=>requireFinanceTool(write,actor.companyId,'bank_automation'),replay:<Result>(actor:WorkContext,key:string,op:string,input:unknown)=>replay<Result>(write,actor,key,op,input),reviewReplay:(actor,key,op,id,input)=>replayCommand(write,actor,key,op,id,input),mappedTransaction:run=>transaction(run,'Mapped imports require PostgreSQL.'),reviewTransaction:run=>transaction(run,'Bank match approval requires PostgreSQL.'),importStatement:(actor,input,key)=>importBankStatement(actor,input,key,write),mappingCommit:async(facts)=>{const {actor,key,op,input,id}=facts;return executeCommand(write, actor, key, op, input, id, 1, { id }, [
-      await nativeFinanceBankAutomation(write, actor.companyId).csvMappingInsert([id, actor.companyId, input.name, JSON.stringify(input), actor.userId, Date.now(),]),
-  ]);},
+function nativeBankAutomation(provided?:SqlDatabase,owned=false){let write:SqlDatabase;const transaction=async<T>(run:()=>Promise<T>,message:string):Promise<T>=>{if(owned)return run();if(!isTransactionalSqlDatabase(write))throw new ApiError(503,'TRANSACTION_REQUIRED',message);return financeTransaction(write,async tx=>{const prior=write;write=tx;try{return await run()}finally{write=prior}})};return createBankAutomation({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,ready:async actor=>{write=provided??(await holdingResources(actor.holdingId)).write},now:Date.now,id:()=>crypto.randomUUID(),hash:sha256,tool:actor=>requireFinanceTool(write,actor.companyId,'bank_automation'),replay:<Result>(actor:WorkContext,key:string,op:string,input:unknown)=>replay<Result>(write,actor,key,op,input),reviewReplay:(actor,key,op,id,input)=>replayCommand(write,actor,key,op,id,input),mappedTransaction:run=>transaction(run,'Mapped imports require PostgreSQL.'),reviewTransaction:run=>transaction(run,'Bank match approval requires PostgreSQL.'),importStatement:(actor,input,key)=>importBankStatement(actor,input,key,write),mappingCommit:async(facts)=>{const {actor,key,op,input,id}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id }, 'collab_bank_csv_mapping_insert', [id, actor.companyId, input.name, JSON.stringify(input), actor.userId, Date.now()]);},
 mapping:async(actor,mappingId)=>write
       .prepare(
         columnByIdSql('columns_json', 'finance_bank_csv_mappings'),
@@ -72,19 +71,7 @@ account:async(actor,accountId)=>write
         .bind(accountId, actor.companyId)
         .first<{ currency: string }>(),
 importedFile:async(actor,accountId,fileHash)=>nativeFinanceReadFirst<{statement_number:string}>(FINANCE_RD_BANK_IMPORTED_FILE,[actor.companyId,accountId,fileHash],write),
-importCommit:async(facts)=>{const {actor,key,op,input,statement,fileHash}=facts;return executeCommand(
-      write,
-      actor,
-      key,
-      op,
-      input,
-      String(statement.id),
-      1,
-      { ...statement, fileHash },
-      [
-          await nativeFinanceBankAutomation(write, actor.companyId).importFileInsert([crypto.randomUUID(), actor.companyId, input.bankAccountId, input.mappingId, fileHash, statement.id, Date.now(),]),
-      ],
-    );},
+importCommit:async(facts)=>{const {actor,key,op,input,statement,fileHash}=facts;return nativeFinanceCommit(write, actor, key, op, input, String(statement.id), 1, { ...statement, fileHash }, 'collab_bank_import_file_insert', [crypto.randomUUID(), actor.companyId, input.bankAccountId, input.mappingId, fileHash, statement.id, Date.now()]);},
 bank:async(actor,id)=>write
       .prepare(
         BANK_TRANSACTION_BY_ID_SQL,

@@ -8,6 +8,7 @@ import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import {decimalToMinor} from '@erpx/finance-server/public/money-primitives';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -34,18 +35,19 @@ createEntityCommit:async(facts)=>{const {actor,input,key,id,now}=facts;return ex
     assertion(write, key, "group-entity-unique", "NOT EXISTS(SELECT 1 FROM finance_group_entities WHERE holding_id=? AND company_id=?)", [actor.holdingId, input.companyId]),
     await nativeFinanceIntercompany(write, actor.companyId).groupEntity([id, actor.holdingId, input.companyId, input.reportingName, input.functionalCurrency, actor.userId, now, now]),
   ], { companyId: input.companyId, branchId: null, departmentId: null });},
-createCommit:async(facts)=>{const {actor,input,key,id,now,result,amount}=facts;return executeCommand(write, actor, key, "finance.intercompany.create", input, id, 1, result, [
-    await nativeFinanceIntercompany(write, actor.companyId).transaction([id, actor.holdingId, actor.companyId, input.targetCompanyId, input.reference, input.currency, amount, input.sourceJournalId ?? null, input.targetJournalId ?? null, actor.userId, now]),
-    await nativeFinanceIntercompany(write, actor.companyId).event([`intercompany-event-${key}`, id, actor.holdingId, "created", null, "unmatched", actor.userId, 1, "Intercompany item prepared for independent matching.", JSON.stringify({ sourceJournalId: input.sourceJournalId ?? null, targetJournalId: input.targetJournalId ?? null }), now]),
+createCommit:async(facts)=>{const {actor,input,key,id,now,result,amount}=facts;return nativeFinanceCommit(write, actor, key, "finance.intercompany.create", input, id, 1, result, 'collab_finance_intercompany_create', [
+    id, actor.holdingId, actor.companyId, input.targetCompanyId, input.reference, input.currency, amount, input.sourceJournalId ?? null, input.targetJournalId ?? null, actor.userId, now,
+    `intercompany-event-${key}`, id, actor.holdingId, "created", null, "unmatched", actor.userId, 1, "Intercompany item prepared for independent matching.", JSON.stringify({ sourceJournalId: input.sourceJournalId ?? null, targetJournalId: input.targetJournalId ?? null }), now,
   ]);},
 previousActor:async(id)=>write.prepare("SELECT actor_id FROM finance_intercompany_events WHERE transaction_id=? AND action IN ('created','matched','settled') ORDER BY version DESC LIMIT 1").bind(id).first<{ actor_id: string }>(),
-decisionCommit:async(facts)=>{const {actor,id,input,key,rule,row,version,now,result}=facts;  const steps: SqlStatement[] = [
+decisionCommit:async(facts)=>{const {actor,id,input,key,rule,row,version,now,result}=facts;
+  return nativeFinanceCommit(write, actor, key, rule.operation, input, id, version, result, 'collab_finance_intercompany_decide', [
+    rule.to, id, actor.holdingId,
+    `intercompany-event-${key}`, id, actor.holdingId, rule.event, row.status, rule.to, actor.userId, version, input.reason, JSON.stringify({ previousVersion: input.expectedVersion }), now,
+  ], [
     assertion(write, key, "intercompany-version", "EXISTS(SELECT 1 FROM finance_intercompany_transactions WHERE id=? AND holding_id=? AND status=? AND version=?)", [id, actor.holdingId, rule.from, input.expectedVersion]),
     assertion(write, key, "intercompany-independent", "NOT EXISTS(SELECT 1 FROM finance_intercompany_events WHERE transaction_id=? AND version=(SELECT MAX(version) FROM finance_intercompany_events WHERE transaction_id=?) AND actor_id=?)", [id, id, actor.userId]),
-    await nativeFinanceIntercompany(write, actor.companyId).status([rule.to, id, actor.holdingId]),
-    await nativeFinanceIntercompany(write, actor.companyId).event([`intercompany-event-${key}`, id, actor.holdingId, rule.event, row.status, rule.to, actor.userId, version, input.reason, JSON.stringify({ previousVersion: input.expectedVersion }), now]),
-  ];
-  return executeCommand(write, actor, key, rule.operation, input, id, version, result, steps);},
+  ]);},
 detail:async(actor,id)=>write.prepare(groupSourceSql(INTERCOMPANY_BY_ID_SQL,[groupRecordHistorySql("intercompany","finance_intercompany_transactions",historySql)])).bind(id,actor.holdingId).first<IntercompanyRow>()})}
 export const intercompanyWorkspace=(actor:WorkContext,provided?:SqlDatabase)=>provided?nativeIntercompany(provided).intercompanyWorkspace(actor):withFinancePurchasedRead(actor,db=>nativeIntercompany(db).intercompanyWorkspace(actor),"finance.advanced");
 export const createGroupEntity=(actor:WorkContext,input:z.infer<typeof groupEntitySchema>,key:string)=>withFinancePurchasedCommand(actor,{key,operation:"finance.group-entity.create",purpose:"new-work",capability:"finance.advanced",companyPurchases:()=>Promise.resolve(groupCompanyPurchases([input.companyId]))},tx=>nativeIntercompany(tx).createGroupEntity(actor,input,key));

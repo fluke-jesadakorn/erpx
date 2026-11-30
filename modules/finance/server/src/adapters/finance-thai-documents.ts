@@ -18,6 +18,7 @@ import { type ThaiDocumentSnapshot } from "@erpx/finance-ui/lib/finance-thai-doc
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -84,10 +85,9 @@ function documentService(provided?: SqlDatabase) {
         }, commitDocumentChange: async (facts) => {
             const { actor, commandId, input, id, payer, payee, documentId, source, now } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, commandId, "finance.thai-document.change.prepare", input, id, 1, { id, status: "draft", version: 1 }, [
+            return nativeFinanceCommit(write, actor, commandId, "finance.thai-document.change.prepare", input, id, 1, { id, status: "draft", version: 1 }, 'collab_thai_doc_change_insert', [id, actor.companyId, documentId, payer.id, payee.id, input.issueDate, input.reason, taxSourceDigest(source), JSON.stringify(source), actor.userId, now, now], [
                 ...taxIdentityGuards(write, actor, commandId, [payer, payee]),
                 assertion(write, commandId, "current-document", THAI_DOC_ACTIVE_GUARD_SQL, [documentId]),
-                await nativeFinanceThaiDocuments(write, actor.companyId).changeInsert([id, actor.companyId, documentId, payer.id, payee.id, input.issueDate, input.reason, taxSourceDigest(source), JSON.stringify(source), actor.userId, now, now]),
             ]);
         }, pendingChange: async (facts) => { const { id, actor } = facts; const write = await db(actor); return write.prepare(tableByIdSql('finance_thai_document_changes')).bind(id, actor.companyId).first<Record<string, string | number | null>>(); }, originalForDecision: async (facts) => { const { change, actor } = facts; const write = await db(actor); return write.prepare(ISSUED_THAI_DOCUMENT_BY_ID_SQL).bind(change.document_id, actor.companyId).first<IssuedDocument>(); }, financialSourceForDecision: async (facts) => {
             const { original, actor } = facts;

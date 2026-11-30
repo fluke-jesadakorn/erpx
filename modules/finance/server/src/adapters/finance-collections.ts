@@ -12,6 +12,7 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { samePerson } from "@erpx/identity-access-ui/lib/iam";
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
@@ -37,16 +38,7 @@ existingStage:async(actor,row,ageStage)=>write
       )
       .bind(actor.companyId, row.id, row.version, ageStage)
       .first(),
-prepareCommit:async(facts)=>{const {actor,key,op,input,id,row,ageStage,message,hash}=facts;return executeCommand(
-    write,
-    actor,
-    key,
-    op,
-    input,
-    id,
-    1,
-    { id, status: "draft", version: 1, message, stage: ageStage },
-    [
+prepareCommit:async(facts)=>{const {actor,key,op,input,id,row,ageStage,message,hash}=facts;return nativeFinanceCommit(write, actor, key, op, input, id, 1, { id, status: "draft", version: 1, message, stage: ageStage }, 'collab_finance_collection_prepare', [id, actor.companyId, row.id, row.version, input.asOf, ageStage, row.outstanding_minor, row.currency, message, hash, actor.userId, Date.now(), id], [
       assertion(
         write,
         key,
@@ -67,9 +59,7 @@ prepareCommit:async(facts)=>{const {actor,key,op,input,id,row,ageStage,message,h
           row.party_version,
         ],
       ),
-      await nativeFinanceCollections(write, actor.companyId).prepare([id, actor.companyId, row.id, row.version, input.asOf, ageStage, row.outstanding_minor, row.currency, message, hash, actor.userId, Date.now(), id]),
-    ],
-  );},
+    ]);},
 parent:async(actor,parentId)=>write
     .prepare(collectionCaseByIdSql)
     .bind(parentId, actor.companyId)

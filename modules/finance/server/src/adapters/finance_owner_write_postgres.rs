@@ -12,9 +12,14 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
-    finance_company_tool_set_statement, finance_intercompany_claim_statement,
-    finance_intercompany_claims_clear_statement, finance_intercompany_pair_create_statement,
-    finance_intercompany_pair_decide_statement, finance_tax_identity_decide_statement,
+    bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
+    finance_collection_prepare_statement, finance_company_tool_set_statement,
+    finance_group_entity_statement, finance_intercompany_claim_statement,
+    finance_intercompany_claims_clear_statement, finance_intercompany_event_statement,
+    finance_intercompany_pair_create_statement, finance_intercompany_pair_decide_statement,
+    finance_intercompany_status_statement, finance_intercompany_transaction_statement,
+    finance_tax_identity_decide_statement, instrument_edition_insert_statement,
+    instrument_run_insert_statement, thai_doc_change_insert_statement,
     finance_tax_identity_supersede_statement, finance_tax_identity_upsert_statement,
     hospitality_tax_doc_decide_statement, hospitality_tax_doc_record_statement,
     calc_run_approve_statement, calc_run_insert_statement, statutory_package_approve_statement,
@@ -193,6 +198,76 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_instrument_edition_insert" => built.push(
+            instrument_edition_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_instrument_run_insert" => built.push(
+            instrument_run_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_finance_group_entity" => built.push(
+            finance_group_entity_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_finance_intercompany_create" => {
+            if count != 22 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_intercompany_transaction_statement(
+                    connection,
+                    company,
+                    &statement(&values[..11], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_intercompany_event_statement(
+                    connection,
+                    company,
+                    &statement(&values[11..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_finance_intercompany_decide" => {
+            if count != 14 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_intercompany_status_statement(
+                    connection,
+                    company,
+                    &statement(&values[..3], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_intercompany_event_statement(
+                    connection,
+                    company,
+                    &statement(&values[3..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_bank_csv_mapping_insert" => built.push(
+            bank_csv_mapping_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_bank_import_file_insert" => built.push(
+            bank_import_file_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_thai_doc_change_insert" => built.push(
+            thai_doc_change_insert_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_finance_collection_prepare" => built.push(
+            finance_collection_prepare_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
         "collab_intercompany_pair_create" => {
             if count != 24 {
                 return Err(unavailable());
