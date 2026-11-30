@@ -12,8 +12,10 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
-    asset_disposal_insert_statement, asset_event_insert_statement, asset_insert_statement,
-    asset_retire_statement, asset_update_statement,
+    asset_activate_statement, asset_depreciation_insert_statement,
+    asset_depreciation_update_statement, asset_disposal_decision_statement,
+    asset_disposal_insert_statement, asset_disposal_retire_statement, asset_event_insert_statement,
+    asset_insert_statement, asset_retire_statement, asset_update_statement,
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
     billing_correction_insert_statement, billing_correction_reject_statement,
     books_account_mapping_statement, books_dimension_definition_statement,
@@ -687,6 +689,69 @@ async fn collaboration_statements(
                     &statement(&values[4..], None, None)?,
                 )
                 .await,
+            );
+        }
+        "collab_asset_activate" => {
+            if count != 14 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_activate_statement(connection, company, &statement(&values[..5], None, None)?)
+                    .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[5..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_asset_depreciate" => {
+            if count != 25 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_depreciation_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..12], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                asset_depreciation_update_statement(
+                    connection,
+                    company,
+                    &statement(&values[12..16], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[16..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_asset_disposal_decide" => {
+            if count != 17 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_disposal_retire_statement(
+                    connection,
+                    company,
+                    &statement(&values[..2], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                asset_disposal_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[2..8], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[8..], None, None)?)
+                    .await,
             );
         }
         "collab_asset_create" => {
