@@ -12,7 +12,8 @@ use crate::domain::finance_owner_write::{OwnerWriteEnvelope, unavailable, valida
 use erpx_collaboration_server::public::notification_statement::{
     NotificationStatement, NotificationStatementInput,
     finance_accounting_profile_create_statement, finance_accounting_profile_decide_statement,
-    asset_disposal_insert_statement, asset_event_insert_statement, asset_retire_statement,
+    asset_disposal_insert_statement, asset_event_insert_statement, asset_insert_statement,
+    asset_retire_statement, asset_update_statement,
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
     finance_collection_prepare_statement, finance_company_tool_set_statement,
     finance_group_entity_statement, finance_intercompany_claim_statement,
@@ -24,8 +25,9 @@ use erpx_collaboration_server::public::notification_statement::{
     finance_refund_notification_statement, finance_tax_identity_supersede_statement,
     finance_tax_identity_upsert_statement, hospitality_tax_doc_decide_statement,
     hospitality_tax_doc_record_statement, refund_instruction_export_statement,
-    refund_instruction_resolve_statement, refund_obligation_approve_statement,
-    refund_obligation_bump2_statement,
+    refund_instruction_insert_statement, refund_instruction_resolve_statement,
+    refund_obligation_approve_statement, refund_obligation_bump2_statement,
+    refund_obligation_bump_statement,
     calc_run_approve_statement, calc_run_insert_statement, statutory_package_approve_statement,
     statutory_package_export_statement, statutory_package_file_statement,
     statutory_package_insert_statement, statutory_package_supersede_statement,
@@ -200,6 +202,53 @@ async fn collaboration_statements(
                     connection,
                     company,
                     &statement(&values[2..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_asset_create" => {
+            if count != 24 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_insert_statement(connection, company, &statement(&values[..15], None, None)?)
+                    .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[15..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_asset_edit" => {
+            if count != 22 {
+                return Err(unavailable());
+            }
+            built.push(
+                asset_update_statement(connection, company, &statement(&values[..13], None, None)?)
+                    .await,
+            );
+            built.push(
+                asset_event_insert_statement(connection, company, &statement(&values[13..], None, None)?)
+                    .await,
+            );
+        }
+        "collab_refund_prepare" => {
+            if count != 14 {
+                return Err(unavailable());
+            }
+            built.push(
+                refund_instruction_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..12], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                refund_obligation_bump_statement(
+                    connection,
+                    company,
+                    &statement(&values[12..], None, None)?,
                 )
                 .await,
             );

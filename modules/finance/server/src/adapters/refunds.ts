@@ -74,13 +74,9 @@ function refundService(provided?:SqlDatabase,presentation?:{historyOnly:boolean;
             const { actor, key, commandInput, instructionId, id, input, amount, row, now } = facts;
             const write = await db(actor);
             const serviceCash=await cashScope?.capture(id,input.cashAccountId);
-            const snapshot = { statement: stagedMoney! };
-            return executeCommand(write, actor, key, 'finance.refund.prepare', commandInput, instructionId, 1, { id: instructionId, obligationId: id, status: 'prepared', version: 1 }, [
+            return nativeFinanceCommit(write, actor, key, 'finance.refund.prepare', commandInput, instructionId, 1, { id: instructionId, obligationId: id, status: 'prepared', version: 1 }, 'collab_refund_prepare', [instructionId, id, actor.companyId, amount, input.plannedDate, input.bankAccount, input.cashAccountId, input.fxGainAccountId ?? null, input.fxLossAccountId ?? null, actor.userId, now, now, now, id], [
                 assertion(write, key, 'available', "EXISTS(SELECT 1 FROM finance_refund_obligations o WHERE o.id=? AND o.company_id=? AND o.status='approved' AND o.version=? AND o.outstanding_minor-COALESCE((SELECT SUM(i.amount_minor) FROM finance_refund_instructions i WHERE i.obligation_id=o.id AND i.status IN ('prepared','exported','unknown')),0)>=?)", [id, actor.companyId, input.expectedVersion, amount]),
                 refundCashAccountGuard(write, actor, key, { cashAccountId: input.cashAccountId, chartId: row.chart_id, balanceAccountId: row.balance_account_id, billingCorrectionId: row.billing_correction_id ?? null,serviceCash:serviceCash??undefined }),
-                await nativeFinanceRefunds(write, actor.companyId).instructionInsert([instructionId, id, actor.companyId, amount, input.plannedDate, input.bankAccount, input.cashAccountId, input.fxGainAccountId ?? null, input.fxLossAccountId ?? null, actor.userId, now, now]),
-                snapshot.statement,
-                await nativeFinanceRefunds(write, actor.companyId).obligationBump([now, id]),
             ]);
         }, commitExportRefundInstructions: async (facts) => {
             const { actor, key, input, content, sha256, rows, now } = facts;

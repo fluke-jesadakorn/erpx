@@ -81,19 +81,11 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         prepareDecision: async (actor, id, key, asset, disposal) => { const write = await database(actor); decisionSteps = [...assetGuards(write, actor, key, asset), write.prepare("SELECT id FROM finance_asset_disposals WHERE id=? FOR UPDATE").bind(id), assertion(write, key, "disposal-version", idCompanyStatusVersionGuard("finance_asset_disposals", "draft"), [id, actor.companyId, disposal.version])]; },
         commitCreate: async ({ actor, input, key, id, amount, now, result }) => {
             const write = await database(actor);
-            const money = moneyPlans.get("cost")!;
-            return executeCommand(write, actor, key, "finance.asset.create", input, id, 1, result, [
-                await nativeFinanceAssets(write, actor.companyId).assetInsert([id, actor.companyId, input.assetNumber, input.name, input.accountId, input.depreciationAccountId ?? null, input.depreciationExpenseAccountId ?? null, input.currency, amount.cost, amount.residual, input.usefulLifeMonths, input.inServiceDate, actor.userId, now, now]),
-                money.statement, await event(write, actor, key, id, 1, "created", input, now),
-            ]);
+            return nativeFinanceCommit(write, actor, key, "finance.asset.create", input, id, 1, result, 'collab_asset_create', [id, actor.companyId, input.assetNumber, input.name, input.accountId, input.depreciationAccountId ?? null, input.depreciationExpenseAccountId ?? null, input.currency, amount.cost, amount.residual, input.usefulLifeMonths, input.inServiceDate, actor.userId, now, now, `asset-event-${key}`, id, actor.companyId, "created", 1, key, JSON.stringify(input), actor.userId, now]);
         },
         commitEdit: async ({ actor, input, key, id, asset, amount, next, now, result }) => {
             const write = await database(actor);
-            const money = moneyPlans.get("cost")!;
-            return executeCommand(write, actor, key, "finance.asset.edit", input, id, next, result, [...assetGuards(write, actor, key, asset),
-                await nativeFinanceAssets(write, actor.companyId).assetUpdate([input.assetNumber, input.name, input.accountId, input.depreciationAccountId ?? null, input.depreciationExpenseAccountId ?? null, input.currency, amount.cost, amount.residual, input.usefulLifeMonths, input.inServiceDate, next, now, id]),
-                money.statement, await event(write, actor, key, id, next, "edited", input, now),
-            ]);
+            return nativeFinanceCommit(write, actor, key, "finance.asset.edit", input, id, next, result, 'collab_asset_edit', [input.assetNumber, input.name, input.accountId, input.depreciationAccountId ?? null, input.depreciationExpenseAccountId ?? null, input.currency, amount.cost, amount.residual, input.usefulLifeMonths, input.inServiceDate, next, now, id, `asset-event-${key}`, id, actor.companyId, "edited", next, key, JSON.stringify(input), actor.userId, now], assetGuards(write, actor, key, asset));
         },
         commitCancel: async ({ actor, input, key, id, asset, now, result }) => {
             const write = await database(actor);
