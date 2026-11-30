@@ -29,25 +29,39 @@ describe('Task reads keep source visibility checks',()=>{
  test('private conversation task visibility is checked even after a repository returned a row',async()=>{const read=vi.fn(async()=>{throw Error('private source denied');});await expect(tasks(task({source_post_id:'private-post'}),{readablePost:read}).getTask(actor,'task')).rejects.toThrow('private source denied');expect(read).toHaveBeenCalledWith(actor,'private-post');});
 });
 describe('Workflow projection source native read',()=>{
- test('task projection source delegates to the native owner plan and keeps no local SQL',async()=>{
-  const prepare=vi.fn(()=>({bind:vi.fn()}));
-  const batch=vi.fn(async()=>[{results:[{state:'ready',version:3,company_id:'company',branch_id:null,department_id:null}],success:true,meta:{changes:0,duration:0}}]);
-  const db={prepare,batch} as unknown as SqlDatabase;
-  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
-  const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({data:{statements:[{sql:'SELECT state,version FROM staff_tasks WHERE id=?',values:['task']}]}}),{status:200,headers:{'content-type':'application/json'}}));
-  try{
-   const {taskProjectionSource}=await import('@erpx/operations-server/adapters/workflow-projection-source');
-   await expect(taskProjectionSource(db,'task')).resolves.toMatchObject({state:'ready',version:3});
-   const call=fetchMock.mock.calls[0]!;
-   expect(String(call[0])).toContain('/operations/command-plan');
-   expect(JSON.parse(String(call[1]!.body))).toMatchObject({kind:'operations_rd_task_projection_source',values:['task']});
-   expect(prepare).toHaveBeenCalledWith('SELECT state,version FROM staff_tasks WHERE id=?');
-   expect(String((prepare.mock.calls[0] as unknown as [string])[0])).not.toContain('department_id');
-  }finally{
-   fetchMock.mockRestore();
-   delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
-  }
- });
+  test('task projection source is executed by the native owner and keeps no local SQL',async()=>{
+   process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
+   const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({data:{state:'ready',version:3,companyId:'company',branchId:null,departmentId:null}}),{status:200,headers:{'content-type':'application/json'}}));
+   try{
+    const {taskProjectionSource}=await import('@erpx/operations-server/adapters/workflow-projection-source');
+    await expect(taskProjectionSource('h1','task')).resolves.toMatchObject({state:'ready',version:3,company_id:'company',branch_id:null,department_id:null});
+    const call=fetchMock.mock.calls[0]!;
+    expect(String(call[0])).toContain('/operations/task-projection-source');
+    expect(JSON.parse(String(call[1]!.body))).toEqual({id:'task'});
+    expect(String(call[1]!.body)).not.toContain('SELECT');
+   }finally{
+    fetchMock.mockRestore();
+    delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+   }
+  });
+  test('a missing native owner row stays null and an unavailable owner fails closed',async()=>{
+   process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company'}]});
+   const missing=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({data:null}),{status:200,headers:{'content-type':'application/json'}}));
+   try{
+    const {taskProjectionSource}=await import('@erpx/operations-server/adapters/workflow-projection-source');
+    await expect(taskProjectionSource('h1','task')).resolves.toBeNull();
+   }finally{
+    missing.mockRestore();
+   }
+   const failed=vi.spyOn(globalThis,'fetch').mockRejectedValue(new Error('offline'));
+   try{
+    const {taskProjectionSource}=await import('@erpx/operations-server/adapters/workflow-projection-source');
+    await expect(taskProjectionSource('h1','task')).rejects.toMatchObject({status:503,code:'OPERATIONS_TASK_PROJECTION_SOURCE_UNAVAILABLE'});
+   }finally{
+    failed.mockRestore();
+    delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+   }
+  });
 });
 describe('App upload task state native read',()=>{
  test('app upload task state delegates to the native owner plan and keeps no local SQL',async()=>{

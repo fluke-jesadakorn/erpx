@@ -188,6 +188,10 @@ fn candidate_router(
 /// Build the native read router with one owner reader per Holding pool. Each
 /// `(Lane28Target, DatabasePool)` pair is keyed by `(host, holding_slug)` so a
 /// request can only reach the Postgres pool registered for that exact target.
+///
+/// The already-mounted router also serves the owner-local task projection
+/// source read. Composition needs no change: it mounts `router_for_holdings`
+/// and this merge adds the bounded sqlx route inside the owner crate.
 pub fn router_for_holdings(
     targets: Vec<(Lane28Target, DatabasePool)>,
 ) -> Result<Router, BusinessError> {
@@ -218,8 +222,31 @@ pub fn router_for_holdings(
             get(staff_level_history),
         )
         .with_state(Arc::new(Lane28State { targets: configured }));
-    let candidates = candidate_router_for_holdings(targets)?;
-    Ok(base.merge(candidates))
+    let candidates = candidate_router_for_holdings(targets.clone())?;
+    let projection = projection_router_for_holdings(&targets)?;
+    Ok(base.merge(candidates).merge(projection))
+}
+
+/// The owner-local task projection source router over the same registered
+/// Holding pools. The route executes the owner statement and returns typed
+/// rows; no SQL crosses the boundary.
+fn projection_router_for_holdings(
+    targets: &[(Lane28Target, DatabasePool)],
+) -> Result<Router, BusinessError> {
+    crate::adapters::native_task_projection_source::router_for_holdings(
+        targets
+            .iter()
+            .map(|(target, pool)| {
+                (
+                    crate::adapters::native_task_projection_source::TaskProjectionSourceTarget {
+                        host: target.host.clone(),
+                        holding_slug: target.holding_slug.clone(),
+                    },
+                    pool.clone(),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Reader-injected variant used by unit tests and by composition when a shared

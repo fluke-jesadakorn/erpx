@@ -18,20 +18,6 @@ pub struct NativeReadStatement {
     pub scope: &'static str,
 }
 
-/// Native successor of the TypeScript `workflow-projection-source` read. The
-/// owner plans this literal; the caller executes it on its open unit with the
-/// same `[id]` bind. The typed native port `workflow_projection_source` is
-/// mounted on the caller's connection and carries the same owner columns.
-pub const RD_TASK_PROJECTION_SOURCE: &str = "operations_rd_task_projection_source";
-const SQL_TASK_PROJECTION_SOURCE: &str =
-    "SELECT state,version,company_id,branch_id,department_id FROM staff_tasks WHERE id=?";
-const READ_TASK_PROJECTION_SOURCE: NativeReadStatement = NativeReadStatement {
-    kind: RD_TASK_PROJECTION_SOURCE,
-    sql: SQL_TASK_PROJECTION_SOURCE,
-    bind_count: 1,
-    scope: "holding",
-};
-
 /// Native successor of the TypeScript `app-upload-task-source` read. The owner
 /// plans this literal; the caller executes it on its open unit with the same
 /// `[id, company_id]` bind.
@@ -369,7 +355,6 @@ const READ_WORK_OPERATIONS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeRead
 };
 
 const READS: &[NativeReadStatement] = &[
-    READ_TASK_PROJECTION_SOURCE,
     READ_APP_UPLOAD_TASK_STATE,
     READ_FLOW_DEFINITIONS_DELEGATION,
     READ_BETA_MANAGEMENT_TASK_COMPANY,
@@ -413,27 +398,26 @@ mod tests {
 
     #[test]
     fn read_plan_is_holding_scoped_and_ledger_free() {
-        let read = read_statement(RD_TASK_PROJECTION_SOURCE).expect("read kind");
+        let read = read_statement(RD_APP_UPLOAD_TASK_STATE).expect("read kind");
         let upper = read.sql.to_ascii_uppercase();
         assert!(upper.starts_with("SELECT"), "{}", read.kind);
         assert!(!upper.contains("INSERT"));
         assert!(!upper.contains("UPDATE"));
         assert!(!upper.contains("DELETE"));
-        assert_eq!(read.bind_count, 1);
-        assert_eq!(read.sql.matches('?').count(), 1);
+        assert_eq!(read.bind_count, 2);
+        assert_eq!(read.sql.matches('?').count(), 2);
         assert_eq!(read.scope, "holding");
-        assert!(is_read(RD_TASK_PROJECTION_SOURCE));
+        assert!(is_read(RD_APP_UPLOAD_TASK_STATE));
         assert!(!is_read("operations_stmt_1"));
         assert!(read_statement("not_a_native_read").is_none());
     }
 
     #[test]
-    fn read_sql_matches_retired_typescript_literal() {
-        let read = read_statement(RD_TASK_PROJECTION_SOURCE).expect("read kind");
-        assert_eq!(
-            read.sql,
-            "SELECT state,version,company_id,branch_id,department_id FROM staff_tasks WHERE id=?"
-        );
+    fn the_task_projection_source_is_no_longer_a_plan_kind() {
+        // The projection source is executed by the owner on its Holding pool
+        // and returns typed rows. The plan facade must not serve it any more.
+        assert!(read_statement("operations_rd_task_projection_source").is_none());
+        assert!(!is_read("operations_rd_task_projection_source"));
     }
 
     #[test]
@@ -780,7 +764,9 @@ mod tests {
 
     #[test]
     fn r51_registry_grows_by_four_read_kinds() {
-        assert_eq!(READS.len(), 26);
+        // The projection source moved to the data-returning owner route, so the
+        // plan registry no longer carries it.
+        assert_eq!(READS.len(), 25);
         for kind in [
             RD_HANDOVER_RECOVERY_RECEIPT,
             RD_WORKFLOW_DOCUMENT_DETAIL,

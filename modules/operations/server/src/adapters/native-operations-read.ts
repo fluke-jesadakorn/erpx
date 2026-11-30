@@ -17,7 +17,6 @@ type Holding = Readonly<{ origin: string; holdingSlug: string; holdingId: string
 type Settings = Readonly<{ privateBaseUrl: string; timeoutMs: number; holdings: readonly Holding[] }>;
 
 /** Read-kind ids shared with the Rust read registry in `native_operations_read_sql.rs`. */
-export const OPERATIONS_RD_TASK_PROJECTION_SOURCE = 'operations_rd_task_projection_source';
 export const OPERATIONS_RD_APP_UPLOAD_TASK_STATE = 'operations_rd_app_upload_task_state';
 export const OPERATIONS_RD_FLOW_DEFINITIONS_DELEGATION = 'operations_rd_flow_definitions_delegation';
 export const OPERATIONS_RD_BETA_MANAGEMENT_TASK_COMPANY = 'operations_rd_beta_management_task_company';

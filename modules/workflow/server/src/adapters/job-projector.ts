@@ -25,7 +25,7 @@ export async function project(env: JobEnv, message: EventMessage) {
         customerNotificationId: id => workflowCustomerNotificationId(write, id), deliverCustomerNotification: async (id) => (await import('@erpx/sales-server/public/sales-customer-notifications')).deliverCustomerNotification(write, env, id),
         legalAi: async () => { await (await import('@erpx/legal-server/public/legal/jobs')).drainLegalAi(write, env); }, executiveGeneration: async () => { await (await import('@erpx/platform-runtime-server/public/executive/generation')).drainExecutiveGeneration(write, env); }, socialAgent: async (id) => { await drainSocialAgent(write, env, id, undefined, registeredResources(env, message.holdingId).files, message.holdingId); },
         expenseAi: async (id) => { await drainExpenseAi(write, registeredResources(env, message.holdingId).files, env, id); }, financeAi: async () => { await (await import('@erpx/finance-server/public/finance-ai')).drainFinanceAi(write, env); }, requestAi: async (id) => { await runNativeRequestAiWorker(message.holdingId, id); },
-        ownerSource: (kind, id) => kind === 'task' ? taskProjectionSource(write, id) : peopleProjectionSource(write, kind, id),
+        ownerSource: (kind, id) => kind === 'task' ? taskProjectionSource(message.holdingId, id) : peopleProjectionSource(write, kind, id),
         project: (event, payload, version, work, times) => commitWorkflowProjection(read, event, payload, version, work, times),
     }).project(message);
 }

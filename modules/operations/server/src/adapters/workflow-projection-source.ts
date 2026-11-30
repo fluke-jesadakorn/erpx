@@ -1,9 +1,8 @@
-import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import type {ProjectionSource} from '@erpx/workflow-server/public/job-projector-contract';
-import {nativeOperationsReadFirst,OPERATIONS_RD_TASK_PROJECTION_SOURCE} from './native-operations-read';
-/** Owner-native read: the statement is planned by the Operations native read
- * port (`RD_TASK_PROJECTION_SOURCE`) and executed on the caller's open unit.
- * This module carries no SQL for this read. */
-export function taskProjectionSource(db:SqlDatabase,id:string):Promise<ProjectionSource|null>{
- return nativeOperationsReadFirst<ProjectionSource>(OPERATIONS_RD_TASK_PROJECTION_SOURCE,[id],db);
+import {nativeTaskProjectionSource} from './native-task-projection-source/client';
+/** Owner-native read: the Operations owner executes the staff-task projection
+ *  statement on its Holding pool and returns the typed row. This module carries
+ *  no SQL for this read and has no TypeScript fallback. */
+export function taskProjectionSource(holdingId:string,id:string):Promise<ProjectionSource|null>{
+  return nativeTaskProjectionSource(holdingId,id);
 }
