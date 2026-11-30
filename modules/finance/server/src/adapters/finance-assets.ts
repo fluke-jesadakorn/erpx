@@ -49,7 +49,7 @@ export async function decideAssetDisposal(actor: WorkContext, id: string, action
 function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
     let pending: Promise<SqlDatabase> | undefined, owned: SqlDatabase | undefined;
     const database = (actor: WorkContext) => owned ? Promise.resolve(owned) : provided ? Promise.resolve(provided) : pending ??= holdingResources(actor.holdingId).then(r => r.write);
-    const journals = new Map<string, Awaited<ReturnType<typeof prepareJournal>>>(), moneyPlans = new Map<string, Awaited<ReturnType<typeof snapshotMoney>>>(), policies = new Map<string, Awaited<ReturnType<typeof import("@erpx/finance-server/public/finance-asset-policies")["prepareAssetPolicyDisposal"]>>>();
+    const journals = new Map<string, Awaited<ReturnType<typeof prepareJournal>>>(), policies = new Map<string, Awaited<ReturnType<typeof import("@erpx/finance-server/public/finance-asset-policies")["prepareAssetPolicyDisposal"]>>>();
     let decisionSteps: SqlStatement[] = [];
     return createAssets({ error: (...args) => new ApiError(...args), permission: requirePermission, now: Date.now, id: () => crypto.randomUUID(), hash: sha256, ready: async (actor) => { await database(actor); }, transaction: async <Result>(actor: WorkContext, work: () => Promise<Result>) => providedOwned ? work() : financeTransaction(await database(actor), async (tx) => { owned = tx; try {
             return await work();
@@ -77,7 +77,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         retainedPolicyHash: async (actor, id) => await nativeFinanceReadScalarFirst<string | null>(FINANCE_RD_ASSET_RETAINED_POLICY_HASH, [id], await database(actor), 'policy_source_hash') ?? null,
         preparePolicyDisposal: async (actor, assetId, input, key, status) => { const plan = await (await import("@erpx/finance-server/public/finance-asset-policies")).prepareAssetPolicyDisposal(await database(actor), actor, assetId, input, key, status); policies.set(input.id, plan); return { hash: plan.hash, dimensions: plan.dimensions, journalIds: plan.journalIds }; },
         prepareJournal: async (actor, input, key) => { const plan = await prepareJournal(await database(actor), actor, input, key, "posted"); journals.set(plan.result.id, plan); return { result: { id: plan.result.id } }; },
-        prepareMoney: async (actor, input) => { moneyPlans.set(input.amountKind, await snapshotMoney(await database(actor), actor, input)); },
+        prepareMoney: async (actor, input) => { await snapshotMoney(await database(actor), actor, input); },
         prepareDecision: async (actor, id, key, asset, disposal) => { const write = await database(actor); decisionSteps = [...assetGuards(write, actor, key, asset), write.prepare("SELECT id FROM finance_asset_disposals WHERE id=? FOR UPDATE").bind(id), assertion(write, key, "disposal-version", idCompanyStatusVersionGuard("finance_asset_disposals", "draft"), [id, actor.companyId, disposal.version])]; },
         commitCreate: async ({ actor, input, key, id, amount, now, result }) => {
             const write = await database(actor);
@@ -98,7 +98,7 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
         },
         commitDepreciation: async ({ actor, input, key, id, asset, next, index, amount, target, now, result, journalId }) => {
             const write = await database(actor);
-            const journal = journals.get(journalId)!, money = moneyPlans.get("depreciation")!;
+            const journal = journals.get(journalId)!;
             return nativeFinanceCommit(write, actor, key, "finance.asset.depreciate", input, id, next, result, 'collab_asset_depreciate', [`asset-depreciation-${key}`, id, actor.companyId, input.entryDate.slice(0, 7), index + 1, input.periodId, input.entryDate, amount, journal.result.id, next, key, now, Number(target), next, now, id, `asset-event-${key}`, id, actor.companyId, "depreciated", next, key, JSON.stringify({ ...input, amountMinor: amount, journalId: journal.result.id }), actor.userId, now], [...assetGuards(write, actor, key, asset), assertion(write, key, "asset-policy-owner", "NOT EXISTS(SELECT 1 FROM finance_asset_policy_editions WHERE asset_id=? AND status IN ('active','superseded'))", [id]), assertion(write, key, "asset-disposal", "NOT EXISTS(SELECT 1 FROM finance_asset_disposals WHERE asset_id=? AND status='draft')", [id]), ...journal.steps]);
         },
         commitPrepareDisposal: async ({ actor, input, key, id, asset, disposalId, amount, now, result, policy }) => {
@@ -106,13 +106,14 @@ function nativeAssets(provided?:SqlDatabase, providedOwned=false) {
             return nativeFinanceCommit(write, actor, key, "finance.asset.disposal.prepare", input, disposalId, 1, result, 'collab_asset_disposal_prepare', [disposalId, id, actor.companyId, asset.version, input.periodId, input.entryDate, amount, input.proceedsAccountId ?? null, input.gainAccountId, input.lossAccountId, input.evidenceRef, actor.userId, now, now, policy.hash, `asset-event-${key}`, id, actor.companyId, "disposal_prepared", asset.version, key, JSON.stringify({ ...input, disposalId }), actor.userId, now], assetGuards(write, actor, key, asset));
         },
         commitDisposal: async ({ actor, id, action, input, key, operation, disposal, asset, journalId, secondaryJournalIds, now, result, decisionId, decisionHash }) => {
-            const write = await database(actor), steps = decisionSteps;
+            const write = await database(actor);
+            const effects = [...decisionSteps];
             if (action === "post") {
-                const journal = journals.get(journalId!)!, policy = policies.get(id)!, money = moneyPlans.get("proceeds")!;
-                steps.push(...journal.steps, ...policy.steps, money.statement, await nativeFinanceAssets(write, actor.companyId).disposalRetire([now, asset.id]));
+                const journal = journals.get(journalId!)!, policy = policies.get(id)!;
+                effects.push(...journal.steps, ...policy.steps);
             }
-            steps.push(await nativeFinanceAssets(write, actor.companyId).disposalDecision([result.status, journalId, actor.userId, result.version, now, id]), await event(write, actor, key, asset.id, result.assetVersion, action === "post" ? "disposed" : "disposal_cancelled", { ...input, disposalId: id, journalId, secondaryJournalIds }, now), financeOwnerDecisionEffects(write).appendReviewedDecision({id:decisionId,commandId:key,recordId:id,action:action,actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:disposal.version,inputDigest:decisionHash,createdAt:now}));
-            return executeCommand(write, actor, key, operation, input, id, result.version, result, steps);
+            effects.push(financeOwnerDecisionEffects(write).appendReviewedDecision({id:decisionId,commandId:key,recordId:id,action:action,actorId:actor.userId,assignmentId:actor.assignmentId,reviewedVersion:disposal.version,inputDigest:decisionHash,createdAt:now}));
+            return nativeFinanceCommit(write, actor, key, operation, input, id, result.version, result, 'collab_asset_disposal_decide', [now, asset.id, result.status, journalId, actor.userId, result.version, now, id, `asset-event-${key}`, asset.id, actor.companyId, action === "post" ? "disposed" : "disposal_cancelled", result.assetVersion, key, JSON.stringify({ ...input, disposalId: id, journalId, secondaryJournalIds }), actor.userId, now], effects);
         }
     });
 }
