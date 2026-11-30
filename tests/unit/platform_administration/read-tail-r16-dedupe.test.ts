@@ -87,7 +87,7 @@ describe('Platform Administration read-tail r16 parameterized-family dedupe', ()
     const acceptance = source('adapters/release-acceptance.ts');
     const attachment = source('adapters/attachments-finance-facts.ts');
     expect(acceptance.match(/\[actor\.companyId,\s*id,\s*input\.expectedVersion\]/g)).toHaveLength(3);
-    expect(acceptance).toContain('[actor.companyId, id, actor.companyId, scope]');
+    expect(acceptance).toContain('[actor.companyId,id,actor.companyId,scope]');
     expect(attachment).toContain('[targetId,companyId,version]');
   });
 

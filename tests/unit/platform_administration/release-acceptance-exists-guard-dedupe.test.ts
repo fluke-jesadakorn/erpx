@@ -34,7 +34,7 @@ describe('Platform Administration release-acceptance existence-guard parameteriz
     expect(predicate).toContain("releaseTableExistsSql('company_release_acceptances', where)");
     expect(all.split('EXISTS(SELECT 1 FROM company_release_acceptances WHERE ').length - 1).toBe(0);
     expect(acceptance).toContain("releaseAcceptanceExistsSql('company_id=? AND id=? AND version=? AND revoked_at IS NULL')");
-    expect(acceptance).toContain('releaseAcceptanceExistsSql(`company_id=? AND id=? AND id=${latestReleaseIdSql(\'?\', \'?\')}`)');
+    expect(acceptance).toContain('releaseAcceptanceExistsSql(`company_id=? AND id=? AND id=${latestReleaseIdSql(\'?\',\'?\')}`)');
     expect(attachment).toContain('releaseAcceptanceExistsSql("id=? AND company_id=? AND version=?")');
     for (const inline of [preVersionGuard, preLatestGuard, preAttachmentGuard]) {
       expect(acceptance).not.toContain(`'${inline}'`);

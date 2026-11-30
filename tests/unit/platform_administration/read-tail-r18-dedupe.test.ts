@@ -97,7 +97,7 @@ describe('Platform Administration read-tail r18 row-head fold', () => {
     expect(acceptance).toContain('releaseRevisionReadSql(scope)');
     expect(finance).toContain("releaseAcceptanceRowSql('company_id,NULL::text branch_id,NULL::text department_id,version','id=? AND company_id=?')");
     expect(acceptance.match(/\[actor\.companyId,\s*id,\s*input\.expectedVersion\]/g)).toHaveLength(3);
-    expect(acceptance).toContain('[actor.companyId, id, actor.companyId, scope]');
+    expect(acceptance).toContain('[actor.companyId,id,actor.companyId,scope]');
     expect(finance).toContain('.bind(facts.targetId,facts.companyId)');
   });
 
