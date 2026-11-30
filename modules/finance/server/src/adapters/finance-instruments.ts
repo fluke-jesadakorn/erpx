@@ -16,7 +16,7 @@ import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/pu
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import { financeTransaction, financeOwnedTransaction } from "@erpx/finance-server/public/finance-transactions";
 import { requireFinanceTool } from "@erpx/finance-server/public/finance-company-tools";
@@ -94,9 +94,8 @@ decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,stat
         versionStatusGuardSql('finance_instrument_editions', "'draft'", ''),
         [id, actor.companyId, input.expectedVersion],
       ),
-        await nativeFinanceInstruments(db, actor.companyId).editionDecision([status, actor.userId, journal?.result.id ?? null, updatedAt, id,]),
     );
-    return executeCommand(
+    return nativeFinanceCommit(
       db,
       actor,
       key,
@@ -110,6 +109,8 @@ decideEditionCommit:async(facts)=>{const {actor,id,input,key,op,e,journalId,stat
         version: input.expectedVersion + 1,
         journalId: journal?.result.id ?? null,
       },
+      'collab_instrument_edition_decision',
+      [status, actor.userId, journal?.result.id ?? null, updatedAt, id],
       steps,
     );},
 prepareRunCommit:async(facts)=>{const {actor,id,input,key,op,runId,e,now}=facts;return nativeFinanceCommit(db, actor, key, op, { id, input }, runId, 1, { id: runId, status: "draft", version: 1, result: e.result }, 'collab_instrument_run_insert', [runId, actor.companyId, id, input.kind, e.ordinal, JSON.stringify(input), JSON.stringify(e.result), e.hash, input.bankTransactionId, actor.userId, input.reason, now, now]);},
@@ -134,9 +135,8 @@ decideRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,journalId,st
         versionStatusGuardSql('finance_instrument_runs', "'draft'", ''),
         [id, actor.companyId, input.expectedVersion],
       ),
-        await nativeFinanceInstruments(db, actor.companyId).runDecision([status, actor.userId, journal?.result.id ?? null, updatedAt, id,]),
     );
-    return executeCommand(
+    return nativeFinanceCommit(
       db,
       actor,
       key,
@@ -150,6 +150,8 @@ decideRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,journalId,st
         version: input.expectedVersion + 1,
         journalId: journal?.result.id ?? null,
       },
+      'collab_instrument_run_decision',
+      [status, actor.userId, journal?.result.id ?? null, updatedAt, id],
       steps,
     );},
 laterRuns:async(id,ordinal)=>db
@@ -164,7 +166,7 @@ laterEdition:async(id)=>db
         )
         .bind(id)
         .first(),
-reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,now}=facts;const reversal=reversals.get(reversalId)!;return executeCommand(
+reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,now}=facts;const reversal=reversals.get(reversalId)!;return nativeFinanceCommit(
       db,
       actor,
       key,
@@ -178,6 +180,8 @@ reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,
         version: input.expectedVersion + 1,
         reversalJournalId: reversal.id,
       },
+      'collab_instrument_run_reverse',
+      [run.bank_transaction_id, reversal.id, now, id, now, row.id],
       [
         ...reversal.steps,
         assertion(
@@ -187,9 +191,6 @@ reverseRunCommit:async(facts)=>{const {actor,id,input,key,op,row,run,reversalId,
           bankTxnGuardSql(" AND match_status='matched' AND matched_type='journal' AND matched_id=?"),
           [run.bank_transaction_id, actor.companyId, run.journal_id],
         ),
-          await nativeFinanceInstruments(db, actor.companyId).bankUnmatch([run.bank_transaction_id]),
-          await nativeFinanceInstruments(db, actor.companyId).runReverse([reversal.id, now, id]),
-          await nativeFinanceInstruments(db, actor.companyId).editionActivate([now, row.id]),
       ],
     );}}}
 function nativeInstruments(ownedTransaction?:SqlDatabase,readDatabase?:SqlDatabase){return createFinanceInstruments({error:(...args)=>new ApiError(...args),permission:requirePermission,samePerson,now:Date.now,hash:sha256,transaction:async(actor,run)=>ownedTransaction?run(nativeInstrumentRepository(ownedTransaction)):financeTransaction((await holdingResources(actor.holdingId)).write,db=>run(nativeInstrumentRepository(db))),ownedTransaction:async(actor,run)=>financeOwnedTransaction((await holdingResources(actor.holdingId)).write,ownedTransaction,db=>run(nativeInstrumentRepository(db))),workspace:async actor=>{const write=readDatabase??(await holdingResources(actor.holdingId)).write;  const [editions, runs, accounts, periods, bank] = await Promise.all([

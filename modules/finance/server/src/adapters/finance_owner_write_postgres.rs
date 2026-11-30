@@ -36,7 +36,10 @@ use erpx_collaboration_server::public::notification_statement::{
     finance_intercompany_pair_create_statement, finance_intercompany_pair_decide_statement,
     finance_intercompany_status_statement, finance_intercompany_transaction_statement,
     finance_tax_identity_decide_statement, instrument_edition_insert_statement,
-    instrument_run_insert_statement, thai_doc_change_insert_statement,
+    instrument_bank_unmatch_statement, instrument_edition_activate_statement,
+    instrument_edition_decision_statement, instrument_run_decision_statement,
+    instrument_run_insert_statement, instrument_run_reverse_statement,
+    thai_doc_change_insert_statement,
     finance_refund_notification_statement, finance_statement_event_decision_statement,
     finance_statement_event_prepared_statement, finance_statement_package_decision_statement,
     finance_statement_package_insert_statement, finance_tax_identity_supersede_statement,
@@ -358,6 +361,38 @@ async fn collaboration_statements(
                 built.push(Ok(NotificationStatement {
                     sql,
                     values: values[start..start + 8].to_vec(),
+                }));
+            }
+        }
+        "collab_ai_reserve_retry" => {
+            if count != 20 {
+                return Err(unavailable());
+            }
+            for (kind, start, end, arity) in [
+                ("ai_stmt_5", 0, 4, 4),
+                ("ai_stmt_7", 4, 12, 8),
+                ("ai_stmt_1", 12, 20, 8),
+            ] {
+                let sql = statement_sql(kind, arity).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..end].to_vec(),
+                }));
+            }
+        }
+        "collab_ai_reserve_new" => {
+            if count != 31 {
+                return Err(unavailable());
+            }
+            for (kind, start, end, arity) in [
+                ("ai_stmt_6", 0, 15, 15),
+                ("ai_stmt_7", 15, 23, 8),
+                ("ai_stmt_1", 23, 31, 8),
+            ] {
+                let sql = statement_sql(kind, arity).ok_or_else(unavailable)?;
+                built.push(Ok(NotificationStatement {
+                    sql,
+                    values: values[start..end].to_vec(),
                 }));
             }
         }
@@ -824,6 +859,31 @@ async fn collaboration_statements(
                     .await,
                 );
             }
+        }
+        "collab_instrument_edition_decision" => built.push(
+            instrument_edition_decision_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_instrument_run_decision" => built.push(
+            instrument_run_decision_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_instrument_run_reverse" => {
+            if count != 6 {
+                return Err(unavailable());
+            }
+            built.push(
+                instrument_bank_unmatch_statement(connection, company, &statement(&values[..1], None, None)?)
+                    .await,
+            );
+            built.push(
+                instrument_run_reverse_statement(connection, company, &statement(&values[1..4], None, None)?)
+                    .await,
+            );
+            built.push(
+                instrument_edition_activate_statement(connection, company, &statement(&values[4..], None, None)?)
+                    .await,
+            );
         }
         "collab_instrument_edition_insert" => built.push(
             instrument_edition_insert_statement(connection, company, &statement(values, None, None)?)
