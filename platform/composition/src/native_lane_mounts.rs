@@ -1273,6 +1273,26 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_WORKFLOW_NATIVE_COMMAND_INVALID")?,
     );
 
+    // PMS: workflow-compatible command ledger.
+    router = router.merge(
+        crate::pms_owner_write::command_router(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        format!("https://{}", holding.host),
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_PMS_COMMAND_LEDGER_INVALID")?,
+    );
+
     // Platform Administration: native release command envelope.
     router = router.merge(
         erpx_platform_administration_server::public::release_command::native_release_command_router(

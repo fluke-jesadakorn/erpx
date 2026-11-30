@@ -11,6 +11,7 @@ pub mod night_audit;
 pub mod payment_status;
 pub mod pms_http;
 pub mod pms_import;
+pub mod pms_command;
 pub mod pms_owner_write;
 pub mod pms_social_event;
 pub mod record_source;

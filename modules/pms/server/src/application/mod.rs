@@ -12,6 +12,7 @@ pub mod scheduled_legal;
 pub(crate) mod guest_account;
 pub(crate) mod night_audit;
 pub(crate) mod pms_import;
+pub(crate) mod pms_command;
 pub(crate) mod pms_owner_write;
 pub mod report_projection;
 pub(crate) mod reservation;

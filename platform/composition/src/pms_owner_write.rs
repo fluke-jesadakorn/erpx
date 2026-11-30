@@ -10,8 +10,14 @@ use erpx_pms_server::public::pms_owner_write::{
     PmsOwnerWriteRequest, PmsOwnerWriteTarget, PgPmsOwnerWrite, execute_owner_write,
     pms_owner_write_company_router, pms_owner_write_router,
 };
+use erpx_pms_server::public::pms_command::{
+    PmsCommandBackend, PmsCommandFuture, PmsCommandRequest, PmsCommandTarget, PgPmsCommandLedger,
+    commit_pms_command, pms_command_router,
+};
 use erpx_platform_runtime_server::public::http_support::Router;
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -121,4 +127,53 @@ pub fn company_router(
         .map(|company| (company, backend.clone()))
         .collect();
     pms_owner_write_company_router(pairs)
+}
+
+/// Composition backend for the PMS workflow-compatible command ledger. The
+/// business writes already executed through the native owner-write route; this
+/// opens one serializable Holding unit for the caller receipt/audit/outbox.
+pub struct PmsCommandLedgerBackend {
+    pool: DatabasePool,
+}
+
+impl PmsCommandLedgerBackend {
+    pub fn new(pool: DatabasePool) -> Self {
+        Self { pool }
+    }
+}
+
+impl PmsCommandBackend for PmsCommandLedgerBackend {
+    fn commit<'a>(&'a self, request: PmsCommandRequest<'a>) -> PmsCommandFuture<'a, Value> {
+        Box::pin(async move {
+            let command = request.command.clone();
+            let pool = self.pool.clone();
+            PgUnitOfWork::new(pool)
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let command = command.clone();
+                    Box::pin(async move {
+                        let mut repository = PgPmsCommandLedger::new(connection);
+                        commit_pms_command(&command, &mut repository).await
+                    })
+                })
+                .await
+                .map_err(business)
+        })
+    }
+}
+
+/// Browser-facing command-ledger router with exact Holding host/origin targets.
+pub fn command_router(
+    targets: Vec<(String, String, String, DatabasePool)>,
+) -> Result<Router, BusinessError> {
+    pms_command_router(
+        targets
+            .into_iter()
+            .map(|(host, holding_slug, origin, pool)| PmsCommandTarget {
+                host,
+                holding_slug,
+                origin,
+                backend: Arc::new(PmsCommandLedgerBackend::new(pool)),
+            })
+            .collect(),
+    )
 }

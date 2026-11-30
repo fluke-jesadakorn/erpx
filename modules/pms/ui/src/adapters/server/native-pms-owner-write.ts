@@ -54,7 +54,7 @@ function parse(response: Response, body: unknown): NativePmsOwnerWriteResult {
  * fails closed. The browser variant pins the exact registered Holding host and
  * origin; the system variant is Company-keyed for workers without a WorkContext.
  */
-export async function nativePmsOwnerWrite(
+async function executeNativePmsOwnerWrite(
   companyId: string,
   kind: string,
   values: unknown[],
@@ -106,4 +106,31 @@ export async function nativePmsOwnerWrite(
     throw new ApiError(503, 'NATIVE_PMS_UNAVAILABLE', 'The native Hotel service is unavailable.');
   }
   return parse(response, await response.json().catch(() => null));
+}
+
+/** One deferred owner write. Nothing reaches the native route until `run()`
+ * (or `await`) is called, so a command can keep its caller guards ahead of the
+ * business write without any TypeScript fallback. */
+export type NativePmsOwnerWrite = PromiseLike<NativePmsOwnerWriteResult> &
+  Readonly<{ __pmsOwnerWrite: true; run(): Promise<NativePmsOwnerWriteResult> }>;
+
+export function nativePmsOwnerWrite(
+  companyId: string,
+  kind: string,
+  values: unknown[],
+  suppliedKey?: string,
+  now = Date.now(),
+  actor?: WorkContext,
+): NativePmsOwnerWrite {
+  let pending: Promise<NativePmsOwnerWriteResult> | null = null;
+  const run = (): Promise<NativePmsOwnerWriteResult> =>
+    (pending ??= executeNativePmsOwnerWrite(companyId, kind, values, suppliedKey, now, actor));
+  return {
+    __pmsOwnerWrite: true,
+    run,
+    then: (onfulfilled, onrejected) => run().then(onfulfilled, onrejected),
+    catch: onrejected => run().catch(onrejected),
+    finally: onfinally => run().finally(onfinally),
+    [Symbol.toStringTag]: 'NativePmsOwnerWrite',
+  };
 }

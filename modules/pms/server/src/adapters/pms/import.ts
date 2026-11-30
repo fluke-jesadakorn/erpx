@@ -3,7 +3,8 @@ import { PMS_WRITE_CONTEXT_SQL } from "../pms-read-tail-r17-sql";
 import { createHash } from "node:crypto";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, TransactionalSqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import { nativePmsExecuteCommand } from "../native-pms-command-ledger";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { loadPms, persistPmsRecords } from "../../public/pms";
@@ -137,7 +138,7 @@ function unit(db: SqlDatabase, actor: WorkContext, key = ""): PmsImportUnit<SqlS
         snapshot: (actor, id, lock) => loadPms(db, actor, id, lock),
         persist: (s, original) => persistPmsRecords(db, s, original),
         replay: (...args) => replayCommand(db, ...args),
-        execute: (...args) => executeCommand(db, ...args)
+        execute: (...args) => nativePmsExecuteCommand(db, ...args)
     };
 }
 function repository(db: TransactionalSqlDatabase, actor: WorkContext, key = ""): PmsImportRepository<SqlStatement> {

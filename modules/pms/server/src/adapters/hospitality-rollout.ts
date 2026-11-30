@@ -6,7 +6,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePmsExecuteCommand} from "./native-pms-command-ledger";
 import { companyReleaseStatus } from "@erpx/platform-administration-server/public/release-acceptance";
 import { authorityGuard } from "@erpx/operations-server/public/staff-policy";
 import { isolatedEngineeringVerification } from "@erpx/platform-administration-server/public/engineering-verification";
@@ -40,8 +41,8 @@ function repository(write: SqlDatabase): PmsRolloutRepository {
         readiness: companyId => setupReadiness(write, companyId), release: (companyId, id, scope) => companyReleaseStatus(write, companyId, id, scope), engineering: companyId => isolatedEngineeringVerification(write, companyId),
         replay: (actor, key, commandId, input) => replayCommand(write, actor, key, 'feature.rollout.change', commandId, input),
         commit: async (actor, key, input, commandId, nextVersion, now, release, scope) => {
-            await nativePmsOwnerWrite(actor.companyId, 'pms_w001', [actor.companyId, input.moduleId, input.state, nextVersion, input.reason, actor.userId, now]);
-            return executeCommand(write, actor, key, 'feature.rollout.change', input, commandId, nextVersion, { id: input.moduleId, state: input.state, version: nextVersion }, [
+            return nativePmsExecuteCommand(write, actor, key, 'feature.rollout.change', input, commandId, nextVersion, { id: input.moduleId, state: input.state, version: nextVersion }, [
+                nativePmsOwnerWrite(actor.companyId, 'pms_w001', [actor.companyId, input.moduleId, input.state, nextVersion, input.reason, actor.userId, now]),
                 authorityGuard(write, key, actor, 'organization.manage'),
                 ...pmsRolloutReleaseGuards(write, key, actor, release, scope),
                 assertion(write, key, 'feature-rollout-version', 'COALESCE((SELECT version FROM company_feature_rollouts WHERE company_id=? AND module_id=?),0)=?', [actor.companyId, input.moduleId, input.expectedVersion]),

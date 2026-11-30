@@ -14,6 +14,7 @@ pub mod import_batches;
 pub(crate) mod night_audit;
 pub mod payment_status;
 pub(crate) mod pms_import;
+pub(crate) mod pms_command;
 pub(crate) mod pms_owner_write;
 pub mod report_projection;
 pub(crate) mod reservation;

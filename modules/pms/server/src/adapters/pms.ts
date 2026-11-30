@@ -25,7 +25,8 @@ import { roomChargeSchema } from "@erpx/pms-ui/lib/pms-room-charge";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import { hospitalityDayControls } from "@erpx/pms-server/public/hospitality-day-controls";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import { nativePmsExecuteCommand } from "./native-pms-command-ledger";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
@@ -654,7 +655,7 @@ function unit(db: SqlDatabase, companyId = '', actor: LaneActor = {}): PmsUnit<S
             transactionDate: string;
         }) => snapshotMoneyCarry(db, arg0, arg1), transactional: isTransactionalSqlDatabase(db), transaction: (work,propertyLockId,command) => { if (!isTransactionalSqlDatabase(db))
             throw new Error("POSTGRES_REQUIRED"); const options=propertyLockId?{sessionLock:{namespace:'erpx:pms:property',key:propertyLockId},preferIndexedReads:true,pipelineBatches:true}:undefined;
-            return command ? withPmsPurchasedCommand(db,command,tx=>work(unit(tx, companyId, actor)),options) : db.transaction(tx => work(unit(tx, companyId, actor)),options); }, batch: steps => db.batch(steps), replay: (...args) => replayCommand(db, ...args), execute: (...args) => executeCommand(db, ...args)
+            return command ? withPmsPurchasedCommand(db,command,tx=>work(unit(tx, companyId, actor)),options) : db.transaction(tx => work(unit(tx, companyId, actor)),options); }, batch: steps => db.batch(steps), replay: (...args) => replayCommand(db, ...args), execute: (...args) => nativePmsExecuteCommand(db, ...args)
     };
 }
 const application = createPmsApplication<SqlStatement>({ forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write, actor.companyId, actor), clock: { now: () => Date.now() }, uuid: randomUUID, hash: value => createHash("sha256").update(value).digest("hex"), require: requirePermission, error: (status, code, message,details) => new ApiError(status, code, message,details), isBusinessError: (error): error is ApiError => error instanceof ApiError, environment: key => process.env[key] });
