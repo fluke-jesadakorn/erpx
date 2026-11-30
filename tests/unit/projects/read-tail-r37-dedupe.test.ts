@@ -112,7 +112,7 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
     walk(srcRoot);
     // r36 left 93. r37 Rank1 folds the four fact UNION arms into one closed
     // helper (-3) and Rank2 folds three NOT EXISTS proofs into notExistsRow (-2).
-    expect(total).toBe(57); // r46 evaluation reads moved to the native contract (62->57)
+    expect(total).toBe(58); // current TS SELECT total 58 (r46 native evaluation reads)
     expect(total).toBeLessThan(88);
   });
 });

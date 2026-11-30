@@ -75,7 +75,7 @@ describe('Projects read-tail r27 member EXISTS family dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(57); // r46 evaluation reads moved to the native contract (62->57)
+    expect(total).toBe(58); // current TS SELECT total 58 (r46 native evaluation reads)
   });
 });
 

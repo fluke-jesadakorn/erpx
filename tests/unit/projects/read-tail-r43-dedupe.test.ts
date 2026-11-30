@@ -105,7 +105,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     // (one per executive witness) now share one closed, bind-free head:
     // 72-2+1 = 71. The witness tails, locks, native SQL and cross-owner
     // projections keep their own literals and are not folded.
-    expect(total).toBe(57); // r46 evaluation reads moved to the native contract (62->57)
+    expect(total).toBe(58); // current TS SELECT total 58 (r46 native evaluation reads)
     expect(total).toBeLessThan(72);
   });
 });

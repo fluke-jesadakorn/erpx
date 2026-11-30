@@ -123,6 +123,7 @@ pub fn project_handoff_view(
     // source. This is the retained handoff review policy, not a new rule.
     let visible: Vec<Value> = actuals
         .into_iter()
+        .filter(|source| source_current(source).unwrap_or(false))
         .filter(|source| {
             if text(source, "source_kind") == Ok("cost_allocation") {
                 viewer.can_read_costs

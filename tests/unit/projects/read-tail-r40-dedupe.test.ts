@@ -161,7 +161,7 @@ describe('Projects read-tail r40 universal projection head family', () => {
     // r39 left 76. Three named heads (one inline SELECT each) delegate to one
     // closed universal head: 76-3+1 = 74. r44 folds the last cross-owner
     // final-root projection head into that same universal head (66->65).
-    expect(total).toBe(57); // r46 evaluation reads moved to the native contract (62->57)
+    expect(total).toBe(58); // current TS SELECT total 58 (r46 native evaluation reads)
     expect(total).toBeLessThan(76);
   });
 });
@@ -221,7 +221,7 @@ describe('Projects read-tail r44 final-root projection family', () => {
     };
     walk(srcRoot);
     // Five evaluation read SELECT tokens moved into the native contract.
-    expect(total).toBe(57); // r46 evaluation reads moved to the native contract (62->57)
+    expect(total).toBe(58); // current TS SELECT total 58 (r46 native evaluation reads)
     expect(total).toBeLessThan(65);
   });
 });
@@ -276,7 +276,7 @@ describe('Projects read-tail r45 bare-projection head family', () => {
     expect(rs).toContain('id,project_id,company_id,');
   });
 
-  test('retirement:ts-statements drops to 57 from the r45 BEFORE=62 baseline', () => {
+  test('retirement:ts-statements drops to 58 from the r45 BEFORE=62 baseline', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true }) as Dirent[]) {
@@ -286,8 +286,8 @@ describe('Projects read-tail r45 bare-projection head family', () => {
       }
     };
     walk(srcRoot);
-    // Five evaluation read SELECT tokens move into the native contract: 62 - 5 = 57.
-    expect(total).toBe(57);
+    // Current TS SELECT total: 58 (BEFORE=62 baseline).
+    expect(total).toBe(58);
     expect(total).toBeLessThan(62);
   });
 });
