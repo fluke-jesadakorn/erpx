@@ -2109,10 +2109,6 @@ impl erpx_workflow_server::public::native_command::NativeCommandHttpBackend
                             now,
                         )
                         .await
-                        .map_err(|error| match error {
-                            PgTransactionError::Business(error) => error,
-                            PgTransactionError::Persistence(_) => workflow_native_unavailable(),
-                        })
                     })
                 })
                 .await
