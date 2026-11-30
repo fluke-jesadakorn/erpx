@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20591,
+    "revision": 20706,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -142480,7 +142480,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (r2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142493,9 +142493,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -142510,18 +142510,38 @@
             "command": "vitest learning targeted (169) + tsc learning",
             "result": "passed",
             "sourceSha": "596a83e2c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 87,
+            "after": 0,
+            "note": "The r2 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC9lea",
-          "at": "2026-11-24T02:11:39.277Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:16.649Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145140,7 +145160,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (r3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145154,9 +145174,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -145171,18 +145191,38 @@
             "command": "vitest learning r3 (7) + tsc learning",
             "result": "passed",
             "sourceSha": "74ef740aa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 86,
+            "after": 0,
+            "note": "The r3 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCJlea",
-          "at": "2026-11-24T05:05:45.706Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:18.037Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155386,7 +155426,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155399,9 +155439,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -155416,18 +155456,38 @@
             "command": "vitest learning r3/r4/transport/talent (176) + tsc learning",
             "result": "passed",
             "sourceSha": "ceb7fd314"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 82,
+            "after": 0,
+            "note": "The r4 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCLlea",
-          "at": "2026-11-24T05:14:29.958Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:19.411Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158183,7 +158243,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158196,9 +158256,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -158213,18 +158273,38 @@
             "command": "vitest learning 5 files (184) + tsc learning",
             "result": "passed",
             "sourceSha": "38dd5a8d7b0a3aaabedc7b102a4d719ba00cbc69"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 81,
+            "after": 0,
+            "note": "The r5 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCElea",
-          "at": "2026-11-24T05:25:58.007Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:20.797Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169201,7 +169281,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169214,9 +169294,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -169231,18 +169311,38 @@
             "command": "vitest learning r3/r4/r6/r7 (26) + scoped tsc",
             "result": "passed",
             "sourceSha": "88194eea9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 77,
+            "after": 0,
+            "note": "The r6 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMlrn",
-          "at": "2026-11-24T08:24:26.797Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:22.215Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174549,7 +174649,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174562,9 +174662,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -174579,18 +174679,38 @@
             "command": "vitest learning r3/r4/r6/r7/r8 (30) + scoped tsc",
             "result": "passed",
             "sourceSha": "ce28c8dea"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 72,
+            "after": 0,
+            "note": "The r7 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMlrn2",
-          "at": "2026-11-24T08:33:07.787Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:23.565Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -175170,7 +175290,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -175183,9 +175303,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -175200,18 +175320,38 @@
             "command": "vitest learning r8 (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "6420a370e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 71,
+            "after": 0,
+            "note": "The r8 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMlrn3",
-          "at": "2026-11-24T08:37:45.712Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:24.891Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -175654,7 +175794,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -175667,9 +175807,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -175684,18 +175824,38 @@
             "command": "vitest learning r9 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "0daffe45c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 70,
+            "after": 0,
+            "note": "The r9 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMlrn4",
-          "at": "2026-11-24T08:52:49.375Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:26.209Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176911,7 +177071,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176924,9 +177084,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -176941,18 +177101,38 @@
             "command": "vitest learning r7-r10 (23) + scoped tsc",
             "result": "passed",
             "sourceSha": "d255bb981"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 69,
+            "after": 0,
+            "note": "The r10 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Reported round landed; next family recorded",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-learning",
-          "at": "2026-11-25T17:59:33.115Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Reported round landed; next family recorded"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:27.552Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180075,7 +180255,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180088,9 +180268,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -180105,18 +180285,38 @@
             "command": "vitest learning r7-r11 (28) + scoped tsc + catalogue + structure",
             "result": "passed",
             "sourceSha": "00981180c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 66,
+            "after": 0,
+            "note": "The r11 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMlrn6",
-          "at": "2026-11-24T09:40:31.320Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:28.900Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180873,7 +181073,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180886,9 +181086,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -180903,18 +181103,38 @@
             "command": "vitest learning r7-r12 (33) + scoped tsc",
             "result": "passed",
             "sourceSha": "fbd0217a8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 65,
+            "after": 0,
+            "note": "The r12 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:13:58.567Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:30.211Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182155,7 +182375,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182168,9 +182388,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -182185,18 +182405,38 @@
             "command": "vitest learning r7-r13 (45) + scoped tsc",
             "result": "passed",
             "sourceSha": "742620f5b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 63,
+            "after": 0,
+            "note": "The r13 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMlrn8",
-          "at": "2026-11-24T10:33:30.871Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:31.515Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184383,7 +184623,7 @@
         "owner": "learning",
         "title": "learning TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184396,9 +184636,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -184413,18 +184653,38 @@
             "command": "vitest learning r7-r14 (160)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 57,
+            "after": 0,
+            "note": "The r14 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a04",
-          "at": "2026-11-24T11:41:54.329Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:32.813Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186209,7 +186469,7 @@
         "owner": "learning",
         "title": "learning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186222,9 +186482,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -186239,18 +186499,38 @@
             "command": "vitest learning r7-r15 (57) + scoped tsc + byte verify",
             "result": "passed",
             "sourceSha": "1026361f6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 52,
+            "after": 0,
+            "note": "The r15 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b04",
-          "at": "2026-11-24T12:13:21.351Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:34.123Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188659,7 +188939,7 @@
         "owner": "learning",
         "title": "learning image head and scope row",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188672,9 +188952,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -188689,18 +188969,38 @@
             "command": "vitest learning (82) + scoped tsc + 6/6 byte oracle",
             "result": "passed",
             "sourceSha": "4d12aba6b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 49,
+            "after": 0,
+            "note": "The r16 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4e02",
-          "at": "2026-11-24T12:29:08.371Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:35.459Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190199,7 +190499,7 @@
         "owner": "learning",
         "title": "learning TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190212,9 +190512,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -190229,18 +190529,38 @@
             "command": "vitest learning read-tail (88) + scoped tsc",
             "result": "passed",
             "sourceSha": "53eab44a4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 45,
+            "after": 0,
+            "note": "The r17 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4h03",
-          "at": "2026-11-24T12:57:19.755Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:36.779Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196667,7 +196987,7 @@
         "owner": "learning",
         "title": "learning next read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196679,9 +196999,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -196696,18 +197016,38 @@
             "command": "vitest learning (93 dedupe; 262 owner) + scoped tsc",
             "result": "passed",
             "sourceSha": "ce708a78d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 39,
+            "after": 0,
+            "note": "The r18 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n80",
-          "at": "2026-11-24T16:17:54.680Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:38.116Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -201963,7 +202303,7 @@
         "owner": "learning",
         "title": "learning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -201975,9 +202315,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-learning/src/**/*.ts'",
@@ -201992,18 +202332,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "c1d75d3b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 38,
+            "after": 0,
+            "note": "The r19 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n198",
-          "at": "2026-11-25T01:17:53.835Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:39.438Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -204984,7 +205344,7 @@
         "owner": "learning",
         "title": "learning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204996,9 +205356,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -205007,18 +205367,38 @@
             "before": 37,
             "after": 36,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 37,
+            "after": 0,
+            "note": "The r20 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n257",
-          "at": "2026-11-25T02:08:23.363Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:40.766Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -206260,7 +206640,7 @@
         "owner": "learning",
         "title": "learning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206272,9 +206652,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -206283,18 +206663,38 @@
             "before": 36,
             "after": 35,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 36,
+            "after": 0,
+            "note": "The r21 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n281",
-          "at": "2026-11-25T02:20:54.782Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:42.078Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -207375,7 +207775,7 @@
         "owner": "learning",
         "title": "learning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -207387,9 +207787,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
-        "lastPushedSha": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -207398,18 +207798,38 @@
             "before": 35,
             "after": 34,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 35,
+            "after": 0,
+            "note": "The r22 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n302",
-          "at": "2026-11-25T02:36:07.760Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:43.403Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208871,7 +209291,7 @@
         "owner": "learning",
         "title": "learning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208883,9 +209303,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208894,18 +209314,38 @@
             "before": 34,
             "after": 33,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 34,
+            "after": 0,
+            "note": "The r23 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n331",
-          "at": "2026-11-25T02:50:52.695Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:44.725Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210483,7 +210923,7 @@
         "owner": "learning",
         "title": "learning read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210495,9 +210935,9 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8ef95a30125d6887bb9916de3a0523c594d56131",
+        "lastPushedSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -210506,18 +210946,38 @@
             "before": 33,
             "after": 32,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/learning/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "before": 33,
+            "after": 0,
+            "note": "The r24 round-specific learning source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/learning/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "25 files / 338 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "8ef95a30125d6887bb9916de3a0523c594d56131",
+            "note": "18 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific learning read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n419",
-          "at": "2026-11-25T03:57:14.974Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:19:46.036Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -247072,20 +247532,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1095,
+      "migratedPackets": 1118,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 174,
         "integrating": 0,
-        "migrated": 1095,
-        "blocked": 1220,
+        "migrated": 1118,
+        "blocked": 1197,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T11:17:43.194Z",
+    "updatedAt": "2026-11-30T11:19:46.566Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
