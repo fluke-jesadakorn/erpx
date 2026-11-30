@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16956,
+    "revision": 16959,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231758,8 +231758,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "6d5b70c31ccd97d97d372d6c25ce8d7680e9f63d",
-        "lastPushedSha": "6d5b70c31ccd97d97d372d6c25ce8d7680e9f63d",
+        "implementedCommit": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+        "lastPushedSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -232342,6 +232342,59 @@
             "result": "passed",
             "before": 41,
             "after": 37
+          },
+          {
+            "sourceSha": "0bb7d92e2dbe724f53611e787210e744b9b77e15",
+            "command": "cargo check -p erpx-finance-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "0bb7d92e2dbe724f53611e787210e744b9b77e15",
+            "command": "bun run test:unit -- tests/unit/finance/finance-bank-command.test.ts",
+            "result": "passed",
+            "detail": "69/69"
+          },
+          {
+            "sourceSha": "0bb7d92e2dbe724f53611e787210e744b9b77e15",
+            "command": "retirement:ts-writes finance.bank-import",
+            "result": "passed",
+            "before": 37,
+            "after": 36
+          },
+          {
+            "sourceSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+            "command": "cargo check -p erpx-finance-server && cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api (DEVELOPER_DIR=CommandLineTools)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+            "command": "cargo test -p erpx-collaboration-server --lib notification_statement",
+            "result": "passed",
+            "detail": "19/19"
+          },
+          {
+            "sourceSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+            "command": "bun run test:unit -- finance-instrument-services finance-ai-services",
+            "result": "passed",
+            "detail": "55/55"
+          },
+          {
+            "sourceSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+            "command": "retirement:ts-writes finance.ai-instruments",
+            "result": "passed",
+            "before": 36,
+            "after": 32
           }
         ],
         "retainedLegacy": [],
@@ -232349,12 +232402,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T00:57:37.439Z",
+          "at": "2026-11-30T01:09:40.395Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Withholding package prepare/decision and AI policy/dismiss cut; Finance 41->37. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, invoice draft/post, payment confirm/reverse/import, AI reserve/reuse, instruments 3."
+          "nextAction": "Bank import, AI reserve, instrument decisions cut; Finance 37->32. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, invoice draft/post, payment confirm/reverse, AI reuse, billing post."
         },
-        "nextAction": "Withholding package prepare/decision and AI policy/dismiss cut; Finance 41->37. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, invoice draft/post, payment confirm/reverse/import, AI reserve/reuse, instruments 3."
+        "nextAction": "Bank import, AI reserve, instrument decisions cut; Finance 37->32. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, invoice draft/post, payment confirm/reverse, AI reuse, billing post."
       }
     ],
     "migrationProgress": {
@@ -232377,7 +232430,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T00:57:46.960Z",
+    "updatedAt": "2026-11-30T01:09:40.399Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
