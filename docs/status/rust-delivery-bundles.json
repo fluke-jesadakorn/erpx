@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24222,
+    "revision": 24232,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5g",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T12:11:17.148Z",
-      "heartbeatAt": "2026-11-30T13:36:44.268Z",
-      "expiresAt": "2026-11-30T14:06:44.268Z",
+      "heartbeatAt": "2026-11-30T14:05:18.167Z",
+      "expiresAt": "2026-11-30T14:35:18.167Z",
       "generation": 246,
       "tokenHash": "3562003c0767689528200b61b18798575a5aa771240e8dd89a7caa05c3db4a68"
     },
@@ -154939,7 +154939,7 @@
         "owner": "commerce",
         "title": "commerce TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154951,14 +154951,7 @@
         "resources": [
           "owner:commerce"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:45.975Z",
-          "heartbeatAt": "2026-11-30T13:43:45.975Z",
-          "expiresAt": "2026-11-30T14:13:45.975Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -154979,15 +154972,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/commerce/server/src/adapters/read-tail-r15-dedupe-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: the sync settlement SQL map is spliced into composite queries by ecommerce, sales, quality, inventory and finance. Existing nativeCommerceReadPlan only plans text; native_lane_14 executes async facts. Requires cross-owner typed read cutover. See .scratch/dev/rust-migration/commerce-r15-migration-report.md; trial edits reverted.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC4com",
-          "at": "2026-11-24T03:19:56.298Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:57:40.353Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated; literal dedupe floor reached."
+          "nextAction": "Blocked on real native execution: the sync settlement SQL map is spliced into composite queries by ecommerce, sales, quality, inventory and finance. Existing nativeCommerceReadPlan only plans text; native_lane_14 executes async facts. Requires cross-owner typed read cutover. See .scratch/dev/rust-migration/commerce-r15-migration-report.md; trial edits reverted."
         },
         "scopeRefinementRequired": false
       },
@@ -166143,7 +166136,7 @@
         "owner": "commercial",
         "title": "commercial TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166155,14 +166148,7 @@
         "resources": [
           "owner:commercial"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:46.311Z",
-          "heartbeatAt": "2026-11-30T13:43:46.311Z",
-          "expiresAt": "2026-11-30T14:13:46.311Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -166183,15 +166169,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/commercial/server/src/adapters/commercial-read-tail-r6-sources.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: native owner reads return SQL text for TS prepare; PurchaseCommandBoundary executes in Rust but needs a composition-owned serializable PgConnection and has ~40 cross-owner callers. Requires registered native command kind + typed facade + cross-owner cutover. See .scratch/dev/rust-migration/commercial-r6-migration-report.md; trial edits reverted.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCKcom",
-          "at": "2026-11-24T05:39:52.688Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:58:08.979Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Blocked on real native execution: native owner reads return SQL text for TS prepare; PurchaseCommandBoundary executes in Rust but needs a composition-owned serializable PgConnection and has ~40 cross-owner callers. Requires registered native command kind + typed facade + cross-owner cutover. See .scratch/dev/rust-migration/commercial-r6-migration-report.md; trial edits reverted."
         },
         "scopeRefinementRequired": false
       },
@@ -201640,7 +201626,7 @@
         "owner": "sales",
         "title": "sales scope tuple family",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -201652,14 +201638,7 @@
         "resources": [
           "owner:sales"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:44.468Z",
-          "heartbeatAt": "2026-11-30T13:43:44.468Z",
-          "expiresAt": "2026-11-30T14:13:44.468Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -201680,15 +201659,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/sales/server/src/adapters/read-tail-r29-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: sales/command-plan returns SQL for TS prepare; mounted native_lane_30 reads use a new pool transaction and cannot join the caller's serializable unit. Requires whole-command Rust ownership or caller-unit transaction propagation plus typed rows. See .scratch/dev/rust-migration/sales-r29-migration-report.md; plan-only edits reverted.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4k01",
-          "at": "2026-11-24T13:07:45.673Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:12:13.545Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Blocked on real native execution: sales/command-plan returns SQL for TS prepare; mounted native_lane_30 reads use a new pool transaction and cannot join the caller's serializable unit. Requires whole-command Rust ownership or caller-unit transaction propagation plus typed rows. See .scratch/dev/rust-migration/sales-r29-migration-report.md; plan-only edits reverted."
         },
         "scopeRefinementRequired": false
       },
@@ -205547,7 +205526,7 @@
         "owner": "billing",
         "title": "billing point-read head consolidation",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205559,14 +205538,7 @@
         "resources": [
           "owner:billing"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:44.754Z",
-          "heartbeatAt": "2026-11-30T13:43:44.754Z",
-          "expiresAt": "2026-11-30T14:13:44.754Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -205587,15 +205559,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/billing/server/src/adapters/billing-read-tail-r35-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: 27 caller-supplied read sites, 19 transaction-bound to PoolClient/locks, no in-unit command-plan/assertion port, and composition mount out of path. Owner-local JSON/text relocation was reverted. See .scratch/dev/rust-migration/billing-r35-migration-report.md for the required API/mount plan.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T15:13:40.135Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:57:13.542Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Blocked on real native execution: 27 caller-supplied read sites, 19 transaction-bound to PoolClient/locks, no in-unit command-plan/assertion port, and composition mount out of path. Owner-local JSON/text relocation was reverted. See .scratch/dev/rust-migration/billing-r35-migration-report.md for the required API/mount plan."
         },
         "scopeRefinementRequired": false
       },
@@ -208391,7 +208363,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208403,14 +208375,7 @@
         "resources": [
           "owner:crm"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:44.171Z",
-          "heartbeatAt": "2026-11-30T13:43:44.171Z",
-          "expiresAt": "2026-11-30T14:13:44.171Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -208431,15 +208396,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/crm/server/src/adapters/read-tail-r42-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: nativeCrmReadAll only plans SQL for TS db.batch, assertion requires caller SQL, and all nine callers embed cross-owner query fragments. Head-only Rust kind groundwork was reverted. See .scratch/dev/rust-migration/crm-r42-migration-report.md for the required caller-unit native read/guard ports and composition scope.",
         "handoff": {
-          "runId": "run-20261125-a",
-          "agentId": "wH4n109",
-          "at": "2026-11-24T17:25:03.772Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:57:33.080Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Blocked on real native execution: nativeCrmReadAll only plans SQL for TS db.batch, assertion requires caller SQL, and all nine callers embed cross-owner query fragments. Head-only Rust kind groundwork was reverted. See .scratch/dev/rust-migration/crm-r42-migration-report.md for the required caller-unit native read/guard ports and composition scope."
         },
         "scopeRefinementRequired": false
       },
@@ -208955,7 +208920,7 @@
         "owner": "agent",
         "title": "agent read slice",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208967,14 +208932,7 @@
         "resources": [
           "owner:agent"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:45.012Z",
-          "heartbeatAt": "2026-11-30T13:43:45.012Z",
-          "expiresAt": "2026-11-30T14:13:45.012Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -208995,15 +208953,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/agent/server/src/adapters/read-tail-r25-source-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on atomic native execution: Agent owner-write is single-kind and composition's one-transaction backend is out of path; pre-running guards commits command_assertions separately. Requires NativeCommand-style family envelope + one PgUnitOfWork + collaboration writePhase cutover. See .scratch/dev/rust-migration/agent-r25-migration-report.md; unsafe/text-relocation edits reverted.",
         "handoff": {
-          "runId": "run-20261125-a",
-          "agentId": "wH4n119",
-          "at": "2026-11-24T17:25:43.524Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:10:12.590Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "nextAction": "Blocked on atomic native execution: Agent owner-write is single-kind and composition's one-transaction backend is out of path; pre-running guards commits command_assertions separately. Requires NativeCommand-style family envelope + one PgUnitOfWork + collaboration writePhase cutover. See .scratch/dev/rust-migration/agent-r25-migration-report.md; unsafe/text-relocation edits reverted."
         },
         "scopeRefinementRequired": false
       },
@@ -216467,7 +216425,7 @@
         "owner": "pos",
         "title": "pos read slice",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -216479,14 +216437,7 @@
         "resources": [
           "owner:pos"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:45.610Z",
-          "heartbeatAt": "2026-11-30T13:43:45.610Z",
-          "expiresAt": "2026-11-30T14:13:45.610Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
         "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
@@ -216501,15 +216452,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/pos/server/src/adapters/read-tail-r43-scope-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: POS native owner-write/assertion bridges plan SQL for TS db.prepare; the only Rust-executing runtime registry is out of path and the two queries embed Identity/Commercial/PMS fragments. Requires composition-supplied POS read backend and cross-owner native predicates. See .scratch/dev/rust-migration/pos-r43-migration-report.md; trial edits reverted.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n259",
-          "at": "2026-11-25T02:20:55.735Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:59:15.091Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "nextAction": "Blocked on real native execution: POS native owner-write/assertion bridges plan SQL for TS db.prepare; the only Rust-executing runtime registry is out of path and the two queries embed Identity/Commercial/PMS fragments. Requires composition-supplied POS read backend and cross-owner native predicates. See .scratch/dev/rust-migration/pos-r43-migration-report.md; trial edits reverted."
         },
         "scopeRefinementRequired": false
       },
@@ -217832,7 +217783,7 @@
         "owner": "support",
         "title": "support read slice",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -217844,14 +217795,7 @@
         "resources": [
           "owner:support"
         ],
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:43:45.311Z",
-          "heartbeatAt": "2026-11-30T13:43:45.311Z",
-          "expiresAt": "2026-11-30T14:13:45.311Z",
-          "generation": 246
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
         "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
@@ -217866,15 +217810,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Residual round-specific SQL remains: modules/support/server/src/adapters/read-tail-r43-sql.ts (1 SELECT). Migrate to a native owner read, rewire callers, delete the TS SQL, verify, and hand off.",
+        "blocker": "handoff",
+        "nextAction": "Blocked on real native execution: mounted Support sqlx handlers use separate pool transactions and different SQL bytes; portal locks/cross-owner PMS/POS/Assets predicates require Rust-owned unit + typed payloads. See .scratch/dev/rust-migration/support-r43-migration-report.md; plan-only edits reverted.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n282",
-          "at": "2026-11-25T02:20:53.579Z",
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T14:12:20.616Z",
           "previousStatus": "in_progress",
           "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "nextAction": "Blocked on real native execution: mounted Support sqlx handlers use separate pool transactions and different SQL bytes; portal locks/cross-owner PMS/POS/Assets predicates require Rust-owned unit + typed payloads. See .scratch/dev/rust-migration/support-r43-migration-report.md; plan-only edits reverted."
         },
         "scopeRefinementRequired": false
       },
@@ -259901,23 +259845,59 @@
           "owner:records",
           "owner:files"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261130-g5g",
-          "agentId": "opencode-lead",
-          "claimedAt": "2026-11-30T13:51:09.008Z",
-          "heartbeatAt": "2026-11-30T13:51:09.008Z",
-          "expiresAt": "2026-11-30T14:21:09.008Z",
-          "generation": 246
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "done",
+        "claim": null,
+        "baseSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+        "implementedCommit": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+        "lastPushedSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-platform-composition --test records_employee_request_save_postgres --features existing-business",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "10/10 PostgreSQL command tests passed, including native submit/resolve attachment binding, evidence, replay and same-unit require_current."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test business_evidence_postgres employee_request_submit_and_resolve_bind_through_native_owner_ports",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "Files owner-port PostgreSQL proof passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/records/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "26 files / 132 tests passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/files/*.test.ts",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "47 files / 261 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "90 Rust tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "122 Rust tests passed."
+          },
+          {
+            "command": "bunx tsc --noEmit",
+            "result": "passed",
+            "sourceSha": "e629a4b63d91facffa4f0154a33393b3bfd644d5",
+            "note": "Global application and test typecheck clean."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "nextAction": "Compose the Files attachment binding for employee_request submit/resolve and add attachmentSetIds to the native input, then prove with a PostgreSQL test."
+        "nextAction": "Done at e629a4b63: native Records submit/resolve bind employee-request attachments through the Files port on the same serializable PgConnection, merge event evidence and require_current before commit; PostgreSQL command proof 10/10."
       },
       {
         "id": "remove.records.employee-request-ts",
@@ -262824,17 +262804,17 @@
       "migratedPackets": 1862,
       "statusCounts": {
         "pending": 10,
-        "in_progress": 8,
+        "in_progress": 0,
         "ready_for_integration": 12,
         "integrating": 0,
         "migrated": 1862,
-        "blocked": 607,
+        "blocked": 615,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:56:06.982Z",
+    "updatedAt": "2026-11-30T14:25:14.219Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
