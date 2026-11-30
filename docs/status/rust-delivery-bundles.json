@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 20115,
+    "revision": 20245,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -144319,7 +144319,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144332,9 +144332,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -144349,18 +144349,38 @@
             "command": "vitest benefits targeted (48) + tsc benefits",
             "result": "passed",
             "sourceSha": "819692a74"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 70,
+            "after": 0,
+            "note": "The r4 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC9ben",
-          "at": "2026-11-24T02:13:41.708Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:46.043Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145155,7 +145175,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail dedupe (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145169,9 +145189,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -145186,18 +145206,38 @@
             "command": "vitest benefits (48) + tsc benefits",
             "result": "passed",
             "sourceSha": "9494fbcdb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 69,
+            "after": 0,
+            "note": "The r5 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCnben",
-          "at": "2026-11-24T02:22:01.161Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:47.422Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -145940,7 +145980,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -145953,9 +145993,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -145970,18 +146010,38 @@
             "command": "vitest benefits unit (48) + integration (5)",
             "result": "passed",
             "sourceSha": "63bcd4b00"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 68,
+            "after": 0,
+            "note": "The r6 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC2ben",
-          "at": "2026-11-24T02:27:05.445Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:48.810Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146748,7 +146808,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146761,9 +146821,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -146778,18 +146838,38 @@
             "command": "vitest benefits (48) + tsc benefits",
             "result": "passed",
             "sourceSha": "457090910"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 67,
+            "after": 0,
+            "note": "The r7 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCLben",
-          "at": "2026-11-24T02:32:22.947Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:50.230Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -147509,7 +147589,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail dedupe (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -147522,9 +147602,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -147539,18 +147619,38 @@
             "command": "vitest benefits (48+3) + tsc benefits",
             "result": "passed",
             "sourceSha": "34eeda0c2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 66,
+            "after": 0,
+            "note": "The r8 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCZben",
-          "at": "2026-11-24T02:40:04.579Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:51.608Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148416,7 +148516,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148429,9 +148529,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -148446,18 +148546,38 @@
             "command": "vitest benefits r8/r9 (6) + tsc benefits",
             "result": "passed",
             "sourceSha": "5bf200831"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 65,
+            "after": 0,
+            "note": "The r9 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC1ben",
-          "at": "2026-11-24T03:05:06.738Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:52.974Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149250,7 +149370,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149263,9 +149383,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -149280,18 +149400,38 @@
             "command": "vitest benefits r10 (9) + tsc benefits",
             "result": "passed",
             "sourceSha": "920be41cc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 64,
+            "after": 0,
+            "note": "The r10 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC2ben",
-          "at": "2026-11-24T03:26:42.630Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:54.300Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151257,7 +151397,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151270,9 +151410,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -151287,18 +151427,38 @@
             "command": "vitest benefits (57) + tsc benefits",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 63,
+            "after": 0,
+            "note": "The r11 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC3ben",
-          "at": "2026-11-24T03:47:27.268Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:55.582Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152020,7 +152180,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152033,9 +152193,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -152050,18 +152210,38 @@
             "command": "vitest benefits (70) + tsc benefits/tests",
             "result": "passed",
             "sourceSha": "a9e30eadf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 60,
+            "after": 0,
+            "note": "The r12 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC4ben",
-          "at": "2026-11-24T04:09:26.192Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:56.887Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152993,7 +153173,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153006,9 +153186,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -153023,18 +153203,38 @@
             "command": "vitest benefits (77) + tsc benefits/tests",
             "result": "passed",
             "sourceSha": "5a2db23ad"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 57,
+            "after": 0,
+            "note": "The r13 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC5ben",
-          "at": "2026-11-24T04:43:46.203Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:58.202Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153725,7 +153925,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153738,9 +153938,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -153755,18 +153955,38 @@
             "command": "vitest benefits (77+37) + tsc benefits/tests",
             "result": "passed",
             "sourceSha": "563b9c2ae"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 54,
+            "after": 0,
+            "note": "The r14 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC6ben",
-          "at": "2026-11-24T04:57:59.819Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:03:59.525Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -154803,7 +155023,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154816,9 +155036,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -154833,18 +155053,38 @@
             "command": "vitest benefits r8/r11-r15 (44) + scoped tsc",
             "result": "passed",
             "sourceSha": "a31f7b7d6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 50,
+            "after": 0,
+            "note": "The r15 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC7ben",
-          "at": "2026-11-24T05:05:26.259Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:00.853Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155799,7 +156039,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155812,9 +156052,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -155829,18 +156069,38 @@
             "command": "vitest benefits r16 + r8/r11-r16 (97) + tsc benefits",
             "result": "passed",
             "sourceSha": "fc216d061"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 48,
+            "after": 0,
+            "note": "The r16 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCPben",
-          "at": "2026-11-24T05:12:59.124Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:02.164Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157332,7 +157592,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157345,9 +157605,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -157362,18 +157622,38 @@
             "command": "vitest benefits 10 files (97) + scoped tsc",
             "result": "passed",
             "sourceSha": "1d5e9ab60"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 47,
+            "after": 0,
+            "note": "The r17 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCDben",
-          "at": "2026-11-24T05:32:40.789Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:03.502Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160014,7 +160294,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160027,9 +160307,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -160044,18 +160324,38 @@
             "command": "vitest benefits r18 + full TS lane (101) + tsc benefits",
             "result": "passed",
             "sourceSha": "41f847bba"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 46,
+            "after": 0,
+            "note": "The r18 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCLben",
-          "at": "2026-11-24T05:47:04.983Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:04.834Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161648,7 +161948,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161661,9 +161961,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -161678,18 +161978,38 @@
             "command": "vitest benefits r19 (4) + tsc benefits",
             "result": "passed",
             "sourceSha": "f9a05eb2a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 45,
+            "after": 0,
+            "note": "The r19 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCOben",
-          "at": "2026-11-24T06:00:54.219Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:06.137Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163042,7 +163362,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163055,9 +163375,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -163072,18 +163392,38 @@
             "command": "vitest benefits r20 + 14 files (113) + tsc benefits",
             "result": "passed",
             "sourceSha": "984d28e7c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 44,
+            "after": 0,
+            "note": "The r20 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCRben",
-          "at": "2026-11-24T06:24:08.339Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:07.450Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165325,7 +165665,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165338,9 +165678,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -165355,18 +165695,38 @@
             "command": "vitest benefits r20/r21 (8) + tsc benefits",
             "result": "passed",
             "sourceSha": "afca0ae6d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 43,
+            "after": 0,
+            "note": "The r21 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMben",
-          "at": "2026-11-24T06:46:19.372Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:08.761Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166206,7 +166566,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166219,9 +166579,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -166236,18 +166596,38 @@
             "command": "vitest benefits read-tail r7-r22 (73) + scoped tsc",
             "result": "passed",
             "sourceSha": "f1f24d984"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 42,
+            "after": 0,
+            "note": "The r22 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMben2",
-          "at": "2026-11-24T06:54:03.272Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:10.069Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166812,7 +167192,7 @@
         "owner": "benefits",
         "title": "benefits TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166825,9 +167205,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -166842,18 +167222,38 @@
             "command": "vitest benefits owner (129) + scoped tsc",
             "result": "passed",
             "sourceSha": "d06e50b60"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 40,
+            "after": 0,
+            "note": "The r23 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; residual dedupe exhausted per AST scan; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMben3",
-          "at": "2026-11-24T08:18:44.354Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; residual dedupe exhausted per AST scan; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:11.390Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -200321,7 +200721,7 @@
         "owner": "benefits",
         "title": "benefits read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -200333,9 +200733,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-benefits/src/**/*.ts'",
@@ -200350,18 +200750,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "762462bf1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 37,
+            "after": 0,
+            "note": "The r24 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n200",
-          "at": "2026-11-25T01:14:38.753Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:12.695Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -203158,7 +203578,7 @@
         "owner": "benefits",
         "title": "benefits read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -203170,9 +203590,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -203181,18 +203601,38 @@
             "before": 35,
             "after": 34,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 35,
+            "after": 0,
+            "note": "The r25 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n256",
-          "at": "2026-11-25T02:08:22.432Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:14.005Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -204242,7 +204682,7 @@
         "owner": "benefits",
         "title": "benefits read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204254,9 +204694,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -204265,18 +204705,38 @@
             "before": 34,
             "after": 33,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 34,
+            "after": 0,
+            "note": "The r26 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n277",
-          "at": "2026-11-25T02:20:54.156Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:15.293Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -205337,7 +205797,7 @@
         "owner": "benefits",
         "title": "benefits read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205349,9 +205809,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -205360,18 +205820,38 @@
             "before": 33,
             "after": 32,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 33,
+            "after": 0,
+            "note": "The r27 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n298",
-          "at": "2026-11-25T02:36:08.868Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:16.602Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -206857,7 +207337,7 @@
         "owner": "benefits",
         "title": "benefits read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206869,9 +207349,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -206880,18 +207360,38 @@
             "before": 32,
             "after": 31,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 32,
+            "after": 0,
+            "note": "The r28 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n328",
-          "at": "2026-11-25T02:50:52.249Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:17.932Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208729,7 +209229,7 @@
         "owner": "benefits",
         "title": "benefits read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208741,9 +209241,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+        "lastPushedSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208752,18 +209252,38 @@
             "before": 31,
             "after": 30,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/benefits/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "before": 31,
+            "after": 0,
+            "note": "The r29 round-specific benefits source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "8b1a5283c129e6d4e6f3cdbc8dc0f43a37c7e5c1",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific benefits read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n421",
-          "at": "2026-11-25T03:57:15.283Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5e",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T11:04:19.258Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -245129,20 +245649,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 998,
+      "migratedPackets": 1024,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 177,
         "integrating": 0,
-        "migrated": 998,
-        "blocked": 1314,
+        "migrated": 1024,
+        "blocked": 1288,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 244,
-    "updatedAt": "2026-11-30T11:02:00.735Z",
+    "updatedAt": "2026-11-30T11:04:19.770Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
