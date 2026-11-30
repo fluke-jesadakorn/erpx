@@ -136,7 +136,8 @@ describe('Ecommerce read-tail r25 three-rank dedupe', () => {
     expect(src).toContain('lock ? " FOR UPDATE" : ""');
     expect((src.match(/FOR UPDATE/g) ?? []).length).toBe(2);
     expect(src).toContain('nativeWrite(');
-    expect(ao).toContain('UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?');
+    expect(ao).toContain('ecommerceAttachmentVersionStep(targetType)');
+    expect(ao).not.toContain('UPDATE ${table}');
     expect(ap).toContain('LOCK TABLE commerce_products IN SHARE MODE');
     expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
   });

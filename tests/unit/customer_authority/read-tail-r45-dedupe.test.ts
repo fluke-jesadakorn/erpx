@@ -51,12 +51,12 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
 
   test('one owner-local renderer and two delegating call sites', () => {
     const head = src('customer-authority-read-tail-r45-sources.ts');
-    expect(head.match(/SELECT/g) ?? []).toHaveLength(1);
+    expect(head.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(head).toContain('export const jsonbAggregateHead');
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const shared = src('customer-authority-read-sql.ts');
-    expect(shared.match(/SELECT/g) ?? []).toHaveLength(1); // selectOneProbe only
+    expect(shared.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(shared).not.toContain(AGG_HEAD);
     expect(shared).toContain('jsonbAggregateHead(');
     expect(shared).toContain("from './customer-authority-read-tail-r45-sources'");
@@ -108,6 +108,6 @@ describe('Customer Authority read-tail r45 JSONB aggregate head family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(21);
-    expect(total).toBe(14);
+    expect(total).toBe(8);
   });
 });

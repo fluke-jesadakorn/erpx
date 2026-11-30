@@ -47,7 +47,7 @@ describe('Customer Authority read-tail r46 projection head family', () => {
 
   test('one owner-local head and one delegating renderer', () => {
     const head = src('customer-authority-read-tail-r40-sources.ts');
-    expect(head.match(/SELECT/g) ?? []).toHaveLength(1);
+    expect(head.match(/SELECT/g) ?? []).toHaveLength(0);
     expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
@@ -67,11 +67,10 @@ describe('Customer Authority read-tail r46 projection head family', () => {
   });
 
   test('authority evaluation, locks, native kinds and prior read families stay pinned', () => {
-    // The third head family member (eligibility) and the privileged readers are
-    // deliberately excluded from this read-only head fold.
+    // The eligibility head and privileged readers keep their own statement.
     expect(src('assignment-eligibility-source.ts')).toContain('export const assignmentSource');
     expect(src('assignment-eligibility-source.ts')).not.toContain('selectProjection(');
-    expect(src('customer-authority-read-tail-r29-sources.ts')).not.toContain('selectProjection(');
+    expect(src('customer-authority-read-tail-r29-sources.ts')).toContain('selectProjection(');
     expect(src('portal-access.ts')).toContain('CA_RD_PORTAL_BINDING_LOCK');
     expect(src('portal-access.ts')).toContain('nativePortalReadStatement');
     expect(src('portal-source-locks.ts')).toContain('LOCK TABLE');
@@ -103,6 +102,6 @@ describe('Customer Authority read-tail r46 projection head family', () => {
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(20);
-    expect(total).toBe(14);
+    expect(total).toBe(8);
   });
 });

@@ -36,7 +36,7 @@ describe('Customer Authority read-tail r29 review-eligibility row family', () =>
 
   test('one shared literal, no inline copies and pinned caller arguments', () => {
     const shared = src('customer-authority-read-tail-r29-sources.ts');
-    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(shared).toContain('export const reviewEligibilityRows');
     expect(shared).toContain('CASE WHEN ${manager} THEN 1 ELSE 0 END actor_eligible');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
@@ -60,12 +60,12 @@ describe('Customer Authority read-tail r29 review-eligibility row family', () =>
 
   test('r21-r28 builders, source locks and native kinds stay untouched', () => {
     const counts: Array<[string, number, string]> = [
-      ['customer-authority-read-sql.ts', 1, 'export const jsonbAggFact'],
+      ['customer-authority-read-sql.ts', 0, 'export const jsonbAggFact'],
       ['package-obligation-sql.ts', 1, 'export const latestSupportVersion'],
       ['customer-authority-read-tail-r23-sources.ts', 0, 'export const jsonbImageProjection'],
-      ['customer-authority-read-tail-r24-sources.ts', 1, 'export const bindingFactProjection'],
+      ['customer-authority-read-tail-r24-sources.ts', 0, 'export const bindingFactProjection'],
       ['customer-authority-read-tail-r25-sources.ts', 0, 'export const ownerColumnProjection'],
-      ['customer-authority-read-tail-r26-sources.ts', 1, 'export const accessBindingOrderProjection'],
+      ['customer-authority-read-tail-r26-sources.ts', 0, 'export const accessBindingOrderProjection'],
       ['customer-authority-read-tail-r27-sources.ts', 0, 'export const accessEventEvidenceProbe'],
       ['customer-authority-read-tail-r28-sources.ts', 0, 'export const releaseGateRead'],
     ];

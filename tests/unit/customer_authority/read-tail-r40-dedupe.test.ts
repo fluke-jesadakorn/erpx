@@ -49,7 +49,7 @@ describe('Customer Authority read-tail r40 universal projection head family', ()
 
   test('one universal head and six delegating named wrappers', () => {
     const head = src('customer-authority-read-tail-r40-sources.ts');
-    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
     expect(selectProjection('id')).toBe('SELECT id');
 
@@ -74,7 +74,7 @@ describe('Customer Authority read-tail r40 universal projection head family', ()
 
   test('portal probe and r39 named probe wrappers stay intact; locks, kinds and eligibility untouched', () => {
     const shared = src('customer-authority-read-sql.ts');
-    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(shared).toContain('export const selectOneProbe');
     expect(shared).toContain('export const bindingsExists');
 
@@ -90,10 +90,16 @@ describe('Customer Authority read-tail r40 universal projection head family', ()
     expect(src('package-obligations.ts')).toContain("database.prepare('LOCK TABLE command_receipts,audit_events,outbox_events IN SHARE MODE').run()");
     for (const name of [
       'assignment-eligibility-source.ts', 'manager-eligibility.ts',
-      'customer-authority-read-tail-r29-sources.ts', 'portal-purchase-binding-source.ts',
-      'portal-access.ts', 'portal-source-locks.ts', 'customer-authority-read-sql.ts',
+      'portal-purchase-binding-source.ts', 'portal-access.ts',
+      'portal-source-locks.ts',
     ]) {
       expect(src(name), name).not.toContain('selectProjection(');
+    }
+    for (const name of [
+      'customer-authority-read-tail-r29-sources.ts',
+      'customer-authority-read-sql.ts',
+    ]) {
+      expect(src(name), name).toContain('selectProjection(');
     }
   });
 
@@ -109,6 +115,6 @@ describe('Customer Authority read-tail r40 universal projection head family', ()
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(34);
-    expect(total).toBe(14);
+    expect(total).toBe(8);
   });
 });

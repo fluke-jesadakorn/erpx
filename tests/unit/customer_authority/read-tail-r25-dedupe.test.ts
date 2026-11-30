@@ -43,7 +43,7 @@ describe('Customer Authority read-tail r25 column/table projection family', () =
 
   test('r21-r24 builders, source locks and native kinds stay untouched', () => {
     const r21 = src('customer-authority-read-sql.ts');
-    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r21).toContain('export const jsonbAggFact');
     expect(r21).toContain('export const bindingsExists');
 
@@ -59,11 +59,11 @@ describe('Customer Authority read-tail r25 column/table projection family', () =
     expect(r23).toContain('export const jsonbImageProjection');
 
     const r24 = src('customer-authority-read-tail-r24-sources.ts');
-    expect(r24.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(r24.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r24).toContain('export const bindingFactProjection');
 
     const r26 = src('customer-authority-read-tail-r26-sources.ts');
-    expect(r26.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(r26.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r26).toContain('export const accessBindingOrderProjection');
 
     // Both closed projection keys are preserved; no fact kind or lock changed.

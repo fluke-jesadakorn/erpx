@@ -13,11 +13,15 @@ import {
   ecommerceSourceIdentity,
 } from '../../../modules/ecommerce/server/src/adapters/read-tail-sql';
 import { ecommerceNativeOrderRoots } from '../../../modules/ecommerce/server/src/adapters/package-sources';
+import { ecommerceAttachmentVersionStep } from '../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r32-sources';
+import r32 from '../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r32-sources.json' with { type: 'json' };
 
 const srcRoot = resolve(__dirname, '../../../modules/ecommerce/server/src');
 const read = (path: string) => readFileSync(resolve(srcRoot, path), 'utf8');
 const shared = read('adapters/read-tail-sql.ts');
 const src = read('adapters/ecommerce.ts');
+const af = read('adapters/attachments-operational-facts.ts');
+const r32rust = read('adapters/ecommerce_read_tail_r32.rs');
 const po = read('adapters/package-obligations.ts');
 const ps = read('adapters/package-sources.ts');
 const emp = read('adapters/executive-metric-projections.ts');
@@ -130,5 +134,59 @@ describe('Ecommerce read-tail r31 head-token retirement', () => {
     expect(src).toContain('FOR UPDATE OF x,c,o');
     expect(po).toContain('LOCK TABLE command_receipts,audit_events,money_transaction_snapshots IN SHARE MODE');
     expect(read('adapters/commerce-source-locks.ts')).toContain('LOCK TABLE ecommerce_channels,ecommerce_listings,ecommerce_carts,ecommerce_cart_lines,ecommerce_checkouts,ecommerce_fulfillment_links,ecommerce_return_links IN SHARE ROW EXCLUSIVE MODE');
+  });
+});
+
+// Byte oracle copied verbatim from the pre-r32 owner source. The attachment
+// listing version step was the last SQL statement literal in owner TypeScript;
+// r32 moved its exact bytes into the native JSON contract.
+const preR32VersionStep =
+  'UPDATE ecommerce_listings SET version=version+1,updated_at=? WHERE id=? AND version=?';
+
+describe('Ecommerce read-tail r32 attachment version-step contract', () => {
+  test('renders the pre-r32 byte oracle for the closed listing target only', () => {
+    expect(r32).toEqual({ ecommerceListingVersionStep: preR32VersionStep });
+    expect(ecommerceAttachmentVersionStep('ecommerce_listing')).toBe(preR32VersionStep);
+    expect(ecommerceAttachmentVersionStep('ecommerce_listings')).toBeNull();
+    expect(ecommerceAttachmentVersionStep("ecommerce_listings SET status='active'")).toBeNull();
+    expect(ecommerceAttachmentVersionStep('')).toBeNull();
+    expect((ecommerceAttachmentVersionStep('ecommerce_listing')!.match(/\?/g) ?? [])).toHaveLength(3);
+    expect(preR32VersionStep.match(/ SET /g)).toHaveLength(1);
+    expect(preR32VersionStep.startsWith('UPDATE ecommerce_listings SET version=version+1,updated_at=?')).toBe(true);
+    expect(preR32VersionStep.endsWith(' WHERE id=? AND version=?')).toBe(true);
+    expect(preR32VersionStep).not.toContain(';');
+  });
+
+  test('the owner adapter prepares the native statement and no longer owns the SQL', () => {
+    expect(af).not.toContain('UPDATE ${table}');
+    expect(af).not.toContain('UPDATE ');
+    expect(af).toContain('ecommerceAttachmentVersionStep(targetType)');
+    expect(af).toContain('.prepare(sql)');
+    expect(r32rust).toContain('include_str!("ecommerce-read-tail-r32-sources.json")');
+    expect(r32rust).toContain(preR32VersionStep);
+    expect(r32rust).toContain('"ecommerce_listing" => {');
+    expect(r32rust).toContain('Some(&ecommerce_read_tail_r32_sources().ecommerce_listing_version_step)');
+    expect(r32rust).toContain('_ => None');
+  });
+
+  test('retirement:ts-statements tail is 0 executable SQL statement tokens', () => {
+    const statementTokens = (text: string) =>
+      text
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/[^\n]*/g, '')
+        .match(/(?<!FOR )\b(?:SELECT|INSERT|UPDATE|DELETE)\s/g) ?? [];
+    let total = 0;
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.ts') && !path.endsWith('/native-exec-metric/client.ts'))
+          total += statementTokens(readFileSync(path, 'utf8')).length;
+      }
+    };
+    walk(srcRoot);
+    expect(total).toBe(0);
+    expect(src).not.toContain('The INSERT is');
+    expect(shared.match(/SELECT/g) ?? []).toHaveLength(0);
   });
 });

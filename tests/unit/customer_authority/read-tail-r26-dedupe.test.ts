@@ -40,7 +40,7 @@ describe('Customer Authority read-tail r26 binding/order row projection family',
 
   test('one shared literal, no inline copies, and pinned caller arguments', () => {
     const shared = src('customer-authority-read-tail-r26-sources.ts');
-    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(shared).toContain('export const accessBindingOrderProjection');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
@@ -52,7 +52,7 @@ describe('Customer Authority read-tail r26 binding/order row projection family',
 
   test('r21-r25 builders, source locks and native kinds stay untouched', () => {
     const r21 = src('customer-authority-read-sql.ts');
-    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r21).toContain('export const jsonbAggFact');
     expect(r21).toContain('export const bindingsExists');
 
@@ -68,7 +68,7 @@ describe('Customer Authority read-tail r26 binding/order row projection family',
     expect(r23).toContain('export const jsonbImageProjection');
 
     const r24 = src('customer-authority-read-tail-r24-sources.ts');
-    expect(r24.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(r24.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r24).toContain('export const bindingFactProjection');
 
     const r25 = src('customer-authority-read-tail-r25-sources.ts');

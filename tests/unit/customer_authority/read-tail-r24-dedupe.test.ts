@@ -55,7 +55,7 @@ describe('Customer Authority read-tail r24 binding-joined fact family', () => {
 
   test('one shared literal, no inline copies, and the caller keeps its binds', () => {
     const shared = src('customer-authority-read-tail-r24-sources.ts');
-    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
 
     const caller = src('package-obligations.ts');
     for (const c of cases) {
@@ -71,7 +71,7 @@ describe('Customer Authority read-tail r24 binding-joined fact family', () => {
 
   test('r21/r22/r23 builders, source locks and native kinds stay untouched', () => {
     const r21 = src('customer-authority-read-sql.ts');
-    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(r21.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(r21).toContain('export const jsonbAggFact');
     expect(r21).toContain('export const bindingsExists');
 

@@ -75,7 +75,7 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
 
   test('one universal head, four delegating named helpers', () => {
     const head = src('customer-authority-read-tail-r40-sources.ts');
-    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
 
     for (const [name, symbol] of [
@@ -137,15 +137,15 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
 
   test('r21-r42 heads stay pinned; locks, native kinds and eligibility untouched', () => {
     const counts: Array<[string, number, string]> = [
-      ['customer-authority-read-sql.ts', 1, 'export const jsonbAggFact'],
+      ['customer-authority-read-sql.ts', 0, 'export const jsonbAggFact'],
       ['package-obligation-sql.ts', 1, 'export const latestSupportVersion'],
       ['customer-authority-read-tail-r23-sources.ts', 0, 'export const jsonbImageProjection'],
-      ['customer-authority-read-tail-r24-sources.ts', 1, 'export const bindingFactProjection'],
+      ['customer-authority-read-tail-r24-sources.ts', 0, 'export const bindingFactProjection'],
       ['customer-authority-read-tail-r25-sources.ts', 0, 'export const ownerColumnProjection'],
-      ['customer-authority-read-tail-r26-sources.ts', 1, 'export const accessBindingOrderProjection'],
+      ['customer-authority-read-tail-r26-sources.ts', 0, 'export const accessBindingOrderProjection'],
       ['customer-authority-read-tail-r27-sources.ts', 0, 'export const accessEventEvidenceProbe'],
       ['customer-authority-read-tail-r28-sources.ts', 0, 'export const releaseGateRead'],
-      ['customer-authority-read-tail-r29-sources.ts', 1, 'export const reviewEligibilityRows'],
+      ['customer-authority-read-tail-r29-sources.ts', 0, 'export const reviewEligibilityRows'],
       ['customer-authority-read-tail-r30-sources.ts', 0, 'export const existenceProbe'],
       ['customer-authority-read-tail-r31-sources.ts', 0, 'export const supportConclusionIdentity'],
       ['customer-authority-read-tail-r32-sources.ts', 0, 'export const factExistenceWitness'],
@@ -154,7 +154,7 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
       ['customer-authority-read-tail-r35-sources.ts', 0, 'export const scalarProjection'],
       ['customer-authority-read-tail-r36-sources.ts', 0, 'export const pointRead'],
       ['customer-authority-read-tail-r37-sources.ts', 0, 'export const allColumnsProjection'],
-      ['customer-authority-read-tail-r40-sources.ts', 1, 'export const selectProjection'],
+      ['customer-authority-read-tail-r40-sources.ts', 0, 'export const selectProjection'],
       ['customer-authority-read-tail-r41-sources.ts', 0, 'export const evidenceSource'],
       ['customer-authority-read-tail-r42-sources.ts', 0, 'export const supportRequestRead'],
     ];
@@ -183,6 +183,6 @@ describe('Customer Authority read-tail r43 universal-head delegation family', ()
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(26);
-    expect(total).toBe(14);
+    expect(total).toBe(8);
   });
 });

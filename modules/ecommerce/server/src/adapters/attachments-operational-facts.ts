@@ -3,6 +3,7 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import type {TargetRow} from "@erpx/files-server/public/contracts/attachments-operational";
 import { ecommerceListingChannelRow, ecommerceExistsGuard } from "./read-tail-sql";
+import { ecommerceAttachmentVersionStep } from "./ecommerce-read-tail-r32-sources";
 const versionOwners:Record<string,string>={"ecommerce_listing": "ecommerce_listings"};
 const allowedTargets=new Set<string>(["ecommerce_listing"]);
 /** r18: the r9 attachment-owner guard and the r14 owner guard share one
@@ -46,12 +47,10 @@ function remainingOperationalAttachmentRecordVersionStep(
   now: number,
 ): SqlStatement | null {
 if(!allowedTargets.has(targetType))return null;
-  const table = versionOwners[targetType];
-  if (!table) return null;
+  const sql = ecommerceAttachmentVersionStep(targetType);
+  if (!sql) return null;
   return db
-    .prepare(
-      `UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`,
-    )
+    .prepare(sql)
     .bind(now, targetId, expectedVersion);
 }
 export function OperationalAttachmentEcommerceFacts(db:SqlDatabase){return {

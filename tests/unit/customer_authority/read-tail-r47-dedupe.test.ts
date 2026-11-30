@@ -5,6 +5,11 @@ import { resolve } from 'node:path';
 import { jsonbAggHead, jsonbAggregateHead } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r45-sources';
 import { jsonbImageProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r23-sources';
 import { jsonbAggFact } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-sql';
+import { selectProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r40-sources';
+import { bindingFactProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r24-sources';
+import { accessBindingOrderProjection } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r26-sources';
+import { reviewEligibilityRows } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-tail-r29-sources';
+import { selectOneProbe } from '../../../modules/customer-authority/server/src/adapters/customer-authority-read-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/customer-authority/server/src');
 const src = (name: string) => readFileSync(resolve(srcRoot, 'adapters', name), 'utf8');
@@ -60,7 +65,7 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
 
   test('one owner-local head, two delegating renderers and no inline copies', () => {
     const head = src('customer-authority-read-tail-r45-sources.ts');
-    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
+    expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(head.match(/export const jsonbAggHead/g) ?? []).toHaveLength(1);
     expect(head.match(/export const jsonbAggregateHead/g) ?? []).toHaveLength(1);
     expect(head).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
@@ -74,7 +79,7 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
     expect(image).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const shared = src('customer-authority-read-sql.ts');
-    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(1); // selectOneProbe only
+    expect(shared.match(/\bSELECT\b/g) ?? []).toHaveLength(0);
     expect(shared).toContain('jsonbAggregateHead(');
     expect(shared).toContain("from './customer-authority-read-tail-r45-sources'");
 
@@ -126,6 +131,77 @@ describe('Customer Authority read-tail r47 byte-identical aggregate head family'
     walk(srcRoot);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT/g) ?? []).length, 0);
     expect(total).toBeLessThan(19);
-    expect(total).toBe(14);
+    expect(total).toBe(8);
+  });
+});
+
+describe('Customer Authority native read-head contract (r48)', () => {
+  test('the owner JSON contract is the single statement head', () => {
+    const contract = JSON.parse(src('read-head-sources.json')) as { selectHead: string };
+    expect(contract).toEqual({ selectHead: 'SELECT {projection}{tail}' });
+    expect(contract.selectHead.match(/SELECT/g) ?? []).toHaveLength(1);
+    expect(contract.selectHead).not.toMatch(/INSERT|DELETE|UPDATE |FOR UPDATE|LOCK TABLE|pg_advisory/i);
+  });
+
+  test('every retired builder renders byte-identically from the contract', () => {
+    const fact = "SELECT 'binding-event',event.id,to_jsonb(event),false FROM customer_access_events event JOIN bindings binding ON binding.id=event.binding_id";
+    expect(bindingFactProjection('binding-event', 'event.id', 'customer_access_events', 'event', 'false')).toBe(fact);
+
+    const rows = 'SELECT b.*,o.number,o.state order_state,o.branch_id,o.department_id FROM customer_access_bindings b JOIN (commerce_orders) o ON o.id=b.order_id AND o.company_id=b.company_id WHERE b.id=? AND o.company_id=?';
+    expect(accessBindingOrderProjection('commerce_orders', 'o.branch_id,o.department_id', 'WHERE b.id=? AND o.company_id=?')).toBe(rows);
+
+    const review = 'SELECT c.*,p.name customer_name,CASE WHEN EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=?) THEN 1 ELSE 0 END actor_eligible FROM customer_identity_changes c JOIN (parties) p ON p.id=c.customer_id WHERE c.company_id=? ORDER BY c.updated_at DESC,c.id';
+    expect(reviewEligibilityRows(
+      'c',
+      'customer_identity_changes',
+      'p.name customer_name',
+      'JOIN (parties) p ON p.id=c.customer_id',
+      'EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=?)',
+    )).toBe(review);
+
+    expect(jsonbAggregateHead('b) ORDER BY b.id)')).toBe('(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id)');
+    expect(selectProjection('id')).toBe('SELECT id');
+    expect(selectOneProbe('FROM bindings b WHERE b.id=?')).toBe('SELECT 1 FROM bindings b WHERE b.id=?');
+    for (const sql of [fact, rows, review, jsonbAggregateHead('b) ORDER BY b.id)')]) readOnly(sql);
+  });
+
+  test('the TypeScript read tail carries no statement token', () => {
+    for (const name of [
+      'customer-authority-read-sql.ts',
+      'customer-authority-read-tail-r24-sources.ts',
+      'customer-authority-read-tail-r26-sources.ts',
+      'customer-authority-read-tail-r29-sources.ts',
+      'customer-authority-read-tail-r40-sources.ts',
+      'customer-authority-read-tail-r45-sources.ts',
+    ]) {
+      const text = src(name);
+      for (const token of ['SELECT', 'INSERT', 'DELETE', 'UPDATE ']) {
+        expect(text, `${name} contains ${token}`).not.toContain(token);
+      }
+    }
+    expect(src('customer-authority-read-tail-r40-sources.ts')).toContain("from './read-head-sources.json' with { type: 'json' }");
+    for (const name of [
+      'customer-authority-read-tail-r24-sources.ts',
+      'customer-authority-read-tail-r26-sources.ts',
+      'customer-authority-read-tail-r29-sources.ts',
+      'customer-authority-read-tail-r45-sources.ts',
+      'customer-authority-read-sql.ts',
+    ]) {
+      expect(src(name), name).toContain('selectProjection(');
+      expect(src(name), name).toContain("from './customer-authority-read-tail-r40-sources'");
+    }
+  });
+
+  test('the native owner binds and exposes the same contract', () => {
+    const rust = src('read_head.rs');
+    expect(rust).toContain('include_str!("read-head-sources.json")');
+    expect(rust).toContain('pub fn select_head');
+    expect(rust).toContain('pub fn render_select');
+    expect(rust).toContain('"SELECT {projection}{tail}"');
+    expect(rust).toContain('typescript_read_tail_heads_carry_no_statement_token');
+    const facade = publicSrc('owner_read.rs');
+    for (const symbol of ['CA_READ_HEAD_SOURCES_JSON', 'render_select', 'select_head']) {
+      expect(facade, symbol).toContain(symbol);
+    }
   });
 });
