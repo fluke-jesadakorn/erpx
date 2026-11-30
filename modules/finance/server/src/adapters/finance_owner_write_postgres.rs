@@ -17,6 +17,12 @@ use erpx_collaboration_server::public::notification_statement::{
     bank_csv_mapping_insert_statement, bank_import_file_insert_statement,
     billing_correction_insert_statement, billing_correction_reject_statement,
     books_account_mapping_statement, books_dimension_definition_statement,
+    finance_accrual_event_created_statement, finance_accrual_event_decision_statement,
+    finance_accrual_event_run_statement, finance_accrual_journal_insert_statement,
+    finance_accrual_journal_lines_insert_statement, finance_accrual_journal_post_statement,
+    finance_accrual_run_insert_statement, finance_accrual_run_post_statement,
+    finance_accrual_schedule_decision_statement, finance_accrual_schedule_insert_statement,
+    finance_accrual_schedule_post_statement,
     books_dimension_value_statement, books_rule_prepare_statement,
     finance_calc_event_decide_statement, finance_calc_event_prepare_statement,
     finance_calc_run_decide_statement, finance_calc_run_prepare_statement,
@@ -321,6 +327,122 @@ async fn collaboration_statements(
                     connection,
                     company,
                     &statement(&values[17..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_accrual_schedule" => {
+            if count != 22 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_accrual_schedule_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..14], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_event_created_statement(
+                    connection,
+                    company,
+                    &statement(&values[14..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_accrual_schedule_decision" => {
+            if count != 14 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_accrual_schedule_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[..5], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_event_decision_statement(
+                    connection,
+                    company,
+                    &statement(&values[5..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_accrual_run_prepare" => {
+            if count != 56 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_accrual_journal_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[..14], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_journal_lines_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[14..32], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_run_insert_statement(
+                    connection,
+                    company,
+                    &statement(&values[32..45], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_event_run_statement(
+                    connection,
+                    company,
+                    &statement(&values[45..], None, None)?,
+                )
+                .await,
+            );
+        }
+        "collab_accrual_run_post" => {
+            if count != 23 {
+                return Err(unavailable());
+            }
+            built.push(
+                finance_accrual_journal_post_statement(
+                    connection,
+                    company,
+                    &statement(&values[..4], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_run_post_statement(
+                    connection,
+                    company,
+                    &statement(&values[4..7], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_schedule_post_statement(
+                    connection,
+                    company,
+                    &statement(&values[7..12], None, None)?,
+                )
+                .await,
+            );
+            built.push(
+                finance_accrual_event_run_statement(
+                    connection,
+                    company,
+                    &statement(&values[12..], None, None)?,
                 )
                 .await,
             );

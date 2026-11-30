@@ -13,6 +13,7 @@ import "server-only";
 import { z } from "zod";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeFinanceCommit} from "../../../ui/src/adapters/server/native-finance-owner-envelope";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -40,17 +41,12 @@ function accrualService(provided?:SqlDatabase) {
         }>()).results; }, commitCreateAccrualSchedule: async (facts) => {
             const { actor, key, input, id, result, total, now, count } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, "finance.accrual.create", input, id, 1, result, [
-                await nativeFinanceAccruals(write, actor.companyId).scheduleInsert([id, actor.companyId, input.description, input.debitAccountId, input.creditAccountId, input.currency, total, input.startDate, input.endDate, input.startDate, input.frequency, actor.userId, now, now]),
-                await nativeFinanceAccruals(write, actor.companyId).eventCreated([`accrual-event-${key}`, id, actor.companyId, "created", actor.userId, "Schedule prepared for independent approval", JSON.stringify({ totalMinor: total, periodCount: count, frequency: input.frequency }), now]),
-            ]);
+            return nativeFinanceCommit(write, actor, key, "finance.accrual.create", input, id, 1, result, 'collab_accrual_schedule', [id, actor.companyId, input.description, input.debitAccountId, input.creditAccountId, input.currency, total, input.startDate, input.endDate, input.startDate, input.frequency, actor.userId, now, now, `accrual-event-${key}`, id, actor.companyId, "created", actor.userId, "Schedule prepared for independent approval", JSON.stringify({ totalMinor: total, periodCount: count, frequency: input.frequency }), now]);
         }, scheduleDecisionRow: async (facts) => { const { scheduleId, actor } = facts; const write = await db(actor); return write.prepare(ACCRUAL_SCHEDULE_POINT_SQL).bind(scheduleId, actor.companyId).first<Record<string, string | number | null>>(); }, commitDecideAccrualSchedule: async (facts) => {
             const { actor, key, action, input, scheduleId, version, status, row, now } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, `finance.accrual.${action}`, input, scheduleId, version, { id: scheduleId, status, version }, [
+            return nativeFinanceCommit(write, actor, key, `finance.accrual.${action}`, input, scheduleId, version, { id: scheduleId, status, version }, 'collab_accrual_schedule_decision', [status, status, actor.userId, now, scheduleId, `accrual-event-${key}`, scheduleId, actor.companyId, action === "approve" ? "approved" : "cancelled", actor.userId, version, input.reason, JSON.stringify({ status }), now], [
                 assertion(write, key, "schedule-version", versionStatusGuardSql('finance_accrual_schedules', '?', ''), [scheduleId, actor.companyId, input.expectedVersion, row.status]),
-                await nativeFinanceAccruals(write, actor.companyId).scheduleDecision([status, status, actor.userId, now, scheduleId]),
-                await nativeFinanceAccruals(write, actor.companyId).eventDecision([`accrual-event-${key}`, scheduleId, actor.companyId, action === "approve" ? "approved" : "cancelled", actor.userId, version, input.reason, JSON.stringify({ status }), now]),
             ]);
         }, schedule: async (facts) => { const { scheduleId, actor } = facts; const write = await db(actor); return write.prepare(ACCRUAL_SCHEDULE_POINT_SQL).bind(scheduleId, actor.companyId).first<Record<string, string | number | null>>(); }, openPeriod: async (facts) => { const { actor, periodStart, periodEndValue } = facts; const write = await db(actor); return write.prepare(OPEN_PERIOD_IDS_SQL).bind(actor.companyId, periodStart, periodEndValue).first<{
             id: string;
@@ -59,23 +55,15 @@ function accrualService(provided?:SqlDatabase) {
         }>(); }, commitPrepareAccrualRun: async (facts) => {
             const { actor, key, scheduleId, runId, result, schedule, journalId, chart, period, number, periodEndValue, periodStart, now, amount, sourceHash } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, "finance.accrual.prepare", { scheduleId }, runId, 1, result, [
+            return nativeFinanceCommit(write, actor, key, "finance.accrual.prepare", { scheduleId }, runId, 1, result, 'collab_accrual_run_prepare', [journalId, actor.companyId, chart.chart_id, period.id, number, periodEndValue, schedule.currency, 1000000, "accrual_schedule", runId, `Accrual · ${schedule.description} · ${periodStart} to ${periodEndValue}`, actor.userId, now, now, `${journalId}-0`, journalId, schedule.debit_account_id, schedule.description, amount, 0, amount, 0, "{}", `${journalId}-1`, journalId, schedule.credit_account_id, schedule.description, 0, amount, 0, amount, "{}", runId, scheduleId, actor.companyId, periodStart, periodEndValue, amount, schedule.currency, journalId, Number(schedule.version), sourceHash, actor.userId, now, now, `accrual-event-${key}`, scheduleId, runId, actor.companyId, "prepared", actor.userId, Number(schedule.version), 1, "Prepare period accrual", JSON.stringify({ periodStart, periodEnd: periodEndValue, amountMinor: amount, sourceHash }), now], [
                 assertion(write, key, "schedule-version", idCompanyStatusVersionGuard("finance_accrual_schedules", "active"), [scheduleId, actor.companyId, schedule.version]),
-                await nativeFinanceAccruals(write, actor.companyId).journalInsert([journalId, actor.companyId, chart.chart_id, period.id, number, periodEndValue, schedule.currency, 1000000, "accrual_schedule", runId, `Accrual · ${schedule.description} · ${periodStart} to ${periodEndValue}`, actor.userId, now, now]),
-                await nativeFinanceAccruals(write, actor.companyId).journalLinesInsert([`${journalId}-0`, journalId, schedule.debit_account_id, schedule.description, amount, 0, amount, 0, "{}", `${journalId}-1`, journalId, schedule.credit_account_id, schedule.description, 0, amount, 0, amount, "{}"]),
-                await nativeFinanceAccruals(write, actor.companyId).runInsert([runId, scheduleId, actor.companyId, periodStart, periodEndValue, amount, schedule.currency, journalId, Number(schedule.version), sourceHash, actor.userId, now, now]),
-                await nativeFinanceAccruals(write, actor.companyId).eventRun([`accrual-event-${key}`, scheduleId, runId, actor.companyId, "prepared", actor.userId, Number(schedule.version), 1, "Prepare period accrual", JSON.stringify({ periodStart, periodEnd: periodEndValue, amountMinor: amount, sourceHash }), now]),
             ]);
         }, run: async (facts) => { const { runId, actor } = facts; const write = await db(actor); return write.prepare(`SELECT r.*,s.description,s.frequency,s.start_date,s.end_date,s.next_run_date,s.version schedule_current_version,s.status schedule_status,j.chart_id,j.period_id,j.entry_date,j.status journal_status,j.journal_number FROM finance_accrual_schedule_runs r JOIN finance_accrual_schedules s ON s.id=r.schedule_id JOIN finance_journals j ON j.id=r.journal_id WHERE r.id=? AND r.company_id=?`).bind(runId, actor.companyId).first<Record<string, string | number | null>>(); }, commitPostAccrualRun: async (facts) => {
             const { actor, key, input, runId, version, row, now, next, complete } = facts;
             const write = await db(actor);
-            return executeCommand(write, actor, key, "finance.accrual.post", input, runId, version, { id: runId, status: "posted", version, journalId: row.journal_id }, [
+            return nativeFinanceCommit(write, actor, key, "finance.accrual.post", input, runId, version, { id: runId, status: "posted", version, journalId: row.journal_id }, 'collab_accrual_run_post', [actor.userId, now, now, row.journal_id, actor.userId, now, runId, next, complete, now, row.schedule_id, row.schedule_version, `accrual-event-${key}`, row.schedule_id, runId, actor.companyId, "posted", actor.userId, Number(row.schedule_version) + 1, version, input.reason, JSON.stringify({ journalId: row.journal_id, periodStart: row.period_start, periodEnd: row.period_end, amountMinor: row.amount_minor }), now], [
                 assertion(write, key, "run-version", "EXISTS(SELECT 1 FROM finance_accrual_schedule_runs WHERE id=? AND company_id=? AND status='prepared' AND version=? AND schedule_version=?)", [runId, actor.companyId, input.expectedVersion, row.schedule_version]),
                 assertion(write, key, "period-open", "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open')", [row.period_id, actor.companyId]),
-                await nativeFinanceAccruals(write, actor.companyId).journalPost([actor.userId, now, now, row.journal_id]),
-                await nativeFinanceAccruals(write, actor.companyId).runPost([actor.userId, now, runId]),
-                await nativeFinanceAccruals(write, actor.companyId).schedulePost([next, complete, now, row.schedule_id, row.schedule_version]),
-                await nativeFinanceAccruals(write, actor.companyId).eventRun([`accrual-event-${key}`, row.schedule_id, runId, actor.companyId, "posted", actor.userId, Number(row.schedule_version) + 1, version, input.reason, JSON.stringify({ journalId: row.journal_id, periodStart: row.period_start, periodEnd: row.period_end, amountMinor: row.amount_minor }), now]),
             ]);
         }, scheduleDetail: async (facts) => { const { id, actor } = facts; const write = await db(actor); return write.prepare(accrualScheduleRowsSql('WHERE s.id=? AND s.company_id=?')).bind(id, actor.companyId).first<AccrualRow>(); }, runDetail: async (facts) => { const { id, actor } = facts; const write = await db(actor); return write.prepare(accrualRunRowsSql('WHERE r.id=? AND r.company_id=?')).bind(id, actor.companyId).first<AccrualRow>(); } });
 }
