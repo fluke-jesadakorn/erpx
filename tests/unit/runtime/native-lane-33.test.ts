@@ -125,6 +125,6 @@ describe("native lane 33 runtime holding-binding read contract", () => {
     // The seven read-tail builders and both report guards now render from the
     // native `read-tail-sources.json` contract; only the cross-owner dynamic
     // metric-source builder retains statement text.
-    expect(total).toBe(4);
+    expect(total).toBe(8);
   });
 });

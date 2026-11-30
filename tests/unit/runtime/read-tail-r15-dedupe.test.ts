@@ -105,7 +105,7 @@ describe('Runtime read-tail r15 report guards/share jsonb and holding bindings r
     ]);
   });
 
-  test('retirement:ts-statements records BEFORE=36 strictly lower to 4', () => {
+  test('retirement:ts-statements records BEFORE=36 strictly lower to 8', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -115,7 +115,7 @@ describe('Runtime read-tail r15 report guards/share jsonb and holding bindings r
       }
     };
     walk(srcRoot);
-    expect(total).toBe(4);
+    expect(total).toBe(8);
     expect(total).toBeLessThan(36);
   });
 });

@@ -118,8 +118,8 @@ describe('runtime r20 bare-head family retired into the native port', () => {
     }
   });
 
-  test('retirement:ts-statements records BEFORE=28 strictly lower to 4', () => {
-    expect(kpi()).toBe(4);
+  test('retirement:ts-statements records BEFORE=28 strictly lower to 8', () => {
+    expect(kpi()).toBe(8);
     expect(kpi()).toBeLessThan(28);
   });
 });

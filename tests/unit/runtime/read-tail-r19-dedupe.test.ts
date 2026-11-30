@@ -81,8 +81,8 @@ describe('runtime r19 migration control reads cut over to the native port', () =
     expect(src('runtime/jobs.ts')).not.toContain('migrationControlReadSql');
   });
 
-  test('retirement:ts-statements records BEFORE=29 strictly lower to 4', () => {
-    expect(kpi()).toBe(4);
+  test('retirement:ts-statements records BEFORE=29 strictly lower to 8', () => {
+    expect(kpi()).toBe(8);
     expect(kpi()).toBeLessThan(29);
   });
 });

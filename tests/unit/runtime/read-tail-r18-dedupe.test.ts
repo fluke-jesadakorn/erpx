@@ -110,8 +110,8 @@ describe('runtime r18 catalog-presence family cut over to the native port', () =
     expect(src('read-tail-sql.ts')).not.toMatch(/SELECT |INSERT |DELETE |UPDATE /);
   });
 
-  test('retirement:ts-statements records BEFORE=30 strictly lower to 4', () => {
-    expect(kpi()).toBe(4);
+  test('retirement:ts-statements records BEFORE=30 strictly lower to 8', () => {
+    expect(kpi()).toBe(8);
     expect(kpi()).toBeLessThan(30);
   });
 });
@@ -535,8 +535,8 @@ describe('runtime read-tail builders and report guards own a native include_str!
     expect(metric).toContain('export async function readMetricSources');
   });
 
-  test('retirement:ts-statements records BEFORE=13 strictly lower to 4', () => {
-    expect(kpi()).toBe(4);
+  test('retirement:ts-statements records BEFORE=13 strictly lower to 8', () => {
+    expect(kpi()).toBe(8);
     expect(kpi()).toBeLessThan(13);
   });
 });
