@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 23333,
+    "revision": 23518,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -118697,7 +118697,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118710,9 +118710,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -118732,18 +118732,38 @@
             "command": "vitest shared.billing.owner-services + two native read-tail suites (94) + tsc billing",
             "result": "passed",
             "sourceSha": "2ddbae83d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 121,
+            "after": 0,
+            "note": "The r2 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAAbil",
-          "at": "2026-11-23T20:48:50.331Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:11.494Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -119969,7 +119989,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119982,9 +120002,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -120004,18 +120024,38 @@
             "command": "vitest billing owner-services (90) + read-tail (5) + tsc billing",
             "result": "passed",
             "sourceSha": "7eb01e597"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 120,
+            "after": 0,
+            "note": "The r3 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAFbil",
-          "at": "2026-11-23T21:24:12.019Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:12.858Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121972,7 +122012,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121985,9 +122025,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -122007,18 +122047,38 @@
             "command": "vitest billing units (96) + scoped tsc",
             "result": "passed",
             "sourceSha": "05fdec01a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 117,
+            "after": 0,
+            "note": "The r4 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAWbil",
-          "at": "2026-11-23T21:52:25.804Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:14.207Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123634,7 +123694,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123647,9 +123707,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -123669,18 +123729,38 @@
             "command": "vitest billing units (98) + tsc billing",
             "result": "passed",
             "sourceSha": "22dcad907"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 114,
+            "after": 0,
+            "note": "The r5 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBEbil",
-          "at": "2026-11-23T22:23:14.620Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:15.557Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125060,7 +125140,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125073,9 +125153,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -125095,18 +125175,38 @@
             "command": "vitest billing units (100) + scoped tsc",
             "result": "passed",
             "sourceSha": "4b6ade6a1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 112,
+            "after": 0,
+            "note": "The r6 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBW1bil",
-          "at": "2026-11-23T22:41:06.594Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:16.896Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126250,7 +126350,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126263,9 +126363,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -126285,18 +126385,38 @@
             "command": "vitest billing read-tail (8) + tsc billing",
             "result": "passed",
             "sourceSha": "59bc55dcd"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 110,
+            "after": 0,
+            "note": "The r7 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wC09bil",
-          "at": "2026-11-23T23:05:13.243Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:18.223Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127849,7 +127969,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127862,9 +127982,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -127884,18 +128004,38 @@
             "command": "vitest billing owner services (90) + tsc billing/feature-billing",
             "result": "passed",
             "sourceSha": "543e76da4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 108,
+            "after": 0,
+            "note": "The r8 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCW1bil",
-          "at": "2026-11-23T23:22:10.046Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:19.561Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128741,7 +128881,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128754,9 +128894,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -128776,18 +128916,38 @@
             "command": "vitest billing units (102) + tsc billing/feature-billing/tests-config",
             "result": "passed",
             "sourceSha": "acff025c0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 103,
+            "after": 0,
+            "note": "The r9 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wD09bil",
-          "at": "2026-11-23T23:40:20.290Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:20.926Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -130013,7 +130173,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130026,9 +130186,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -130048,18 +130208,38 @@
             "command": "vitest billing units (102) + tsc billing",
             "result": "passed",
             "sourceSha": "d9a9e8095"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 101,
+            "after": 0,
+            "note": "The r10 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDN1bil",
-          "at": "2026-11-24T00:04:34.009Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:22.288Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131209,7 +131389,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131222,9 +131402,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -131244,18 +131424,38 @@
             "command": "vitest billing units (102) + tsc billing",
             "result": "passed",
             "sourceSha": "402e98d86"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 97,
+            "after": 0,
+            "note": "The r11 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wE31bil",
-          "at": "2026-11-24T00:25:43.498Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:23.637Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133165,7 +133365,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133178,9 +133378,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -133200,18 +133400,38 @@
             "command": "vitest billing units (103) + tsc billing",
             "result": "passed",
             "sourceSha": "984cb2a4e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 95,
+            "after": 0,
+            "note": "The r12 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF24bil",
-          "at": "2026-11-24T00:59:34.533Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:24.973Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -136893,7 +137113,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -136906,9 +137126,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -136923,18 +137143,38 @@
             "command": "cargo check/lib billing (42) + vitest billing (103) + tsc billing",
             "result": "passed",
             "sourceSha": "a2fd6cd7c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 92,
+            "after": 0,
+            "note": "The r13 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG44bil",
-          "at": "2026-11-24T02:21:08.133Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:26.321Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149481,7 +149721,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149494,9 +149734,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -149511,18 +149751,38 @@
             "command": "vitest billing units (103)",
             "result": "passed",
             "sourceSha": "25084c1ab"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 90,
+            "after": 0,
+            "note": "The r14 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released.",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCybil",
-          "at": "2026-11-24T02:29:08.820Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:27.660Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152873,7 +153133,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152886,9 +153146,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -152903,18 +153163,38 @@
             "command": "vitest billing r15 (105) + tsc billing/tests",
             "result": "passed",
             "sourceSha": "5bf200831"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 89,
+            "after": 0,
+            "note": "The r15 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC1bil",
-          "at": "2026-11-24T03:05:09.553Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:29.005Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153918,7 +154198,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153931,9 +154211,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -153948,18 +154228,38 @@
             "command": "vitest billing r16 (3) + scoped tsc",
             "result": "passed",
             "sourceSha": "751b39a13"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 86,
+            "after": 0,
+            "note": "The r16 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC2bil",
-          "at": "2026-11-24T03:27:37.488Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:30.355Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155830,7 +156130,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155843,9 +156143,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -155860,18 +156160,38 @@
             "command": "vitest billing (112) + scoped tsc",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 80,
+            "after": 0,
+            "note": "The r17 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGC3bil",
-          "at": "2026-11-24T03:47:30.833Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:31.710Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157025,7 +157345,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157038,9 +157358,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -157055,18 +157375,38 @@
             "command": "vitest billing r15-r18 (13) + package tsc",
             "result": "passed",
             "sourceSha": "d09cda5be"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 75,
+            "after": 0,
+            "note": "The r18 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated at dedupe floor.",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC4bil",
-          "at": "2026-11-24T03:57:42.725Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated at dedupe floor."
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:33.052Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159532,7 +159872,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159545,9 +159885,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -159562,18 +159902,38 @@
             "command": "vitest billing (120) + tsc billing",
             "result": "passed",
             "sourceSha": "a31f7b7d6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 74,
+            "after": 0,
+            "note": "The r19 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGC5bil",
-          "at": "2026-11-24T05:05:27.154Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:34.401Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161052,7 +161412,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161065,9 +161425,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -161082,18 +161442,38 @@
             "command": "vitest billing (124/120) + tsc billing",
             "result": "passed",
             "sourceSha": "5cc5b878f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 71,
+            "after": 0,
+            "note": "The r20 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCPbil",
-          "at": "2026-11-24T05:14:47.675Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:35.753Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -172834,7 +173214,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -172847,9 +173227,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -172864,18 +173244,38 @@
             "command": "vitest billing r22 (4) + tsc billing",
             "result": "passed",
             "sourceSha": "5c17d527c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 69,
+            "after": 0,
+            "note": "The r22 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMbil",
-          "at": "2026-11-24T06:45:38.896Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:37.126Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173418,7 +173818,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173431,9 +173831,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -173448,18 +173848,38 @@
             "command": "vitest billing r23 (4) + tsc billing",
             "result": "passed",
             "sourceSha": "521f888d4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 66,
+            "after": 0,
+            "note": "The r23 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMbil2",
-          "at": "2026-11-24T06:50:26.125Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:38.473Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180142,7 +180562,7 @@
         "owner": "billing",
         "title": "billing advisory lock text family",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180155,9 +180575,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -180187,18 +180607,38 @@
             "result": "passed",
             "sourceSha": "0d651e58d",
             "note": "Recovered uncommitted implementation and re-recorded against this integration commit; previous sourceSha 31c8c212e had no commit."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 65,
+            "after": 0,
+            "note": "The r25 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated at 63; native billing workspace cutover is lead-owned",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMbil5",
-          "at": "2026-11-24T09:25:28.232Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated at 63; native billing workspace cutover is lead-owned"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:39.818Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188099,7 +188539,7 @@
         "owner": "billing",
         "title": "billing native workspace read cutover (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188113,9 +188553,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -188131,18 +188571,38 @@
             "result": "passed",
             "sourceSha": "d5907ba87",
             "note": "Five .rs files are picked up by vitest and fail by design; all TS billing tests pass. Rust unchanged by this cutover."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 63,
+            "after": 0,
+            "note": "The r26 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMbil6",
-          "at": "2026-11-24T10:07:58.559Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:41.184Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192879,7 +193339,7 @@
         "owner": "billing",
         "title": "billing TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192892,9 +193352,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -192909,18 +193369,38 @@
             "command": "vitest billing r27 (4) + billing unit (145)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 60,
+            "after": 0,
+            "note": "The r27 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a07",
-          "at": "2026-11-24T11:41:51.371Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:42.531Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195109,7 +195589,7 @@
         "owner": "billing",
         "title": "billing TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195122,9 +195602,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -195139,18 +195619,38 @@
             "command": "vitest billing r23-r28 (16) + scoped tsc",
             "result": "passed",
             "sourceSha": "6c5d7f74d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 59,
+            "after": 0,
+            "note": "The r28 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b11",
-          "at": "2026-11-24T12:01:25.235Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:43.882Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196743,7 +197243,7 @@
         "owner": "billing",
         "title": "billing TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196756,9 +197256,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -196773,18 +197273,38 @@
             "command": "vitest billing (154) + scoped tsc",
             "result": "passed",
             "sourceSha": "43d56b99a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 57,
+            "after": 0,
+            "note": "The r29 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4d04",
-          "at": "2026-11-24T12:15:33.486Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:45.226Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -198148,7 +198668,7 @@
         "owner": "billing",
         "title": "billing TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -198161,9 +198681,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -198178,18 +198698,38 @@
             "command": "vitest billing (159) + scoped tsc",
             "result": "passed",
             "sourceSha": "b76d5aee6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 55,
+            "after": 0,
+            "note": "The r30 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f09",
-          "at": "2026-11-24T12:35:52.092Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:46.589Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -200016,7 +200556,7 @@
         "owner": "billing",
         "title": "billing TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -200029,9 +200569,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -200046,18 +200586,38 @@
             "command": "vitest billing (164) + scoped tsc + SHA oracle",
             "result": "passed",
             "sourceSha": "6b7e85841"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 54,
+            "after": 0,
+            "note": "The r31 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j04",
-          "at": "2026-11-24T13:08:19.740Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:47.934Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -201448,7 +202008,7 @@
         "owner": "billing",
         "title": "billing point reads and legacy subscription head",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -201460,9 +202020,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -201477,18 +202037,38 @@
             "command": "vitest billing (171) + scoped tsc + SHA oracles",
             "result": "passed",
             "sourceSha": "054e80f52"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 53,
+            "after": 0,
+            "note": "The r32 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n06",
-          "at": "2026-11-24T13:32:45.211Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:49.283Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -202157,7 +202737,7 @@
         "owner": "billing",
         "title": "billing point read residuals and enrollment head",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -202169,9 +202749,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -202186,18 +202766,38 @@
             "command": "vitest billing (179) + scoped tsc + 8 SHA oracles",
             "result": "passed",
             "sourceSha": "f15df92e8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 48,
+            "after": 0,
+            "note": "The r33 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n17",
-          "at": "2026-11-24T13:58:29.338Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:50.627Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -203960,7 +204560,7 @@
         "owner": "billing",
         "title": "billing TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -203972,9 +204572,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -203989,18 +204589,38 @@
             "command": "vitest billing (184) + scoped tsc + 10 SHA oracles",
             "result": "passed",
             "sourceSha": "d87990877"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 42,
+            "after": 0,
+            "note": "The r34 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n46",
-          "at": "2026-11-24T14:32:01.470Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:51.976Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -205439,7 +206059,7 @@
         "owner": "billing",
         "title": "billing TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -205451,9 +206071,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -205468,18 +206088,38 @@
             "command": "vitest billing (24 files/196) + scoped tsc + SHA oracles",
             "result": "passed",
             "sourceSha": "9f266baa8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 24,
+            "after": 0,
+            "note": "The r36 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n87",
-          "at": "2026-11-24T16:20:32.926Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:53.345Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211676,7 +212316,7 @@
         "owner": "billing",
         "title": "billing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211688,9 +212328,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-billing/src/**/*.ts'",
@@ -211705,18 +212345,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "4d5e695a5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 10,
+            "after": 0,
+            "note": "The r39 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n199",
-          "at": "2026-11-25T01:16:25.102Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:54.693Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -215640,7 +216300,7 @@
         "owner": "billing",
         "title": "billing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -215652,9 +216312,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -215663,18 +216323,38 @@
             "before": 9,
             "after": 8,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 9,
+            "after": 0,
+            "note": "The r40 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n268",
-          "at": "2026-11-25T02:20:55.887Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:56.045Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -216855,7 +217535,7 @@
         "owner": "billing",
         "title": "billing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -216867,9 +217547,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
-        "lastPushedSha": "c17fd9c7e93b28b8fae6e2357b096982fb6bbf85",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -216878,18 +217558,38 @@
             "before": 8,
             "after": 7,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 8,
+            "after": 0,
+            "note": "The r41 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n289",
-          "at": "2026-11-25T02:36:07.159Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:57.400Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -220135,7 +220835,7 @@
         "owner": "billing",
         "title": "billing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -220147,9 +220847,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -220158,18 +220858,38 @@
             "before": 7,
             "after": 6,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 7,
+            "after": 0,
+            "note": "The r42 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n344",
-          "at": "2026-11-25T02:50:54.835Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:06:58.762Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -222262,7 +222982,7 @@
         "owner": "billing",
         "title": "billing read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -222274,9 +222994,9 @@
           "owner:billing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+        "lastPushedSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -222285,18 +223005,38 @@
             "before": 6,
             "after": 5,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/billing/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "before": 6,
+            "after": 0,
+            "note": "The r43 round-specific billing source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/billing/*.test.ts",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "33 files / 265 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-billing-server --lib",
+            "result": "passed",
+            "sourceSha": "328cbb4cca11145bdf948219fb8f940d1cd85ef5",
+            "note": "66 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific billing read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n435",
-          "at": "2026-11-25T03:57:17.162Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T13:07:00.115Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -258064,20 +258804,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1644,
+      "migratedPackets": 1681,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 171,
         "integrating": 0,
-        "migrated": 1644,
-        "blocked": 674,
+        "migrated": 1681,
+        "blocked": 637,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:04:57.156Z",
+    "updatedAt": "2026-11-30T13:07:00.665Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
