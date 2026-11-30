@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17023,
+    "revision": 17185,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal10",
+      "runId": "run-20261130-g5d",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-30T03:14:42.709Z",
-      "heartbeatAt": "2026-11-30T03:14:42.709Z",
-      "expiresAt": "2026-11-30T03:44:42.710Z",
-      "generation": 240,
-      "tokenHash": "493f76ed30d0414e578fce85a1a11700e88041474b9a56b5d33370a957dd8e77"
+      "startedAt": "2026-11-30T08:06:03.480Z",
+      "heartbeatAt": "2026-11-30T08:07:09.171Z",
+      "expiresAt": "2026-11-30T08:37:09.171Z",
+      "generation": 243,
+      "tokenHash": "dd74f8466b55e1cf847bf752beb528d9bf02a6afcfd279e70620244037c1c72b"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -18784,11 +18784,11 @@
         "resources": [
           "shared-integration"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
-        "baseSha": "f901987c8bcb88a080e9beb9d2b87892bc462eea",
-        "implementedCommit": "3949130da1e0021b4d72ac43c0e21d225f75b9c4",
-        "lastPushedSha": null,
+        "baseSha": "a2c5fb56f39c7e595360085e8d3b64b11465f663",
+        "implementedCommit": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "lastPushedSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
         "checks": [
           {
             "command": "typecheck:tsc --noEmit (repo, both projects)",
@@ -19121,18 +19121,62 @@
             "result": "passed",
             "sourceSha": "b77240e5bfc1706a257d6fbafdc88011adfe7bdf",
             "note": "lead; worker --keep instance + config gone; stray shell typo file and manual log removed; READ-ONLY leased-DB census shows only other-owner erpx_dev_rust_pos_work_* DBs (explicitly excluded by harness guard, left untouched); no 33xx listeners, no boot-suite processes"
+          },
+          {
+            "command": "retirement:ts-writes -- modules/*/server/src/**/*.ts",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "before": 19,
+            "after": 0,
+            "note": "No reachable executeCommand call site remains under any owner server workspace; native command receipt routes are the only writers."
+          },
+          {
+            "command": "typecheck:tsc --noEmit (repo, both projects)",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "note": "Clean worktree at the pushed SHA: root and tests/config projects exit 0."
+          },
+          {
+            "command": "audit:structure-check",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "note": "Catalogue, lanes, owners, layout and required cases reconcile after the guided-intake and employee-request writer retirements."
+          },
+          {
+            "command": "audit:architecture-check (zero legacy edges)",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "note": "425 cross-owner private edges were moved to named public/native entrypoints; application layers bind native transports through ports; commerce-workflow owner cycle removed; legacy-edges allowlist remains empty."
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "note": "Fresh binary erpx-server-d1f5417b booted on 127.0.0.1:3197; health 200."
+          },
+          {
+            "command": "runtime:six native routes (legal, organization, people-payroll, commerce owner-read, identity control-read-plan, social PUT reaction)",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "note": "All mounted and fail closed with 422/409 on invalid context; no 404 and no TypeScript fallback. Exact codes: LEGAL_NATIVE_COMMAND_CONTEXT_REQUIRED, ORGANIZATION_OWNER_WRITE_INVALID, PEOPLE_PAYROLL_NATIVE_COMMAND_INVALID, COMMERCIAL_OWNER_READ_INVALID, IDENTITY_CONTROL_READ_PLAN_INVALID, WORK_CONTEXT_CHANGED."
+          },
+          {
+            "command": "availability:health sweep (end-of-work)",
+            "result": "passed",
+            "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+            "note": "3100 health 200, console-dev health 200, private 3101 health 200, 3197 health 200; acme root 307; console-dev root 404. Gateway 3100 jobs heartbeat ready."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Lease run-d expired at 13:35Z during worker integration; WIP reconciled, no live coordinator process, tree preserved",
-        "nextAction": "Resume the independently verified native harness after inventory prerequisites. Seed permission is available for owned ERPX test resources. Lease control plus h001/h002, use actual fixture Company IDs and Finance/Operations config so routers mount, preserve migration-lock 714928001 and per-file receipts, implement paired cleanup for owned test resources and run native smoke. On the complete pushed candidate, audit all backend execution and compat entrances before integration.final; keep A1 separate.",
+        "blocker": null,
+        "nextAction": "Runtime and architecture audit passed at d1f5417b; remaining gate is integration.final after all migration packets close.",
         "handoff": {
-          "runId": "run-20261123-d",
-          "agentId": "lead",
-          "at": "2026-11-23T13:55:48.687Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Lease run-d expired at 13:35Z during worker integration; WIP reconciled, no live coordinator process, tree preserved",
-          "nextAction": "Harness boot probe LANDED (worker final report reconciled with lead re-run; both green independently). Step 2 wiring spec from worker: (1) lease control+h001+h002 per suite (Development parser rejects single-holding); (2) config needs financeJournalReads + operationsCompanies or native routes do not mount; (3) substitute lane fixture companyId for probe-co in matrix; (4) lane wiring must mirror migrate_database semantics (lock 714928001, receipts, whole-file txns) — consider shared oracle; (5) add drop-only cleanup entrypoint + signal-forwarding for --keep children before lane adoption. Then transit oracle native seeding. Smoke still user-blocked."
+          "runId": "run-20261130-g5b",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T07:22:24.876Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Audit evidence recorded; hand off for integration."
         },
         "procedureRef": "executionPlan.sliceProcedure"
       },
@@ -118874,7 +118918,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118887,9 +118931,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -118909,18 +118953,58 @@
             "command": "tsc server-records + vitest native-read-tail (6)",
             "result": "passed",
             "sourceSha": "10392da33"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/**/*.ts'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 55,
+            "after": 6,
+            "residual": [
+              {
+                "path": "modules/records/server/src/adapters/read-tail-exists-sql.ts",
+                "writes": 2,
+                "removalTaskId": "retire.records.next-read-family",
+                "removalCondition": "Replace the generic EXISTS helper with the native Records read-plan descriptor once the remaining source-lock readers move to the owner registry."
+              },
+              {
+                "path": "modules/records/server/src/adapters/read-tail-r32-sql.ts",
+                "writes": 2,
+                "removalTaskId": "retire.records.next-read-family",
+                "removalCondition": "Retire the shared SELECT renderer when the last r32 projection callers bind the native read plan."
+              },
+              {
+                "path": "modules/records/server/src/adapters/read-tail-projection-source-guard.ts",
+                "writes": 2,
+                "removalTaskId": "retire.records.next-read-family",
+                "removalCondition": "Fold the projection-source guard into the native Records read-plan contract after the cross-owner source-lock callers are ported."
+              }
+            ],
+            "note": "Records has no TypeScript INSERT/UPDATE/DELETE writer left. The six SELECT/EXISTS tokens are the three retained read-only helpers above; all business writers execute in the native Records command route."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "86 passed."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 passed after aligning the read-tail suites to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Records read-tail retired: zero TS writes, six classified read-only tokens, 192 unit tests and 86 Rust tests green.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAArec",
-          "at": "2026-11-23T20:38:58.153Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:06:20.782Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records read-tail verified at f4b09ae9a; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -119098,7 +119182,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119111,9 +119195,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -119133,18 +119217,32 @@
             "command": "vitest records registered suites (85) + tsc root/scoped",
             "result": "passed",
             "sourceSha": "91deeffac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 54,
+            "after": 0,
+            "note": "The r3 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wACrec",
-          "at": "2026-11-23T20:59:56.944Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:24.911Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -119974,7 +120072,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119987,9 +120085,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -120009,18 +120107,32 @@
             "command": "vitest records 5 suites (85) + tsc records",
             "result": "passed",
             "sourceSha": "76235c123"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 52,
+            "after": 0,
+            "note": "The r4 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAKrec",
-          "at": "2026-11-23T21:20:44.744Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:26.208Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -120949,7 +121061,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -120962,9 +121074,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -120984,18 +121096,32 @@
             "command": "vitest records 5 suites (85+) + tsc records",
             "result": "passed",
             "sourceSha": "9a0fdf52d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 50,
+            "after": 0,
+            "note": "The r5 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAVrec",
-          "at": "2026-11-23T21:39:19.043Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:27.546Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -121734,7 +121860,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -121747,9 +121873,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -121769,18 +121895,32 @@
             "command": "vitest records/requests (59) + manage_erpx (22) + tsc records",
             "result": "passed",
             "sourceSha": "0ef1fd256"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 49,
+            "after": 0,
+            "note": "The r6 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wB6rec",
-          "at": "2026-11-23T21:55:18.093Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:28.863Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122476,7 +122616,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122489,9 +122629,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -122511,18 +122651,32 @@
             "command": "stub-db SQL parity (4) + scoped tsc records",
             "result": "passed",
             "sourceSha": "af4741596"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 48,
+            "after": 0,
+            "note": "The r7 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBH1rec",
-          "at": "2026-11-23T22:15:38.368Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:30.189Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122980,7 +123134,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122993,9 +123147,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -123015,18 +123169,32 @@
             "command": "vitest records registered suites (85) + stub-db parity (2)",
             "result": "passed",
             "sourceSha": "cf2edfd8e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 47,
+            "after": 0,
+            "note": "The r8 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBQ1rec",
-          "at": "2026-11-23T22:34:43.757Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:31.510Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123946,7 +124114,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123959,9 +124127,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -123981,18 +124149,32 @@
             "command": "vitest records registered suites (85) + scoped tsc + files/legal consumers",
             "result": "passed",
             "sourceSha": "1023adfe7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 46,
+            "after": 0,
+            "note": "The r9 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wC04rec",
-          "at": "2026-11-23T22:54:46.678Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:32.868Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124802,7 +124984,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124815,9 +124997,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -124837,18 +125019,32 @@
             "command": "vitest records/organization suites (104) + tsc root",
             "result": "passed",
             "sourceSha": "961f24898"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 45,
+            "after": 0,
+            "note": "The r10 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCK1rec",
-          "at": "2026-11-23T23:08:00.607Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:34.218Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -130042,7 +130238,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130055,9 +130251,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -130077,18 +130273,32 @@
             "command": "vitest records units (85)",
             "result": "passed",
             "sourceSha": "ff6a21a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 44,
+            "after": 0,
+            "note": "The r11 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG02rec",
-          "at": "2026-11-24T00:46:53.334Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:35.553Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131050,7 +131260,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131063,9 +131273,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -131085,18 +131295,32 @@
             "command": "vitest records transports (50/51; one pre-existing foreign module-resolution failure) + scoped tsc",
             "result": "passed",
             "sourceSha": "f3d51ac42"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 43,
+            "after": 0,
+            "note": "The r12 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG21rec",
-          "at": "2026-11-24T01:06:00.828Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:36.883Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132744,7 +132968,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132757,9 +132981,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "tsc -p packages/server-records/tsconfig.json",
@@ -132776,18 +133000,32 @@
             "result": "passed",
             "sourceSha": "a0abc4e21",
             "note": "zero duplicates remain; no safe KPI reduction"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 1,
+            "after": 0,
+            "note": "The r13 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Blocked with evidence; no forced refactor.",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG53rec",
-          "at": "2026-11-24T01:12:04.423Z",
-          "previousStatus": "blocked",
-          "reason": "handoff",
-          "nextAction": "Blocked with evidence; no forced refactor."
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:38.188Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151763,7 +152001,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151776,9 +152014,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -151793,18 +152031,32 @@
             "command": "vitest records 5 suites (85) + scoped tsc",
             "result": "passed",
             "sourceSha": "785af4716"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 41,
+            "after": 0,
+            "note": "The r14 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCDrec",
-          "at": "2026-11-24T05:26:23.019Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:39.537Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153503,7 +153755,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153516,9 +153768,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -153533,18 +153785,32 @@
             "command": "vitest records 5 suites (85) + scoped tsc",
             "result": "passed",
             "sourceSha": "5ed2c4690"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 39,
+            "after": 0,
+            "note": "The r15 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCKrec",
-          "at": "2026-11-24T05:38:45.829Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:40.878Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155098,7 +155364,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155111,9 +155377,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -155128,18 +155394,32 @@
             "command": "vitest records r16 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "084db57ac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 37,
+            "after": 0,
+            "note": "The r16 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMrec",
-          "at": "2026-11-24T05:48:12.950Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:42.203Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156130,7 +156410,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156143,9 +156423,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -156160,18 +156440,32 @@
             "command": "vitest records r16/r17 (8) + scoped tsc",
             "result": "passed",
             "sourceSha": "f9a05eb2a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 35,
+            "after": 0,
+            "note": "The r17 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCOrec",
-          "at": "2026-11-24T06:01:16.855Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:43.503Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156952,7 +157246,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156965,9 +157259,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -156982,18 +157276,32 @@
             "command": "vitest records r17/r18 (8) + scoped tsc",
             "result": "passed",
             "sourceSha": "c8768f391"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 34,
+            "after": 0,
+            "note": "The r18 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCRrec",
-          "at": "2026-11-24T06:13:49.406Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:44.784Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -158639,7 +158947,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -158652,9 +158960,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -158669,18 +158977,32 @@
             "command": "vitest records r16-r19 (18) + scoped tsc",
             "result": "passed",
             "sourceSha": "c4d446747"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 33,
+            "after": 0,
+            "note": "The r19 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCWrec",
-          "at": "2026-11-24T06:55:39.012Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:46.091Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -160864,7 +161186,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -160877,20 +161199,35 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 31,
+            "after": 0,
+            "note": "The r20 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=31.",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMrec2",
-          "at": "2026-11-24T07:24:56.754Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:47.379Z",
+          "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=31."
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162848,7 +163185,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162861,9 +163198,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -162878,18 +163215,32 @@
             "command": "vitest records r16-r21 (29) + scoped tsc",
             "result": "passed",
             "sourceSha": "d6ab5ca44"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 30,
+            "after": 0,
+            "note": "The r21 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMrec3",
-          "at": "2026-11-24T07:43:28.578Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:48.670Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163977,7 +164328,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163990,20 +164341,35 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 29,
+            "after": 0,
+            "note": "The r22 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Coordinator lease expired during long worker integration; WIP reviewed by lead; all live claims re-claimed with the same agents under a new generation",
-        "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=29.",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMrec4",
-          "at": "2026-11-24T07:53:21.211Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Coordinator lease expired during long worker integration; WIP reviewed by lead; all live claims re-claimed with the same agents under a new generation",
-          "nextAction": "Next: safe byte-identical or parameterized family; if none, report blocked. BEFORE=29."
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:49.965Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173438,7 +173804,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173451,9 +173817,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -173468,18 +173834,32 @@
             "command": "vitest records dedupe (29) + scoped tsc",
             "result": "passed",
             "sourceSha": "3f2c3d874"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 29,
+            "after": 0,
+            "note": "The r23 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMrec2",
-          "at": "2026-11-24T10:26:58.182Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:51.258Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -173693,7 +174073,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -173706,9 +174086,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -173723,18 +174103,32 @@
             "command": "vitest records dedupe (36) + scoped tsc",
             "result": "passed",
             "sourceSha": "b413b9b22"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 28,
+            "after": 0,
+            "note": "The r24 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMrec3",
-          "at": "2026-11-24T10:35:26.509Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:52.546Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174429,7 +174823,7 @@
         "owner": "records",
         "title": "records TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174442,9 +174836,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -174459,18 +174853,32 @@
             "command": "vitest records r16-r25 (40)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 27,
+            "after": 0,
+            "note": "The r25 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a01",
-          "at": "2026-11-24T11:41:55.524Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:53.846Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176001,7 +176409,7 @@
         "owner": "records",
         "title": "records TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176014,9 +176422,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -176031,18 +176439,32 @@
             "command": "vitest records r16-r26 (41) + scoped tsc",
             "result": "passed",
             "sourceSha": "d2ae3d09c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 26,
+            "after": 0,
+            "note": "The r26 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b01",
-          "at": "2026-11-24T11:59:05.870Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:55.155Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177567,7 +177989,7 @@
         "owner": "records",
         "title": "records search references fold",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177580,9 +178002,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -177597,18 +178019,32 @@
             "command": "vitest records r16-r27 (45) + scoped tsc",
             "result": "passed",
             "sourceSha": "082eb59cb"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 25,
+            "after": 0,
+            "note": "The r27 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4c05",
-          "at": "2026-11-24T12:13:46.513Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:56.445Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178689,7 +179125,7 @@
         "owner": "records",
         "title": "records TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178702,9 +179138,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -178719,18 +179155,32 @@
             "command": "vitest records (49) + scoped tsc",
             "result": "passed",
             "sourceSha": "730329cfc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 24,
+            "after": 0,
+            "note": "The r28 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f06",
-          "at": "2026-11-24T12:34:31.439Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:57.745Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180102,7 +180552,7 @@
         "owner": "records",
         "title": "records TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180115,9 +180565,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -180132,18 +180582,32 @@
             "command": "vitest records (55) + scoped tsc",
             "result": "passed",
             "sourceSha": "85133969c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 23,
+            "after": 0,
+            "note": "The r29 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4j01",
-          "at": "2026-11-24T13:10:11.471Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:07:59.033Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181499,7 +181963,7 @@
         "owner": "records",
         "title": "records TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181511,9 +181975,9 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-records/src/**/*.ts'",
@@ -181528,18 +181992,32 @@
             "command": "vitest records (61) + scoped tsc",
             "result": "passed",
             "sourceSha": "9abb2e9d9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 22,
+            "after": 0,
+            "note": "The r30 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n09",
-          "at": "2026-11-24T13:46:24.192Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:08:00.350Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182705,7 +183183,7 @@
         "owner": "records",
         "title": "records read tail floor check",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182717,20 +183195,35 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
+        "implementedCommit": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "lastPushedSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/records/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "before": 1,
+            "after": 0,
+            "note": "The r31 round-specific file no longer exists; its reads are folded into the owner-native records read plan. Owner rollup retains six read-only tokens covered by retire.records.next-read-family."
+          },
+          {
+            "command": "bun run test:unit -- tests/unit/records tests/unit/shared.records",
+            "result": "passed",
+            "sourceSha": "f4b09ae9a6cd35f1f07f4cead8b786e8e07dd67d",
+            "note": "192 Records unit tests pass with the read-tail suites aligned to the retired writer state."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Blocked with AST evidence; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific Records read-tail source removed; owner rollup keeps six classified read-only tokens under retire.records.next-read-family.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n33",
-          "at": "2026-11-24T13:57:04.881Z",
-          "previousStatus": "blocked",
-          "reason": "handoff",
-          "nextAction": "Blocked with AST evidence; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:08:01.675Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Records round retired; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -232909,20 +233402,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 383,
+      "migratedPackets": 413,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 180,
         "integrating": 0,
-        "migrated": 383,
-        "blocked": 1926,
+        "migrated": 413,
+        "blocked": 1896,
         "deferred": 2,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 240,
-    "updatedAt": "2026-11-30T03:14:50.877Z",
+    "lastCoordinatorGeneration": 243,
+    "updatedAt": "2026-11-30T08:08:02.190Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -232930,10 +233423,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal8",
-      "runId": "run-20261129-leadfinal10",
-      "at": "2026-11-30T03:14:42.711Z",
-      "reason": "Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
+      "previousRunId": "run-20261130-g5b",
+      "runId": "run-20261130-g5d",
+      "at": "2026-11-30T08:06:03.481Z",
+      "reason": "Records read-tail tests aligned at f4b09ae9a; close verified Records retire packets",
       "wipReviewed": true,
       "previousRunStopped": true
     },
