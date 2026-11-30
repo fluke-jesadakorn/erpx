@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17019,
+    "revision": 17023,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261129-leadfinal8",
+      "runId": "run-20261129-leadfinal10",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-29T21:35:02.607Z",
-      "heartbeatAt": "2026-11-30T02:40:29.400Z",
-      "expiresAt": "2026-11-30T03:10:29.400Z",
-      "generation": 239,
-      "tokenHash": "aee99e7e246a0e6e9bfbf8ee9f90ea9f054adc16888ac4cc687cc7d9e99a4deb"
+      "startedAt": "2026-11-30T03:14:42.709Z",
+      "heartbeatAt": "2026-11-30T03:14:42.709Z",
+      "expiresAt": "2026-11-30T03:44:42.710Z",
+      "generation": 240,
+      "tokenHash": "493f76ed30d0414e578fce85a1a11700e88041474b9a56b5d33370a957dd8e77"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -11762,7 +11762,7 @@
         "claim": null,
         "baseSha": "bd8549305a91b2ccfeac1acd3fe4f98952f8e65f",
         "implementedCommit": "0107824e52a163af450dbd10dfac73313ea0ec23",
-        "lastPushedSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+        "lastPushedSha": "58331ef13bfd76bbdc7168df631c8004abb273d5",
         "checks": [
           {
             "command": "cargo check -p erpx-server-finance --all-targets",
@@ -11875,18 +11875,54 @@
             "result": "passed",
             "before": 27,
             "after": 0
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "finance 27 -> 0"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "19 finance unit suites",
+            "result": "passed",
+            "detail": "506/506"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "retirement:ts-writes finance",
+            "result": "passed",
+            "before": 27,
+            "after": 0
+          },
+          {
+            "sourceSha": "58331ef13bfd76bbdc7168df631c8004abb273d5",
+            "command": "dev app module graph after removing duplicate imports",
+            "result": "passed",
+            "detail": "acme root 307; console health 200"
           }
         ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Finance executeCommand is zero; all remaining Finance commands use the native receipt envelope. Next: audit Finance route fallbacks and then G5 on the remaining owners.",
+        "nextAction": "Finance zero remains green after the duplicate-import fix; committed KPI 40.",
         "handoff": {
-          "runId": "run-20261129-leadfinal8",
+          "runId": "run-20261129-leadfinal10",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T02:59:19.446Z",
+          "at": "2026-11-30T03:14:50.873Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Finance executeCommand is zero; all remaining Finance commands use the native receipt envelope. Next: audit Finance route fallbacks and then G5 on the remaining owners."
+          "nextAction": "Finance zero remains green after the duplicate-import fix; committed KPI 40."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-finance",
@@ -231825,14 +231861,7 @@
           "lane:legal-execute-command"
         ],
         "status": "ready_for_integration",
-        "claim": {
-          "runId": "run-20261129-leadfinal8",
-          "agentId": "opencode-worker-migrate.legal.execute-command-cut",
-          "claimedAt": "2026-11-29T21:54:59.795Z",
-          "heartbeatAt": "2026-11-30T02:40:29.400Z",
-          "expiresAt": "2026-11-30T03:10:29.400Z",
-          "generation": 239
-        },
+        "claim": null,
         "baseSha": "66f632cef0de587564985b6e42879c22af1892cf",
         "implementedCommit": "7f6848b62867e1811fe708812de992a654d1c6cf",
         "lastPushedSha": "7f6848b62867e1811fe708812de992a654d1c6cf",
@@ -231863,8 +231892,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "Recovery: Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
+        "handoff": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-migrate.legal.execute-command-cut",
+          "at": "2026-11-30T03:14:42.709Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "Recovery: Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
+          "nextAction": "Approval cut. Remaining families need native commands or required-case migration; trust/retention routers need UI clients."
+        },
         "nextAction": "Approval cut. Remaining families need native commands or required-case migration; trust/retention routers need UI clients."
       },
       {
@@ -231889,14 +231925,7 @@
           "lane:organization-execute-command"
         ],
         "status": "ready_for_integration",
-        "claim": {
-          "runId": "run-20261129-leadfinal8",
-          "agentId": "opencode-worker-organization-2",
-          "claimedAt": "2026-11-29T22:01:56.504Z",
-          "heartbeatAt": "2026-11-30T02:40:29.400Z",
-          "expiresAt": "2026-11-30T03:10:29.400Z",
-          "generation": 239
-        },
+        "claim": null,
         "baseSha": "7c114301e7246d4aa5fcb5e5753916c8ca93048f",
         "implementedCommit": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
         "lastPushedSha": "33cf94515836e3d08d4861ca4c2995cbc7f1ca2f",
@@ -231927,14 +231956,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
         "handoff": {
           "runId": "run-20261129-leadfinal8",
-          "agentId": "opencode-worker-migrate.organization.execute-command-cut",
-          "at": "2026-11-29T22:01:55.858Z",
-          "previousStatus": "in_progress",
-          "reason": "released with work preserved",
-          "nextAction": "Inventory the 11 executeCommand call sites, switch reachable routes to native organization commands, delete the TS writers and report the exact KPI drop."
+          "agentId": "opencode-worker-organization-2",
+          "at": "2026-11-30T03:14:42.709Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "Recovery: Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
+          "nextAction": "Cancel cut. Save needs an in-process native node-change port for draft submit; review needs its test importers migrated; five native POST command families are absent."
         },
         "nextAction": "Cancel cut. Save needs an in-process native node-change port for draft submit; review needs its test importers migrated; five native POST command families are absent."
       },
@@ -231958,14 +231987,7 @@
           "lane:commerce-execute-command"
         ],
         "status": "ready_for_integration",
-        "claim": {
-          "runId": "run-20261129-leadfinal8",
-          "agentId": "opencode-worker-commerce-cut",
-          "claimedAt": "2026-11-29T22:40:21.973Z",
-          "heartbeatAt": "2026-11-30T02:40:29.400Z",
-          "expiresAt": "2026-11-30T03:10:29.400Z",
-          "generation": 239
-        },
+        "claim": null,
         "baseSha": "1825e2b4c9f5bb83fba05b4c46c633a8aa6a825b",
         "implementedCommit": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
         "lastPushedSha": "15a95ce6656d806b6c86fa3aa8da8450dcb7334b",
@@ -232004,8 +232026,15 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
+        "blocker": "Recovery: Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
+        "handoff": {
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-worker-commerce-cut",
+          "at": "2026-11-30T03:14:42.709Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "Recovery: Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
+          "nextAction": "Six posting setups cut; last site needs native compound commands."
+        },
         "nextAction": "Six posting setups cut; last site needs native compound commands."
       },
       {
@@ -232892,8 +232921,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T03:09:09.977Z",
+    "lastCoordinatorGeneration": 240,
+    "updatedAt": "2026-11-30T03:14:50.877Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -232901,10 +232930,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261129-leadfinal7",
-      "runId": "run-20261129-leadfinal8",
-      "at": "2026-11-29T21:35:02.608Z",
-      "reason": "Recovered after verifying pushed 03b472fc1 (organization override native) and the guided-cutover worker WIP; generation 238 lease expired after 21:31Z",
+      "previousRunId": "run-20261129-leadfinal8",
+      "runId": "run-20261129-leadfinal10",
+      "at": "2026-11-30T03:14:42.711Z",
+      "reason": "Previous coordinator lease expired after committing Finance, Agent and Manage; all WIP reviewed and committed, no worker lease active.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
