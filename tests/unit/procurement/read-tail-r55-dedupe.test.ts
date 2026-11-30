@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { arraySelectBy } from '../../../modules/procurement/server/src/adapters/read-tail-r55';
 import { procurementAttachmentReadOuterFrame } from '../../../modules/procurement/server/src/adapters/read-tail-r45';
 
 const adapters = (name: string) => new URL(`../../../modules/procurement/server/src/adapters/${name}`, import.meta.url);
@@ -9,90 +8,66 @@ const src = (name: string) => readFileSync(adapters(name), 'utf8');
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
-// Per-site byte oracles recorded verbatim from the BEFORE=78 source at HEAD
-// d107e637ea1c3b0173d308fcfa1d38a0701aa54a. `head` is the exact byte-identical
-// SQL prefix the r55 renderer owns; each `tail` stays at the caller with every
-// predicate and alias fragment unchanged.
-const HEAD = 'ARRAY(SELECT ${columns} FROM ${table} WHERE ${tail})';
-const ORACLES = [
-  {
-    site: 'r45/RFQ attachment product-id array',
-    columns: 'product_id', table: 'procurement_rfq_lines',
-    tail: 'rfq_id=r.id AND product_id IS NOT NULL',
-    sql: 'ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL)',
-  },
-  {
-    site: 'r45/RFQ attachment supplier-id array',
-    columns: 'supplier_id', table: 'procurement_rfq_offers',
-    tail: 'rfq_id=r.id',
-    sql: 'ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id)',
-  },
+// Retired r55/RFQ attachment bytes, recorded from the BEFORE=75 source at HEAD
+// 603aa6c7ac18a9e3016ec14bc8e28e8b4f5c9003. The exact statement now lives in
+// the Rust owner registry (`RD_ATTACHMENT_RFQ_SOURCE_IMAGE`) and the caller
+// plans it with `[id, companyId]` on its already-open unit.
+const RFQ_STATEMENT_SEGMENTS = [
+  "SELECT (jsonb_build_object('record',to_jsonb(r),",
+  " 'lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),",
+  " 'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),",
+  " 'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id),",
+  " 'events',(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM procurement_rfq_events event WHERE event.rfq_id=r.id),",
+  " 'handoffs',(SELECT jsonb_agg(to_jsonb(binding) ORDER BY binding.request_id,binding.order_id) FROM procurement_request_orders binding WHERE binding.rfq_id=r.id))))::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?",
 ];
 
-// The complete r45 RFQ frame must keep exactly the same bytes after the fold.
-const RFQ_FRAME = 'SELECT (RFQ_IMAGE)::text image,r.warehouse_id,ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids,ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids,r.order_id,NULL::text invoice_id,ARRAY[]::text[] receipt_ids FROM procurement_rfqs r WHERE r.id=? AND r.company_id=?';
+// The bill branch stays with the byte-identical r45 frame until its own native
+// cut; this proves the shared renderer still owns exactly the same bytes.
+const BILL_FRAME = 'SELECT BILL_IMAGE::text image,NULL::text warehouse_id,ARRAY[]::text[] product_ids,ARRAY[r.supplier_id] supplier_ids,r.order_id,r.invoice_id,ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids FROM procurement_bill_matches r WHERE r.id=? AND r.company_id=?';
 
-// BEFORE sha256 of the single edited file. Reversing both folds
-// (renderer call -> original literal, import restored) must reproduce it
-// exactly, proving no rendered byte was lost.
-const BEFORE: Record<string, string> = {
-  'attachment-read-sources.ts': '83f7f0aa0dcb82cdd4dd75fe16621b8cf5d0e0075534f7870c6ae0db0f21d9a9',
-};
-const revert: Record<string, (s: string) => string> = {
-  'attachment-read-sources.ts': (s) => s
-    .replace("import {arraySelectBy} from './read-tail-r55';\n", '')
-    .replace(
-      '`${arraySelectBy("product_id","procurement_rfq_lines","rfq_id=r.id AND product_id IS NOT NULL")} product_ids`',
-      '"ARRAY(SELECT product_id FROM procurement_rfq_lines WHERE rfq_id=r.id AND product_id IS NOT NULL) product_ids"',
-    )
-    .replace(
-      '`${arraySelectBy("supplier_id","procurement_rfq_offers","rfq_id=r.id")} supplier_ids`',
-      '"ARRAY(SELECT supplier_id FROM procurement_rfq_offers WHERE rfq_id=r.id) supplier_ids"',
-    ),
-};
-
-describe('Procurement read-tail r55 ARRAY subquery head dedupe', () => {
-  test('the renderer owns exactly one SELECT and emits the byte-identical head', () => {
-    const helper = src('read-tail-r55.ts');
-    expect(count(helper, 'export const arraySelectBy =')).toBe(1);
-    expect(count(helper, 'SELECT ')).toBe(1);
-    expect(arraySelectBy('${columns}', '${table}', '${tail}')).toBe(HEAD);
-    expect(arraySelectBy('C', 'T', 'id=?')).toBe('ARRAY(SELECT C FROM T WHERE id=?)');
+describe('Procurement read-tail r55 ARRAY heads now owned by the native RFQ attachment read', () => {
+  test('the retired TS renderer is gone and the exact statement is recorded in Rust', () => {
+    expect(readdirSync(new URL('../../../modules/procurement/server/src/adapters/', import.meta.url)).includes('read-tail-r55.ts')).toBe(false);
+    const rust = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/native_read_sql.rs', import.meta.url),
+      'utf8',
+    );
+    expect(rust).toContain('pub const RD_ATTACHMENT_RFQ_SOURCE_IMAGE');
+    expect(rust).toContain('procurement_rd_attachment_rfq_source_image');
+    for (const [index, segment] of RFQ_STATEMENT_SEGMENTS.entries())
+      expect(rust).toContain(JSON.stringify(index < RFQ_STATEMENT_SEGMENTS.length - 1 ? segment + '\n' : segment));
+    expect(rust).toContain('bind_count: 2');
   });
 
-  test('each head plus its original tail renders byte-identically', () => {
-    for (const { site, columns, table, tail, sql } of ORACLES) {
-      expect([site, arraySelectBy(columns, table, tail)]).toEqual([site, sql]);
-    }
-  });
-
-  test('the full RFQ outer frame is unchanged', () => {
-    expect(procurementAttachmentReadOuterFrame('procurement_rfqs', '(RFQ_IMAGE)',
-      'r.warehouse_id',
-      `${arraySelectBy('product_id', 'procurement_rfq_lines', 'rfq_id=r.id AND product_id IS NOT NULL')} product_ids`,
-      `${arraySelectBy('supplier_id', 'procurement_rfq_offers', 'rfq_id=r.id')} supplier_ids`,
-      'NULL::text invoice_id', 'ARRAY[]::text[] receipt_ids',
-    )).toBe(RFQ_FRAME);
-  });
-
-  test('the source delegates both ARRAY heads, keeps the UNION branch and bind order', () => {
+  test('attachment-read-sources plans the RFQ branch and keeps the bill branch frame', () => {
     const a = src('attachment-read-sources.ts');
-    expect(a).toContain("import {arraySelectBy} from './read-tail-r55';");
-    expect(count(a, '${arraySelectBy(')).toBe(2);
-    expect(count(a, '.bind(id,companyId)')).toBe(2);
-    expect(a).not.toContain('"ARRAY(SELECT product_id FROM procurement_rfq_lines');
-    expect(a).not.toContain('"ARRAY(SELECT supplier_id FROM procurement_rfq_offers');
+    expect(a).toContain("import {nativeProcurementReadFirst,PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE} from './native-procurement-read';");
+    expect(a).toContain('nativeProcurementReadFirst<Native>(PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE,[id,companyId],database)');
+    expect(a).not.toContain('arraySelectBy');
+    expect(a).not.toContain('read-tail-r55');
+    expect(a).not.toContain('procurementCommandSourceImage');
+    expect(a).not.toContain('ARRAY(SELECT product_id FROM procurement_rfq_lines');
+    expect(a).not.toContain('ARRAY(SELECT supplier_id FROM procurement_rfq_offers');
+    // The bill branch keeps its exact frame, binds, and ARRAY/UNION subquery.
+    expect(count(a, '${procurementAttachmentReadOuterFrame(')).toBe(1);
+    expect(count(a, '.bind(id,companyId)')).toBe(1);
     expect(a).toContain('ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids');
+    expect(a).toContain('jsonbAggBy("procurement_bill_match_lines"');
   });
 
-  test('reversing both folds reproduces the original source bytes', () => {
-    for (const [file, before] of Object.entries(BEFORE)) {
-      expect([file, sha(revert[file](src(file)))]).toEqual([file, before]);
-    }
+  test('the surviving r45 frame renders the bill statement byte-identically', () => {
+    expect(procurementAttachmentReadOuterFrame('procurement_bill_matches', 'BILL_IMAGE',
+      'NULL::text warehouse_id',
+      'ARRAY[]::text[] product_ids',
+      'ARRAY[r.supplier_id] supplier_ids',
+      'r.invoice_id',
+      'ARRAY(SELECT fulfillment_id FROM procurement_bill_match_receipts WHERE match_id=r.id UNION SELECT r.fulfillment_id) receipt_ids',
+    )).toBe(BILL_FRAME);
+    expect(sha(src('read-tail-r45.ts'))).toBe('7e85a1f2555ab7d26ef18662380522a8db6d4f78cac5f5be0a27a9d1f3b120ec');
   });
 
-  test('no write, lock, native or cross-owner consumer was touched', () => {
-    expect(src('read-tail-r55.ts')).not.toMatch(/FOR\s+(UPDATE|SHARE)|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
+  test('no write, lock or cross-owner source was touched', () => {
+    expect(src('read-tail-r45.ts')).not.toMatch(/FOR\s+(UPDATE|SHARE)|LOCK\s+TABLE|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET/i);
     expect(src('purchases.ts')).toContain('FOR UPDATE');
     expect(src('bill-purchases.ts')).toContain('FOR SHARE OF f,o');
     expect(src('attachment-purchases.ts')).toContain('FOR SHARE');
@@ -100,24 +75,7 @@ describe('Procurement read-tail r55 ARRAY subquery head dedupe', () => {
     expect(src('package-obligations.ts')).toContain('command_receipts IN SHARE MODE');
   });
 
-  test('witnesses and r23/r28/r31/r44/r45/r47/r48/r50/r51/r52/r53/r54 helpers stay byte-identical', () => {
-    expect(sha(src('read-tail-r23.ts'))).toBe('b1f282c6de197c6681cb53bea93075a89fd9d16684d7d039af4ffe44d0c5548e');
-    expect(sha(src('read-tail-r28.ts'))).toBe('d9a93d385847a379c5e470da3add3fd5e504558ec2a1e9c9fb94043efeab94d0');
-    expect(sha(src('read-tail-r31.ts'))).toBe('d6d1fa0a6b3499731d60d8cb9aad71f2f9bfde5f19b77ea354d4016aae432ce1');
-    expect(sha(src('read-tail-r44.ts'))).toBe('f5dc17c41403aded63b04458839a97a5db2ad0025139f88390478638f45239be');
-    expect(sha(src('read-tail-r45.ts'))).toBe('7e85a1f2555ab7d26ef18662380522a8db6d4f78cac5f5be0a27a9d1f3b120ec');
-    expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
-    expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
-    expect(sha(src('read-tail-r50.ts'))).toBe('a22440f40b969c713465c4ad55110805176fb27c70500cc4c7584889110d919e');
-    expect(sha(src('read-tail-r51.ts'))).toBe('08bd16f0507ba84fe3f9bf6285faea9c24126a871141c78707dcbdeb3f907958');
-    expect(sha(src('read-tail-r52.ts'))).toBe('3b588e2a3ec73e6ac8caf5eee864c1b8e5b95139e9eb40da12e732c31261603d');
-    expect(sha(src('read-tail-r53.ts'))).toBe('70fe1a434534f27038ec5225e1f2558fcbf57734335db2cd1aefbdfed9913ce5');
-    expect(sha(src('read-tail-r54.ts'))).toBe('9ecd018a32bf54ad2e917a9a27a31b9da00e3a74fb300fb7d5abef79d2bbbf8e');
-    expect(sha(src('package-obligations.ts'))).toBe('c2a2cdce1376c3d3efa8fc6f75ba99802be051631ef94823ed4faa4b01808e71');
-    expect(sha(src('supplier-bills.ts'))).toBe('4a7eff55b3fc9fe5174a34b40834522c8ecd44a449de5e8d525c99d11a6b3340');
-  });
-
-  test('worktree SELECT count is 78 - 2 + 1 = 77', () => {
+  test('worktree SELECT count is 75 - 2 = 73', () => {
     const root = new URL('../../../modules/procurement/server/src/', import.meta.url);
     const files: URL[] = [];
     const walk = (dir: URL) => {
@@ -129,7 +87,7 @@ describe('Procurement read-tail r55 ARRAY subquery head dedupe', () => {
     };
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
-    expect(total).toBeLessThan(78);
-    expect(total).toBe(75);
+    expect(total).toBeLessThan(75);
+    expect(total).toBe(73);
   });
 });

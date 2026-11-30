@@ -7,7 +7,11 @@ use erpx_procurement_server::public::supplier_promise_command::{
     prepare_supplier_promise, promise_id, source_changed, validate_readback,
 };
 use erpx_platform_shared_server::public::{
-    BusinessError, CommandKey, CompanyId, FailureKind, RecordId, TimestampMillis,
+    AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, RecordId, TimestampMillis,
+    UserId,
+};
+use erpx_workflow_server::public::commands::{
+    CommandActor, CommandField, CommandJson, WorkAuthority, command_fingerprint,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -40,6 +44,50 @@ fn confirmed_input() -> RecordSupplierPromiseCommand {
             quantity: "4.000".into(),
             promised_date: "2026-10-26".into(),
         }],
+    }
+}
+
+#[test]
+fn strips_unknown_fields_before_validation_and_fingerprinting() {
+    // Zod's object parser strips unknown keys at both levels before replay.
+    let mut value = serde_json::to_value(confirmed_input()).unwrap();
+    value["unrecognized"] = serde_json::json!({"ignored": true});
+    value["lines"][0]["extra"] = serde_json::json!("ignored");
+    let parsed: RecordSupplierPromiseCommand = serde_json::from_value(value).unwrap();
+    parsed.validate().unwrap();
+    assert_eq!(
+        fingerprint(&actor(), "order-1", &parsed).unwrap(),
+        fingerprint(&actor(), "order-1", &confirmed_input()).unwrap(),
+    );
+}
+
+#[test]
+fn workflow_fingerprint_matches_typescript_supplier_promise_vectors() {
+    // Values were generated from the actual supplierPromiseSchema.parse output
+    // and Workflow's JSON.stringify/SHA-256 fingerprint in Bun. This verifies
+    // the codec seam only; Procurement's current raw receipt is not equivalent.
+    let workflow_actor = CommandActor {
+        user_id: UserId::new("owner").unwrap(),
+        assignment_id: AssignmentId::new("assignment").unwrap(),
+        role: "purchaser".into(),
+        company_id: CompanyId::new("company").unwrap(),
+        branch_id: CommandField::Value("branch".into()),
+        department_id: CommandField::Null,
+        authority: CommandField::Value(WorkAuthority {
+            session_id: "session".into(), revision: 1, assignment_version: 1,
+        }),
+        iam: CommandField::Omitted,
+        assignment_scope_kind: "holding".into(),
+        assignment_scope_node_id: None,
+    };
+    let vectors = [
+        (r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"REF-1","evidence":"proof text","attachmentSetIds":[],"lines":[{"orderLineId":"line-a","quantity":"4.000","promisedDate":"2026-10-26"}]}"#, "3c477dd1a16a68ff7085fcdfc28acbe5010d81452bf38fca53bd9e39caeed324"),
+        (r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"商品😀","evidence":"提供資料😀","attachmentSetIds":[],"lines":[{"orderLineId":"line-a","quantity":"4.000","promisedDate":"2026-10-26"}]}"#, "cdc8dbc6d329992fa03eaa9c0ec7da006948081c45d35e7e5dbdd511714ae739"),
+        (r#"{"expectedVersion":1,"kind":"withdrawn","confirmationDate":"2026-10-25","supplierReference":"REF-1","evidence":"proof text","attachmentSetIds":["set-1"],"lines":[]}"#, "f38e3c4e8bbec15149a8a9dcbbaa4a92534ecaa4c813a11156eeaaedae34aab7"),
+    ];
+    for (input, expected) in vectors {
+        let json = CommandJson::parse(input).unwrap();
+        assert_eq!(command_fingerprint(&workflow_actor, "procurement.promise.record", "order-1", &json).unwrap(), expected);
     }
 }
 

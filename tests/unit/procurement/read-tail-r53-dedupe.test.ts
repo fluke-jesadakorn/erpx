@@ -87,7 +87,10 @@ const revert: Record<string, (s: string) => string> = {
     .replace(
       "`${existsSourceWhereHead(sourceExpr)}${where} AND ${prefix}evidence_version=${evidence} AND ${prefix}items_json=${items} AND ${prefix}approval_json::jsonb->>'decision'='approved')`",
       "`EXISTS(SELECT 1 FROM ${sourceExpr} WHERE ${where} AND ${prefix}evidence_version=${evidence} AND ${prefix}items_json=${items} AND ${prefix}approval_json::jsonb->>'decision'='approved')`",
-    ),
+    )
+    // r56 native RFQ scoped cut removed this helper after the r53 fold; append
+    // its exact original bytes so the historical BEFORE still reconstructs.
+    + "/** RFQ master read by scope. The WHERE body (id equality or the scope/order tail)\n * renders verbatim. */\nexport const rfqScopedRead = (where: string) =>\n  `SELECT r.* FROM procurement_rfqs r WHERE ${where}`;\n",
 };
 
 describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
@@ -170,6 +173,6 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(80);
-    expect(total).toBe(75); // r54: two columns/FROM/WHERE heads (-2 +1 helper) 79 -> 78; r55: two ARRAY heads (-2 +1 helper) 78 -> 77.
+    expect(total).toBe(73); // r54: two columns/FROM/WHERE heads (-2 +1 helper) 79 -> 78; r55: two ARRAY heads (-2 +1 helper) 78 -> 77.
   });
 });

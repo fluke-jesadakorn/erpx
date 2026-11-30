@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import {
-  calendarScopedListRead, approvedRequestExists, supplierBillPointGuard, rfqScopedRead,
+  calendarScopedListRead, approvedRequestExists, supplierBillPointGuard,
 } from '../../../modules/procurement/server/src/adapters/read-tail-r34';
 
 const src = (name: string) => readFileSync(
@@ -34,24 +34,21 @@ describe('Procurement read-tail r34 parameterized family dedupe', () => {
       .toBe("EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND version=? AND status='invoiced' AND invoice_id=?)");
   });
 
-  test('rfqScopedRead renders both RFQ master reads byte-identically', () => {
-    expect(rfqScopedRead('r.id=? AND SCOPE')).toBe('SELECT r.* FROM procurement_rfqs r WHERE r.id=? AND SCOPE');
-    expect(rfqScopedRead('SCOPE ORDER BY r.updated_at DESC LIMIT 100'))
-      .toBe('SELECT r.* FROM procurement_rfqs r WHERE SCOPE ORDER BY r.updated_at DESC LIMIT 100');
-  });
-
   test('all ten call sites use the helpers and keep no inline statements', () => {
     expect(src('calendar-procurement-rfqs-facts.ts')).toContain('calendarScopedListRead(');
     expect(src('calendar-supplier-bills-facts.ts')).toContain('calendarScopedListRead(');
     expect(src('calendar-supplier-promises-facts.ts')).toContain('calendarScopedListRead(');
-    expect(src('rfqs.ts')).toContain('rfqScopedRead(');
+    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_SCOPED_DETAIL');
+    expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_SCOPED_LIST');
+    expect(src('rfqs.ts')).not.toContain('rfqScopedRead');
     expect(src('rfqs.ts')).toContain('approvedRequestExists(');
     expect(src('supplier-bills.ts')).toContain('supplierBillPointGuard(');
     expect(src('calendar-procurement-rfqs-facts.ts')).not.toContain('SELECT r.* FROM procurement_rfqs r WHERE ${branchDepartmentScope');
     expect(src('supplier-bills.ts')).not.toContain("EXISTS(SELECT 1 FROM procurement_bill_matches WHERE id=? AND company_id=?");
     const helper = src('read-tail-r34.ts');
-    for (const name of ['calendarScopedListRead', 'approvedRequestExists', 'supplierBillPointGuard', 'rfqScopedRead'])
+    for (const name of ['calendarScopedListRead', 'approvedRequestExists', 'supplierBillPointGuard'])
       expect(helper).toContain(`export const ${name} =`);
+    expect(helper).not.toContain('rfqScopedRead');
   });
 
   test('no write, lock, command_receipts or r17-r33 helper was touched', () => {

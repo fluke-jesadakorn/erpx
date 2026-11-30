@@ -204,14 +204,12 @@
 @source "../../../../modules/commerce/server/src/adapters/quality-attachment-read-sources.ts";
 @source "../../../../modules/commerce/server/src/adapters/quality-purchase-sources.ts";
 @source "../../../../modules/commerce/server/src/adapters/read-tail-r21-dedupe-sql.ts";
-@source "../../../../modules/commerce/server/src/adapters/read-tail-r25-dedupe-sql.ts";
 @source "../../../../modules/commerce/server/src/adapters/record-purchases.ts";
 @source "../../../../modules/commerce/server/src/adapters/records-source-facts.ts";
 @source "../../../../modules/commerce/server/src/adapters/service-initial-physical-stock-sources.ts";
 @source "../../../../modules/commerce/server/src/adapters/service-parts-posting-proof.ts";
 @source "../../../../modules/commerce/server/src/adapters/stock-source-dedupe-sql.ts";
 @source "../../../../modules/commerce/server/src/adapters/supplier-bill-attachment-sources.ts";
-@source "../../../../modules/commerce/server/src/adapters/supply-package-sources.ts";
 @source "../../../../modules/commerce/server/src/adapters/support-attachment-sources.ts";
 @source "../../../../modules/commerce/server/src/adapters/workflow-command-effects.ts";
 @source "../../../../modules/commerce/server/src/adapters/workflow-final-owner-projections.ts";
@@ -252,7 +250,6 @@
 @source "../../../../modules/commerce/server/src/public/service-initial-physical-stock-sources.ts";
 @source "../../../../modules/commerce/server/src/public/service-parts-posting-proof.ts";
 @source "../../../../modules/commerce/server/src/public/supplier-bill-attachment-sources.ts";
-@source "../../../../modules/commerce/server/src/public/supply-package-sources.ts";
 @source "../../../../modules/commerce/server/src/public/support-attachment-sources.ts";
 @source "../../../../modules/commerce/server/src/public/workflow-command-effects.ts";
 @source "../../../../modules/commerce/server/src/public/workflow-final-owner-projections.ts";
@@ -350,6 +347,7 @@
 @source "../../../../modules/ecommerce/server/src/adapters/attachment-read.ts";
 @source "../../../../modules/ecommerce/server/src/adapters/attachments-operational-facts.ts";
 @source "../../../../modules/ecommerce/server/src/adapters/commerce-source-locks.ts";
+@source "../../../../modules/ecommerce/server/src/adapters/ecommerce-read-tail-r32-sources.ts";
 @source "../../../../modules/ecommerce/server/src/adapters/read-tail-sql.ts";
 @source "../../../../modules/ecommerce/server/src/public/attachment-purchases.ts";
 @source "../../../../modules/ecommerce/server/src/public/attachment-read.ts";
@@ -879,7 +877,6 @@
 @source "../../../../modules/learning/server/src/adapters/learning-read-sql.ts";
 @source "../../../../modules/learning/server/src/adapters/learning.ts";
 @source "../../../../modules/learning/server/src/adapters/native-lane-31/client.ts";
-@source "../../../../modules/learning/server/src/adapters/native-learning-notification.ts";
 @source "../../../../modules/learning/server/src/adapters/people-evaluation-facts.ts";
 @source "../../../../modules/learning/server/src/adapters/purchases.ts";
 @source "../../../../modules/learning/server/src/adapters/record-purchases.ts";
@@ -1611,13 +1608,11 @@
 @source "../../../../modules/procurement/server/src/adapters/attachments-policy-facts.ts";
 @source "../../../../modules/procurement/server/src/adapters/attachments-service-facts.ts";
 @source "../../../../modules/procurement/server/src/adapters/bill-source-sql.ts";
-@source "../../../../modules/procurement/server/src/adapters/command-source.ts";
 @source "../../../../modules/procurement/server/src/adapters/commerce-final-owner-projection-sources.ts";
 @source "../../../../modules/procurement/server/src/adapters/commerce-source-locks.ts";
 @source "../../../../modules/procurement/server/src/adapters/native-procurement-read.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r19.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r21.ts";
-@source "../../../../modules/procurement/server/src/adapters/read-tail-r22.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r23.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r25.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r31.ts";
@@ -1628,7 +1623,6 @@
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r51.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r52.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r53.ts";
-@source "../../../../modules/procurement/server/src/adapters/read-tail-r55.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-sql.ts";
 @source "../../../../modules/procurement/server/src/adapters/record-purchases.ts";
 @source "../../../../modules/procurement/server/src/public/attachment-purchases.ts";
@@ -1739,6 +1733,7 @@
 @source "../../../../modules/records/server/src/adapters/commerce-owner-sources.ts";
 @source "../../../../modules/records/server/src/adapters/employee-requests-read.ts";
 @source "../../../../modules/records/server/src/adapters/legal-attachment-read-sources.ts";
+@source "../../../../modules/records/server/src/adapters/native-records-read.ts";
 @source "../../../../modules/records/server/src/adapters/read-tail-employee-request-columns.ts";
 @source "../../../../modules/records/server/src/adapters/read-tail-exists-sql.ts";
 @source "../../../../modules/records/server/src/adapters/read-tail-projection-source-guard.ts";
@@ -1754,7 +1749,6 @@
 @source "../../../../modules/records/server/src/application/records.ts";
 @source "../../../../modules/records/server/src/application/source-record-policy.ts";
 @source "../../../../modules/records/server/src/domain/employee-requests.ts";
-@source "../../../../modules/records/server/src/domain/records.ts";
 @source "../../../../modules/records/server/src/domain/source-record-policy.ts";
 @source "../../../../modules/records/server/src/public/attachments-service-facts.ts";
 @source "../../../../modules/records/server/src/public/commerce-owner-sources.ts";
@@ -1766,7 +1760,6 @@
 @source "../../../../modules/records/server/src/public/source-record-policy.ts";
 @source "../../../../modules/records/server/src/public/workflow-document-sources.ts";
 @source "../../../../modules/records/server/src/public/workflow-flow-routing-facts.ts";
-@source "../../../../modules/records/ui/src/adapters/server/native-records-command.ts";
 @source "../../../../modules/records/ui/src/components/collection-record-link.tsx";
 @source "../../../../modules/records/ui/src/components/record-link.tsx";
 @source "../../../../modules/records/ui/src/components/record-scope.tsx";

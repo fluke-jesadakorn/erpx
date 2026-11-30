@@ -268,6 +268,17 @@ async fn records_supplier_promise_with_exact_mapping_and_private_headers() {
     )
     .await;
     assert_eq!(status, 200);
+
+    // The retained Zod schema strips unknown top-level and line properties.
+    let mut with_extra: serde_json::Value = serde_json::from_str(&command_body()).unwrap();
+    with_extra["unknown"] = serde_json::json!(true);
+    with_extra["lines"][0]["unknown"] = serde_json::json!("ignored");
+    let (status, _, body) = http(
+        addr,
+        post(PATH, "acme.example.test", Some(KEY), None, &with_extra.to_string()),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
     server.abort();
 }
 
@@ -355,18 +366,6 @@ async fn rejects_malformed_commands_before_the_backend() {
         (
             "invalid json",
             post(PATH, "acme.example.test", Some(KEY), None, "{"),
-            422,
-            "SUPPLIER_PROMISE_COMMAND_INVALID",
-        ),
-        (
-            "unknown field",
-            post(
-                PATH,
-                "acme.example.test",
-                Some(KEY),
-                None,
-                r#"{"expectedVersion":1,"kind":"confirmed","confirmationDate":"2026-10-25","supplierReference":"SUP-REF-1","evidence":"Supplier confirmation evidence","lines":[],"extra":true}"#,
-            ),
             422,
             "SUPPLIER_PROMISE_COMMAND_INVALID",
         ),

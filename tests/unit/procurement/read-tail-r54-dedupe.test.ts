@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { columnsFromWhereHead } from '../../../modules/procurement/server/src/adapters/read-tail-r54';
@@ -54,7 +55,10 @@ const revert: Record<string, (s: string) => string> = {
     .replace(
       ') => columnsFromWhereHead(columns, from, `${branchScope} AND ${scopeExpr} AND ${predicates} AND ${scopeWhere} ORDER BY ${order} LIMIT ?`);',
       ') => `SELECT ${columns} FROM ${from} WHERE ${branchScope} AND ${scopeExpr} AND ${predicates} AND ${scopeWhere} ORDER BY ${order} LIMIT ?`;',
-    ),
+    )
+    // r56 native RFQ scoped cut removed this helper after the r54 fold; append
+    // its exact original bytes so the historical BEFORE still reconstructs.
+    + "/** RFQ master read by scope. The WHERE body (id equality or the scope/order tail)\n * renders verbatim. */\nexport const rfqScopedRead = (where: string) =>\n  `SELECT r.* FROM procurement_rfqs r WHERE ${where}`;\n",
 };
 
 describe('Procurement read-tail r54 columns/FROM/WHERE head dedupe', () => {
@@ -144,6 +148,6 @@ describe('Procurement read-tail r54 columns/FROM/WHERE head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(78);
-    expect(total).toBe(75);
+    expect(total).toBe(73);
   });
 });

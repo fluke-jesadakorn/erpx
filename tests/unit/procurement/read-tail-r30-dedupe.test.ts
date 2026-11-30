@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { assignmentReadSql } from '@erpx/identity-access-server/public/record-source-authority';
 import { workforceActorScopeColumns } from '../../../modules/procurement/server/src/adapters/read-tail-sql';

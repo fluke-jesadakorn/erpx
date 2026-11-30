@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+vi.mock('server-only', () => ({}));
 import { readFileSync, readdirSync, type Dirent } from 'node:fs';
 import { receiptImage } from '../../../modules/procurement/server/src/adapters/read-tail-r19';
 import { branchDepartmentScope } from '../../../modules/procurement/server/src/adapters/read-tail-sql';

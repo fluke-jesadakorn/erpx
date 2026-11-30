@@ -36,7 +36,7 @@ fn requisition_quantities_match_typescript_math_and_exception_classes() {
     let script = r#"const {quantityMilli}=require('./modules/commerce/ui/src/lib/commerce-math.ts');const cases=JSON.parse(process.argv[1]);process.stdout.write(JSON.stringify(cases.map(raw=>{try{const items=JSON.parse(raw);return {values:items.map(item=>quantityMilli(item.quantity))}}catch(e){return {name:e.name,...(e.name==='Error'?{message:e.message}:{})}}})))"#;
     let output =
         std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args([
                 "--import=tsx",
                 "-e",
@@ -112,7 +112,7 @@ fn allocation_materialization_uses_postgres_adapter_safe_number_before_item_mapp
     let rows=vec![RfqRequestAllocation{ordinal:Some(99),allocated_milli_decimal:"9007199254740992".into()}];
     assert!(matches!(rfq_quotation_items_json(r#"[{"quantity":"bad"}]"#,&rows),Err(RfqItemMapError::DatabaseNumberOutOfRange)));
     let output=std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
         .args(["--conditions=react-server","--import=tsx","-e","const {safeNumber}=require('./platform/runtime/server/src/adapters/runtime/postgres.ts');try{safeNumber('9007199254740992')}catch(e){process.stdout.write(e.name+':'+e.message)}"])
         .output().unwrap();
     assert!(output.status.success());
@@ -143,7 +143,7 @@ fn quotation_items_preserve_full_javascript_spread_and_unit_fallback() {
     let script = r#"const {quantityMilli}=require('./modules/commerce/ui/src/lib/commerce-math.ts');const items=JSON.parse(process.argv[1]), m=new Map([[0,1500],[1,1],[2,Number(process.argv[2])]]);const mapped=items.map((item,index)=>{const requestedMilli=quantityMilli(item.quantity),allocatedMilli=m.get(index)??0;return {...item,unit:item.unit||'each',requestedMilli,allocatedMilli,remainingMilli:Math.max(0,requestedMilli-allocatedMilli)}});process.stdout.write(JSON.stringify({json:JSON.stringify(mapped),fullyAllocated:mapped.every(x=>x.remainingMilli===0),unitMatchesEach:mapped.map(x=>x.unit==='each')}))"#;
     let output =
         std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--import=tsx", "-e", script, raw, &huge])
             .output()
             .unwrap();
@@ -395,7 +395,7 @@ console.log(JSON.stringify(cases.map(([change,editing,id,today])=>{try{return as
 "#;
     let output =
         std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server", "--import=tsx", "-e", script])
             .output()
             .unwrap();
@@ -464,7 +464,7 @@ const cases=[['submit','collecting',false,true,false,false],['submit','collectin
 "#;
     let output =
         std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server", "--import=tsx", "-e", script])
             .output()
             .unwrap();
@@ -526,7 +526,7 @@ fn normalized_transition_matches_actual_zod_property_order_and_boundaries() {
     use std::io::Write;
     let mut child =
         std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server", "--import=tsx", "-e", script])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -557,7 +557,7 @@ fn request_status_matches_typescript_short_circuit_and_json_semantics() {
     let script = r#"const {sourceBlocked}=require('./modules/procurement/server/src/domain/rfqs.ts');const base={request_id:'request',status:'review',request_evidence_version:7,request_items_json:'[]'},s={state:'in_progress',evidence_version:7,items_json:'[]',approval_json:'{\"decision\":\"approved\"}'};const cases=[[{},s],[{status:'ordered'},{...s,approval_json:'invalid'}],[{request_id:''},null],[{},null],[{},{...s,state:'draft',approval_json:'invalid'}],[{},{...s,evidence_version:8,approval_json:'invalid'}],[{},{...s,items_json:'[ ]',approval_json:'invalid'}],[{},{...s,approval_json:'{\"decision\":\"denied\",\"decision\":\"approved\"}'}],[{},{...s,approval_json:'{\"x\":\"\\ud800\",\"decision\":\"approved\"}'}],[{},{...s,approval_json:'null'}],[{},{...s,approval_json:'invalid'}],[{request_evidence_version:9007199254740992},{...s,evidence_version:9007199254740993}]];console.log(JSON.stringify(cases.map(([r,v])=>{try{return sourceBlocked({...base,...r},v)}catch{return 'error'}})));"#;
     let output =
         std::process::Command::new(std::env::var("ERPX_NODE_BIN").expect("pinned Node required"))
-            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
             .args(["--conditions=react-server", "--import=tsx", "-e", script])
             .output()
             .unwrap();
