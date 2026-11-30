@@ -9,7 +9,8 @@ import {requirePermission} from "@erpx/identity-access-server/public/iam-permiss
 import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeMarketingCommandCommit} from './native-marketing-commit';
 
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {marketingExpenseSources,prepareMarketingExpenseGuard} from "@erpx/finance-server/public/marketing-expenses";
@@ -27,7 +28,7 @@ async function commit<Result>(write:SqlDatabase,a:WorkContext,m:MarketingCampaig
   const {input:i,key,id,operation:op,now}=m;
   if(i.action==='create'){await nativeCreateCampaign(a,i,key);return result;}
   const exists=await nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS);
-  return executeCommand(write,a,key,op,i,id,1,result,[
+  return nativeMarketingCommandCommit(write,a,key,op,i,id,1,result,[
     assertion(write,key,'campaign',`EXISTS(${exists.sql})`,[i.campaignId,a.companyId]),
     prepareMarketingExpenseGuard(write,key,a.companyId,i.journalLineId),
     nativeCampaignCostLink(a,{id,companyId:a.companyId,campaignId:i.campaignId,journalLineId:i.journalLineId,evidence:i.evidence,reviewedBy:a.userId,now},key),

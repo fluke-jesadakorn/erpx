@@ -47,13 +47,31 @@ const STATEMENTS: &[NativeStatement] = &[
         bind_count: 1,
         scope: "holding",
     }, // campaigns.ts workspace campaign list
+    NativeStatement {
+        kind: COMMAND_RECEIPT_KIND,
+        sql: r#"SELECT 1 WHERE $1||$2||$3||$4||$5||$6||$7||$8<>''"#,
+        bind_count: 8,
+        scope: "holding",
+    }, // ledger-only command receipt
 ];
+
+/// Ledger-only command: business writes already executed as their own native
+/// kinds; the commit backend writes the caller receipt under this kind.
+pub const COMMAND_RECEIPT_KIND: &str = "marketing_command_receipt";
 
 pub fn statement(kind: &str) -> Option<&'static NativeStatement> {
     STATEMENTS.iter().find(|s| s.kind == kind)
 }
 pub fn supported(kind: &str) -> bool {
     statement(kind).is_some()
+}
+
+/// Only admitted write statements may carry the workflow commit envelope.
+pub fn is_write(kind: &str) -> bool {
+    statement(kind).is_some_and(|entry| {
+        let sql = entry.sql.trim_start().to_ascii_uppercase();
+        sql.starts_with("INSERT") || sql.starts_with("UPDATE") || sql.starts_with("DELETE")
+    })
 }
 
 #[cfg(test)]

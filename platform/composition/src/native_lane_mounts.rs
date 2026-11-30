@@ -1293,6 +1293,31 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_PMS_COMMAND_LEDGER_INVALID")?,
     );
 
+    // Marketing: workflow-compatible native command commit.
+    router = router.merge(
+        erpx_marketing_server::public::native_commit_http::native_commit_router(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    erpx_marketing_server::public::native_commit_http::NativeCommitTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(
+                            erpx_marketing_server::public::native_commit_postgres::PgMarketingCommitBackend::new(
+                                pools[i + 1].clone(),
+                                Arc::new(SystemAccountClock),
+                            ),
+                        ),
+                    }
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_MARKETING_NATIVE_COMMIT_INVALID")?,
+    );
+
     // Platform Administration: native release command envelope.
     router = router.merge(
         erpx_platform_administration_server::public::release_command::native_release_command_router(
