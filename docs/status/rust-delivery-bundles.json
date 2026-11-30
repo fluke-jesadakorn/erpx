@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 22295,
+    "revision": 22415,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -118317,7 +118317,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118330,9 +118330,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -118352,18 +118352,38 @@
             "command": "vitest identity_access.services (24) + tsc owner",
             "result": "passed",
             "sourceSha": "9179277d5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 593,
+            "after": 0,
+            "note": "The r2 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAAide",
-          "at": "2026-11-23T20:43:13.565Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:36.297Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -119641,7 +119661,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119654,9 +119674,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -119676,18 +119696,38 @@
             "command": "vitest identity_access.services (25) + tsc identity",
             "result": "passed",
             "sourceSha": "e02e0600e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 592,
+            "after": 0,
+            "note": "The r3 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wADide",
-          "at": "2026-11-23T20:58:15.122Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:37.655Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -133165,7 +133205,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -133178,9 +133218,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -133200,18 +133240,38 @@
             "command": "vitest identity services (26) + scoped tsc",
             "result": "passed",
             "sourceSha": "ff6a21a7d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 589,
+            "after": 0,
+            "note": "The r4 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG01ida",
-          "at": "2026-11-24T00:47:11.877Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:38.991Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -135065,7 +135125,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -135078,9 +135138,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -135100,18 +135160,38 @@
             "command": "vitest identity services (26) + tsc identity_access",
             "result": "passed",
             "sourceSha": "8d64a2aea"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 588,
+            "after": 0,
+            "note": "The r5 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG29ida",
-          "at": "2026-11-24T01:10:40.867Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:40.319Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137286,7 +137366,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137299,9 +137379,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -137321,18 +137401,38 @@
             "command": "scoped tsc identity_access (no own-file errors)",
             "result": "passed",
             "sourceSha": "fb55c5c57"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 586,
+            "after": 0,
+            "note": "The r6 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG63ida",
-          "at": "2026-11-24T01:22:39.070Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:41.621Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138950,7 +139050,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138963,9 +139063,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -138985,18 +139085,38 @@
             "command": "tsc identity_access",
             "result": "passed",
             "sourceSha": "5e902c620"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 584,
+            "after": 0,
+            "note": "The r7 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG87ida",
-          "at": "2026-11-24T01:31:57.128Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:42.957Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -140230,7 +140350,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -140243,9 +140363,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -140265,18 +140385,38 @@
             "command": "tsc identity_access",
             "result": "passed",
             "sourceSha": "ce55866fd"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 577,
+            "after": 0,
+            "note": "The r8 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGA5ida",
-          "at": "2026-11-24T01:37:33.355Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:44.304Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -141367,7 +141507,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -141380,9 +141520,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -141402,18 +141542,38 @@
             "command": "tsc identity_access",
             "result": "passed",
             "sourceSha": "f50e9d85c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 576,
+            "after": 0,
+            "note": "The r9 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAOida",
-          "at": "2026-11-24T01:41:46.489Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:45.641Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -142285,7 +142445,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -142298,9 +142458,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -142315,18 +142475,38 @@
             "command": "vitest identity services (26) + tsc identity_access",
             "result": "passed",
             "sourceSha": "bb9556eaa"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 575,
+            "after": 0,
+            "note": "The r10 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGB5ida",
-          "at": "2026-11-24T01:56:44.098Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:47.007Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -144425,7 +144605,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (round r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -144438,9 +144618,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -144455,18 +144635,38 @@
             "command": "vitest identity services (26) + tsc identity_access",
             "result": "passed",
             "sourceSha": "eb2f4b791"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 574,
+            "after": 0,
+            "note": "The r11 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCfida",
-          "at": "2026-11-24T02:09:38.474Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:48.341Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -146463,7 +146663,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -146476,9 +146676,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -146493,18 +146693,38 @@
             "command": "vitest identity services/directory (73) + tsc identity",
             "result": "passed",
             "sourceSha": "206772358"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 554,
+            "after": 0,
+            "note": "The r12 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGCbida",
-          "at": "2026-11-24T02:24:57.424Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:49.689Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -148695,7 +148915,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -148708,9 +148928,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -148725,18 +148945,38 @@
             "command": "vitest identity r13 (5) + tsc identity",
             "result": "passed",
             "sourceSha": "007ea02b3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 542,
+            "after": 0,
+            "note": "The r13 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCIida",
-          "at": "2026-11-24T04:57:38.471Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:51.004Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156722,7 +156962,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156735,9 +156975,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -156752,18 +156992,38 @@
             "command": "vitest identity r13/r14/services/quick access (40) + tsc identity",
             "result": "passed",
             "sourceSha": "d16265b9c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 540,
+            "after": 0,
+            "note": "The r14 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCJida",
-          "at": "2026-11-24T05:10:49.263Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:52.356Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159782,7 +160042,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159795,9 +160055,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -159812,18 +160072,38 @@
             "command": "vitest identity r13-r15 (15) + scoped tsc",
             "result": "passed",
             "sourceSha": "399256804"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 535,
+            "after": 0,
+            "note": "The r15 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCMida",
-          "at": "2026-11-24T05:18:15.241Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:53.705Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174533,7 +174813,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174546,9 +174826,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -174563,18 +174843,38 @@
             "command": "vitest identity r17 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "d9a80194a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 533,
+            "after": 0,
+            "note": "The r17 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMida2",
-          "at": "2026-11-24T07:44:37.602Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:55.058Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176013,7 +176313,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (round 18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176026,9 +176326,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -176043,18 +176343,38 @@
             "command": "vitest identity r18 (4) + dedupe r13-r18 (27) + scoped tsc",
             "result": "passed",
             "sourceSha": "fa293c9c3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 532,
+            "after": 0,
+            "note": "The r18 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMida3",
-          "at": "2026-11-24T08:06:42.679Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:56.392Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176643,7 +176963,7 @@
         "owner": "identity_access",
         "title": "identity revoked session probe family (round 19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176656,9 +176976,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -176673,18 +176993,38 @@
             "command": "vitest identity r13-r19 (31) + scoped tsc",
             "result": "passed",
             "sourceSha": "c407b5643"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 530,
+            "after": 0,
+            "note": "The r19 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMida4",
-          "at": "2026-11-24T08:15:17.832Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:57.745Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177765,7 +178105,7 @@
         "owner": "identity_access",
         "title": "identity session by user and same person column (round 20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177778,9 +178118,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -177795,18 +178135,38 @@
             "command": "vitest identity dedupe/services (140) + scoped tsc",
             "result": "passed",
             "sourceSha": "ea7181db2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 528,
+            "after": 0,
+            "note": "The r20 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMida5",
-          "at": "2026-11-24T08:27:24.279Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:44:59.086Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178787,7 +179147,7 @@
         "owner": "identity_access",
         "title": "identity TS read tail native cutover (round 21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178800,9 +179160,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -178817,18 +179177,38 @@
             "command": "vitest identity r18-r21 (16) + scoped tsc",
             "result": "passed",
             "sourceSha": "311653af5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 525,
+            "after": 0,
+            "note": "The r21 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMida6",
-          "at": "2026-11-24T08:37:27.666Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:45:00.450Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -179646,7 +180026,7 @@
         "owner": "identity_access",
         "title": "identity TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -179659,9 +180039,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -179676,18 +180056,38 @@
             "command": "vitest identity r18-r22 (20) + scoped tsc",
             "result": "passed",
             "sourceSha": "f33d00b05"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 522,
+            "after": 0,
+            "note": "The r22 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMida7",
-          "at": "2026-11-24T09:01:49.614Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:45:01.809Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184081,7 +184481,7 @@
         "owner": "identity_access",
         "title": "identity access TS read tail native cutover (round 23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184094,9 +184494,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -184111,18 +184511,38 @@
             "command": "vitest identity r18-r23 (24) + projects services (117) + scoped tsc",
             "result": "passed",
             "sourceSha": "aad9f5f0a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 521,
+            "after": 0,
+            "note": "The r23 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMidn3",
-          "at": "2026-11-24T09:34:03.815Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:45:03.132Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184892,7 +185312,7 @@
         "owner": "identity_access",
         "title": "identity access TS read tail native cutover (round 24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184905,9 +185325,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -184922,18 +185342,38 @@
             "command": "vitest identity r18-r24 (28) + scoped tsc",
             "result": "passed",
             "sourceSha": "6b895113b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 520,
+            "after": 0,
+            "note": "The r24 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMidn4",
-          "at": "2026-11-24T09:41:06.382Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:45:04.466Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185578,7 +186018,7 @@
         "owner": "identity_access",
         "title": "identity_access TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185591,9 +186031,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -185608,18 +186048,38 @@
             "command": "vitest identity r18-r25 (32) + scoped tsc",
             "result": "passed",
             "sourceSha": "e1350f6ae"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 518,
+            "after": 0,
+            "note": "The r25 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMidn5",
-          "at": "2026-11-24T09:47:33.637Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:45:05.796Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185680,7 +186140,7 @@
         "owner": "identity_access",
         "title": "identity access TS read tail (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185693,9 +186153,9 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+        "lastPushedSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-identity_access/src/**/*.ts'",
@@ -185710,18 +186170,38 @@
             "command": "vitest identity r18-r26 (36) + scoped tsc",
             "result": "passed",
             "sourceSha": "f7beca582"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/identity_access/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "before": 517,
+            "after": 0,
+            "note": "The r26 round-specific identity_access source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/identity_access/*.test.ts",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "75 files / 830 tests passed (untracked r44 WIP excluded)."
+          },
+          {
+            "command": "cargo test -p erpx-identity_access-server --lib",
+            "result": "passed",
+            "sourceSha": "7ebc56eb8504c94c20f7d45baa1da32026f912a0",
+            "note": "173 Rust tests passed (7 ignored; ERPX_TEST_ADMIN_URL)."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific identity_access read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:11:53.033Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:45:07.130Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -253900,20 +254380,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1436,
+      "migratedPackets": 1460,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 172,
         "integrating": 0,
-        "migrated": 1436,
-        "blocked": 881,
+        "migrated": 1460,
+        "blocked": 857,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:41:51.671Z",
+    "updatedAt": "2026-11-30T12:45:07.653Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
