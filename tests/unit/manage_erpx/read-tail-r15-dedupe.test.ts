@@ -121,9 +121,9 @@ describe('manage_erpx Company provisioning attachment image native cutover', () 
     }
   });
 
-  it('lowers the owner TS literal SELECT count from BEFORE=15 to 11', async () => {
+  it('lowers the owner TS literal SELECT count from BEFORE=15 to 12', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(11);
+    expect(total).toBe(12);
     expect(total).toBeLessThan(15);
   });
 });

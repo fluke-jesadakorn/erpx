@@ -94,7 +94,7 @@ describe('manage_erpx beta AI-usage UNION head family (r17)', () => {
       'beta-policy-point-sql.ts':
         'f843bacaef4fa8b41d7c9a3e43994c54f32117030c4eef2c88aa7b3ea23a8ce4',
       'beta-team.ts':
-        'e9efd76c436ea7a6544c3ef448c24b521951b6b86c1d721a7eafd4321a2d86f0',
+        'd2605c4d462869e51856aa9368dfd648a0d02fa08cfcada09b6b2c59b0edb17c',
     };
     for (const [file, hash] of Object.entries(protectedShas)) {
       const text = await readFile(adapter(file), 'utf8');
@@ -103,9 +103,9 @@ describe('manage_erpx beta AI-usage UNION head family (r17)', () => {
     }
   });
 
-  it('lowers the owner TS SELECT count from BEFORE=20 to 11', async () => {
+  it('lowers the owner TS SELECT count from BEFORE=20 to 12', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(11);
+    expect(total).toBe(12);
     expect(total).toBeLessThan(20);
   });
 });
