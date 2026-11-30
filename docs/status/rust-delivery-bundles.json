@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24286,
+    "revision": 24287,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5h",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T14:37:07.280Z",
-      "heartbeatAt": "2026-11-30T15:48:52.242Z",
-      "expiresAt": "2026-11-30T16:18:52.242Z",
+      "heartbeatAt": "2026-11-30T16:15:39.405Z",
+      "expiresAt": "2026-11-30T16:45:39.405Z",
       "generation": 247,
       "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
     },
@@ -228817,87 +228817,84 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T15:27:33.864Z",
-          "heartbeatAt": "2026-11-30T15:48:52.242Z",
-          "expiresAt": "2026-11-30T16:18:52.242Z",
-          "generation": 247
-        },
+        "claim": null,
         "baseSha": null,
-        "implementedCommit": "b9e69ba469b0ac06e6d633a40114574f5fa16b08",
-        "lastPushedSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08",
+        "implementedCommit": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+        "lastPushedSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
         "checks": [
           {
-            "command": "cargo check -p erpx-service --no-default-features --features private-development-api,existing-business --bin erpx-server --locked",
+            "command": "retirement:ts-writes modules/finance/server/src (UPDATE literals)",
             "result": "passed",
-            "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "before": 11,
+            "after": 10,
+            "note": "The Finance attachment version bump no longer has a TypeScript write branch: the version step runs inside the Rust whole-command unit."
           },
           {
-            "command": "bunx tsc --noEmit",
+            "command": "retirement:ts-statements modules/finance/server/src (SELECT literals)",
             "result": "passed",
-            "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "before": 1561,
+            "after": 1561,
+            "note": "Unchanged on purpose: the retired guard/step already owned their SQL in Rust. This slice removed the split-unit execution, not an owner SQL literal."
           },
           {
-            "command": "bunx tsc --noEmit --project tests/config/tsconfig.json",
+            "command": "cargo test -p erpx-files-server --test finance_attachment_command --test finance_attachment_command_postgres",
             "result": "passed",
-            "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "tests": 8,
+            "note": "4 unit + 4 PostgreSQL tests: guard -> Files bind -> version step in one unit, replay exactly once, stale/foreign fails closed, caller rollback stages nothing."
           },
           {
-            "command": "cargo test -p erpx-server-finance --lib --locked",
+            "command": "cargo test -p erpx-finance-server",
             "result": "passed",
-            "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "216 lib plus every PostgreSQL target passed, including attachment_version_postgres 4/4 on real PostgreSQL (ERPX_TEST_ADMIN_URL from .env.local, never printed)."
           },
           {
-            "command": "bunx vitest run --config .scratch/lanes/vitest-local.config.mts tests/unit/finance/finance-operations-attachment-policy.test.ts",
+            "command": "cargo check -p erpx-platform-composition",
             "result": "passed",
-            "sourceSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08"
-          },
-          {
-            "command": "cargo test -p erpx-finance-server --lib attachment_version",
-            "result": "passed",
-            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
-            "note": "14 owner tests passed; direct caller-PgConnection adapter remains atomic in isolation."
-          },
-          {
-            "command": "bun scripts/testing/test.ts integration --suite=finance.attachment_version_postgres.integration",
-            "result": "passed",
-            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
-            "note": "5 PostgreSQL tests passed, including mounted_backend_runs_outside_the_callers_transaction, which disproves same-unit execution for the mounted HTTP backend."
-          },
-          {
-            "command": "bun scripts/testing/test.ts integration --suite=files.rust-attachment-command-postgres.integration",
-            "result": "passed",
-            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
-            "note": "9 Files attachment-command PostgreSQL tests passed."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "The single binding route is mounted from private_development_api; the separate PgAttachmentVersionBackend mount is gone."
           },
           {
             "command": "bun run typecheck",
             "result": "passed",
-            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
-            "note": "Global typecheck passed with the disproof test."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "tsc --noEmit for the app and the tests project passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "TEST_CATALOGUE_VALID:33 modules, 2470 suites."
           },
           {
             "command": "bun run structure:check",
             "result": "passed",
-            "sourceSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
-            "note": "Structure check passed."
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "Repository layout passed."
+          },
+          {
+            "command": "TS_SQL_EXECUTION_AUDIT (modules/finance, modules/files)",
+            "result": "passed",
+            "sourceSha": "f39d8e154cfc3d41b9cae8df3e827a347f6cc3d6",
+            "note": "finance 1083 and files 221 static TS SQL call sites, total 4453. Unchanged because the guard/step SQL was already Rust-owned; the cut moved them into one serializable unit instead of deleting a TS literal."
           }
         ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": {
           "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "at": "2026-11-30T14:46:17.882Z",
-          "previousStatus": "blocked",
-          "reason": "handoff",
-          "nextAction": "Blocked on atomic native execution: the mounted Finance guard/step HTTP backend opens a separate PgUnitOfWork, returns sequencing SQL, uses a namespaced step key and cannot see caller-uncommitted rows. Requires a composition-owned caller-PgConnection Finance port plus one whole-command Rust Files binding transaction, then deletion of the separate routes/TS descriptors. See .scratch/dev/rust-migration/finance-attachment-version-atomicity-report.md; PostgreSQL disproof test added."
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T16:50:26.975Z",
+          "previousStatus": "in_progress",
+          "reason": "integrated and migrated",
+          "nextAction": "Migrated at f39d8e154: one mounted Rust route POST /api/v1/holdings/{holding_slug}/files/finance-attachment-binding runs the Finance version guard, the Files set/link bind and the version step in ONE serializable unit with one command key and one receipt/audit/outbox. Removed: the two split-unit routes POST /api/v1/companies/{company_id}/finance/attachment-version/{guard,step}, the PgAttachmentVersionBackend and its composition mount, the TS guard/step descriptors and their dispatch. Next: the remaining Finance attachment binding paths that still use the generic Files command route, and the sibling Records employee-request binding task retire.records.employee-request-attachments, which needs the same caller-unit port."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.attachment-version-guard-cut",
@@ -228920,7 +228917,7 @@
           "owner:finance",
           "owner:files"
         ],
-        "nextAction": "Composition mount is now unblocked by the Files-owned atomic command at f896fe97e. Implement FinanceAttachmentVersionPort over assert/bump_attachment_version on the held PgConnection, mount one whole-command route that owns the serializable unit, switch the Finance attachment callers, delete the separate guard/step HTTP routes, TS descriptors and test path, then prove the mounted path with PostgreSQL plus the four atomicity cases. No second receipt; no SQL returned to TypeScript."
+        "nextAction": "Migrated at f39d8e154: one mounted Rust route POST /api/v1/holdings/{holding_slug}/files/finance-attachment-binding runs the Finance version guard, the Files set/link bind and the version step in ONE serializable unit with one command key and one receipt/audit/outbox. Removed: the two split-unit routes POST /api/v1/companies/{company_id}/finance/attachment-version/{guard,step}, the PgAttachmentVersionBackend and its composition mount, the TS guard/step descriptors and their dispatch. Next: the remaining Finance attachment binding paths that still use the generic Files command route, and the sibling Records employee-request binding task retire.records.employee-request-attachments, which needs the same caller-unit port."
       },
       {
         "goalId": "G4",
@@ -263013,20 +263010,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2508,
-      "migratedPackets": 1863,
+      "migratedPackets": 1864,
       "statusCounts": {
         "pending": 10,
         "in_progress": 1,
         "ready_for_integration": 10,
-        "integrating": 1,
-        "migrated": 1863,
+        "integrating": 0,
+        "migrated": 1864,
         "blocked": 616,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T16:13:10.602Z",
+    "updatedAt": "2026-11-30T16:15:39.409Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
