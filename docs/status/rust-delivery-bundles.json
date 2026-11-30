@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17013,
+    "revision": 17016,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -11760,9 +11760,9 @@
         ],
         "status": "ready_for_integration",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "ec6bac922d31976c85e1ae6d41279df3786978dc",
-        "lastPushedSha": "ec6bac922d31976c85e1ae6d41279df3786978dc",
+        "baseSha": "bd8549305a91b2ccfeac1acd3fe4f98952f8e65f",
+        "implementedCommit": "0107824e52a163af450dbd10dfac73313ea0ec23",
+        "lastPushedSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
         "checks": [
           {
             "command": "cargo check -p erpx-server-finance --all-targets",
@@ -11845,18 +11845,48 @@
             "result": "passed",
             "sourceSha": "0bd4d55ebdb5eba645aacc94bf7b12815ae8b83b",
             "note": "lane 1 client compiles"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "detail": "finance 27 -> 0"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "19 finance unit suites",
+            "result": "passed",
+            "detail": "506/506"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "0107824e52a163af450dbd10dfac73313ea0ec23",
+            "command": "retirement:ts-writes finance",
+            "result": "passed",
+            "before": 27,
+            "after": 0
           }
         ],
         "retainedLegacy": [],
         "blocker": "released with work preserved",
-        "nextAction": "Lane 1 expense projection mounted and verified; all finance native clients Host-preserving; KPI cut still pending",
+        "nextAction": "Finance executeCommand is zero; all remaining Finance commands use the native receipt envelope. Next: audit Finance route fallbacks and then G5 on the remaining owners.",
         "handoff": {
-          "runId": "run-20261127-e",
-          "agentId": "lead",
-          "at": "2026-11-27T01:52:43.082Z",
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T02:59:19.446Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Lane 1 expense projection mounted and verified; all finance native clients Host-preserving; KPI cut still pending"
+          "nextAction": "Finance executeCommand is zero; all remaining Finance commands use the native receipt envelope. Next: audit Finance route fallbacks and then G5 on the remaining owners."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-finance",
@@ -232839,7 +232869,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T02:40:29.404Z",
+    "updatedAt": "2026-11-30T02:59:19.452Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
