@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24264,
+    "revision": 24270,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5h",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T14:37:07.280Z",
-      "heartbeatAt": "2026-11-30T14:37:07.280Z",
-      "expiresAt": "2026-11-30T15:07:07.280Z",
+      "heartbeatAt": "2026-11-30T14:58:24.515Z",
+      "expiresAt": "2026-11-30T15:28:24.515Z",
       "generation": 247,
       "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
     },
@@ -18765,7 +18765,7 @@
         "workstream": "coordination",
         "kind": "integration",
         "title": "Audit all native runtime and legacy tails",
-        "scope": "Audit HTTP/SSR/internal entrypoints, business workers/providers, selectors/fallbacks, exports and build/runtime edges including certified auxiliary scope. Per-packet retirement must already occur.",
+        "scope": "Strict audit of native HTTP/SSR/internal entrypoints, business workers/providers, selectors/fallbacks, exports, build/runtime edges and transaction boundaries. Includes the AST TypeScript SQL execution audit, mounted Rust sqlx execution proof, caller-unit atomicity, and verification that no SQL-text plan or separate-transaction facade is reported as native. Per-owner retirement remains in individual retire.* tasks.",
         "dependsOn": [
           "inventory.brand",
           "inventory.commercial",
@@ -18818,14 +18818,17 @@
         ],
         "requiredPorts": [],
         "allowedPaths": [
-          "src/composition/**",
-          "src/workers/**",
-          "scripts/local/**"
+          "platform/composition",
+          "platform/runtime",
+          "scripts/testing",
+          "tests/unit/shared.testing",
+          "tests/catalogue/suite-manifest.json",
+          "docs/production-plan.md"
         ],
         "resources": [
           "shared-integration"
         ],
-        "status": "migrated",
+        "status": "blocked",
         "claim": null,
         "baseSha": "a2c5fb56f39c7e595360085e8d3b64b11465f663",
         "implementedCommit": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
@@ -19206,20 +19209,35 @@
             "result": "passed",
             "sourceSha": "d1f5417b80fb3a89d7d481691c0b8d594987eb4e",
             "note": "3100 health 200, console-dev health 200, private 3101 health 200, 3197 health 200; acme root 307; console-dev root 404. Gateway 3100 jobs heartbeat ready."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "after": 4371,
+            "note": "Expanded AST inventory covers indirect SQL renderers, assertion SQL arguments and prepare/query/execute call sites. Reachability requires entrypoint analysis; SQL-text planning and separate-transaction facades remain prohibited."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
+            "after": 4461,
+            "note": "Re-run after audit hardening: 4461 static sites across 1116 files. SQL-text planning, .sql values prepared by TypeScript, and separate-transaction facades remain prohibited."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
-        "nextAction": "Runtime and architecture audit passed at d1f5417b; remaining gate is integration.final after all migration packets close.",
+        "blocker": "strict-execution-audit",
+        "nextAction": "Keep blocked at the current 4461-site strict audit. After owner migrations reduce reachable execution, rerun the audit, mounted-route/transaction proofs, architecture/typecheck/structure checks and authorized environment health on the exact pushed SHA before integration.final.",
         "handoff": {
-          "runId": "run-20261130-g5b",
+          "runId": "run-20261130-g5h",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T07:22:24.876Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "released with work preserved",
-          "nextAction": "Audit evidence recorded; hand off for integration."
+          "at": "2026-11-30T15:21:07.632Z",
+          "previousStatus": "blocked",
+          "reason": "audit hardened",
+          "nextAction": "Keep blocked at the current 4461-site strict audit. After owner migrations reduce reachable execution, rerun the audit, mounted-route/transaction proofs, architecture/typecheck/structure checks and authorized environment health on the exact pushed SHA before integration.final."
         },
-        "procedureRef": "executionPlan.sliceProcedure"
+        "procedureRef": "executionPlan.sliceProcedure",
+        "scopeRefinementRequired": false
       },
       {
         "id": "integration.final",
@@ -53016,11 +53034,11 @@
         "resources": [
           "shared-integration"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+        "implementedCommit": "234c965648d0c5abb6eea32062a3dce267244a0b",
+        "lastPushedSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
         "checks": [
           {
             "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
@@ -53029,18 +53047,32 @@
             "before": 1768,
             "after": 4371,
             "note": "Expanded AST coverage now follows indirect SQL renderers, checks assertion SQL arguments, and includes prepare/query/execute call sites. 4371 static execution sites across 1054 server files remain; reachability requires entrypoint analysis. The increase is audit coverage, not new SQL."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=shared.testing.ts-sql-execution-audit.unit",
+            "result": "passed",
+            "sourceSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
+            "note": "3/3 fixture tests pass, including native-plan sql-value, bare sql, destructured renderer and string name-collision cases."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "234c965648d0c5abb6eea32062a3dce267244a0b",
+            "before": 4371,
+            "after": 4461,
+            "note": "Static call-site inventory only: 4461 sites across 1116 files after adding native-plan/.sql detection; no finding was removed. Reachability still requires entrypoint analysis, so the gate remains failed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Strict audit failed at 6b17e817a: 4371 static TypeScript SQL execution sites across 1054 server files after expanding AST coverage to indirect renderers, assertion SQL arguments and prepare/query/execute. Keep G4 blocked; triage reachability and migrate real owner execution/delete replaced TS in individual retire tasks. See scripts/testing/ts-sql-execution-audit.ts and .scratch/dev/rust-migration/ts-sql-execution-audit-current.txt.",
+        "blocker": null,
+        "nextAction": "Hardened audit pushed at 234c965648d0c5abb6eea32062a3dce267244a0b: 4461 static TypeScript SQL execution sites across 1116 server files, 0 findings removed, 90 native-plan/.sql sites and destructured taint added, identifier-only taint removes string collisions. Owner migrations must now trace entrypoints and retire real execution; the gate stays failed until the count reaches zero. See .scratch/dev/rust-migration/ts-sql-execution-audit-triage-report.md.",
         "handoff": {
           "runId": "run-20261130-g5h",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T14:48:24.656Z",
-          "previousStatus": "blocked",
-          "reason": "handoff",
-          "nextAction": "Strict audit failed at 6b17e817a: 4371 static TypeScript SQL execution sites across 1054 server files after expanding AST coverage to indirect renderers, assertion SQL arguments and prepare/query/execute. Keep G4 blocked; triage reachability and migrate real owner execution/delete replaced TS in individual retire tasks. See scripts/testing/ts-sql-execution-audit.ts and .scratch/dev/rust-migration/ts-sql-execution-audit-current.txt."
+          "at": "2026-11-30T15:21:07.632Z",
+          "previousStatus": "in_progress",
+          "reason": "ready for integration",
+          "nextAction": "Hardened audit pushed at 234c965648d0c5abb6eea32062a3dce267244a0b: 4461 static TypeScript SQL execution sites across 1116 server files, 0 findings removed, 90 native-plan/.sql sites and destructured taint added, identifier-only taint removes string collisions. Owner migrations must now trace entrypoints and retire real execution; the gate stays failed until the count reaches zero. See .scratch/dev/rust-migration/ts-sql-execution-audit-triage-report.md."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
@@ -114646,21 +114678,14 @@
         "resources": [
           "owner:quality"
         ],
-        "nextAction": "Re-verify the Quality workspace/detail read family at current module-first source. Prove the mounted Rust Quality handler executes sqlx and returns the complete typed payload consumed by native-quality-page/server, with no TypeScript SQL planning or fallback. Remove any residual replaced TS read branch in the allowed paths and update oracles; otherwise keep blocked with exact mount/client requirements.",
+        "nextAction": "Pushed at 9e3a6cf03; the Quality PostgreSQL facts migration root is fixed at 234c96564. Before migrated status, provide native Workflow config for quality.quality.integration, run the PostgreSQL detail-core suite and authenticated browser proof, and classify the remaining owner-wide read-plan literal under its follow-up task. See .scratch/dev/rust-migration/quality-workspace-read-report.md.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T14:42:13.727Z",
-          "heartbeatAt": "2026-11-30T14:42:13.727Z",
-          "expiresAt": "2026-11-30T15:12:13.727Z",
-          "generation": 247
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
+        "implementedCommit": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+        "lastPushedSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-quality/src/**/*.ts'",
@@ -114680,17 +114705,53 @@
             "command": "vitest quality semantic (16) + native transport (11) + tsc quality",
             "result": "passed",
             "sourceSha": "a4d5e875a"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=quality.native-quality-transport.unit",
+            "result": "passed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "note": "2 files / 22 tests passed, including five new workspace/detail native-execution and fallback-deletion witnesses."
+          },
+          {
+            "command": "cargo check -p erpx-quality-server",
+            "result": "passed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "note": "Quality owner crate compiles."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --test quality_decisions --test quality_work_projection --test quality_http",
+            "result": "passed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "note": "28 non-PostgreSQL Rust tests passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "note": "Global TypeScript typecheck passed."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "note": "Repository structure check passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
+            "note": "Catalogue check passed at 2468 suites."
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAJqua",
-          "at": "2026-11-23T21:30:02.058Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T14:58:08.350Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Integrated; claim released; mount task queued behind composition"
+          "nextAction": "Pushed at 9e3a6cf03: Quality workspace/detail use six mounted sqlx-backed native read paths with complete typed payloads; residual TS permission/department gate deleted and 22/22 transport tests pass. Before migrated status, fix tests/support/quality/quality-facts.rs migration root, provide native Workflow config for quality.quality.integration, run PostgreSQL/browser proof, and classify the remaining owner-wide read-plan literal under its follow-up task. See .scratch/dev/rust-migration/quality-workspace-read-report.md."
         },
         "scopeRefinementRequired": false,
         "dependsOn": [],
@@ -262904,8 +262965,8 @@
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
           "claimedAt": "2026-11-30T14:51:14.773Z",
-          "heartbeatAt": "2026-11-30T14:51:14.773Z",
-          "expiresAt": "2026-11-30T15:21:14.773Z",
+          "heartbeatAt": "2026-11-30T14:58:24.515Z",
+          "expiresAt": "2026-11-30T15:28:24.515Z",
           "generation": 247
         },
         "baseSha": null,
@@ -262941,16 +263002,16 @@
       "statusCounts": {
         "pending": 9,
         "in_progress": 2,
-        "ready_for_integration": 11,
+        "ready_for_integration": 12,
         "integrating": 0,
         "migrated": 1863,
-        "blocked": 615,
+        "blocked": 614,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T14:51:14.778Z",
+    "updatedAt": "2026-11-30T15:03:10.802Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
