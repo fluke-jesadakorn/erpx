@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16948,
+    "revision": 16951,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231758,8 +231758,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "14352c7f392515a546a5f9fb6381b9b2b1ac3d3e",
-        "lastPushedSha": "14352c7f392515a546a5f9fb6381b9b2b1ac3d3e",
+        "implementedCommit": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+        "lastPushedSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -232262,6 +232262,46 @@
             "result": "passed",
             "before": 47,
             "after": 44
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "cargo check -p erpx-finance-server && cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api (DEVELOPER_DIR=CommandLineTools due host Xcode license)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "cargo test -p erpx-collaboration-server --lib notification_statement",
+            "result": "passed",
+            "detail": "19/19"
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "bun run test:unit -- tests/unit/finance/finance-core-services.test.ts",
+            "result": "passed",
+            "detail": "73/73"
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "9ff17e6fb4003b8cb4c95d95c5a9e97c2c04bb55",
+            "command": "retirement:ts-writes finance.void-allocate-fx",
+            "result": "passed",
+            "before": 44,
+            "after": 41
           }
         ],
         "retainedLegacy": [],
@@ -232269,12 +232309,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T00:44:01.685Z",
+          "at": "2026-11-30T00:51:18.702Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Planning fully cut; Finance 47->44. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, finance.ts journals/payments 11, AI 6, instruments 3."
+          "nextAction": "Invoice void, payment allocation, FX reject cut; Finance 44->41. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, finance.ts invoice draft/post, payment confirm/reverse/import, AI 6, instruments 3."
         },
-        "nextAction": "Planning fully cut; Finance 47->44. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, finance.ts journals/payments 11, AI 6, instruments 3."
+        "nextAction": "Invoice void, payment allocation, FX reject cut; Finance 44->41. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, finance.ts invoice draft/post, payment confirm/reverse/import, AI 6, instruments 3."
       }
     ],
     "migrationProgress": {
@@ -232297,7 +232337,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T00:44:12.035Z",
+    "updatedAt": "2026-11-30T00:51:18.707Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
