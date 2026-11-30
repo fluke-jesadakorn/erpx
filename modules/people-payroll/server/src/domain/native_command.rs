@@ -11,6 +11,17 @@ use serde_json::Value;
 pub const MAX_VALUES: usize = 64;
 /// Maximum serialized size of a single bound value.
 pub const MAX_VALUE_BYTES: usize = 16 * 1024;
+/// Maximum follow-up statements carried by one fixed multi-statement command.
+pub const MAX_STATEMENTS: usize = 64;
+
+/// One fixed follow-up statement in a bounded owner command family. Every kind
+/// is checked against the owner allow-list and every bind arity is checked by
+/// the application before execution; no caller SQL is ever admitted.
+#[derive(Clone, Debug)]
+pub struct NativeFollowup {
+    pub kind: String,
+    pub values: Vec<Value>,
+}
 
 /// A validated native write command. `kind` is checked against the owner
 /// allow-list by the ingress before the application layer is reached.
@@ -19,6 +30,9 @@ pub struct NativeCommand {
     pub kind: String,
     pub values: Vec<Value>,
     pub now: i64,
+    /// Fixed follow-up statements run in order after the primary statement on
+    /// the same caller-owned unit. Empty for single-statement families.
+    pub followups: Vec<NativeFollowup>,
     /// Optional workflow-compatible envelope. The statement kind still selects
     /// the owner SQL; these fields carry the caller's replay/result identity so
     /// one native command can write the same receipt shape as `executeCommand`.
@@ -99,6 +113,46 @@ impl NativeCommand {
         {
             return Err(invalid());
         }
+        let followups = match raw.get("statements") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => {
+                if items.is_empty() || items.len() > MAX_STATEMENTS {
+                    return Err(invalid());
+                }
+                items
+                    .iter()
+                    .map(|item| {
+                        let Some(fk) = item.get("kind").and_then(Value::as_str) else {
+                            return Err(invalid());
+                        };
+                        if fk.is_empty()
+                            || fk.len() > 120
+                            || !fk
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+                        {
+                            return Err(invalid());
+                        }
+                        let Some(fv) = item.get("values").and_then(Value::as_array) else {
+                            return Err(invalid());
+                        };
+                        if fv.is_empty() || fv.len() > MAX_VALUES {
+                            return Err(invalid());
+                        }
+                        for value in fv {
+                            if serialized_len(value) > MAX_VALUE_BYTES {
+                                return Err(invalid());
+                            }
+                        }
+                        Ok(NativeFollowup {
+                            kind: fk.to_owned(),
+                            values: fv.clone(),
+                        })
+                    })
+                    .collect::<Result<Vec<_>, BusinessError>>()?
+            }
+            Some(_) => return Err(invalid()),
+        };
         let result = envelope_value(raw, "result", 64 * 1024)?;
         let authority = envelope_value(raw, "authority", 16 * 1024)?;
         if authority.as_ref().is_some_and(|value| !value.is_object()) {
@@ -108,6 +162,7 @@ impl NativeCommand {
             kind: kind.to_owned(),
             values: values.clone(),
             now,
+            followups,
             operation,
             record_id,
             request_hash,
@@ -222,6 +277,27 @@ mod tests {
         assert!(NativeCommand::parse(&json!({"kind":"x","values":values})).is_err());
         assert!(NativeCommand::parse(&json!({"kind":"bad kind","values":[1]})).is_err());
         assert!(NativeCommand::parse(&json!({"kind":"x","values":[1],"now":-1})).is_err());
+    }
+
+    #[test]
+    fn parses_bounded_multi_statement_command() {
+        let cmd = NativeCommand::parse(&json!({
+            "kind":"tech_provision_stmt_1",
+            "values":["a"],
+            "statements":[{"kind":"tech_provision_stmt_4","values":["id",[]]}]
+        }))
+        .unwrap();
+        assert_eq!(cmd.followups.len(), 1);
+        assert_eq!(cmd.followups[0].kind, "tech_provision_stmt_4");
+        assert_eq!(cmd.followups[0].values.len(), 2);
+        assert!(NativeCommand::parse(&json!({
+            "kind":"x","values":[1],"statements":[]
+        }))
+        .is_err());
+        assert!(NativeCommand::parse(&json!({
+            "kind":"x","values":[1],"statements":[{"kind":"bad kind","values":[1]}]
+        }))
+        .is_err());
     }
 
     #[test]

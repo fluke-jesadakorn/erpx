@@ -9,7 +9,8 @@ import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
@@ -71,7 +72,7 @@ function application(provided?: SqlDatabase) {
             id: string;
             amount_minor: number;
         }[]) { return database.prepare(`SELECT r.id,r.amount_minor,c.policy_json,c.consent_sha256,c.status,c.source_ref FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id JOIN hr_payroll_recoveries c ON c.id=a.recovery_id WHERE r.id IN (${repayments.map(() => '?').join(',')}) AND c.company_id=?`).bind(...value, company_id).all<Row>(); } };
-    return createPayrollRecoveryApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, money: (actor, input) => snapshotMoney(database, actor, input), original: (...args) => originalSource(database, ...args), journal: (...args) => prepareJournal(database, ...args), moduleEnabled: (company, module) => assertProductionModuleEnabled(database, company, module), featureGuards: (...args) => productionFeatureGuard(database, ...args) });
+    return createPayrollRecoveryApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, money: (actor, input) => snapshotMoney(database, actor, input), original: (...args) => originalSource(database, ...args), journal: (...args) => prepareJournal(database, ...args), moduleEnabled: (company, module) => assertProductionModuleEnabled(database, company, module), featureGuards: (...args) => productionFeatureGuard(database, ...args) });
 }
 async function invoke<Result>(run: () => Promise<Result>) {
     try {

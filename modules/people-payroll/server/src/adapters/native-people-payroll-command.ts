@@ -43,6 +43,9 @@ export type NativePpReceiptEnvelope = Readonly<{
   authority: Record<string, unknown>;
 }>;
 
+/** One fixed follow-up statement in a bounded owner command family. */
+export type NativePpFollowup = Readonly<{ kind: string; values: readonly unknown[] }>;
+
 const nativeWrite = Symbol("nativePpWrite");
 export type NativePpWrite = Readonly<{ kind: string; values: unknown[] }>;
 
@@ -190,10 +193,14 @@ export async function nativePpCommand(
   key = keyFor(kind, values),
   now = Date.now(),
   receipt?: NativePpReceiptEnvelope,
+  followups: readonly NativePpFollowup[] = [],
 ): Promise<NativePeoplePayrollResult> {
   const config = configuration();
   const holding = config.holdings.find(item => item.holdingSlug === actor.holdingSlug && item.holdingId === actor.holdingId);
-  if (!holding || !identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key)) return unavailable();
+  if (!holding || !identifier(kind) || !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) || followups.length > 64) return unavailable();
+  for (const item of followups) {
+    if (!identifier(item.kind) || item.values.length === 0 || item.values.length > 64) return unavailable();
+  }
   const headers = target(config, holding);
   headers['idempotency-key'] = key;
   headers['x-erpx-context-assignment'] = actor.assignmentId;
@@ -203,7 +210,13 @@ export async function nativePpCommand(
     headers['x-erpx-context-assignment-version'] = String(actor.authority.assignmentVersion);
   }
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/people-payroll/native-command`, config.privateBaseUrl);
-  const body = { kind, values, now, ...(receipt ? receiptFields(receipt) : {}) };
+  const body = {
+    kind,
+    values,
+    now,
+    ...(receipt ? receiptFields(receipt) : {}),
+    ...(followups.length ? { statements: followups.map(item => ({ kind: item.kind, values: item.values })) } : {}),
+  };
   return post(url, headers, JSON.stringify(body), config.timeoutMs);
 }
 

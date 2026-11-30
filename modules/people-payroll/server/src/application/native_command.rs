@@ -7,6 +7,7 @@
 //! this path only mutates state).
 use crate::adapters::native_command_sql::{NativeStatement, statement};
 use crate::domain::native_command::{self, CommandPlan, NativeCommand};
+use crate::domain::native_command::invalid;
 use erpx_platform_shared_server::public::BusinessError;
 use sqlx::PgConnection;
 use std::future::Future;
@@ -65,7 +66,20 @@ pub fn execute_native_command<'a, R: NativeCommandRepository>(
         let checked = command.plan(admitted)?;
         let sql = admitted.sql;
         let values = checked.values.to_vec();
-        let rows = repository.execute(sql, values, key).await?;
+        // Validate the whole family before any I/O so a malformed follow-up
+        // cannot leave a partially applied command behind.
+        let mut admitted_followups = Vec::with_capacity(command.followups.len());
+        for followup in &command.followups {
+            let next = statement(&followup.kind).ok_or_else(invalid)?;
+            if followup.values.len() != next.bind_count {
+                return Err(invalid());
+            }
+            admitted_followups.push((next.sql, followup.values.clone()));
+        }
+        let mut rows = repository.execute(sql, values, key).await?;
+        for (next_sql, next_values) in admitted_followups {
+            rows += repository.execute(next_sql, next_values, key).await?;
+        }
         Ok(NativeCommandOutcome {
             kind: command.kind.clone(),
             rows,
@@ -115,6 +129,30 @@ mod tests {
         assert_eq!(outcome.kind, "tech_provision_stmt_4");
         assert_eq!(outcome.rows, 1);
         assert_eq!(repo.0, 1);
+    }
+
+    #[tokio::test]
+    async fn executes_fixed_followup_statements_in_order() {
+        let command = NativeCommand::parse(&json!({
+            "kind":"tech_provision_stmt_4",
+            "values":["id",[]],
+            "statements":[{"kind":"tech_provision_stmt_4","values":["id2",[]]}]
+        }))
+        .unwrap();
+        let mut repo = Counting(0);
+        let outcome = execute_native_command(&command, "key-0004", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(outcome.rows, 2);
+        assert_eq!(repo.0, 2);
+        let wrong = NativeCommand::parse(&json!({
+            "kind":"tech_provision_stmt_4",
+            "values":["id",[]],
+            "statements":[{"kind":"tech_provision_stmt_4","values":["id2"]}]
+        }))
+        .unwrap();
+        assert!(execute_native_command(&wrong, "key-0005", &mut repo).await.is_err());
+        assert_eq!(repo.0, 2);
     }
 
     #[tokio::test]

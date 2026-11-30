@@ -92,74 +92,25 @@ export interface LeaveSelfServiceRepository<Effect> {
     readAdministerLeaveEffect3(leaveTypeId: string, companyId: string): Promise<Record<string, unknown> | null>;
     readAdministerLeaveEffect4(calendarId: string, companyId: string): Promise<Record<string, unknown> | null>;
     readAdministerLeaveEffect5(engagementId: string, companyId: string): Promise<Record<string, unknown> | null>;
-    stageAdministerLeaveEffect(id: string, companyId: string, code: string, name: string, description: string, tracked: boolean, evidenceAfterUnits: number | null, evidenceNote: string, value: string, userId: string, now: number, now2: number): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
-    stageAdministerLeaveEffect2(id: string, companyId: string, name: string, timezone: string, userId: string, now: number): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
+    stageAdministerLeaveEffect(id: string, companyId: string, code: string, name: string, description: string, tracked: boolean, evidenceAfterUnits: number | null, evidenceNote: string, value: string, userId: string, now: number, now2: number): Effect;
+    stageAdministerLeaveEffect2(id: string, companyId: string, name: string, timezone: string, userId: string, now: number): Effect;
     stageAdministerLeaveEffect3(id: string, companyId: string, policyKey: string, version: number, name: string, effectiveFrom: string, effectiveTo: string | null, timezone: string, value: string, allowNegative: boolean, userId: string, now: number): Effect;
     stageAdministerLeaveEffect4(id: string, leaveTypeId: string, grantKind: "annual" | "period" | "accrual" | "untracked", grantUnits: number, accrualUnits: number, accrualPeriod: "annual" | "monthly" | "quarterly" | null, carryoverLimit: number | null, employeeEligible: boolean, contractorEligible: boolean, evidenceMinUnits: number | null, evidencePurpose: "medical_certificate" | "leave_supporting_photo" | null, evidenceMinCount: number, evidenceDueStage: "before_submit" | "before_final_approval", evidenceGraceDays: number, evidenceNote: string, leaveTypeId2: string, companyId: string): Effect;
-    stageAdministerLeaveEffect5(id: string, calendarId: string, date: string, name: string, calendarId2: string, companyId: string): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
+    stageAdministerLeaveEffect5(id: string, calendarId: string, date: string, name: string, calendarId2: string, companyId: string): Effect;
     readAdministerLeaveOverlaps(companyId: string, engagementId: string, value: string, effectiveFrom: string): Promise<({
         id: string;
         policy_key: string;
         effective_from: string;
     })[]>;
-    stageAdministerLeaveEffect6(value: string, id: string): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
+    stageAdministerLeaveEffect6(value: string, id: string): Effect;
     readAdministerLeaveEffect6(policyVersionId: string, companyId: string): Promise<Record<string, unknown> | null>;
-    stageAdministerLeaveEffect7(id: string, companyId: string, engagementId: string, policyVersionId: string, calendarId: string | null, effectiveFrom: string, effectiveTo: string | null, userId: string, now: number, engagementId2: string, companyId2: string): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
+    stageAdministerLeaveEffect7(id: string, companyId: string, engagementId: string, policyVersionId: string, calendarId: string | null, effectiveFrom: string, effectiveTo: string | null, userId: string, now: number, engagementId2: string, companyId2: string): Effect;
     readAdministerLeaveRow(id: string, companyId: string): Promise<{
         effective_from: string;
         version: number;
     } | null>;
-    stageAdministerLeaveEffect8(effectiveTo: string, id: string, companyId: string): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
-    stageAdministerLeaveEffect9(id: string, companyId: string, engagementId: string, leaveTypeId: string, units: number, effectiveDate: string, key: string, note: string, userId: string, now: number): Promise<{
-        success: boolean;
-        meta: {
-            changes: number;
-            duration?: number;
-            last_row_id?: number | string;
-        };
-    }>;
+    stageAdministerLeaveEffect8(effectiveTo: string, id: string, companyId: string): Effect;
+    stageAdministerLeaveEffect9(id: string, companyId: string, engagementId: string, leaveTypeId: string, units: number, effectiveDate: string, key: string, note: string, userId: string, now: number): Effect;
     readRunLeaveAccrualsDue(effectiveDate: string, effectiveDate2: string, effectiveDate3: string, effectiveDate4: string, effectiveDate5: string, value: string | null, value2: string | null): Promise<({
         company_id: string;
         engagement_id: string;
@@ -584,28 +535,28 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
         if (input.resource === 'assignment' && !await repository.readAdministerLeaveEffect5(input.engagementId, context.companyId))
             throw new BusinessRuleError(404, 'NOT_FOUND', 'Engagement not found in this Company.');
         const id = `leave-${input.resource}-${ports.identifiers.next()}`, now = ports.clock.now();
+        const statements: Effect[] = [];
         if (input.resource === "type")
-            await repository.stageAdministerLeaveEffect(id, context.companyId, input.code, input.name, input.description, input.tracked, input.evidenceAfterUnits, input.evidenceNote, new Date(ports.clock.now()).toISOString().slice(0, 10), context.userId, now, now);
+            statements.push(repository.stageAdministerLeaveEffect(id, context.companyId, input.code, input.name, input.description, input.tracked, input.evidenceAfterUnits, input.evidenceNote, new Date(ports.clock.now()).toISOString().slice(0, 10), context.userId, now, now));
         else if (input.resource === "calendar")
-            await repository.stageAdministerLeaveEffect2(id, context.companyId, input.name, input.timezone, context.userId, now);
-        else if (input.resource === "policy")
-            await ports.batch([
-                repository.stageAdministerLeaveEffect3(id, context.companyId, input.policyKey, input.version, input.name, input.effectiveFrom, input.effectiveTo, input.timezone, JSON.stringify(input.workweek), input.allowNegative, context.userId, now),
-                ...input.rules.map((rule) => repository.stageAdministerLeaveEffect4(id, rule.leaveTypeId, rule.grantKind, rule.grantUnits, rule.accrualUnits, rule.accrualPeriod, rule.carryoverLimit, rule.employeeEligible, rule.contractorEligible, rule.evidenceMinUnits, rule.evidencePurpose, rule.evidenceMinCount, rule.evidenceDueStage, rule.evidenceGraceDays, rule.evidenceNote, rule.leaveTypeId, context.companyId)),
-            ]);
+            statements.push(repository.stageAdministerLeaveEffect2(id, context.companyId, input.name, input.timezone, context.userId, now));
+        else if (input.resource === "policy") {
+            statements.push(repository.stageAdministerLeaveEffect3(id, context.companyId, input.policyKey, input.version, input.name, input.effectiveFrom, input.effectiveTo, input.timezone, JSON.stringify(input.workweek), input.allowNegative, context.userId, now));
+            statements.push(...input.rules.map((rule) => repository.stageAdministerLeaveEffect4(id, rule.leaveTypeId, rule.grantKind, rule.grantUnits, rule.accrualUnits, rule.accrualPeriod, rule.carryoverLimit, rule.employeeEligible, rule.contractorEligible, rule.evidenceMinUnits, rule.evidencePurpose, rule.evidenceMinCount, rule.evidenceDueStage, rule.evidenceGraceDays, rule.evidenceNote, rule.leaveTypeId, context.companyId)));
+        }
         else if (input.resource === "holiday")
-            await repository.stageAdministerLeaveEffect5(id, input.calendarId, input.date, input.name, input.calendarId, context.companyId);
+            statements.push(repository.stageAdministerLeaveEffect5(id, input.calendarId, input.date, input.name, input.calendarId, context.companyId));
         else if (input.resource === "assignment") {
             const overlaps = await repository.readAdministerLeaveOverlaps(context.companyId, input.engagementId, input.effectiveTo ?? '9999-12-31', input.effectiveFrom);
             if (overlaps.some(a => a.policy_key !== 'legacy-untracked' || a.effective_from >= input.effectiveFrom))
                 throw new BusinessRuleError(409, 'LEAVE_POLICY_OVERLAP', 'End the existing assignment before assigning a new policy.');
             for (const row of overlaps)
-                await repository.stageAdministerLeaveEffect6(addLeaveDays(input.effectiveFrom, -1), row.id);
+                statements.push(repository.stageAdministerLeaveEffect6(addLeaveDays(input.effectiveFrom, -1), row.id));
             await repository.readAdministerLeaveEffect6(input.policyVersionId, context.companyId).then(row => {
                 if (!row)
                     throw new BusinessRuleError(404, 'NOT_FOUND', 'Policy not found in this Company.');
             });
-            await repository.stageAdministerLeaveEffect7(id, context.companyId, input.engagementId, input.policyVersionId, input.calendarId, input.effectiveFrom, input.effectiveTo, context.userId, now, input.engagementId, context.companyId);
+            statements.push(repository.stageAdministerLeaveEffect7(id, context.companyId, input.engagementId, input.policyVersionId, input.calendarId, input.effectiveFrom, input.effectiveTo, context.userId, now, input.engagementId, context.companyId));
         }
         else if (input.resource === 'assignment_end') {
             const row = await repository.readAdministerLeaveRow(input.id, context.companyId);
@@ -615,12 +566,12 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
                 throw new BusinessRuleError(409, 'STALE_VERSION', 'The assignment changed. Reload before editing.');
             if (input.effectiveTo < row.effective_from)
                 throw new BusinessRuleError(422, 'LEAVE_DATE_RANGE', 'End must not precede the assignment start.');
-            await repository.stageAdministerLeaveEffect8(input.effectiveTo, input.id, context.companyId);
+            statements.push(repository.stageAdministerLeaveEffect8(input.effectiveTo, input.id, context.companyId));
         }
         else
-            await repository.stageAdministerLeaveEffect9(id, context.companyId, input.engagementId, input.leaveTypeId, input.units, input.effectiveDate, key, input.note, context.userId, now);
+            statements.push(repository.stageAdministerLeaveEffect9(id, context.companyId, input.engagementId, input.leaveTypeId, input.units, input.effectiveDate, key, input.note, context.userId, now));
         await runLeaveAccruals(new Date(ports.clock.now()).toISOString().slice(0,10),context.companyId);
-        return ports.commands.commit(context, key, "leave.policy.manage", input, context.companyId, 1, { id }, []);
+        return ports.commands.commit(context, key, "leave.policy.manage", input, context.companyId, 1, { id }, statements);
     }
     return { previewLeave, leaveSummary, listOwnLeavePage, leaveCalendarMonth, createSelfServiceLeave, editSelfServiceLeave, normalizeLegacyLeave, listOwnLeave, administerLeave, runLeaveAccruals, leaveAdministration, applyAdministration, applySelfService };
 }

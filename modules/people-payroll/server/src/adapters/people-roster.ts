@@ -11,7 +11,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { activeStaff, rosterStaffPeople } from "@erpx/operations-server/public/staff-policy";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import { isTransactionalSqlDatabase, type SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { type ShiftWithWeek } from '@erpx/people-payroll-server/domain/people-roster';
@@ -143,7 +144,7 @@ function context(database: SqlDatabase, purchase?: {actor: WorkContext; input: R
     FROM people_roster_history h LEFT JOIN hr_people p ON p.user_id=h.actor_id AND p.company_id=h.company_id AND p.merged_into_id IS NULL
     WHERE h.company_id=? AND h.department_id=? AND ((? AND (h.week_id=? OR h.request_id IS NOT NULL)) OR h.request_id IN
     (SELECT id FROM people_roster_requests WHERE company_id=? AND (requester_person_id=? OR coworker_person_id=?))) ORDER BY h.created_at DESC LIMIT 60`).bind(fact0, fact1, fact2, fact3, fact4, fact5, fact6).all<RosterHistory>()).results;
-            } }, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, today: () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), rosterStaffPeople: (...args) => rosterStaffPeople(database, ...args), transaction: run => {
+            } }, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, today: () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), rosterStaffPeople: (...args) => rosterStaffPeople(database, ...args), transaction: run => {
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('ROSTER_TRANSACTION_REQUIRED');
             return purchase ? withRosterPurchasedTransaction(database, purchase.actor, {key: purchase.key, operation: `roster.${purchase.input.action}`, purpose: rosterPurchasePurpose(purchase.input)}, tx => run(context(tx)))

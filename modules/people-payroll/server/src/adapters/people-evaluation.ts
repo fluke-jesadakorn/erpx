@@ -19,7 +19,8 @@ import "server-only";
 import { type Compensation, type DefinitionKind } from "@erpx/people-payroll-ui/lib/people-evaluation";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { captureJobAuthority } from "@erpx/identity-access-server/public/iam-jobs";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -186,7 +187,7 @@ function application(provided?: SqlDatabase, actor?: WorkContext) {
     return createPeopleEvaluationApplication({ repository, clock: { now: Date.now }, ids: { newId: () => crypto.randomUUID() }, authorize: requirePermission, prepare: async (holding) => {
             if (!provided)
                 database = (await holdingResources(holding)).write;
-        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, querySchema: evaluationQuerySchema, batch: effects => database.batch(effects), purchasedHistory: actor=>fromNative(()=>requirePerformanceHistory(database,actor)), captureAuthority: (...args) => fromNative(() => captureJobAuthority(database, ...args)), authorityGuards: (...args) => iamMutationGuards(database, ...args), snapshotMoney: (...args) => fromNative(() => snapshotMoney(database, ...args)), attachmentLinkStatus: (...args) => fromNative(() => attachmentLinkStatus(database, ...args)) });
+        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, querySchema: evaluationQuerySchema, batch: effects => database.batch(effects), purchasedHistory: actor=>fromNative(()=>requirePerformanceHistory(database,actor)), captureAuthority: (...args) => fromNative(() => captureJobAuthority(database, ...args)), authorityGuards: (...args) => iamMutationGuards(database, ...args), snapshotMoney: (...args) => fromNative(() => snapshotMoney(database, ...args)), attachmentLinkStatus: (...args) => fromNative(() => attachmentLinkStatus(database, ...args)) });
 }
 async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> {
     try {

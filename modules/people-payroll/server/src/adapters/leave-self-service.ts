@@ -13,7 +13,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { activeStaff, requireCompanyAuthority } from "@erpx/operations-server/public/staff-policy";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import {openApproval} from '@erpx/workflow-server/public/approval-planning';
 import { leaveCreateSchema, leavePreviewSchema } from "@erpx/people-payroll-ui/lib/leave-self-service";
 import { z } from "zod";
@@ -175,14 +176,14 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         readAdministerLeaveEffect5(engagementId: string, companyId: string) { return database.prepare(PP_RD23_HR_ENGAGEMENTS_ID_COMPANY_EXISTS).bind(engagementId, companyId).first(); },
         stageAdministerLeaveEffect(id: string, companyId: string, code: string, name: string, description: string, tracked: boolean, evidenceAfterUnits: number | null, evidenceNote: string, value: string, userId: string, now: number, now2: number) {
             return nativePpStatement('leave_ss_stmt_6')
-                .bind(id, companyId, code, name, description, tracked, evidenceAfterUnits, evidenceNote, value, userId, now, now2).run();
+                .bind(id, companyId, code, name, description, tracked, evidenceAfterUnits, evidenceNote, value, userId, now, now2);
         },
-        stageAdministerLeaveEffect2(id: string, companyId: string, name: string, timezone: string, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_7').bind(id, companyId, name, timezone, userId, now).run(); },
+        stageAdministerLeaveEffect2(id: string, companyId: string, name: string, timezone: string, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_7').bind(id, companyId, name, timezone, userId, now); },
         stageAdministerLeaveEffect3(id: string, companyId: string, policyKey: string, version: number, name: string, effectiveFrom: string, effectiveTo: string | null, timezone: string, value: string, allowNegative: boolean, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_8').bind(id, companyId, policyKey, version, name, effectiveFrom, effectiveTo, timezone, value, allowNegative, userId, now); },
         stageAdministerLeaveEffect4(id: string, leaveTypeId: string, grantKind: "annual" | "period" | "accrual" | "untracked", grantUnits: number, accrualUnits: number, accrualPeriod: "annual" | "monthly" | "quarterly" | null, carryoverLimit: number | null, employeeEligible: boolean, contractorEligible: boolean, evidenceMinUnits: number | null, evidencePurpose: "medical_certificate" | "leave_supporting_photo" | null, evidenceMinCount: number, evidenceDueStage: "before_submit" | "before_final_approval", evidenceGraceDays: number, evidenceNote: string, leaveTypeId2: string, companyId: string) {
             return nativePpStatement('leave_ss_stmt_9').bind(id, leaveTypeId, grantKind, grantUnits, accrualUnits, accrualPeriod, carryoverLimit, employeeEligible, contractorEligible, evidenceMinUnits, evidencePurpose, evidenceMinCount, evidenceDueStage, evidenceGraceDays, evidenceNote, leaveTypeId2, companyId);
         },
-        stageAdministerLeaveEffect5(id: string, calendarId: string, date: string, name: string, calendarId2: string, companyId: string) { return nativePpStatement('leave_ss_stmt_10').bind(id, calendarId, date, name, calendarId2, companyId).run(); },
+        stageAdministerLeaveEffect5(id: string, calendarId: string, date: string, name: string, calendarId2: string, companyId: string) { return nativePpStatement('leave_ss_stmt_10').bind(id, calendarId, date, name, calendarId2, companyId); },
         readAdministerLeaveOverlaps(companyId: string, engagementId: string, value: string, effectiveFrom: string) {
             return rows<{
                 id: string;
@@ -190,17 +191,17 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
                 effective_from: string;
             }>(database, `SELECT a.id,p.policy_key,a.effective_from FROM leave_policy_assignments a JOIN leave_policy_versions p ON p.id=a.policy_version_id WHERE a.company_id=? AND a.engagement_id=? AND a.effective_from<=? AND coalesce(a.effective_to,'9999-12-31')>=?`, companyId, engagementId, value, effectiveFrom);
         },
-        stageAdministerLeaveEffect6(value: string, id: string) { return nativePpStatement('leave_ss_stmt_11').bind(value, id).run(); },
+        stageAdministerLeaveEffect6(value: string, id: string) { return nativePpStatement('leave_ss_stmt_11').bind(value, id); },
         readAdministerLeaveEffect6(policyVersionId: string, companyId: string) { return database.prepare(ppRd27IdByIdCompanySql('leave_policy_versions')).bind(policyVersionId, companyId).first(); },
-        stageAdministerLeaveEffect7(id: string, companyId: string, engagementId: string, policyVersionId: string, calendarId: string | null, effectiveFrom: string, effectiveTo: string | null, userId: string, now: number, engagementId2: string, companyId2: string) { return nativePpStatement('leave_ss_stmt_12').bind(id, companyId, engagementId, policyVersionId, calendarId, effectiveFrom, effectiveTo, userId, now, engagementId2, companyId2).run(); },
+        stageAdministerLeaveEffect7(id: string, companyId: string, engagementId: string, policyVersionId: string, calendarId: string | null, effectiveFrom: string, effectiveTo: string | null, userId: string, now: number, engagementId2: string, companyId2: string) { return nativePpStatement('leave_ss_stmt_12').bind(id, companyId, engagementId, policyVersionId, calendarId, effectiveFrom, effectiveTo, userId, now, engagementId2, companyId2); },
         readAdministerLeaveRow(id: string, companyId: string) {
             return database.prepare('SELECT effective_from,version FROM leave_policy_assignments WHERE id=? AND company_id=? FOR UPDATE').bind(id, companyId).first<{
                 effective_from: string;
                 version: number;
             }>();
         },
-        stageAdministerLeaveEffect8(effectiveTo: string, id: string, companyId: string) { return nativePpStatement('leave_ss_stmt_13').bind(effectiveTo, id, companyId).run(); },
-        stageAdministerLeaveEffect9(id: string, companyId: string, engagementId: string, leaveTypeId: string, units: number, effectiveDate: string, key: string, note: string, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_14').bind(id, companyId, engagementId, leaveTypeId, units, effectiveDate, key, note, userId, now).run(); },
+        stageAdministerLeaveEffect8(effectiveTo: string, id: string, companyId: string) { return nativePpStatement('leave_ss_stmt_13').bind(effectiveTo, id, companyId); },
+        stageAdministerLeaveEffect9(id: string, companyId: string, engagementId: string, leaveTypeId: string, units: number, effectiveDate: string, key: string, note: string, userId: string, now: number) { return nativePpStatement('leave_ss_stmt_14').bind(id, companyId, engagementId, leaveTypeId, units, effectiveDate, key, note, userId, now); },
         readRunLeaveAccrualsDue(effectiveDate: string, effectiveDate2: string, effectiveDate3: string, effectiveDate4: string, effectiveDate5: string, value: string | null, value2: string | null) {
             return rows<{
                 company_id: string;
@@ -276,7 +277,7 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
     return { repository: r, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => {
             if (!provided)
                 database = (await holdingResources(holding)).write;
-        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), decode: value => Buffer.from(value, 'base64url').toString('utf8'), encode: value => Buffer.from(value).toString('base64url'), listOwn: async (context, engagementId, input, cursor) => {
+        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), decode: value => Buffer.from(value, 'base64url').toString('utf8'), encode: value => Buffer.from(value).toString('base64url'), listOwn: async (context, engagementId, input, cursor) => {
             const staff = { engagement_id: engagementId };
             const clauses = [
                 "r.company_id=?",

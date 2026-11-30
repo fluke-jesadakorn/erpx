@@ -13,7 +13,8 @@ import { activeStaff, requireCompanyAuthority } from "@erpx/operations-server/pu
 import {peopleRequestRoute} from '@erpx/organization-server/public/department-authority-reads';
 import {approvalView,openApproval,prepareDecision,closeApprovals} from '@erpx/workflow-server/public/approval-planning';
 import {participantSql} from '@erpx/workflow-server/public/approval-participant-projection';
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { overtimeCommandSchema, type OvertimeDetails } from "@erpx/people-payroll-ui/lib/overtime";
 import { prepareAttachmentBinding } from "@erpx/files-server/public/attachments/service";
@@ -78,7 +79,7 @@ function serviceContext(actor: WorkContext, provided?: SqlDatabase,providedOwned
     return { repository, clock: { now: Date.now }, prepare: async (holding) => {
             if (!provided)
                 database = (await holdingResources(holding)).write;
-        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), notification: (...args) => nativeOvertimeNotification(database, actor, ...args), requireCompanyAuthority: (...args) => fromNative(() => requireCompanyAuthority(database, ...args)), peopleRequestRoute: (...args) => fromNative(() => peopleRequestRoute(database, ...args)), approvalView: (...args) => fromNative(() => approvalView(database, ...args)), openApproval: (...args) => fromNative(() => openApproval(database, ...args)), prepareDecision: (...args) => fromNative(() => prepareDecision(database, ...args)), closeApprovals: (...args) => closeApprovals(database, ...args), prepareAttachmentBinding: (...args) => fromNative(() => prepareAttachmentBinding(database, ...args)), transaction: run => {
+        }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, activeStaff: (...args) => fromNative(() => activeStaff(database, ...args)), notification: (...args) => nativeOvertimeNotification(database, actor, ...args), requireCompanyAuthority: (...args) => fromNative(() => requireCompanyAuthority(database, ...args)), peopleRequestRoute: (...args) => fromNative(() => peopleRequestRoute(database, ...args)), approvalView: (...args) => fromNative(() => approvalView(database, ...args)), openApproval: (...args) => fromNative(() => openApproval(database, ...args)), prepareDecision: (...args) => fromNative(() => prepareDecision(database, ...args)), closeApprovals: (...args) => closeApprovals(database, ...args), prepareAttachmentBinding: (...args) => fromNative(() => prepareAttachmentBinding(database, ...args)), transaction: run => {
             if(providedOwned)return run(serviceContext(actor,database,true));
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('OVERTIME_TRANSACTION_REQUIRED');

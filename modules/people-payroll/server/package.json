@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./adapters/native-people-payroll-command": "./src/adapters/native-people-payroll-command.ts",
+    "./adapters/native-people-payroll-commit": "./src/adapters/native-people-payroll-commit.ts",
     "./adapters/expense-ai-source": "./src/adapters/expense-ai-source.ts",
     "./adapters/attachment-read-sources": "./src/adapters/attachment-read-sources.ts",
     "./adapters/leave": "./src/adapters/leave.ts",
