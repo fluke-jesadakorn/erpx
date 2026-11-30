@@ -6,7 +6,8 @@ import { nativeCardHistoryStatement, nativeCollaborationReadStatement } from './
 import { holdingResources } from '../../../../../platform/runtime/server/src/public/runtime';
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
 import { readSourceRecord, sourceRecordGuards } from '@erpx/records-server/public/source-record-policy';
-import { executeCommand, replayCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand } from '@erpx/workflow-server/public/commands';
+import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -43,7 +44,7 @@ function application(db: SqlDatabase) {
         }, async actionHistory(actor: WorkContext, id: string) {
             return nativeCardHistoryStatement(db, actor, id, randomUUID(), Date.now());
         }, ...people(db) };
-    return createCollaborationWorkApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => executeCommand(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => randomUUID() }, sha256: (value) => createHash('sha256').update(value, 'utf8').digest('hex'), requirePermission: (...args) => requirePermission(...args), readSourceRecord: (...args) => inward(() => readSourceRecord(...args)), sourceRecordGuards: (...args) => inward(() => sourceRecordGuards(db, ...args)) });
+    return createCollaborationWorkApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => randomUUID() }, sha256: (value) => createHash('sha256').update(value, 'utf8').digest('hex'), requirePermission: (...args) => requirePermission(...args), readSourceRecord: (...args) => inward(() => readSourceRecord(...args)), sourceRecordGuards: (...args) => inward(() => sourceRecordGuards(db, ...args)) });
 }
 export async function collaborationWorkspace(a: WorkContext) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationWorkspace(a)); }
 export async function collaborationExport(a: WorkContext) { const { write: db } = await holdingResources(a.holdingId); return exposed(() => application(db).collaborationExport(a)); }

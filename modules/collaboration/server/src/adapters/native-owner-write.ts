@@ -67,7 +67,7 @@ export async function nativeOwnerWrite(
       { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
-  return statement(db, response, await response.json().catch(() => null));
+  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values);
 }
 
 /** Company-keyed system variant for workers without a browser WorkContext. */
@@ -93,7 +93,7 @@ export async function nativeOwnerWriteSystem(
       { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
-  return statement(db, response, await response.json().catch(() => null));
+  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values);
 }
 
 /** Private system route for self-guarded facts writes with no Company context.
@@ -122,7 +122,7 @@ export async function nativeOwnerWriteSystemUnscoped(
       { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
-  return statement(db, response, await response.json().catch(() => null));
+  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values);
 }
 
 /**
@@ -213,4 +213,33 @@ export function nativeOwnerWriteDescriptor(
 /** Whether an effect is a native Collaboration write descriptor. */
 export function isNativeOwnerWrite(value: unknown): value is NativeOwnerWrite {
   return !!value && typeof value === 'object' && (value as NativeOwnerWrite).__nativeWrite === true;
+}
+
+/**
+ * Attach the owner kind and full-parity bind list to a resolved native write
+ * statement. The native-command envelope can then bundle the write into its
+ * fixed statement family instead of executing it separately on the caller unit.
+ * `bind()` keeps the recorded values in step with the statement's own binds.
+ */
+function markNativeWrite(
+  statement: SqlStatement,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let args = [...values];
+  const originalBind = statement.bind.bind(statement);
+  const marked = statement as SqlStatement & {
+    __nativeWrite: true;
+    kind: string;
+    readonly values: unknown[];
+  };
+  Object.defineProperty(marked, '__nativeWrite', { value: true });
+  Object.defineProperty(marked, 'kind', { value: kind });
+  Object.defineProperty(marked, 'values', { get: () => args });
+  marked.bind = (...extra: unknown[]) => {
+    args = [...args, ...extra];
+    originalBind(...extra);
+    return marked;
+  };
+  return marked;
 }

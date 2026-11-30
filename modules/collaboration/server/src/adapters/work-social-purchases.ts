@@ -31,7 +31,8 @@ import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-avail
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {requestedSourcesJsonb,workSocialPostsAgg,workSocialCommentsAgg,workSocialSourcesAgg,socialPurchaseActorFeature,socialPostByIdPredicate,socialAgentReplyLeaseIdentity,socialPostPublishReceipt,socialPostByIdGuard,socialAiPhaseImageSql,socialPostRevisionsAgg,socialPostRevisionsFileAgg,socialPostDraftById,socialTargetImage,commandReceiptById,socialPurchaseActorCte,requestedSourcesSelect} from './read-tail-sql';
 
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import { checkPurchasedCapability, companyPurchaseReadLocks, purchaseCommandBoundary, purchaseCommandFailure } from '@erpx/commercial-server/public/purchase-command-boundary';
 
@@ -124,7 +125,7 @@ export async function withOperationsHandoverPurchaseUnit<Result extends {id:stri
   // The new recoverable entry records the complete original input even in
   // disabled mode. Old entrypoints retain their existing compatibility path.
   const before=recoverable?await sourceFacts(database,actor.companyId,sources):null,checkKey=`handover-recovery:${randomUUID()}`;if(recoverable)await current(database,actor,checkKey);
-  return withWorkSocialCommand(database,actor,{key:`${key}-operations`,operation:'work.handover.publish',type:'post',id,sources,purpose:'new-work'},async tx=>{const result=await run(tx);if(result.id!==id)throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original typed handover identity changed.');await executeCommand(tx,actor,`${key}-operations`,'work.handover.publish',input,id,result.version,{...result,sourceBindings:sources},[]);
+  return withWorkSocialCommand(database,actor,{key:`${key}-operations`,operation:'work.handover.publish',type:'post',id,sources,purpose:'new-work'},async tx=>{const result=await run(tx);if(result.id!==id)throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original typed handover identity changed.');await nativeCollaborationCommit(tx,actor,`${key}-operations`,'work.handover.publish',input,id,result.version,{...result,sourceBindings:sources},[]);
    if(recoverable){const read=()=>image(database,actor,{key,operation:'work.handover.publish',type:'post',id,purpose:'history'}),completed={read,completed:null as string|null};unit.images.push(completed);const receipts=async()=>((await ownerRead(database,actor.companyId,'work_social_receipts_witness',[key,`${key}-publish`,`${key}-operations`]))).first<string>('image'),originalReceipts=await receipts();await readablePost(database,actor,id);unit.checks.push(async()=>{if(before!==await sourceFacts(database,actor.companyId,sources)||completed.completed!==await read()||originalReceipts!==await receipts())throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original recovered handover source or immutable receipt changed during deferred effects.');await current(database,actor,checkKey);await readablePost(database,actor,id);});}
    return result;});
  });

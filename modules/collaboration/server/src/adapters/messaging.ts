@@ -9,7 +9,8 @@ import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/pu
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { MessagingRoom, MessagingTeam, MessagingMessage, MessagingFile } from "@erpx/collaboration-ui/lib/messaging";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
 import { ensureOrganizationChannels } from '@erpx/organization-server/public/organization-channels';
 import { collaborationMessagingSources as organization } from '@erpx/organization-server/public/collaboration-messaging-sources';
@@ -147,7 +148,7 @@ function application(db: SqlDatabase, actor: WorkContext, allowProvision=true) {
                 attachment_source_id: string | null;
             }>();
         }, ...organization(db) };
-    return createMessagingApplication({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => executeCommand(db, ...args)) }, clock: { now: () => Date.now() }, digest: sha256, accountNames: async (ids) => messagingAccountNames((await runtimeEnv()).CONTROL_DB, ids), ensureOrganizationChannels: company => allowProvision?ensureOrganizationChannels(db, company):Promise.resolve(), memberBinding(kind, id, user) { return write('msg_member_bind', [id, user], `msg-member:${kind}:${id}:${user}`, { target: kind }); }, prepareAttachmentBinding: (...args) => inward(() => prepareAttachmentBinding(db, ...args)) });
+    return createMessagingApplication({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, digest: sha256, accountNames: async (ids) => messagingAccountNames((await runtimeEnv()).CONTROL_DB, ids), ensureOrganizationChannels: company => allowProvision?ensureOrganizationChannels(db, company):Promise.resolve(), memberBinding(kind, id, user) { return write('msg_member_bind', [id, user], `msg-member:${kind}:${id}:${user}`, { target: kind }); }, prepareAttachmentBinding: (...args) => inward(() => prepareAttachmentBinding(db, ...args)) });
 }
 export function messagingGuard(db: SqlDatabase, actor: WorkContext, key: string, roomId: string) { return application(db, actor).messagingGuard(actor, key, roomId); }
 

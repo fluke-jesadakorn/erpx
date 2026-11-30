@@ -13,7 +13,8 @@ import type { Mention } from '@erpx/collaboration-server/domain/social-text';
 import { readListPage } from '@erpx/work-projection-server/public/list-page';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { pmsSourcesSql } from '@erpx/pms-server/public/pms/source-policy';
 import {sourceAccessSql} from '@erpx/collaboration-server/public/social-source-policy';
 import {readablePost,sourceGuard} from '@erpx/collaboration-server/public/social-source';
@@ -277,7 +278,7 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, moderate(now: number, id: string) {
             return nativeOwnerWriteDescriptor(db, 'SH_POST_MODERATE', [now, id]);
         }, ...pms(db), ...organization(db), ...projects(db), ...identity_access(db), ...files(db), ...agent(db), ...operations(db),...(audienceProjects?{projects:async()=>({results:audienceProjects})}:{}) };
-    return createSocialHomeApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => executeCommand(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, commentsPage: (actor, id, cursor) => readListPage<CommentRow & {
+    return createSocialHomeApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, commentsPage: (actor, id, cursor) => readListPage<CommentRow & {
             page_key: string;
         }>(db, {
             sql: `${socialCommentHead(commentColsQ)}parent.author_name AS parent_author_name,c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id WHERE c.post_id=? AND c.state='published'`,

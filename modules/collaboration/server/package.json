@@ -174,6 +174,8 @@
     "./adapters/native-notification-statement": "./src/adapters/native-notification-statement.ts",
     "./adapters/native-card-history-statement": "./src/adapters/native-card-history-statement.ts",
     "./adapters/native-owner-write": "./src/adapters/native-owner-write.ts",
+    "./adapters/native-collaboration-command": "./src/adapters/native-collaboration-command.ts",
+    "./adapters/native-command-commit": "./src/adapters/native-command-commit.ts",
     "./adapters/native-legal-approval-notification": "./src/adapters/native-legal-approval-notification.ts",
     "./adapters/native-payroll-notification": "./src/adapters/native-payroll-notification.ts",
     "./adapters/native-payroll-decision-notification": "./src/adapters/native-payroll-decision-notification.ts",

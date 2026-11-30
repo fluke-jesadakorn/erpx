@@ -290,7 +290,26 @@ pub mod wf1a7_http {
 
 /// Native owner-write statement builder on the caller-owned serializable unit.
 pub mod wf1a7 {
-    pub use crate::adapters::wf1a7::wf1a7_statement;
+    pub use crate::adapters::wf1a7::{owner_sql, statement_for, wf1a7_statement};
+}
+
+/// Native Collaboration command envelope: fixed owner SQL plus the workflow
+/// receipt/audit/outbox ledger on one caller-owned serializable unit.
+pub mod native_command {
+    pub use crate::adapters::native_command_http::{
+        collaboration_native_command_router, native_command_company_router,
+        native_command_router, NativeCommandHttpBackend, NativeCommandHttpFuture,
+        NativeCommandHttpRequest, NativeCommandHttpResponse, NativeCommandHttpTarget,
+    };
+    pub use crate::adapters::native_command_postgres::PgCollaborationNativeBackend;
+    pub use crate::application::native_command::{
+        admit, admit_statement, execute_native_command, AdmittedStatement, NativeCommandFuture,
+        NativeCommandOutcome, NativeCommandRepository,
+    };
+    pub use crate::domain::native_command::{
+        invalid as native_command_invalid, unavailable as native_command_unavailable, NativeCommand,
+        NativeFollowup, MAX_STATEMENTS, MAX_VALUES,
+    };
 }
 pub mod native_lane_15;
 pub mod native_lane_16;

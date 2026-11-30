@@ -1,3 +1,5 @@
+pub(crate) mod native_command;
+
 pub(crate) mod collaboration_work;
 
 pub(crate) mod handbook;

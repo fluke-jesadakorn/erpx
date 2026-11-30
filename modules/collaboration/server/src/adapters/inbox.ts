@@ -26,7 +26,8 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { InboxCategory, InboxEventInput, Candidate, InboxItem } from '@erpx/collaboration-server/domain/inbox';
-import { executeCommand, replayCommand } from '@erpx/workflow-server/public/commands';
+import { replayCommand } from '@erpx/workflow-server/public/commands';
+import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { visibleNotifications } from '@erpx/collaboration-server/public/staff-notifications';
 import { nativeInboxSummarySSR } from '@erpx/collaboration-server/public/native-inbox-page';
 import { createInboxApplication, createInboxNoticeApplication, type InboxFailedScope, type InboxRepository } from '@erpx/collaboration-server/application/inbox';
@@ -106,7 +107,7 @@ function application(db: SqlDatabase, failedScope?: InboxFailedScope) {
         }, ...owner0(db), ...owner1(db), ...owner2(db), ...owner3(db, failedScope
             ? { holdingId: failedScope.holdingId, holdingSlug: failedScope.holdingSlug }
             : undefined) };
-    return createInboxApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => executeCommand(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, visibleNotifications: (...args) => inward(() => visibleNotifications(db, ...args)), async candidates(actor, view, category, search, cursor) {
+    return createInboxApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, visibleNotifications: (...args) => inward(() => visibleNotifications(db, ...args)), async candidates(actor, view, category, search, cursor) {
             const native=await nativeFieldInboxCandidates(actor,{all:view==='all',...(category?{category}:{}),search,...(cursor?{before:cursor}:{}),limit:100});
             // Keep the validated native projection outside the SQL adapter, whose JSONB
             // compatibility contract returns JSON text. PostgreSQL owns ordering only.

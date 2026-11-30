@@ -191,6 +191,14 @@ const SYSTEM_KINDS: &[&str] = &[
 pub fn supported(kind: &str) -> bool {
     KINDS.contains(&kind)
 }
+
+/// Authoritative static SQL template for an owner kind without any typed
+/// fragment composition. Used by the native command application to check bind
+/// arity before I/O; composition-owned fragments make the rendered statement
+/// differ from this template and are validated by `statement_for` instead.
+pub fn owner_sql(kind: &str) -> Option<&'static str> {
+    sql(kind)
+}
 pub fn system_supported(kind: &str) -> bool {
     SYSTEM_KINDS.contains(&kind)
 }
