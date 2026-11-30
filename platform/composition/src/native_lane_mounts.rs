@@ -1273,6 +1273,26 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_WORKFLOW_NATIVE_COMMAND_INVALID")?,
     );
 
+    // Platform Administration: native release command envelope.
+    router = router.merge(
+        erpx_platform_administration_server::public::release_command::native_release_command_router(
+            config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, holding)| {
+                    (
+                        holding.host.clone(),
+                        holding.registration.slug.clone(),
+                        format!("https://{}", holding.host),
+                        pools[i + 1].clone(),
+                    )
+                })
+                .collect(),
+        )
+        .map_err(|_| "PRIVATE_API_PLATFORM_RELEASE_COMMAND_INVALID")?,
+    );
+
     // Finance lane 6: chart-list read.
     router = router.merge(
         erpx_finance_server::public::native_lane_6::router_for_holdings(
