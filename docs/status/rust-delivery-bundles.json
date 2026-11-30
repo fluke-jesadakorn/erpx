@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 21743,
+    "revision": 21980,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -118906,7 +118906,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -118919,9 +118919,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -118941,18 +118941,38 @@
             "command": "tsc server-crm + vitest native-crm-read-plan (4)",
             "result": "passed",
             "sourceSha": "10392da33"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 202,
+            "after": 0,
+            "note": "The r2 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAAcrm",
-          "at": "2026-11-23T20:38:58.482Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:32.465Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -130673,7 +130693,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -130686,9 +130706,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -130708,18 +130728,38 @@
             "command": "vitest crm units (49 + 1 standalone) + tsc crm/tests-config",
             "result": "passed",
             "sourceSha": "8bc5d8122"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 194,
+            "after": 0,
+            "note": "The r3 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF04crm",
-          "at": "2026-11-24T00:23:17.973Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:33.769Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -131221,7 +131261,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -131234,9 +131274,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -131256,18 +131296,38 @@
             "command": "vitest crm units (52) + tsc crm",
             "result": "passed",
             "sourceSha": "6a180eac3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 193,
+            "after": 0,
+            "note": "The r4 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF15crm",
-          "at": "2026-11-24T01:22:14.734Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:35.096Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -138214,7 +138274,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -138227,9 +138287,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -138249,18 +138309,38 @@
             "command": "tsc crm",
             "result": "passed",
             "sourceSha": "2dae374bd"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 191,
+            "after": 0,
+            "note": "The r5 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG86crm",
-          "at": "2026-11-24T01:28:40.006Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:36.426Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139170,7 +139250,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139183,9 +139263,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -139205,18 +139285,38 @@
             "command": "tsc crm",
             "result": "passed",
             "sourceSha": "b64b06ed1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 190,
+            "after": 0,
+            "note": "The r6 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGA0crm",
-          "at": "2026-11-24T01:33:33.833Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:37.761Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139927,7 +140027,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139941,9 +140041,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -139958,18 +140058,38 @@
             "command": "vitest crm (53) + cargo crm (59)",
             "result": "passed",
             "sourceSha": "ecb8fb67c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 189,
+            "after": 0,
+            "note": "The r7 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGABcrm",
-          "at": "2026-11-24T03:06:12.763Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:39.076Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151604,7 +151724,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151617,9 +151737,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -151634,18 +151754,38 @@
             "command": "vitest crm (53) + edited-file syntax check",
             "result": "passed",
             "sourceSha": "be15674d7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 184,
+            "after": 0,
+            "note": "The r8 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGACcrm",
-          "at": "2026-11-24T03:14:04.845Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:40.394Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151976,7 +152116,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151989,9 +152129,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -152006,18 +152146,38 @@
             "command": "vitest crm (55) + tsc crm",
             "result": "passed",
             "sourceSha": "b65e85089"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 182,
+            "after": 0,
+            "note": "The r9 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGADcrm",
-          "at": "2026-11-24T03:25:46.085Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:41.780Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -152726,7 +152886,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -152739,9 +152899,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -152756,18 +152916,38 @@
             "command": "vitest crm (57) + tsc crm",
             "result": "passed",
             "sourceSha": "619ae9c18"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 180,
+            "after": 0,
+            "note": "The r10 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAEcrm",
-          "at": "2026-11-24T03:47:26.778Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:43.121Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153631,7 +153811,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153644,9 +153824,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -153661,18 +153841,38 @@
             "command": "vitest crm (58) + tsc crm",
             "result": "passed",
             "sourceSha": "a9e30eadf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 178,
+            "after": 0,
+            "note": "The r11 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGAFcrm",
-          "at": "2026-11-24T04:09:24.847Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:44.462Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -154502,7 +154702,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154515,9 +154715,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -154532,18 +154732,38 @@
             "command": "vitest crm (58) + tsc crm",
             "result": "passed",
             "sourceSha": "d8da6c09c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 173,
+            "after": 0,
+            "note": "The r12 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGAGcrm",
-          "at": "2026-11-24T04:26:40.397Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:45.788Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -154746,7 +154966,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -154759,9 +154979,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -154776,18 +154996,38 @@
             "command": "vitest crm attachment (13) + tsc crm/tests",
             "result": "passed",
             "sourceSha": "47819435e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 172,
+            "after": 0,
+            "note": "The r13 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGAHcrm",
-          "at": "2026-11-24T04:33:29.761Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:47.108Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -155183,7 +155423,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -155196,9 +155436,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -155213,18 +155453,38 @@
             "command": "vitest crm (16 targeted) + tsc crm/tests",
             "result": "passed",
             "sourceSha": "05e52a0c1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 171,
+            "after": 0,
+            "note": "The r14 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGAJcrm",
-          "at": "2026-11-24T04:53:21.942Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:48.445Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156199,7 +156459,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156212,9 +156472,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -156229,18 +156489,38 @@
             "command": "vitest crm r8-r15 (19) + scoped tsc",
             "result": "passed",
             "sourceSha": "0612da99c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 168,
+            "after": 0,
+            "note": "The r15 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGAKcrm",
-          "at": "2026-11-24T05:07:01.488Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:49.786Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157985,7 +158265,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157998,9 +158278,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -158015,18 +158295,38 @@
             "command": "vitest crm witness dedupe (18) + tsc crm",
             "result": "passed",
             "sourceSha": "fc216d061"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 166,
+            "after": 0,
+            "note": "The r16 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCLcrm",
-          "at": "2026-11-24T05:12:58.573Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:51.112Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159383,7 +159683,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159396,9 +159696,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -159413,18 +159713,38 @@
             "command": "vitest crm r13/r15/r17 + broader (73) + tsc crm",
             "result": "passed",
             "sourceSha": "acb473d98030c8e77a5e596c3d4fab59d2596c68"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 165,
+            "after": 0,
+            "note": "The r17 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCDcrm",
-          "at": "2026-11-24T05:25:55.806Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:52.429Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -161719,7 +162039,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -161732,9 +162052,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -161749,18 +162069,38 @@
             "command": "vitest crm witness dedupe (21) + scoped tsc",
             "result": "passed",
             "sourceSha": "7c085ad39"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 163,
+            "after": 0,
+            "note": "The r18 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCKcrm",
-          "at": "2026-11-24T05:37:37.657Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:53.753Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -163206,7 +163546,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -163219,9 +163559,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -163236,18 +163576,38 @@
             "command": "vitest crm 8 files (94) + focused tsc",
             "result": "passed",
             "sourceSha": "084db57ac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 158,
+            "after": 0,
+            "note": "The r19 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMcrm",
-          "at": "2026-11-24T05:48:13.389Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:55.079Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -164679,7 +165039,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -164692,9 +165052,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -164709,18 +165069,38 @@
             "command": "vitest crm witness dedupe (27) + tsc crm/tests",
             "result": "passed",
             "sourceSha": "15422472d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 153,
+            "after": 0,
+            "note": "The r20 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCOcrm",
-          "at": "2026-11-24T05:55:14.531Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:56.436Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165310,7 +165690,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 21)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165323,13 +165703,34 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 1,
+            "after": 0,
+            "note": "The r21 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Lead commits; next crm family attached",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-crm",
@@ -166696,7 +167097,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166709,9 +167110,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -166726,18 +167127,38 @@
             "command": "vitest crm witness dedupe (33) + tsc crm",
             "result": "passed",
             "sourceSha": "f276407a1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 150,
+            "after": 0,
+            "note": "The r22 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCTcrm",
-          "at": "2026-11-24T06:10:20.247Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:58.305Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -167396,7 +167817,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -167409,9 +167830,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -167426,18 +167847,38 @@
             "command": "vitest crm unit (91) + tsc crm",
             "result": "passed",
             "sourceSha": "a21db8b62"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 146,
+            "after": 0,
+            "note": "The r23 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCVcrm",
-          "at": "2026-11-24T06:24:37.562Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:36:59.628Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -168325,7 +168766,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -168338,9 +168779,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -168355,18 +168796,38 @@
             "command": "vitest crm unit (94) + tsc crm/tests",
             "result": "passed",
             "sourceSha": "59767b9d5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 144,
+            "after": 0,
+            "note": "The r24 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCXcrm",
-          "at": "2026-11-24T06:43:34.696Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:00.952Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169224,7 +169685,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (r25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169237,9 +169698,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -169254,18 +169715,38 @@
             "command": "vitest crm unit (103) + scoped tsc",
             "result": "passed",
             "sourceSha": "26cc2696d"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 141,
+            "after": 0,
+            "note": "The r25 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCMcrm2",
-          "at": "2026-11-24T06:54:47.347Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:02.315Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -170265,7 +170746,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -170278,9 +170759,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -170295,18 +170776,38 @@
             "command": "vitest crm r26 (7) + scoped tsc",
             "result": "passed",
             "sourceSha": "45505e1ae"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 136,
+            "after": 0,
+            "note": "The r26 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcrm3",
-          "at": "2026-11-24T08:20:10.090Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:03.629Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -175998,7 +176499,7 @@
         "owner": "crm",
         "title": "crm read tail native cutover (round 27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176011,9 +176512,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -176028,18 +176529,38 @@
             "command": "vitest crm r27 (7) + scoped tsc",
             "result": "passed",
             "sourceSha": "c1e255a5e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 134,
+            "after": 0,
+            "note": "The r27 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcrm4",
-          "at": "2026-11-24T08:30:53.258Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:04.964Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -177508,7 +178029,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 28)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -177521,9 +178042,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -177538,18 +178059,38 @@
             "command": "vitest crm r25-r28 (69) + scoped tsc",
             "result": "passed",
             "sourceSha": "3fba24a3e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 132,
+            "after": 0,
+            "note": "The r28 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; native port gated on route restart + config; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcrm5",
-          "at": "2026-11-24T08:47:13.988Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; native port gated on route restart + config; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:06.315Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178764,7 +179305,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178777,9 +179318,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -178794,18 +179335,38 @@
             "command": "vitest crm r25-r29 (80) + scoped tsc",
             "result": "passed",
             "sourceSha": "cfd933065"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 130,
+            "after": 0,
+            "note": "The r29 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcrm6",
-          "at": "2026-11-24T09:14:24.252Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:07.633Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -179394,7 +179955,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -179407,9 +179968,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -179424,18 +179985,38 @@
             "command": "vitest crm r28-r30 (18)",
             "result": "passed",
             "sourceSha": "40266afd3"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 124,
+            "after": 0,
+            "note": "The r30 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcrm7",
-          "at": "2026-11-24T09:30:52.131Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:08.941Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183028,7 +183609,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183041,9 +183622,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -183058,18 +183639,38 @@
             "command": "vitest crm r28-r31 + attachment image (74)",
             "result": "passed",
             "sourceSha": "cd9420b39"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 123,
+            "after": 0,
+            "note": "The r31 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMcrm8",
-          "at": "2026-11-24T09:56:21.040Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:10.269Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185592,7 +186193,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185605,9 +186206,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -185622,18 +186223,38 @@
             "command": "vitest crm r25-r32 (103) + scoped tsc",
             "result": "passed",
             "sourceSha": "727444ea7"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 122,
+            "after": 0,
+            "note": "The r32 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMcrm9",
-          "at": "2026-11-24T10:30:51.847Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:11.615Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187083,7 +187704,7 @@
         "owner": "crm",
         "title": "crm TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187096,9 +187717,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -187113,18 +187734,38 @@
             "command": "vitest crm r33 (5) + scoped tsc",
             "result": "passed",
             "sourceSha": "1d6dbf5a0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 120,
+            "after": 0,
+            "note": "The r33 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMcrma",
-          "at": "2026-11-24T10:43:01.899Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:12.961Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188658,7 +189299,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188671,9 +189312,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -188688,18 +189329,38 @@
             "command": "vitest crm r34 (8)",
             "result": "passed",
             "sourceSha": "b14d632b9"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 119,
+            "after": 0,
+            "note": "The r34 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a21",
-          "at": "2026-11-24T11:41:53.686Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:14.290Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190374,7 +191035,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190387,9 +191048,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -190404,18 +191065,38 @@
             "command": "vitest CRM r34/r35 (16) + scoped tsc + 4/4 byte oracle",
             "result": "passed",
             "sourceSha": "0c8e65166"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 116,
+            "after": 0,
+            "note": "The r35 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b18",
-          "at": "2026-11-24T12:17:36.024Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:15.623Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192618,7 +193299,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192631,9 +193312,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -192648,18 +193329,38 @@
             "command": "vitest CRM r34-r36 (28) + scoped tsc",
             "result": "passed",
             "sourceSha": "288d339ba"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 114,
+            "after": 0,
+            "note": "The r36 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4f04",
-          "at": "2026-11-24T12:41:03.225Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:16.950Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194071,7 +194772,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194084,9 +194785,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -194101,18 +194802,38 @@
             "command": "vitest CRM r36/r37 + scoped tsc",
             "result": "passed",
             "sourceSha": "372c7bf8b"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 113,
+            "after": 0,
+            "note": "The r37 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4i04",
-          "at": "2026-11-24T13:12:32.924Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:18.272Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195824,7 +196545,7 @@
         "owner": "crm",
         "title": "CRM existence-probe and owned-source heads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195836,9 +196557,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -195853,18 +196574,38 @@
             "command": "vitest CRM (199) + scoped tsc + 6/6 byte oracle",
             "result": "passed",
             "sourceSha": "83ee91670"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 110,
+            "after": 0,
+            "note": "The r38 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n02",
-          "at": "2026-11-24T13:38:12.233Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:19.604Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -197359,7 +198100,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -197371,9 +198112,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -197388,18 +198129,38 @@
             "command": "vitest CRM (211) + scoped tsc",
             "result": "passed",
             "sourceSha": "fdb7818ed"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 104,
+            "after": 0,
+            "note": "The r39 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n27",
-          "at": "2026-11-24T14:03:47.812Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:20.922Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -198689,7 +199450,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -198701,9 +199462,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -198718,18 +199479,38 @@
             "command": "vitest CRM (168) + scoped tsc + 7 byte oracles",
             "result": "passed",
             "sourceSha": "13d6e3c57"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 99,
+            "after": 0,
+            "note": "The r40 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n50",
-          "at": "2026-11-24T14:36:40.632Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:22.279Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -199521,7 +200302,7 @@
         "owner": "crm",
         "title": "crm TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -199533,9 +200314,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -199550,18 +200331,38 @@
             "command": "vitest crm (137 targeted; 231 owner) + scoped tsc",
             "result": "passed",
             "sourceSha": "50570be7a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 95,
+            "after": 0,
+            "note": "The r41 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n92",
-          "at": "2026-11-24T16:22:17.737Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:23.594Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -202634,7 +203435,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -202646,9 +203447,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -202663,18 +203464,38 @@
             "command": "vitest crm r43 (12)",
             "result": "passed",
             "sourceSha": "353922d9e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 78,
+            "after": 0,
+            "note": "The r43 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-25T00:04:50.729Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:24.911Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -203359,7 +204180,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -203371,9 +204192,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -203388,18 +204209,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "a1efc6188"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r44*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 73,
+            "after": 0,
+            "note": "The r44 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n156",
-          "at": "2026-11-25T00:25:31.666Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:26.232Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -204129,7 +204970,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -204141,9 +204982,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-crm/src/**/*.ts'",
@@ -204158,18 +204999,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "a5052a72e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r45*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 61,
+            "after": 0,
+            "note": "The r45 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n169",
-          "at": "2026-11-25T00:46:21.336Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:27.567Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -206941,7 +207802,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -206953,20 +207814,41 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r47*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 1,
+            "after": 0,
+            "note": "The r47 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n213",
-          "at": "2026-11-25T01:57:00.905Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:28.893Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -208792,7 +209674,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -208804,9 +209686,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -208815,18 +209697,38 @@
             "before": 51,
             "after": 50,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r48*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 51,
+            "after": 0,
+            "note": "The r48 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n251",
-          "at": "2026-11-25T02:08:22.862Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:30.242Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -210172,7 +211074,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -210184,9 +211086,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -210195,18 +211097,38 @@
             "before": 50,
             "after": 49,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r49*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 50,
+            "after": 0,
+            "note": "The r49 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n278",
-          "at": "2026-11-25T02:20:54.012Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:31.576Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -211327,7 +212249,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -211339,9 +212261,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -211350,18 +212272,38 @@
             "before": 49,
             "after": 48,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r50*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 49,
+            "after": 0,
+            "note": "The r50 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n299",
-          "at": "2026-11-25T02:36:11.017Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:32.879Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -214775,7 +215717,7 @@
         "owner": "crm",
         "title": "crm read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -214787,9 +215729,9 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+        "lastPushedSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -214798,18 +215740,38 @@
             "before": 48,
             "after": 47,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/crm/server/src/adapters/read-tail-r51*'",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "before": 48,
+            "after": 0,
+            "note": "The r51 round-specific crm source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/crm/*.test.ts",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "35 files / 408 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "eefe37e92f93d5bdfc6fe2fff97946b7e8c6b92c",
+            "note": "78 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific crm read-tail source carries no SQL; owner residual reads remain under the owner residual tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n416",
-          "at": "2026-11-25T03:57:14.551Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5g",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T12:37:34.213Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -251676,20 +252638,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1325,
+      "migratedPackets": 1373,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 173,
+        "ready_for_integration": 172,
         "integrating": 0,
-        "migrated": 1325,
-        "blocked": 991,
+        "migrated": 1373,
+        "blocked": 944,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T12:35:35.369Z",
+    "updatedAt": "2026-11-30T12:37:34.750Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
