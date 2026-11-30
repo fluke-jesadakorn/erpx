@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16981,
+    "revision": 16987,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -13875,11 +13875,11 @@
         "resources": [
           "owner:planning"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "4772441c1906e5691ac934abbcf5b328aa46b0cc",
-        "lastPushedSha": "4772441c1906e5691ac934abbcf5b328aa46b0cc",
+        "baseSha": "7040c1f39af782fb06962b880f0571481e419ed2",
+        "implementedCommit": "374f95b2fed37503af6d41231a409b43fdc695f3",
+        "lastPushedSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
         "checks": [
           {
             "command": "cargo check -p erpx-service --features existing-business,private-development-api",
@@ -13956,19 +13956,43 @@
             "command": "tsc server-planning",
             "result": "passed",
             "sourceSha": "9e64cfec077852474e7730abd654eca4509efa1b"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "cargo check -p erpx-planning-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "cargo test -p erpx-planning-server --lib",
+            "result": "passed",
+            "detail": "40/40 + capacity 9/9 + command-http 2/2"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "POST /api/v1/holdings/acme/planning/scenarios",
+            "result": "passed",
+            "detail": "401 auth gate (route mounted)"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "retirement:ts-writes planning.native-command",
+            "result": "passed",
+            "before": 2,
+            "after": 0
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": "released with work preserved",
         "retireTaskId": "retire.planning.production-command-sources",
-        "nextAction": "Checks recorded; command transport fixed; rerun command suites when WIP settles",
+        "nextAction": "Planning command families native; 2->0. Env config added; route mounted.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wA06",
-          "at": "2026-11-23T17:07:46.771Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Checks recorded; command transport fixed; rerun command suites when WIP settles"
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T02:10:08.431Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Planning command families native; 2->0. Env config added; route mounted."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-manufacturing",
@@ -16488,11 +16512,11 @@
         "resources": [
           "owner:workflow"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": "473b198f4838943261a63a1ca44b167d347fc4c4",
-        "implementedCommit": "2f9a795973bc3125e38bbd4f3e081d3bc850bcba",
-        "lastPushedSha": "1d59e1879bcd4a2f1d4a7a935be74690f64f087c",
+        "baseSha": "7040c1f39af782fb06962b880f0571481e419ed2",
+        "implementedCommit": "374f95b2fed37503af6d41231a409b43fdc695f3",
+        "lastPushedSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
         "checks": [
           {
             "command": "cargo check -p erpx-service --features existing-business,private-development-api",
@@ -16743,6 +16767,35 @@
             "command": "cargo test workflow_wave3 4/4",
             "result": "passed",
             "sourceSha": "d041e9312320d39d80db03e996ae9feb30147297"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "cargo check -p erpx-workflow-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "cargo test -p erpx-workflow-server --lib",
+            "result": "passed",
+            "detail": "72/72 + native_command 3/3"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "POST /api/v1/holdings/acme/workflow/native-command",
+            "result": "passed",
+            "detail": "422 WORKFLOW_NATIVE_COMMAND_INVALID"
+          },
+          {
+            "sourceSha": "374f95b2fed37503af6d41231a409b43fdc695f3",
+            "command": "retirement:ts-writes workflow.native-command",
+            "result": "passed",
+            "before": 2,
+            "after": 0
           }
         ],
         "retainedLegacy": [
@@ -16767,15 +16820,15 @@
             "removalCondition": "Same route switch; delete the zod schema and its consumer."
           }
         ],
-        "blocker": "handoff",
-        "nextAction": "Worker source review at be30e2e27; runtime gates not rerun. Prove native routing attention parity before switching work route and deleting four TS consumers.",
+        "blocker": "released with work preserved",
+        "nextAction": "Workflow command families native; 2->0. Route mounted at holding path; env config added.",
         "handoff": {
-          "runId": "run-20261123-codex",
-          "agentId": "hy4-wave-4",
-          "at": "2026-11-23T15:54:35.808Z",
-          "previousStatus": "integrating",
-          "reason": "handoff",
-          "nextAction": "Worker source review at be30e2e27; runtime gates not rerun. Prove native routing attention parity before switching work route and deleting four TS consumers."
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T02:10:09.437Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Workflow command families native; 2->0. Route mounted at holding path; env config added."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-workflow",
@@ -232606,16 +232659,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 174,
+        "ready_for_integration": 176,
         "integrating": 0,
         "migrated": 383,
-        "blocked": 1932,
+        "blocked": 1930,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T01:59:50.085Z",
+    "updatedAt": "2026-11-30T02:10:09.441Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
