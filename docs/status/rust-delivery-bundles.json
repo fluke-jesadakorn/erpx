@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24270,
+    "revision": 24277,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5h",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T14:37:07.280Z",
-      "heartbeatAt": "2026-11-30T14:58:24.515Z",
-      "expiresAt": "2026-11-30T15:28:24.515Z",
+      "heartbeatAt": "2026-11-30T15:28:01.992Z",
+      "expiresAt": "2026-11-30T15:58:01.992Z",
       "generation": 247,
       "tokenHash": "0ef84dcf87bb6f743bf2bb519403e930b687c19dc87ad94410c9f66455b6661c"
     },
@@ -110708,8 +110708,15 @@
         "resources": [
           "owner:commerce"
         ],
-        "status": "ready_for_integration",
-        "claim": null,
+        "status": "in_progress",
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T15:28:01.633Z",
+          "heartbeatAt": "2026-11-30T15:28:01.992Z",
+          "expiresAt": "2026-11-30T15:58:01.992Z",
+          "generation": 247
+        },
         "baseSha": "89cf1fc2547a1bad396f281fe620266bf9914034",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -110935,7 +110942,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261127-f",
           "agentId": "lead",
@@ -110944,7 +110951,7 @@
           "reason": "released with work preserved",
           "nextAction": "r31 receipt source cut 339->338; next candidate COMMERCE_OWN_RECEIPT_SOURCE_SQL used twice (338->337)"
         },
-        "nextAction": "r31 receipt source cut 339->338; next candidate COMMERCE_OWN_RECEIPT_SOURCE_SQL used twice (338->337)",
+        "nextAction": "Continue from r31: remove the duplicate COMMERCE_OWN_RECEIPT_SOURCE_SQL call site (338->337), switch the consumer to the shared native receipt read, and record the strictly lower retirement KPI. Preserve all existing WIP.",
         "procedureRef": "executionPlan.sliceProcedure",
         "scopeRefinementRequired": false
       },
@@ -114678,7 +114685,7 @@
         "resources": [
           "owner:quality"
         ],
-        "nextAction": "Pushed at 9e3a6cf03; the Quality PostgreSQL facts migration root is fixed at 234c96564. Before migrated status, provide native Workflow config for quality.quality.integration, run the PostgreSQL detail-core suite and authenticated browser proof, and classify the remaining owner-wide read-plan literal under its follow-up task. See .scratch/dev/rust-migration/quality-workspace-read-report.md.",
+        "nextAction": "Pushed workspace/detail native reads at 9e3a6cf03 and fixed the Quality PostgreSQL migration root at 234c96564; detail-core PostgreSQL 1/1 passes at f896fe97e. Remaining before migrated: quality.quality.integration needs the composition-booted ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG path (raw vitest fails closed with NATIVE_WORKFLOW_READ_UNAVAILABLE), authenticated browser proof, and the owner-wide read-plan literal classification.",
         "goalId": "G4",
         "kind": "migration",
         "status": "ready_for_integration",
@@ -114741,6 +114748,12 @@
             "result": "passed",
             "sourceSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
             "note": "Catalogue check passed at 2468 suites."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --test quality_work_detail_core_postgres",
+            "result": "passed",
+            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
+            "note": "1/1 PostgreSQL detail-core test passes after the committed tests/support/quality migration-root fix; the native reader executes sqlx against the leased schema."
           }
         ],
         "retainedLegacy": [],
@@ -127763,7 +127776,7 @@
         "owner": "operations",
         "title": "operations TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127775,7 +127788,14 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T15:28:01.296Z",
+          "heartbeatAt": "2026-11-30T15:28:01.992Z",
+          "expiresAt": "2026-11-30T15:58:01.992Z",
+          "generation": 247
+        },
         "baseSha": null,
         "implementedCommit": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
         "lastPushedSha": "ee58b52d344f6fe51cda35cd1c5715ae5e85aedc",
@@ -127833,8 +127853,8 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
-        "nextAction": "r62 attachment owner scope already landed (KPI 58); re-baseline residual owner-local heads into a fresh family",
+        "blocker": null,
+        "nextAction": "Fold the remaining safe owner-local Operations read heads at current module-first source into native Rust reads, record a strictly lower retirement KPI, and report exact composition/cross-owner ports for the rest. Preserve the 58 baseline and all existing WIP.",
         "handoff": {
           "runId": "run-20261127-e",
           "agentId": "worker-operations",
@@ -228869,11 +228889,18 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "in_progress",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261130-g5h",
+          "agentId": "hy4-flash-free",
+          "claimedAt": "2026-11-30T15:27:33.864Z",
+          "heartbeatAt": "2026-11-30T15:28:01.992Z",
+          "expiresAt": "2026-11-30T15:58:01.992Z",
+          "generation": 247
+        },
         "baseSha": null,
         "implementedCommit": "b9e69ba469b0ac06e6d633a40114574f5fa16b08",
         "lastPushedSha": "b9e69ba469b0ac06e6d633a40114574f5fa16b08",
@@ -228935,7 +228962,7 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261130-g5h",
           "agentId": "hy4-flash-free",
@@ -228949,18 +228976,23 @@
         "owner": "finance",
         "title": "finance attachment version guard cutover",
         "allowedPaths": [
+          "platform/composition/src",
+          "platform/runtime/server/src",
           "modules/finance/server/src",
           "modules/files/server/src",
+          "modules/workplace",
           "tests/unit/finance",
           "tests/unit/files",
           "tests/integration/finance",
-          "tests/integration/files"
+          "tests/integration/files",
+          "tests/catalogue/suite-manifest.json"
         ],
         "resources": [
+          "shared-integration",
           "owner:finance",
           "owner:files"
         ],
-        "nextAction": "Blocked on atomic native execution: the mounted Finance guard/step HTTP backend opens a separate PgUnitOfWork, returns sequencing SQL, uses a namespaced step key and cannot see caller-uncommitted rows. Requires a composition-owned caller-PgConnection Finance port plus one whole-command Rust Files binding transaction, then deletion of the separate routes/TS descriptors. See .scratch/dev/rust-migration/finance-attachment-version-atomicity-report.md; PostgreSQL disproof test added."
+        "nextAction": "Composition mount is now unblocked by the Files-owned atomic command at f896fe97e. Implement FinanceAttachmentVersionPort over assert/bump_attachment_version on the held PgConnection, mount one whole-command route that owns the serializable unit, switch the Finance attachment callers, delete the separate guard/step HTTP routes, TS descriptors and test path, then prove the mounted path with PostgreSQL plus the four atomicity cases. No second receipt; no SQL returned to TypeScript."
       },
       {
         "goalId": "G4",
@@ -262960,23 +262992,48 @@
           "owner:files",
           "owner:finance"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261130-g5h",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T14:51:14.773Z",
-          "heartbeatAt": "2026-11-30T14:58:24.515Z",
-          "expiresAt": "2026-11-30T15:28:24.515Z",
-          "generation": 247
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "status": "ready_for_integration",
+        "claim": null,
+        "baseSha": "6b17e817a5f2d02d694f3bae1c4fae6eb0d6edd4",
+        "implementedCommit": "f896fe97e7cc313284d75f94f80597f352594485",
+        "lastPushedSha": "f896fe97e7cc313284d75f94f80597f352594485",
+        "checks": [
+          {
+            "command": "cargo test -p erpx-files-server --test finance_attachment_command",
+            "result": "passed",
+            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
+            "note": "4/4 unit tests: typed envelope has no SQL/plan, single command key, stale/foreign step denial, command shape fail-closed before IO."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --test finance_attachment_command_postgres",
+            "result": "passed",
+            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
+            "note": "4/4 PostgreSQL tests: guard-bind-step commit order, one receipt/audit/outbox key, replay, stale/unsupported denial, caller rollback."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --test attachment_version_postgres",
+            "result": "passed",
+            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
+            "note": "5/5 existing Finance port tests incl. the mounted-HTTP separate-transaction disproof."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "f896fe97e7cc313284d75f94f80597f352594485",
+            "note": "Catalogue 2470 suites after registering the two new Files suites."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Implement the Files-owned typed caller-PgConnection Finance version port and whole binding command. Reuse existing Files binding primitives; do not open a pool, return SQL, or create a second receipt identity. Add direct PostgreSQL proof and report the exact composition mount/ledger wiring required.",
-        "handoff": null,
+        "nextAction": "Pushed the Files-owned caller-connection Finance version port and whole guard/bind/step command at f896fe97e7cc313284d75f94f80597f352594485 (unit 4/4, PostgreSQL 4/4, Finance disproof 5/5). Next: composition implements the port with assert/bump_attachment_version on the held connection, mounts one whole-command route, switches the Finance attachment callers, then retire.finance.attachment-version-guard-cut deletes the separate guard/step HTTP routes and TS descriptors.",
+        "handoff": {
+          "runId": "run-20261130-g5h",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T15:27:33.667Z",
+          "previousStatus": "in_progress",
+          "reason": "ready for integration",
+          "nextAction": "Pushed the Files-owned caller-connection Finance version port and whole guard/bind/step command at f896fe97e7cc313284d75f94f80597f352594485 (unit 4/4, PostgreSQL 4/4, Finance disproof 5/5). Next: composition implements the port with assert/bump_attachment_version on the held connection, mounts one whole-command route, switches the Finance attachment callers, then retire.finance.attachment-version-guard-cut deletes the separate guard/step HTTP routes and TS descriptors."
+        },
         "scopeRefinementRequired": false,
         "cutover": {
           "nativeOwner": false,
@@ -263001,17 +263058,17 @@
       "migratedPackets": 1863,
       "statusCounts": {
         "pending": 9,
-        "in_progress": 2,
+        "in_progress": 3,
         "ready_for_integration": 12,
         "integrating": 0,
         "migrated": 1863,
-        "blocked": 614,
+        "blocked": 613,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 247,
-    "updatedAt": "2026-11-30T15:03:10.802Z",
+    "updatedAt": "2026-11-30T15:28:13.980Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
