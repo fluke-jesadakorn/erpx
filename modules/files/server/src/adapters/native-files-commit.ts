@@ -52,6 +52,12 @@ async function fingerprint(actor: WorkContext, operation: string, recordId: stri
  * audit / outbox executes in Rust under the caller Idempotency-Key. There is
  * no TypeScript `executeCommand` fallback.
  */
+export type NativeFilesBoundary = Readonly<{
+  before?: SqlStatement[];
+  after?: SqlStatement[];
+  observe?: (results: SqlResult[]) => void;
+}>;
+
 export async function nativeFilesCommandCommit<Result extends Record<string, unknown>>(
   db: SqlDatabase,
   actor: WorkContext,
@@ -62,6 +68,7 @@ export async function nativeFilesCommandCommit<Result extends Record<string, unk
   version: number,
   result: Result,
   effects: readonly SqlStatement[],
+  boundary?: NativeFilesBoundary,
 ): Promise<Result> {
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
     throw new BusinessRuleError(422, 'COMMAND_KEY_REQUIRED', 'Use a valid Idempotency-Key for this action.');
@@ -78,12 +85,15 @@ export async function nativeFilesCommandCommit<Result extends Record<string, unk
     departmentId: actor.departmentId,
   };
   try {
-    await runEffects(db, [
+    const results = await runEffects(db, [
+      ...(boundary?.before ?? []),
       ...workContextGuards(db, actor, key),
       ...iamMutationGuards(db, actor, key),
       workflowAssignmentGuard(db, actor, key),
       ...effects,
+      ...(boundary?.after ?? []),
     ]);
+    boundary?.observe?.(results);
     await filesNativeCommandReceipt(
       actor,
       'files_command_receipt',
