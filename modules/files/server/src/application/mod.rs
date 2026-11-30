@@ -6,6 +6,7 @@ pub mod attachment_command;
 pub mod attachment_scan;
 pub mod document_derivative;
 pub mod files_wave1b;
+pub mod finance_attachment_command;
 pub mod support_attachment;
 
 pub mod field_visit_link;

@@ -940,6 +940,7 @@ version = "0.1.0"
 dependencies = [
  "erpx-benefits-server",
  "erpx-collaboration-server",
+ "erpx-finance-server",
  "erpx-identity-access-server",
  "erpx-learning-server",
  "erpx-platform-runtime-server",

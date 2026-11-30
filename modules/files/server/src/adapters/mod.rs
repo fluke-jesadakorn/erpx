@@ -15,6 +15,7 @@ pub mod attachment_command_postgres;
 pub mod attachment_content_postgres;
 pub mod attachment_content_use_cases;
 pub mod attachment_http;
+pub mod finance_attachment_command;
 pub mod files_wave1b_postgres;
 pub mod files_wave1b_http;
 pub mod attachment_read_postgres;

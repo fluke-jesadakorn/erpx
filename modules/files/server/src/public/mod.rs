@@ -11,6 +11,7 @@ pub mod preview;
 pub mod attachment_command;
 pub mod attachment_content;
 pub mod attachment_http;
+pub mod finance_attachment_command;
 pub mod document_derivative;
 pub mod files_wave1b;
 pub mod files_wave1b_http;

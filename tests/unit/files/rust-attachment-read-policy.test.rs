@@ -512,18 +512,57 @@ const output=[];for(const [allowed,branch,department,row,hasModule=true] of case
  try {output.push({ok:await api.authorizeAttachmentTarget(db,actor,policy,'asset-id','read')});}catch(e){output.push({code:e.code,status:e.status});}
 }process.stdout.write(JSON.stringify(output));
 "#;
-    let node=std::env::var("ERPX_NODE_BIN").expect("pinned Node required");
-    let output=std::process::Command::new(node).current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-        .args(["--conditions=react-server","--import","tsx","--input-type=module","--eval",script]).output().unwrap();
-    assert!(output.status.success(),"actual TypeScript Asset policy oracle unavailable");let oracle:Vec<serde_json::Value>=serde_json::from_slice(&output.stdout).unwrap();
-    let cases=[
-        (true,true,None,None,Some(("branch",None,1_i64))),
-        (false,true,None,None,None), (true,true,None,None,None),
-        (true,true,Some("other"),None,Some(("branch",Some("department"),1))),
-        (true,true,Some("branch"),Some("other"),Some(("branch",Some("department"),1))),
-        (true,true,Some("branch"),Some("other"),Some(("branch",None,1))),
-        (true,true,Some(""),None,Some(("branch",None,9_007_199_254_740_993))),
-        (true,false,None,None,Some(("branch",None,1))),
+    let node = std::env::var("ERPX_NODE_BIN").expect("pinned Node required");
+    let output = std::process::Command::new(node)
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
+        .args([
+            "--conditions=react-server",
+            "--import",
+            "tsx",
+            "--input-type=module",
+            "--eval",
+            script,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "actual TypeScript Asset policy oracle unavailable"
+    );
+    let oracle: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
+    let cases = [
+        (true, true, None, None, Some(("branch", None, 1_i64))),
+        (false, true, None, None, None),
+        (true, true, None, None, None),
+        (
+            true,
+            true,
+            Some("other"),
+            None,
+            Some(("branch", Some("department"), 1)),
+        ),
+        (
+            true,
+            true,
+            Some("branch"),
+            Some("other"),
+            Some(("branch", Some("department"), 1)),
+        ),
+        (
+            true,
+            true,
+            Some("branch"),
+            Some("other"),
+            Some(("branch", None, 1)),
+        ),
+        (
+            true,
+            true,
+            Some(""),
+            None,
+            Some(("branch", None, 9_007_199_254_740_993)),
+        ),
+        (true, false, None, None, Some(("branch", None, 1))),
     ];
     for (index,(allowed,has_module,branch,department,row)) in cases.into_iter().enumerate(){
         let descriptor=row.map(|(branch,department,version)|AssetReadDescriptor{company_id:"company",branch_id:Some(branch),department_id:department,version});

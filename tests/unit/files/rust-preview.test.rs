@@ -7,7 +7,7 @@ use std::path::PathBuf;
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/files/preview")
+            .join("../../../fixtures/files/preview")
             .join(name),
     )
     .unwrap()
