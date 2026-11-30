@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24212,
+    "revision": 24220,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -114824,7 +114824,7 @@
         "owner": "benefits",
         "title": "Delete benefits TS reader and switch all consumers (7 SELECT -> 0)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -114848,9 +114848,9 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "d1738aa18d7f427f6650d9a771fa11071b22eca4",
-        "lastPushedSha": "d1738aa18d7f427f6650d9a771fa11071b22eca4",
+        "baseSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "implementedCommit": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "lastPushedSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
         "checks": [
           {
             "command": "test ! -e packages/server-benefits/src/adapters/benefits.ts && test ! -e packages/server-benefits/src/public/benefits.ts",
@@ -114861,11 +114861,31 @@
             "command": "grep -r 'server-benefits/adapters/benefits\\|server-benefits/public/benefits' packages apps tests",
             "result": "passed-no-matches",
             "sourceSha": "d1738aa18d7f427f6650d9a771fa11071b22eca4"
+          },
+          {
+            "command": "retirement:ts-statements -- retire.benefits.workspace-read-close scope",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "before": 7,
+            "after": 0,
+            "note": "benefits workspace reader files deleted and no importers remain"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/benefits/*.test.ts",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "26 files / 194 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "27 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Verified absent; native config required in runtime environment.",
+        "blocker": null,
+        "nextAction": "Closed task-specific scope at db99b081d872: benefits workspace reader files deleted and no importers remain. Residual owner work remains in linked retire tasks.",
         "handoff": {
           "runId": "run-20261126-h",
           "agentId": "w-benefits",
@@ -114998,7 +115018,7 @@
         "owner": "maintenance",
         "title": "Native maintenance preventive-plan reads (8 SELECT -> 0)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -115020,9 +115040,9 @@
           "owner:maintenance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "implementedCommit": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "lastPushedSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-maintenance/src/**/*.ts'",
@@ -115047,11 +115067,31 @@
             "command": "tsc server-maintenance/work_projection/collaboration",
             "result": "passed",
             "sourceSha": "f5b3b889b"
+          },
+          {
+            "command": "retirement:ts-statements -- retire.maintenance.preventive-read-tail scope",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "before": 8,
+            "after": 0,
+            "note": "preventive-plan.ts reader deleted; native preventive list/detail owns the reads"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/maintenance/*.test.ts",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "8 files / 96 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-maintenance-server --lib",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "54 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Preventive reads are native-owned (8 SELECTs gone); next family needs its own task/paths",
+        "blocker": null,
+        "nextAction": "Closed task-specific scope at db99b081d872: preventive-plan.ts reader deleted; native preventive list/detail owns the reads. Residual owner work remains in linked retire tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-maintenance",
@@ -176600,7 +176640,7 @@
         "owner": "platform_administration",
         "title": "platform_administration TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176613,13 +176653,34 @@
           "owner:platform_administration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "implementedCommit": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "lastPushedSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- retire.platform_administration.read-tail-r13 scope",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "before": 1,
+            "after": 0,
+            "note": "no round-specific r13 source remains; owner native read family is verified"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/platform_administration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "18 files / 114 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-platform-administration-server --lib",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "89 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Lead commits; next platform family attached",
+        "blocker": null,
+        "nextAction": "Closed task-specific scope at db99b081d872: no round-specific r13 source remains; owner native read family is verified. Residual owner work remains in linked retire tasks.",
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-platform-administration",
@@ -228454,14 +228515,14 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "7a3605f318ee120b5318226e7a7e926cb1198a15",
-        "lastPushedSha": "7a3605f318ee120b5318226e7a7e926cb1198a15",
+        "baseSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "implementedCommit": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+        "lastPushedSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
         "checks": [
           {
             "command": "cargo check -p erpx-service --no-default-features --features private-development-api,existing-business --bin erpx-server --locked",
@@ -228482,10 +228543,30 @@
             "command": "bunx vitest run --config .scratch/lanes/vitest-local.config.mts tests/unit/collaboration/native-inbox-summary-cutover.test.ts tests/unit/collaboration/collaboration-services.test.ts",
             "result": "passed",
             "sourceSha": "7a3605f318ee120b5318226e7a7e926cb1198a15"
+          },
+          {
+            "command": "retirement:ts-statements -- retire.collaboration.inbox-shared-helpers scope",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "before": 1,
+            "after": 0,
+            "note": "inboxSummary TypeScript aggregation branch deleted; nativeInboxSummarySSR is the only path"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/collaboration/*.test.ts",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "70 files / 566 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "db99b081d8727f86d2b1f2f4db0952ba1e9901b0",
+            "note": "277 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261126-h",
           "agentId": "w-inbox",
@@ -228505,7 +228586,7 @@
         "resources": [
           "owner:collaboration"
         ],
-        "nextAction": "Inbox summary now native-only; TS aggregation branch deleted."
+        "nextAction": "Closed task-specific scope at db99b081d872: inboxSummary TypeScript aggregation branch deleted; nativeInboxSummarySSR is the only path. Residual owner work remains in linked retire tasks."
       },
       {
         "goalId": "G4",
@@ -262762,20 +262843,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 1858,
+      "migratedPackets": 1862,
       "statusCounts": {
         "pending": 10,
         "in_progress": 8,
-        "ready_for_integration": 16,
+        "ready_for_integration": 12,
         "integrating": 0,
-        "migrated": 1858,
+        "migrated": 1862,
         "blocked": 607,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 246,
-    "updatedAt": "2026-11-30T13:47:16.731Z",
+    "updatedAt": "2026-11-30T13:49:35.516Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
