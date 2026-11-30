@@ -189,7 +189,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   if (qualityMissing) return nativeApiError(res, 404, "NOT_FOUND", "Quality route not found.");
   const requiresRenderedSelection = qualityCommand || contextGuard === "navigation-command" || contextGuard === "quotation-summary";
   const missingSelection = requiresRenderedSelection && renderedSelectionHeaders.some(name => !req.headers[name]);
-  const checkContext = requiresRenderedSelection || routineCommand || ((recordAction || contextGuard) && ["POST", "PATCH", "DELETE"].includes(req.method ?? ""));
+  const guardedCommandMethod = ["POST", "PATCH", "DELETE"].includes(req.method ?? "")
+    || (!!contextGuard && req.method === "PUT");
+  const checkContext = requiresRenderedSelection || routineCommand || ((recordAction || contextGuard) && guardedCommandMethod);
   const staleContext = checkContext && commandContextAssertions.some(name =>
     req.headers[name] !== undefined && req.headers[name] !== context[name]);
   if (missingSelection || staleContext) {

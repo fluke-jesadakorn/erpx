@@ -64,8 +64,9 @@ describe('read-tail r53 approver-union bare-head fold', () => {
     expect(union).toContain("import { selectHeadSql } from './closed-projection-sources'");
     expect(union.match(/`\$\{selectHeadSql\}\$\{variant/g) ?? []).toHaveLength(1);
     expect(union.match(/`SELECT \$\{variant/g) ?? []).toHaveLength(0);
-    // Only jsonEachSql keeps its distinct value head; the union contributes none.
-    expect(union.match(/SELECT /g) ?? []).toHaveLength(1);
+    // jsonEachSql also renders from the contract; the union contributes no head.
+    expect(union.match(/SELECT /g) ?? []).toHaveLength(0);
+    expect(union).toContain('fill(fragments.jsonEach');
   });
 
   it('folds only a read-only head: no writes, locks, native kinds or cross-owner reads', async () => {
@@ -100,6 +101,6 @@ describe('read-tail r53 approver-union bare-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(29);
-    expect(total).toBe(20);
+    expect(total).toBe(0);
   });
 });

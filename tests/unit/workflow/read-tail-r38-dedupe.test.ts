@@ -55,6 +55,7 @@ describe('company-scoped flow-event history family (r38 generator, retired by th
     // r40 moved the flow-event history generator onto native read kinds (26->25).
     // The owner reorg moved the remaining fixed assertion/renderer fragments into
     // workflow-read-fragments-sql.json (25->20).
-    expect(total).toBe(20);
+    // r55 moved every remaining literal consumer onto the same native contract (20->0).
+    expect(total).toBe(0);
   });
 });

@@ -995,8 +995,8 @@ describe('workflow flow-defaults/steps read tail (r42 native read plan)', () => 
     expect(source).not.toContain('SELECT revision,step_key,primary_user_id FROM flow_defaults');
     expect(source).not.toContain('SELECT steps_json FROM flow_routes WHERE company_id=?');
     expect(source).not.toContain('${flowDefaultsMaxRevisionSql} revision FROM flow_defaults');
-    // Kept for guard25 (r24-r41 untouched); only the read call site was retired.
-    expect(source).toContain('const flowDefaultsMaxRevisionSql = "SELECT COALESCE(MAX(revision),0)";');
+    // Kept for guard25 (r24-r41 untouched); the literal now lives in the owner contract.
+    expect(source).toContain('const flowDefaultsMaxRevisionSql = fragments.flowDefaultsMaxRevision;');
     expect(source).toContain('(${flowDefaultsMaxRevisionSql} FROM flow_defaults WHERE company_id=?)=?');
   });
 

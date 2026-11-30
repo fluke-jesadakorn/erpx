@@ -81,7 +81,7 @@ async function call(
   request: Request,
   holdingSlug: string,
   path: string,
-  init?: { body: unknown; key: string },
+  init?: { body: unknown; key: string; method?: 'POST' | 'PUT' },
 ): Promise<unknown> {
   const config = configuration();
   let response: Response;
@@ -89,7 +89,7 @@ async function call(
     response = await fetch(
       `${config.privateBaseUrl}/api/v1/holdings/${encodeURIComponent(holdingSlug)}${path}`,
       {
-        method: init ? 'POST' : 'GET',
+        method: init ? init.method ?? 'POST' : 'GET',
         headers: headersFor(request, init?.key),
         body: init ? JSON.stringify(init.body) : undefined,
         cache: 'no-store',
@@ -267,6 +267,7 @@ export function nativeCreateComment(
   );
 }
 
+/** Browser-facing appreciation cut to the owner's native PUT route. */
 export function nativeSetPostReaction(
   request: Request,
   holdingSlug: string,
@@ -277,11 +278,12 @@ export function nativeSetPostReaction(
   return call(
     request,
     holdingSlug,
-    `/feed/${encodeURIComponent(postId)}/reactions`,
-    { body: { active }, key },
+    `/posts/${encodeURIComponent(postId)}/reaction`,
+    { body: { active }, key, method: 'PUT' },
   );
 }
 
+/** Browser-facing follow cut to the owner's native PUT route. */
 export function nativeSetPostFollow(
   request: Request,
   holdingSlug: string,
@@ -292,8 +294,8 @@ export function nativeSetPostFollow(
   return call(
     request,
     holdingSlug,
-    `/feed/${encodeURIComponent(postId)}/follows`,
-    { body: { active }, key },
+    `/posts/${encodeURIComponent(postId)}/follow`,
+    { body: { active }, key, method: 'PUT' },
   );
 }
 

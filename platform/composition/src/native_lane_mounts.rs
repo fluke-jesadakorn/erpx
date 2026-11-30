@@ -9,6 +9,7 @@ use axum::Router;
 use erpx_identity_access_server::public::{
     SystemAccountClock,
     effective_authority::HoldingWorkAuthorizer,
+    work_context::HoldingWorkContextInspector,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
@@ -2139,6 +2140,56 @@ pub fn mount(
 
     // Billing R3: platform target + Holding forecast (authority-preserving slice).
     router = crate::billing_r3::mount(router, config, pools)?;
+
+    // Collaboration: native Social public reaction/follow aliases. Session,
+    // Company/editor authority and the serializable Holding unit are minted
+    // per registered Holding; the owner router admits only exact targets.
+    let mut social_native_targets = Vec::new();
+    for (i, holding) in config.holdings.iter().enumerate() {
+        let Some(company) = config.holding_company(&holding.registration.holding_id) else {
+            continue;
+        };
+        let company = CompanyId::new(company)
+            .map_err(|_| "PRIVATE_API_COLLABORATION_SOCIAL_NATIVE_INVALID")?;
+        let policy = config.account_policy();
+        let authorizer = Arc::new(
+            HoldingWorkAuthorizer::new(
+                pools[0].clone(),
+                pools[i + 1].clone(),
+                holding.registration.holding_id.clone(),
+                (*policy).clone(),
+                Arc::new(SystemAccountClock),
+                config.configured_holdings(),
+            )
+            .map_err(|_| "PRIVATE_API_COLLABORATION_SOCIAL_NATIVE_INVALID")?,
+        );
+        let entry_inspector = Arc::new(
+            HoldingWorkContextInspector::new(
+                pools[0].clone(),
+                pools[i + 1].clone(),
+                holding.registration.holding_id.clone(),
+                (*policy).clone(),
+                Arc::new(SystemAccountClock),
+                config.configured_holdings(),
+            )
+            .map_err(|_| "PRIVATE_API_COLLABORATION_SOCIAL_NATIVE_INVALID")?,
+        );
+        social_native_targets.push(crate::collaboration_social_native::SocialNativeTarget {
+            host: holding.host.clone(),
+            holding_slug: holding.registration.slug.clone(),
+            holding_id: holding.registration.holding_id.clone(),
+            company_id: company,
+            authorizer,
+            policy,
+            entry_inspector: Some(entry_inspector),
+        });
+    }
+    if !social_native_targets.is_empty() {
+        router = router.merge(
+            crate::collaboration_social_native::router_for_holdings(social_native_targets)
+                .map_err(|_| "PRIVATE_API_COLLABORATION_SOCIAL_NATIVE_INVALID")?,
+        );
+    }
 
     Ok(router)
 }

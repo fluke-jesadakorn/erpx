@@ -143,6 +143,6 @@ describe('read-tail r52 ordinal point-read bare-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(20);
+    expect(total).toBe(0);
   });
 });

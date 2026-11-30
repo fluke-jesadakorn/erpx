@@ -10,15 +10,15 @@ import { HomeVisualPrototype } from "@erpx/work-projection-ui/components/home/ho
 import { TodayTools, HomePriorities, MobileAttentionCount, MobileAttentionNotice } from "@erpx/collaboration-ui/components/social-home-controls";
 import styles from "@erpx/collaboration-ui/components/social.module.css";
 
-export function SocialHomeShell({ base, name, single, sourceOnly=false, calendarEnabled, contextKey, canRequestLegal, children, language = "en" }: {
+export function SocialHomeShell({ base, name, single, sourceOnly=false, calendarEnabled, contextKey, canRequestLegal, children, heading, rail, language = "en" }: {
   base: string; name: string; single: boolean; sourceOnly?:boolean; calendarEnabled: boolean;
-  language?: "en" | "th";
+  language?: "en" | "th"; heading?: ReactNode; rail?: ReactNode;
   contextKey?: string; canRequestLegal: boolean; children: ReactNode;
 }) {
   return (
     <HomeVisualPrototype surface="workspace" compactHero={!single}>
       <div className={`content ${styles.home}`}>
-        <header className="beta-heading">
+        {heading ?? <header className="beta-heading">
           <div>
             <span className="beta-hero-kicker">
               {sourceOnly?"Included conversation":<>ERPX Apps <span aria-hidden="true">/</span> {language === "th" ? "ฟีด" : "Feed"}</>}
@@ -36,10 +36,10 @@ export function SocialHomeShell({ base, name, single, sourceOnly=false, calendar
             <span className="beta-hero-pane beta-hero-pane-front" />
           </div>
           {single ? <Link href={sourceOnly?configuredProductHandoff("apps")??"/":canonicalUiHref(`${base}/home`)}>{language === "th" ? "กลับฟีด" : "Back to Feed"}</Link> : null}
-        </header>
-        {!single && <Suspense><MobileAttentionNotice base={base} /></Suspense>}
+        </header>}
+        {!single && !rail && <Suspense><MobileAttentionNotice base={base} /></Suspense>}
         <div className={single ? styles.singleLayout : styles.homeLayout}>
-          {!single && (
+          {!single && (rail ?? (
             <TodayTools summary={<><Link href={canonicalUiHref(`${base}/work?view=actions`)}>Needs you <strong>
               <Suspense fallback="…"><MobileAttentionCount /></Suspense></strong></Link>
               {calendarEnabled && <Link href={canonicalUiHref(`${base}/calendar`)}>Calendar</Link>}</>}>
@@ -51,7 +51,7 @@ export function SocialHomeShell({ base, name, single, sourceOnly=false, calendar
               </div>
               <HomeDay key={contextKey ?? base} base={base} enabled={calendarEnabled} />
             </TodayTools>
-          )}
+          ))}
           {children}
         </div>
       </div>

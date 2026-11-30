@@ -43,9 +43,14 @@ describe('flow-defaults revision span dedupe (r32)', () => {
     expect(guard.values).toEqual(['key', 'route-version', 'co-2', 7, `(${maxRevision} FROM flow_defaults WHERE company_id=?)=?`]);
   });
 
-  it('keeps one byte-identical span literal in source', async () => {
-    const src = await readFile(new URL('../../../modules/workflow/server/src/adapters/flow-planning-ports.ts', import.meta.url), 'utf8');
-    expect(src.match(/SELECT COALESCE\(MAX\(revision\),0\)/g)).toHaveLength(1);
+  it('keeps the revision span in the native contract only', async () => {
+    const [src, contract] = await Promise.all([
+      readFile(new URL('../../../modules/workflow/server/src/adapters/flow-planning-ports.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
+    ]);
+    expect(src).not.toMatch(/SELECT COALESCE\(MAX\(revision\),0\)/);
+    expect(src).toContain('fragments.flowDefaultsMaxRevision');
+    expect((JSON.parse(contract) as Record<string, string>).flowDefaultsMaxRevision).toBe(maxRevision);
   });
 });
 
@@ -66,9 +71,14 @@ describe('approval-instance star-where prefix dedupe (r32)', () => {
     ]);
   });
 
-  it('keeps one byte-identical prefix literal in source', async () => {
-    const src = await readFile(new URL('../../../modules/workflow/server/src/adapters/approval-projection-sources.ts', import.meta.url), 'utf8');
-    expect(src.match(/SELECT \* FROM approval_instances WHERE /g)).toHaveLength(1);
+  it('keeps one byte-identical prefix in the native contract', async () => {
+    const [src, contract] = await Promise.all([
+      readFile(new URL('../../../modules/workflow/server/src/adapters/approval-projection-sources.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
+    ]);
+    expect(src).not.toMatch(/SELECT \* FROM approval_instances WHERE /);
+    expect(src).toContain('fragments.approvalInstancesStarWhere');
+    expect((JSON.parse(contract) as Record<string, string>).approvalInstancesStarWhere).toBe('SELECT * FROM approval_instances WHERE ');
   });
 });
 
@@ -79,12 +89,16 @@ describe('approval-steps star projection span dedupe (r33)', () => {
     expect(workApprovalSettlementSources.steps).toBe(approvalStepsStarSql);
   });
 
-  it('keeps a single star-projection literal in source', async () => {
-    const [projectionSrc, settlementSrc] = await Promise.all([
+  it('keeps a single star-projection contract entry and no consumer literal', async () => {
+    const [projectionSrc, settlementSrc, contract] = await Promise.all([
       readFile(new URL('../../../modules/workflow/server/src/adapters/approval-projection-sources.ts', import.meta.url), 'utf8'),
       readFile(new URL('../../../modules/workflow/server/src/adapters/work-package-obligation-sources.ts', import.meta.url), 'utf8'),
+      readFile(new URL('../../../modules/workflow/server/src/workflow-read-fragments-sql.json', import.meta.url), 'utf8'),
     ]);
-    expect(projectionSrc.match(/SELECT \* FROM approval_steps/g)).toHaveLength(1);
+    expect(projectionSrc).not.toMatch(/SELECT \* FROM approval_steps/);
+    expect(projectionSrc).toContain('fragments.approvalStepsStar');
     expect(settlementSrc).not.toContain('SELECT * FROM approval_steps');
+    const fragments = JSON.parse(contract) as Record<string, string>;
+    expect(Object.values(fragments).filter(value => value === 'SELECT * FROM approval_steps')).toHaveLength(1);
   });
 });

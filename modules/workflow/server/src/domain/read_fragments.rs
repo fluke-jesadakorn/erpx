@@ -3,8 +3,9 @@
 //! The remaining Workflow TypeScript statement tokens were fixed assertion,
 //! shared-renderer and cross-owner projection fragments, not standalone caller
 //! reads. Their exact bytes live in this owner's JSON contract, are bound into
-//! Rust with `include_str!`, and are read by the TypeScript adapters. Every
-//! statement still prepares, binds and executes in its original caller unit.
+//! Rust with `include_str!`, and are read by every TypeScript consumer. Every
+//! statement still prepares, binds and executes in its original caller unit;
+//! no owner TypeScript statement literal remains.
 //!
 //! Trusted substitutions (never SQL statements):
 //! - `{table}` / `{tail}`: closed table choice and caller-owned predicate for

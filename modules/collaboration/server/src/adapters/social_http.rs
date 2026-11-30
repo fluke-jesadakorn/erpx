@@ -15,7 +15,7 @@ use crate::domain::social::{Change, FeedCursor, Receipt};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, IntoResponse, Json, Path, Query, Request, Response, Router, State, StatusCode,
     header,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -388,6 +388,14 @@ pub fn social_router(targets: Vec<SocialHttpTarget>) -> Result<Router, BusinessE
         .route(
             "/api/v1/holdings/{holding_slug}/feed/{post_id}/follows",
             post(set_post_follow),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/posts/{post_id}/reaction",
+            put(set_public_reaction),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/posts/{post_id}/follow",
+            put(set_public_follow),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/topics/{tag}/follows",
@@ -935,6 +943,46 @@ pub async fn set_post_follow(
     command_response(prepared, headers).await
 }
 
+async fn public_active_command(
+    state: Arc<SocialHttpState>, slug: String, post_id: String, request: Request,
+    operation: &'static str, message: &'static str,
+) -> Response {
+    let headers = request.headers().clone();
+    let prepared = async {
+        if unique_header(&headers, header::HeaderName::from_static("idempotency-key"))?
+            .is_none_or(str::is_empty) {
+            return Err(BusinessError::invalid("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key is required."));
+        }
+        let raw = json_body(request).await.map_err(|error| {
+            if error.code == "COLLABORATION_INPUT_INVALID" {
+                BusinessError::invalid("VALIDATION_FAILED", message)
+            } else { error }
+        })?;
+        let active = raw.get("active").and_then(Value::as_bool)
+            .ok_or_else(|| BusinessError::invalid("VALIDATION_FAILED", message))?;
+        let target = target(&state, &headers, &slug)?.clone();
+        check_origin(&target, &headers)?;
+        let key = command_key(&headers)?;
+        // Next's Zod object strips unknown keys before calling the native POST.
+        let normalized = json!({ "active": active });
+        let decoded = decode_social_command(operation, Some(&post_id), None, &normalized)?;
+        Ok(PreparedSocialCommand { target, change: decoded.change, input: decoded.input, key })
+    }.await;
+    command_response(prepared, headers).await
+}
+
+pub async fn set_public_reaction(
+    State(state): State<Arc<SocialHttpState>>, Path((slug, post_id)): Path<(String, String)>, request: Request,
+) -> Response {
+    public_active_command(state, slug, post_id, request, "social.post.appreciate", "Invalid appreciation state.").await
+}
+
+pub async fn set_public_follow(
+    State(state): State<Arc<SocialHttpState>>, Path((slug, post_id)): Path<(String, String)>, request: Request,
+) -> Response {
+    public_active_command(state, slug, post_id, request, "social.post.follow", "Invalid follow state.").await
+}
+
 pub async fn set_topic_follow(
     State(state): State<Arc<SocialHttpState>>,
     Path((slug, tag)): Path<(String, String)>,
@@ -1122,6 +1170,7 @@ mod tests {
     struct FakeBackend {
         reads: Mutex<Vec<(String, String, &'static str)>>,
         commands: Mutex<Vec<(String, String, Change)>>,
+        command_inputs: Mutex<Vec<Value>>,
         pages: Mutex<Vec<(String, String, bool, bool, bool)>>,
         failure: Option<BusinessError>,
     }
@@ -1198,6 +1247,7 @@ mod tests {
             &'a self,
             request: SocialHttpCommandRequest<'a>,
         ) -> SocialHttpFuture<'a, Receipt> {
+            self.command_inputs.lock().unwrap().push(request.input.clone());
             self.commands.lock().unwrap().push((
                 request.host.into(),
                 request.holding_slug.into(),
@@ -1249,6 +1299,58 @@ mod tests {
                 })
             })
         }
+    }
+
+    #[tokio::test]
+    async fn public_active_aliases_strip_unknown_fields_and_preserve_validation_errors() {
+        let backend = Arc::new(FakeBackend::default());
+        let state = http_state(make_target(backend.clone()));
+        for (follow, active) in [(false, true), (true, false)] {
+            let request = post_request(
+                &format!(r#"{{"active":{active},"ignored":"value"}}"#),
+                Some("https://acme.example.test"), Some("social-key-0004"),
+            );
+            let response = if follow {
+                set_public_follow(State(state.clone()), Path(("acme".into(), "post-1".into())), request).await
+            } else {
+                set_public_reaction(State(state.clone()), Path(("acme".into(), "post-1".into())), request).await
+            };
+            assert_eq!(body(response).await.0, StatusCode::OK);
+        }
+        assert_eq!(*backend.command_inputs.lock().unwrap(), vec![json!({"active":true}), json!({"active":false})]);
+        for (payload, key, code) in [(r#"{"active":"true"}"#, Some("social-key-0004"), "VALIDATION_FAILED"), (r#"{"active":true}"#, None, "IDEMPOTENCY_KEY_REQUIRED")] {
+            let response = set_public_reaction(
+                State(state.clone()), Path(("acme".into(), "post-1".into())),
+                post_request(payload, Some("https://acme.example.test"), key),
+            ).await;
+            let (status, value) = body(response).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(value["error"]["code"], code);
+        }
+        assert_eq!(backend.commands.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn public_put_aliases_are_registered_on_the_social_router() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let backend = Arc::new(FakeBackend::default());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = social_router(vec![make_target(backend.clone())]).unwrap();
+        let task = tokio::spawn(async move {
+            erpx_platform_runtime_server::public::http_support::serve(listener, router).await.unwrap();
+        });
+        for suffix in ["reaction", "follow"] {
+            let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+            let body = r#"{"active":true}"#;
+            let request = format!("PUT /api/v1/holdings/acme/posts/post-1/{suffix} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: social-key-0004\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut reply = String::new();
+            stream.read_to_string(&mut reply).await.unwrap();
+            assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        }
+        assert_eq!(backend.commands.lock().unwrap().len(), 2);
+        task.abort();
     }
 
     fn make_target(backend: Arc<FakeBackend>) -> SocialHttpTarget {

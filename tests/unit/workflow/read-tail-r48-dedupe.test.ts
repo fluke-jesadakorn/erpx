@@ -119,8 +119,10 @@ describe('r48 source retirement pins', () => {
     const fragments = JSON.parse(fragmentsText) as Record<string, string>;
     expect(union.match(/export const jsonEachApproverPoolSql/g) ?? []).toHaveLength(1);
     expect(union.match(/export const approverUnionProjectionSql/g) ?? []).toHaveLength(1);
-    expect(union.match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(union.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(union).toContain("(variant: 'step' | 'plain')");
+    expect(union).toContain('fill(fragments.jsonEach');
+    expect(union).toContain('fragments.jsonEach');
     expect(planning).not.toContain('SELECT approver_user_id UNION');
     expect(planning).toContain("approverUnionProjectionSql('plain')");
     expect(participant).not.toContain('SELECT ast.approver_user_id user_id UNION');
@@ -134,8 +136,9 @@ describe('r48 source retirement pins', () => {
     expect(routing).not.toContain('EXISTS(SELECT 1 FROM flow_routes WHERE');
     expect(routing).toContain("flowVersionGuardSql('route')");
     expect(routing).toContain('flowVersionGuardSql(kind)');
-    expect(settlement.match(/SELECT /g) ?? []).toHaveLength(1);
+    expect(settlement.match(/SELECT /g) ?? []).toHaveLength(0);
     expect(settlement).not.toContain("'SELECT * FROM approval_decisions'");
+    expect(settlement).toContain('fragments.workSettlementDecisions');
     expect(union).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     for (const sql of [stepUnion, plainUnion, workApprovalSettlementSources.decisions, workApprovalSettlementSources.routineOutbox, workApprovalSettlementSources.routineAudits]) {
       expect(sql).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
@@ -152,6 +155,6 @@ describe('r48 source retirement pins', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(20);
+    expect(total).toBe(0);
   });
 });

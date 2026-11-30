@@ -174346,6 +174346,56 @@
         "@erpx/product-admin-ui",
         "@erpx/pos-ui"
       ]
+    },
+    {
+      "id": "collaboration.native-social-put.unit",
+      "lane": "unit",
+      "owner": "collaboration",
+      "modules": [
+        "collaboration"
+      ],
+      "files": [
+        "tests/unit/collaboration/native-social-put-context.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Social reaction/follow PUT aliases must keep exact Holding context, origin and idempotency while the native route owns the write."
+      },
+      "framework": "vitest",
+      "apps": [
+        "apps"
+      ],
+      "packages": []
+    },
+    {
+      "id": "workflow.read-tail-r55.unit",
+      "lane": "unit",
+      "owner": "workflow",
+      "modules": [
+        "operations"
+      ],
+      "files": [
+        "tests/unit/workflow/read-tail-r55-fragment-contract.test.ts"
+      ],
+      "fixture": "none",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Workflow read fragments must come from the native owner contract with no duplicate TypeScript statement literals."
+      },
+      "framework": "vitest",
+      "apps": [
+        "apps"
+      ],
+      "packages": []
     }
   ]
 }

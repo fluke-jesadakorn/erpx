@@ -142,7 +142,7 @@ mod tests {
             ["commerce.order.payment.capture", "o1", null],
             ["unknown.operation", "u1", null]
         ]);
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let module = root.join("modules/workflow/server/src/domain/flow-routing.ts");
         let script = r#"const m=await import(process.argv[1]);let raw='';for await(const c of process.stdin)raw+=c;const cases=JSON.parse(raw);process.stdout.write(JSON.stringify(cases.map(([operation,id,input])=>m.flowCommandTarget(operation,id,input))));"#;
         let mut child =

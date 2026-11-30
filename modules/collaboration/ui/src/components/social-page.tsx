@@ -1,5 +1,5 @@
 import { HomeContextBoundary } from "@erpx/work-projection-ui/components/home/home-context-boundary";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { SocialHomeShell } from "@erpx/collaboration-ui/components/social-home-shell";
 import { homeContextKey } from "@erpx/work-projection-server/public/home-cache";
 import { measureReadPhase } from "@erpx/platform-runtime-server/public/runtime/read-metrics";
@@ -21,10 +21,14 @@ export async function SocialPage({
   actor,
   postId,
   tag,
+  heading,
+  rail,
 }: {
   actor: WorkContext;
   postId?: string;
   tag?: string;
+  heading?: ReactNode;
+  rail?: ReactNode;
 }) {
   const base = workspaceBase(publicScope(actor));
   const contextKey = homeContextKey(actor);
@@ -33,7 +37,7 @@ export async function SocialPage({
   const sourceOnly = !!postId && (await data).sourceOnly;
   return <HomeContextBoundary key={contextKey} contextKey={contextKey}>
   <SocialHomeShell base={base} name={actor.name} single={!!postId} sourceOnly={sourceOnly} calendarEnabled={!actor.beta} language={language}
-    contextKey={contextKey} canRequestLegal={hasPermission(actor, "legal.create")}>
+    heading={heading} rail={rail} contextKey={contextKey} canRequestLegal={hasPermission(actor, "legal.create")}>
     <Suspense fallback={<div className={styles.stream} role="status">Loading team updates…</div>}>
       <SocialFeed actor={actor} base={base} postId={postId} sourceOnly={sourceOnly} data={data} language={language} />
     </Suspense>

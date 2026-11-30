@@ -42,36 +42,25 @@ describe('command-receipt read-tail dedupe (r49)', () => {
       src('adapters/project-worker-startup-evidence.ts'),
       src('adapters/finance-ai-revision-sources.ts'),
     ]);
-    // approvalIndex + expense/payroll CASE subqueries: one literal each, reused in-place.
-    expect(flow).toContain("const approvalIndex = `(SELECT current_step FROM approval_instances");
-    expect(flow).toContain("EXISTS(SELECT 1 FROM approval_steps s JOIN approval_instances i");
-    expect(flow).toContain("COALESCE((SELECT CASE status WHEN 'draft' THEN 'payment_draft'");
+    // approvalIndex + expense/payroll subqueries now render from the native contract.
+    expect(flow).toContain('const approvalIndex = fragments.approvalIndex');
+    expect(flow).toContain('fill(fragments.expensePolicyExists');
+    expect(flow).toContain('fill(fragments.payrollPaymentBatch');
     // Collaboration dead-letter count moved to the lane-32 native reader; the
-    // switched owner adapter now carries no SQL. Finance request-AI month head,
-    // hospitality decision projection remain floor singles.
+    // switched owner adapter now carries no SQL. Finance request-AI month head
+    // and the hospitality decision projection render from the native contract.
     expect(inbox).not.toContain('SELECT count(*)::int count FROM outbox_events');
     expect(inbox).toContain("from './native-lane-32/client'");
-    expect(aiRequest).toContain('`SELECT company_id,month ${recordsFinalSources.');
-    expect(hospitality).toContain('approval_decisions: "SELECT');
+    expect(aiRequest).toContain('fill(fragments.financeAiRequestUsage');
+    expect(hospitality).toContain('approval_decisions: fragments.approvalDecisions');
     // Inventory history head moved to the native read in r39; project-worker
-    // audit/outbox evidence and finance source revision remain retained fragments.
-    expect(worker).toContain("audit:'SELECT command_id,action,record_id,record_version FROM audit_events'");
-    expect(worker).toContain("outbox:'SELECT id,command_id,event_type,aggregate_id,aggregate_version,payload_json FROM outbox_events'");
-    expect(aiRevision).toContain("`(SELECT count(*) FROM command_receipts WHERE authority_json::jsonb->>'companyId'=?");
+    // audit/outbox evidence and finance source revision render from the contract.
+    expect(worker).toContain('audit:fragments.projectWorkerAudit');
+    expect(worker).toContain('outbox:fragments.projectWorkerOutbox');
+    expect(aiRevision).toContain('fragments.financeSourceRevision');
   });
 
-  it('pins the exact per-file SELECT-head distribution after the r49 cut', async () => {
-    const expected: Record<string, number> = {
-      'adapters/approval-participant-projection.ts': 3,
-      'adapters/approval-projection-sources.ts': 5,
-      'adapters/finance-ai-request-sources.ts': 1,
-      'adapters/finance-ai-revision-sources.ts': 1,
-      'adapters/flow-planning-ports.ts': 5,
-      'adapters/hospitality-owner-projection-sources.ts': 1,
-      'adapters/json-each-sources.ts': 1,
-      'adapters/project-worker-startup-evidence.ts': 2,
-      'adapters/work-package-obligation-sources.ts': 1,
-    };
+  it('pins an empty per-file SELECT-head distribution after the r55 consumer move', async () => {
     const seen: Record<string, number> = {};
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -85,11 +74,11 @@ describe('command-receipt read-tail dedupe (r49)', () => {
       }
     };
     await walk(srcRoot);
-    expect(seen).toEqual(expected);
-    expect(expected['adapters/receipt-sql.ts'] ?? 0).toBe(0);
+    expect(seen).toEqual({});
+    expect(Object.keys(seen)).toHaveLength(0);
   });
 
-  it('retirement:ts-statements is 20 after the read-fragment contract move', async () => {
+  it('retirement:ts-statements is 0 after the r55 consumer move', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -100,6 +89,6 @@ describe('command-receipt read-tail dedupe (r49)', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(30);
-    expect(total).toBe(20);
+    expect(total).toBe(0);
   });
 });

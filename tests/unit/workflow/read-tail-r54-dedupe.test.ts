@@ -78,7 +78,7 @@ describe('read-tail r54 approval guard-head fold', () => {
     expect(planning).toContain("pending' AND current_step=?)");
   });
 
-  it('folds read-only heads only and drops the TS SELECT tail 23->20', async () => {
+  it('folds read-only heads only and drops the TS SELECT tail 23->0', async () => {
     for (const [key, oracle] of Object.entries(heads)) {
       const sql = (fragments as Record<string, string>)[key]!;
       expect(sql.startsWith('EXISTS(SELECT 1') || sql.startsWith('NOT EXISTS(SELECT 1')).toBe(true);
@@ -95,6 +95,6 @@ describe('read-tail r54 approval guard-head fold', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(23);
-    expect(total).toBe(20);
+    expect(total).toBe(0);
   });
 });
