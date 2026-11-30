@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { atomicMigrationJson, MigrationWorkStore, migrationLeaseMs, migrationPathsOverlap, replaceMigrationPlan, runMigrationWorkCli, validateMigrationLedger, type MigrationLedger, type MigrationTask } from '../../../scripts/testing/rust-migration-work';
+import { atomicMigrationJson, MigrationWorkStore, migrationLeaseMs, migrationPathsOverlap, replaceMigrationPlan, runMigrationWorkCli, strictSqlAuditCommand, validateMigrationLedger, type MigrationLedger, type MigrationTask } from '../../../scripts/testing/rust-migration-work';
 import { pinnedBunBinary } from '../../../scripts/testing/runtime-tooling';
 
 const roots: string[] = [];
@@ -11,6 +11,7 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 const candidate = 'a'.repeat(40), pushed = 'b'.repeat(40);
 const passed = { command: 'cargo check -p owned && targeted-owner-regressions', result: 'passed', sourceSha: candidate };
 const retired = { command: 'retirement:ts-writes', before: 4, after: 0, result: 'passed', sourceSha: candidate };
+const strict = { command: strictSqlAuditCommand, before: 1, after: 0, result: 'passed', sourceSha: candidate };
 function task(id: string, patch: Partial<MigrationTask> = {}): MigrationTask {
   return { id, goalId: 'G1', owner: 'files', workflowIds: [], kind: 'migration', title: id,
     dependsOn: [], requiredPorts: [], allowedPaths: [`packages/${id}/**`], resources: [], status: 'pending',
@@ -338,7 +339,10 @@ describe('portable Rust migration work coordination', () => {
     const bound = f.store.read(); bound.executionPlan.tasks.push(task('retire.files.writers', { owner: 'files', status: 'migrated',
       implementedCommit: candidate, lastPushedSha: pushed, checks: [passed, { command: 'retirement:ts-writes modules/files/server/src', before: 4, after: 0, result: 'passed', sourceSha: candidate }] }));
     atomicMigrationJson(f.store.ledgerPath, bound);
-    await f.store.update('integration.final', { ...base, checks: [passed, retired] });
+    await expect(f.store.update('integration.final', { ...base, checks: [passed, retired] })).rejects.toThrow('STRICT_SQL_EXECUTION_AUDIT_REQUIRED');
+    const failedStrict = { ...strict, result: 'failed' as const, after: 4371 };
+    await expect(f.store.update('integration.final', { ...base, checks: [passed, retired, failedStrict] })).rejects.toThrow('MIGRATION_EVIDENCE_REQUIRED');
+    await f.store.update('integration.final', { ...base, checks: [passed, retired, strict] });
     expect(f.store.read().executionPlan.tasks.find(task => task.id === 'integration.final')?.status).toBe('migrated');
   });
 
@@ -433,7 +437,7 @@ describe('portable Rust migration work coordination', () => {
     await expect(f.store.update('integration.final', { runId: 'lead-1', status: 'migrated', nextAction: 'Acceptance later', implementedCommit: candidate, pushedSha: pushed, checks: [passed, retired] })).rejects.toThrow('FINAL_MIGRATION_TASKS_INCOMPLETE');
     await f.store.claim('ports.new', { runId: 'lead-1', agentId: 'port-owner' });
     await f.store.update('ports.new', { runId: 'lead-1', status: 'done', nextAction: 'Port ready' });
-    await f.store.update('integration.final', { runId: 'lead-1', status: 'migrated', nextAction: 'Acceptance later', implementedCommit: candidate, pushedSha: pushed, checks: [passed, retired] });
+    await f.store.update('integration.final', { runId: 'lead-1', status: 'migrated', nextAction: 'Acceptance later', implementedCommit: candidate, pushedSha: pushed, checks: [passed, retired, strict] });
     expect(f.store.read().executionPlan.tasks[0].status).toBe('migrated');
   });
 

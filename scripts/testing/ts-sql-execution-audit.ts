@@ -17,7 +17,7 @@ type Source = {
   starReexports: string[];
   jsonImports: Set<string>;
 };
-type Finding = { path: string; line: number; kind: "json-renderer" | "literal"; snippet: string };
+type Finding = { path: string; line: number; kind: "json-renderer" | "literal" | "sql-value"; snippet: string };
 
 function sources(root: string): Source[] {
   const rows: Source[] = [];
@@ -101,9 +101,28 @@ function resolveModule(root: string, from: string, specifier: string): string | 
   return undefined;
 }
 
-function mentions(text: string, names: Set<string>): boolean {
-  for (const name of names) if (new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text)) return true;
-  return false;
+/** True only when `node` actually references one of `names` as an identifier.
+ *  Raw-text matching taints unrelated string literals and comments that happen
+ *  to contain a renderer's name, producing false execution findings. */
+function mentions(node: ts.Node, names: Set<string>): boolean {
+  if (!names.size) return false;
+  let found = false;
+  const visit = (current: ts.Node): void => {
+    if (found) return;
+    if (ts.isIdentifier(current) && names.has(current.text)) { found = true; return; }
+    ts.forEachChild(current, visit);
+  };
+  visit(node);
+  return found;
+}
+
+/** Every identifier bound by a variable name, including nested destructuring. */
+function boundNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+    return name.elements.flatMap(element => ts.isBindingElement(element) ? boundNames(element.name) : []);
+  }
+  return [];
 }
 
 export function audit(root = repositoryRoot): Finding[] {
@@ -139,22 +158,23 @@ export function audit(root = repositoryRoot): Finding[] {
         }
       }
       for (const [name, node] of row.exportNodes) {
-        if (!exported.has(name) && mentions(node.getText(row.tree), locals)) {
+        if (!exported.has(name) && mentions(node, locals)) {
           exported.add(name);
           changed = true;
         }
       }
       const visit = (node: ts.Node): void => {
-        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+        if (ts.isVariableDeclaration(node) && node.initializer) {
           const text = node.initializer.getText(row.tree);
-          if (!locals.has(node.name.text) && (sql.test(text) || mentions(text, locals))) {
-            locals.add(node.name.text);
-            changed = true;
+          if (sql.test(text) || mentions(node.initializer, locals)) {
+            for (const name of boundNames(node.name)) {
+              if (!locals.has(name)) { locals.add(name); changed = true; }
+            }
           }
         }
         if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name && !locals.has(node.name.text)) {
           const text = node.getText(row.tree);
-          if (sql.test(text) || mentions(text, locals)) { locals.add(node.name.text); changed = true; }
+          if (sql.test(text) || mentions(node, locals)) { locals.add(node.name.text); changed = true; }
         }
         ts.forEachChild(node, visit);
       };
@@ -173,10 +193,20 @@ export function audit(root = repositoryRoot): Finding[] {
           const argument = node.arguments[assertion ? 3 : 0];
           if (argument) {
             const text = argument.getText(row.tree);
-            const rendered = mentions(text, localTainted);
-            if (rendered || sql.test(text)) {
+            const rendered = mentions(argument, localTainted);
+            // Native plan/read facades hand SQL back as a `.sql`/`sql` value and
+            // run it on the caller's open unit; the value name is the only
+            // static SQL evidence at this call site.
+            const sqlValue = (ts.isPropertyAccessExpression(argument) && argument.name.text === "sql")
+              || (ts.isIdentifier(argument) && argument.text === "sql");
+            if (rendered || sqlValue || sql.test(text)) {
               const line = row.tree.getLineAndCharacterOfPosition(node.getStart(row.tree)).line + 1;
-              findings.push({ path: row.path, line, kind: rendered ? "json-renderer" : "literal", snippet: text.slice(0, 160) });
+              findings.push({
+                path: row.path,
+                line,
+                kind: sqlValue ? "sql-value" : rendered ? "json-renderer" : "literal",
+                snippet: text.slice(0, 160),
+              });
             }
           }
         }

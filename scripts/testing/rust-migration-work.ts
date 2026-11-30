@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 export const migrationLeaseMs = 30 * 60_000;
 export const migrationHeartbeatMs = 10 * 60_000;
 export const migrationTargetBranch = 'codex/rust-backend-migration';
+export const strictSqlAuditCommand = 'bun scripts/testing/ts-sql-execution-audit.ts --check';
 export type WorkStatus = 'pending' | 'in_progress' | 'ready_for_integration' | 'integrating' | 'migrated' | 'blocked' | 'deferred' | 'done';
 export type WorkKind = 'coordination' | 'inventory' | 'migration' | 'integration' | 'acceptance';
 export type WorkClaim = { runId: string; agentId: string; claimedAt: string; heartbeatAt: string; expiresAt: string; generation: number };
@@ -406,6 +407,8 @@ export class MigrationWorkStore {
               && !plan.tasks.some(candidate => retireTask(candidate) && retirementCoversOwner(candidate.id, other.owner))
               && !(latestRetirementCheck(other)?.result === 'passed' && Number(latestRetirementCheck(other)?.after) === 0));
             if (uncovered.length) fail('RETIREMENT_TASKS_INCOMPLETE');
+            const strict = latest.get(strictSqlAuditCommand);
+            if (!strict || strict.result !== 'passed' || strict.after !== 0) fail('STRICT_SQL_EXECUTION_AUDIT_REQUIRED');
           } else if (Number(retirement.after) !== 0 && !(task.id.startsWith('cutover.') && routeRetirementCheck(retirement))) {
             const bound = plan.tasks.filter(other => other.id !== task.id && retireTask(other) && retirementCoversOwner(other.id, task.owner));
             const chosen = bound.find(other => other.id === `retire.${task.owner}`) ?? bound[0];

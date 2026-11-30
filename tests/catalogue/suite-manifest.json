@@ -145763,7 +145763,7 @@
       "packages": [],
       "ci": {
         "critical": true,
-        "reason": "The SQL execution audit must distinguish real typed native clients from JSON-rendered or literal SQL still executed by TypeScript prepare/assertion calls."
+        "reason": "The SQL execution audit must distinguish real typed native clients from JSON-rendered, literal, destructured, and native-plan `.sql`/`sql` values still executed by TypeScript prepare/query/execute/assertion calls."
       }
     },
     {

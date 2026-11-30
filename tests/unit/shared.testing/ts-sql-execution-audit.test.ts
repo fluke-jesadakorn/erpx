@@ -53,4 +53,22 @@ describe('TypeScript SQL execution audit', () => {
     writeFileSync(join(root, 'modules/demo/server/src/mixed-caller.ts'), "import { label } from './mixed';\nexport const read = (db: { prepare(sql: string): unknown }) => db.prepare(label);\n");
     expect(audit(root)).toEqual([]);
   });
+
+  test('flags native plan/value SQL and destructured renderer bindings, but not name collisions inside strings', () => {
+    const root = fixture();
+    const src = join(root, 'modules/demo/server/src');
+    writeFileSync(join(src, 'plan.ts'), "export const read = (db: { prepare(sql: string): unknown }, plan: { sql: string }) => db.prepare(plan.sql);\n");
+    writeFileSync(join(src, 'value.ts'), "export const read = (db: { query(sql: string): unknown }, sql: string) => db.query(sql);\n");
+    writeFileSync(join(src, 'assertion-value.ts'), "export const guard = (db: unknown, key: string, step: string, sql: string) => assertion(db, key, step, sql);\n");
+    writeFileSync(join(src, 'destructured.ts'), "import cfg from './contract.json';\nexport const read = (db: { prepare(sql: string): unknown }) => { const { head: q } = cfg; return db.prepare(q); };\n");
+    writeFileSync(join(src, 'collision.ts'), "import { head } from './renderer';\nconst label = 'head is not SQL';\nexport const read = (db: { prepare(sql: string): unknown }) => db.prepare(label);\n");
+    expect(audit(root).map(row => [row.path.split('/').pop(), row.kind])).toEqual([
+      ['assertion-value.ts', 'sql-value'],
+      ['caller.ts', 'json-renderer'],
+      ['destructured.ts', 'json-renderer'],
+      ['literal.ts', 'literal'],
+      ['plan.ts', 'sql-value'],
+      ['value.ts', 'sql-value'],
+    ]);
+  });
 });
