@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 24297,
+    "revision": 24303,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261130-g5i",
+      "runId": "run-20261130-g5l",
       "agentId": "opencode-lead",
-      "startedAt": "2026-11-30T16:57:16.852Z",
-      "heartbeatAt": "2026-11-30T17:19:34.202Z",
-      "expiresAt": "2026-11-30T17:49:34.202Z",
-      "generation": 248,
-      "tokenHash": "d277465a2ebad59a93600984e265bf05fcd195277c5d568db0bdc33490ef0b8a"
+      "startedAt": "2026-11-30T20:34:36.367Z",
+      "heartbeatAt": "2026-11-30T20:34:36.367Z",
+      "expiresAt": "2026-11-30T21:04:36.367Z",
+      "generation": 251,
+      "tokenHash": "ee2940a0e4a6f3b95eb88c414fb8d8ab5424589f1876a26224a4fb85b6463e96"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -110708,15 +110708,8 @@
         "resources": [
           "owner:commerce"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261130-g5i",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T16:57:24.872Z",
-          "heartbeatAt": "2026-11-30T17:19:34.202Z",
-          "expiresAt": "2026-11-30T17:49:34.202Z",
-          "generation": 248
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
         "implementedCommit": "fcd9f0814a7dc81da1451c92228e225718210b69",
         "lastPushedSha": "fcd9f0814a7dc81da1451c92228e225718210b69",
@@ -110748,13 +110741,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
         "handoff": {
-          "runId": "run-20261130-g5h",
-          "agentId": "opencode-lead",
-          "at": "2026-11-30T15:48:14.992Z",
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T17:59:07.314Z",
           "previousStatus": "in_progress",
-          "reason": "delta committed, non-native",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
           "nextAction": "Real native step is to make the owner read execute, not plan: add a mounted Commerce read route that runs the allow-listed sqlx statement and returns typed rows, then convert nativeCommerceReadFirst/All to it so the shared sql-value site and ~232 call sites disappear. The receipt-image dedupe itself is committed at fcd9f0814 but is plan-executed in TS and must not be counted as native."
         },
         "nextAction": "Real native step is to make the owner read execute, not plan: add a mounted Commerce read route that runs the allow-listed sqlx statement and returns typed rows, then convert nativeCommerceReadFirst/All to it so the shared sql-value site and ~232 call sites disappear. The receipt-image dedupe itself is committed at fcd9f0814 but is plan-executed in TS and must not be counted as native.",
@@ -111198,15 +111191,8 @@
         "resources": [
           "owner:legal"
         ],
-        "status": "in_progress",
-        "claim": {
-          "runId": "run-20261130-g5i",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T16:57:26.245Z",
-          "heartbeatAt": "2026-11-30T17:19:34.202Z",
-          "expiresAt": "2026-11-30T17:49:34.202Z",
-          "generation": 248
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": "dbb5267714fb222c1665428fc0b7c9aec613e926",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -111354,13 +111340,13 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wN02",
-          "at": "2026-11-23T18:53:28.447Z",
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T17:59:07.314Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
           "nextAction": "Integrated; remaining families need native command-assertion/purchase parity"
         },
         "nextAction": "Integrated; remaining families need native command-assertion/purchase parity",
@@ -114501,15 +114487,8 @@
         "nextAction": "Pushed workspace/detail native reads at 9e3a6cf03 and fixed the Quality PostgreSQL migration root at 234c96564; detail-core PostgreSQL 1/1 passes at f896fe97e. Remaining before migrated: quality.quality.integration needs the composition-booted ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG path (raw vitest fails closed with NATIVE_WORKFLOW_READ_UNAVAILABLE), authenticated browser proof, and the owner-wide read-plan literal classification.",
         "goalId": "G4",
         "kind": "migration",
-        "status": "integrating",
-        "claim": {
-          "runId": "run-20261130-g5i",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T17:19:35.195Z",
-          "heartbeatAt": "2026-11-30T17:19:35.195Z",
-          "expiresAt": "2026-11-30T17:49:35.195Z",
-          "generation": 248
-        },
+        "status": "blocked",
+        "claim": null,
         "baseSha": "84c4359f1902698f9ec8bac6ee6a600157a85ea6",
         "implementedCommit": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
         "lastPushedSha": "9e3a6cf036f2d864126c1e641b4cd80233a34e4a",
@@ -114577,14 +114556,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
         "handoff": {
-          "runId": "run-20261130-g5h",
+          "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
-          "at": "2026-11-30T14:58:08.350Z",
-          "previousStatus": "ready_for_integration",
-          "reason": "handoff",
-          "nextAction": "Pushed at 9e3a6cf03: Quality workspace/detail use six mounted sqlx-backed native read paths with complete typed payloads; residual TS permission/department gate deleted and 22/22 transport tests pass. Before migrated status, fix tests/support/quality/quality-facts.rs migration root, provide native Workflow config for quality.quality.integration, run PostgreSQL/browser proof, and classify the remaining owner-wide read-plan literal under its follow-up task. See .scratch/dev/rust-migration/quality-workspace-read-report.md."
+          "at": "2026-11-30T17:59:07.314Z",
+          "previousStatus": "integrating",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
+          "nextAction": "Pushed workspace/detail native reads at 9e3a6cf03 and fixed the Quality PostgreSQL migration root at 234c96564; detail-core PostgreSQL 1/1 passes at f896fe97e. Remaining before migrated: quality.quality.integration needs the composition-booted ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG path (raw vitest fails closed with NATIVE_WORKFLOW_READ_UNAVAILABLE), authenticated browser proof, and the owner-wide read-plan literal classification."
         },
         "scopeRefinementRequired": false,
         "dependsOn": [],
@@ -117632,7 +117611,7 @@
         "owner": "records",
         "title": "Records TS read tail native cutover",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -117646,14 +117625,7 @@
         "resources": [
           "owner:records"
         ],
-        "claim": {
-          "runId": "run-20261130-g5i",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T16:57:24.509Z",
-          "heartbeatAt": "2026-11-30T17:19:34.202Z",
-          "expiresAt": "2026-11-30T17:49:34.202Z",
-          "generation": 248
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -117673,14 +117645,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
         "nextAction": "Dead-reader retirement landed at 3caeb4941. Remaining Records sites are live: native-records-read.ts:211 is the plan facade returning SQL, files/legal attachment images are compared inside the caller serializable transaction, and employee-request writes need composition ports. Next executable step: lead-owned caller-unit typed-rows port in platform/composition (records image read) plus the Files atomic attachment command, then native-records-read.ts and native_records_read_sql.rs can be deleted.",
         "handoff": {
-          "runId": "run-20261130-g5h",
-          "agentId": "opencode-lead",
-          "at": "2026-11-30T16:07:42.114Z",
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T17:59:07.314Z",
           "previousStatus": "in_progress",
-          "reason": "partial cut; blocked on ports",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
           "nextAction": "Dead-reader retirement landed at 3caeb4941. Remaining Records sites are live: native-records-read.ts:211 is the plan facade returning SQL, files/legal attachment images are compared inside the caller serializable transaction, and employee-request writes need composition ports. Next executable step: lead-owned caller-unit typed-rows port in platform/composition (records image read) plus the Files atomic attachment command, then native-records-read.ts and native_records_read_sql.rs can be deleted."
         },
         "scopeRefinementRequired": false
@@ -169749,7 +169721,7 @@
         "owner": "sales",
         "title": "sales TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169761,14 +169733,7 @@
         "resources": [
           "owner:sales"
         ],
-        "claim": {
-          "runId": "run-20261130-g5i",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T16:57:25.752Z",
-          "heartbeatAt": "2026-11-30T17:19:34.202Z",
-          "expiresAt": "2026-11-30T17:49:34.202Z",
-          "generation": 248
-        },
+        "claim": null,
         "baseSha": "1eb895d444f18979e1c1b9f6f1518909e9b374d6",
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -169788,14 +169753,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
         "nextAction": "Blocked on mounts, per .scratch/dev/rust-migration/sales-read-tail-r18-report.md: (1) mount the authorized native_r3_followup_workspace read + strict client to delete the followup projection family (5 sites); (2) add GET notification settings and by-fulfillment id reads; (3) expose the sales_recipient/price-guard/lock ports; (4) replace the /sales/command-plan plan facade with data-returning reads. Oracle generators in package-obligations.ts are dead literals pinned by ~20 parity tests: lead decision needed before deletion.",
         "handoff": {
-          "runId": "run-20261130-g5h",
-          "agentId": "opencode-lead",
-          "at": "2026-11-30T15:48:14.993Z",
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T17:59:07.314Z",
           "previousStatus": "in_progress",
-          "reason": "no safe cut",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
           "nextAction": "Blocked on mounts, per .scratch/dev/rust-migration/sales-read-tail-r18-report.md: (1) mount the authorized native_r3_followup_workspace read + strict client to delete the followup projection family (5 sites); (2) add GET notification settings and by-fulfillment id reads; (3) expose the sales_recipient/price-guard/lock ports; (4) replace the /sales/command-plan plan facade with data-returning reads. Oracle generators in package-obligations.ts are dead literals pinned by ~20 parity tests: lead decision needed before deletion."
         },
         "scopeRefinementRequired": false
@@ -209859,7 +209824,7 @@
         "owner": "procurement",
         "title": "procurement read slice",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -209870,14 +209835,7 @@
         "resources": [
           "owner:procurement"
         ],
-        "claim": {
-          "runId": "run-20261130-g5i",
-          "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T16:57:25.313Z",
-          "heartbeatAt": "2026-11-30T17:19:34.202Z",
-          "expiresAt": "2026-11-30T17:49:34.202Z",
-          "generation": 248
-        },
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -209910,14 +209868,14 @@
           }
         ],
         "retainedLegacy": [],
-        "blocker": null,
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
         "nextAction": "Not native: the owner plan route returns allow-listed SQL that TypeScript prepares, so 80 Procurement audit sites remain. Next: a data-returning owner read route (execute sqlx in Rust) for these kinds, or move the owning commands into Rust; the supplier-bill detail route/presenter cutover covers 22 residual sites.",
         "handoff": {
-          "runId": "run-20261130-g5h",
-          "agentId": "opencode-lead",
-          "at": "2026-11-30T16:07:42.114Z",
+          "runId": "run-20261130-g5i",
+          "agentId": "hy4-flash-free",
+          "at": "2026-11-30T17:59:07.314Z",
           "previousStatus": "in_progress",
-          "reason": "literal retirement only",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
           "nextAction": "Not native: the owner plan route returns allow-listed SQL that TypeScript prepares, so 80 Procurement audit sites remain. Next: a data-returning owner read route (execute sqlx in Rust) for these kinds, or move the owning commands into Rust; the supplier-bill detail route/presenter cutover covers 22 residual sites."
         },
         "scopeRefinementRequired": false
@@ -235089,17 +235047,83 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": {
+          "runId": "run-20261130-g5l",
+          "agentId": "opencode-lead",
+          "claimedAt": "2026-11-30T20:34:57.536Z",
+          "heartbeatAt": "2026-11-30T20:34:57.536Z",
+          "expiresAt": "2026-11-30T21:04:57.536Z",
+          "generation": 251
+        },
+        "baseSha": "df805d77a46cc916f09ac122b92b9414e67a61df",
+        "implementedCommit": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+        "lastPushedSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+        "checks": [
+          {
+            "command": "native:owner-execution modules/operations task projection source",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "note": "The Operations owner executes SELECT state,version,company_id,branch_id,department_id FROM staff_tasks WHERE id=$1 on its Holding pool and returns typed rows over the mounted lane-28 route /api/v1/holdings/{holding_slug}/operations/task-projection-source. The plan kind operations_rd_task_projection_source is deleted from the Rust read registry and the TypeScript plan constant is deleted; the workflow job projector now passes message.holdingId and reads the returned row. No SQL crosses the boundary and the strict client fails closed."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "tests": 115,
+            "note": "115 passed; the new owner reader, router and plan-registry retirement are covered."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --test workflow_projection_source_postgres",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "tests": 3,
+            "note": "3 passed against disposable PostgreSQL: the owner port on the caller unit, the mounted owner route, and the route reached through the mounted lane-28 router."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit tests/unit/operations/operations-services.test.ts",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "tests": 147,
+            "note": "147 passed; the consumer asserts the owner path, the typed row, the null payload and the closed failure."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86"
+          },
+          {
+            "command": "bun scripts/testing/test.ts --check",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "tests": 2470,
+            "note": "Catalogue valid: 33 modules, 2470 suites."
+          },
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86"
+          },
+          {
+            "command": "cargo check -p erpx-platform-composition",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "note": "The route is mounted by the owner lane-28 router that composition already merges, so no composition change is required."
+          },
+          {
+            "command": "TS strict execution audit modules/operations",
+            "result": "passed",
+            "sourceSha": "97cfc256ab82eade1105d842d3adc73b1a614c86",
+            "before": 42,
+            "after": 42,
+            "note": "Unchanged on purpose: the retired statement was never a TypeScript literal. It was planned in Rust and prepared in TypeScript through the shared native-operations-read client, so the cut removes a plan-based execution path rather than a TS literal. The shared sql-value site and the tainted call sites of the remaining 25 plan kinds still count."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261125-g",
           "agentId": "retire-operations",
@@ -235119,7 +235143,7 @@
         "resources": [
           "owner:operations"
         ],
-        "nextAction": "Cut a bounded static operations read family (58->lower); tests"
+        "nextAction": "Native execution for the Operations task projection source read: the owner runs the staff-task statement on its Holding pool and returns typed rows over the mounted lane-28 route, and the TypeScript plan kind and constant are deleted. No TS literal was removed, so the Operations strict audit count stays 42 and no retirement KPI applies to this slice. Next: convert the remaining 25 Operations plan kinds in native_operations_read_sql.rs into data-returning owner routes like this one so the shared sql-value site and the tainted call sites disappear; then verify the local jobs worker reaches the new route with ERPX_NATIVE_OPERATIONS_READ_CONFIG."
       },
       {
         "goalId": "G4",
@@ -263035,7 +263059,7 @@
         "owner": "operations",
         "title": "Owner-local Rust reads on the caller serializable unit for the Operations transaction-bound heads",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "blocked",
         "workflowIds": [],
         "dependsOn": [],
         "requiredPorts": [],
@@ -263052,16 +263076,16 @@
         "nextAction": "Families blocked at 40 owner SELECT literals: (1) 23 transaction-bound owner predicates (workforce-actor-scope-source, work-task-alert-purchases, work-task-purchases, task-delegation-source, people-evaluation-work-facts, project-task-record-policy, task-approver-access-source, staff-task-read, handover, record-purchases) need owner-local Rust reads invoked on the caller's existing serializable unit plus typed cross-owner ports (IAM samePerson/assignmentActive, Commercial purchasedCapability, PMS scheduledFeature, Projects taskOwner/membership, Collaboration socialOrigin/readablePost, Workflow approvalParticipants, Records visibleSourceRecord, People hrPeople); (2) 6 executive-metric/retained-head literals need a mounted native executive-metric read with Organization, Collaboration, Projects, Workflow, Commercial purchase-history ports; (3) 1 staff-policy point read needs a native staff-people read on the caller unit (native_staff_settings is write-only today); (4) 10 cross-owner snapshot/slice heads need zero-copy typed row ports accepted by Collaboration, Work Projection, People Payroll, PMS, Field Service and Identity Access. No separate-transaction HTTP facade may be counted as native; an HTTP read that opens its own unit cannot see caller-uncommitted rows.",
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "claim": {
+        "blocker": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
+        "claim": null,
+        "handoff": {
           "runId": "run-20261130-g5i",
           "agentId": "hy4-flash-free",
-          "claimedAt": "2026-11-30T16:57:24.169Z",
-          "heartbeatAt": "2026-11-30T17:19:34.202Z",
-          "expiresAt": "2026-11-30T17:49:34.202Z",
-          "generation": 248
+          "at": "2026-11-30T17:59:07.314Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Coordinator lease expired after session interruption; reviewed preserved WIP (procurement native_read_postgres.rs, operations native_task_projection_source) and stood-down worker reports; previous run stopped",
+          "nextAction": "Families blocked at 40 owner SELECT literals: (1) 23 transaction-bound owner predicates (workforce-actor-scope-source, work-task-alert-purchases, work-task-purchases, task-delegation-source, people-evaluation-work-facts, project-task-record-policy, task-approver-access-source, staff-task-read, handover, record-purchases) need owner-local Rust reads invoked on the caller's existing serializable unit plus typed cross-owner ports (IAM samePerson/assignmentActive, Commercial purchasedCapability, PMS scheduledFeature, Projects taskOwner/membership, Collaboration socialOrigin/readablePost, Workflow approvalParticipants, Records visibleSourceRecord, People hrPeople); (2) 6 executive-metric/retained-head literals need a mounted native executive-metric read with Organization, Collaboration, Projects, Workflow, Commercial purchase-history ports; (3) 1 staff-policy point read needs a native staff-people read on the caller unit (native_staff_settings is write-only today); (4) 10 cross-owner snapshot/slice heads need zero-copy typed row ports accepted by Collaboration, Work Projection, People Payroll, PMS, Field Service and Identity Access. No separate-transaction HTTP facade may be counted as native; an HTTP read that opens its own unit cannot see caller-uncommitted rows."
         },
-        "handoff": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null
@@ -263077,17 +263101,17 @@
       "migratedPackets": 1866,
       "statusCounts": {
         "pending": 9,
-        "in_progress": 6,
+        "in_progress": 0,
         "ready_for_integration": 8,
-        "integrating": 1,
+        "integrating": 0,
         "migrated": 1866,
-        "blocked": 611,
+        "blocked": 618,
         "deferred": 7,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 248,
-    "updatedAt": "2026-11-30T17:19:35.214Z",
+    "lastCoordinatorGeneration": 251,
+    "updatedAt": "2026-11-30T20:56:51.934Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -263095,10 +263119,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261130-g5h",
-      "runId": "run-20261130-g5i",
-      "at": "2026-11-30T16:57:16.854Z",
-      "reason": "Coordinator lease expired after the Finance attachment slice was integrated at f39d8e154 and pushed; all previous-run worker WIP reviewed (Finance committed, Operations/Records/Procurement/Commerce/Sales already landed or recorded as blocked)",
+      "previousRunId": "run-20261130-g5k",
+      "runId": "run-20261130-g5l",
+      "at": "2026-11-30T20:34:36.368Z",
+      "reason": "g5k lease expired; reviewed the Operations task-projection-source native slice (owner-executed sqlx read, mounted route, strict TS client, PostgreSQL test) and preserved the Procurement native-read WIP in the tree",
       "wipReviewed": true,
       "previousRunStopped": true
     },
