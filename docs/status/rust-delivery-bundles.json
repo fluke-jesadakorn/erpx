@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 16959,
+    "revision": 16965,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -231360,9 +231360,9 @@
         ],
         "status": "ready_for_integration",
         "claim": null,
-        "baseSha": "76b1f4a04258485e384b968edef4931239699854",
-        "implementedCommit": "07c368b45a998a77dc29b3771f213fb2bfe826ed",
-        "lastPushedSha": "07c368b45a998a77dc29b3771f213fb2bfe826ed",
+        "baseSha": "0bb7d92e2dbe724f53611e787210e744b9b77e15",
+        "implementedCommit": "8a10436911963b7b9da4e85785e5ccc59752a043",
+        "lastPushedSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
         "checks": [
           {
             "sourceSha": "e27d5a2511712842a4a3419c5fd36ef4f4d53ff1",
@@ -231444,6 +231444,35 @@
             "result": "passed",
             "before": 18,
             "after": 17
+          },
+          {
+            "sourceSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
+            "command": "cargo test -p erpx-people-payroll-server --lib native_command",
+            "result": "passed",
+            "detail": "13/13"
+          },
+          {
+            "sourceSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
+            "command": "bun run test:unit -- leave-self-service, native-employees-leave-expense-writers, people-services",
+            "result": "passed",
+            "detail": "98/98"
+          },
+          {
+            "sourceSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "8a10436911963b7b9da4e85785e5ccc59752a043",
+            "command": "retirement:ts-writes people-payroll.followups",
+            "result": "passed",
+            "before": 17,
+            "after": 9
           }
         ],
         "retainedLegacy": [],
@@ -231451,12 +231480,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-29T22:40:11.900Z",
+          "at": "2026-11-30T01:18:34.937Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Three one-write families cut. Remaining 17 need bounded multi-effect envelopes or owner compound commands preserving locks/cross-owner guards."
+          "nextAction": "8 sites cut via native followups; people-payroll 17->9. Remaining need collaboration statement factories to emit native write markers, plus spending-template organization port."
         },
-        "nextAction": "Three one-write families cut. Remaining 17 need bounded multi-effect envelopes or owner compound commands preserving locks/cross-owner guards."
+        "nextAction": "8 sites cut via native followups; people-payroll 17->9. Remaining need collaboration statement factories to emit native write markers, plus spending-template organization port."
       },
       {
         "id": "migrate.legal.execute-command-cut",
@@ -231758,8 +231787,8 @@
         "status": "ready_for_integration",
         "claim": null,
         "baseSha": "86fa8881e1d873c98b4dc7b81ab666916ca4ca13",
-        "implementedCommit": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
-        "lastPushedSha": "9a9d4eab85b8c1673ae422a25809797de4c8d7a2",
+        "implementedCommit": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
+        "lastPushedSha": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
         "checks": [
           {
             "sourceSha": "e3170dcf9b54cbd97c2daf157bea22e4e83b282f",
@@ -232395,6 +232424,35 @@
             "result": "passed",
             "before": 36,
             "after": 32
+          },
+          {
+            "sourceSha": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
+            "command": "cargo check -p erpx-finance-server && cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api (DEVELOPER_DIR=CommandLineTools)",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
+            "command": "cargo test -p erpx-finance-server --lib finance_owner_write",
+            "result": "passed",
+            "detail": "20/20"
+          },
+          {
+            "sourceSha": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
+            "command": "bun run test:unit -- tests/unit/finance/finance-asset-services.test.ts",
+            "result": "passed",
+            "detail": "35/35"
+          },
+          {
+            "sourceSha": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
+            "command": "bun scripts/testing/app-typecheck.ts --app=apps && bun run structure:check",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "d83e09f47d4a05137f91079cde02eb78401c2cc2",
+            "command": "retirement:ts-writes finance.asset-activate-depreciate",
+            "result": "passed",
+            "before": 32,
+            "after": 30
           }
         ],
         "retainedLegacy": [],
@@ -232402,12 +232460,12 @@
         "handoff": {
           "runId": "run-20261129-leadfinal8",
           "agentId": "opencode-lead",
-          "at": "2026-11-30T01:09:40.395Z",
+          "at": "2026-11-30T01:18:33.892Z",
           "previousStatus": "ready_for_integration",
           "reason": "released with work preserved",
-          "nextAction": "Bank import, AI reserve, instrument decisions cut; Finance 37->32. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, invoice draft/post, payment confirm/reverse, AI reuse, billing post."
+          "nextAction": "Asset activate/depreciate cut; Finance 32->30. Remaining: closing decision, disposal decide, refund confirm, invoice draft/post, payment confirm/reverse, billing post."
         },
-        "nextAction": "Bank import, AI reserve, instrument decisions cut; Finance 37->32. Remaining: closing decision, asset activate/depreciate/disposal decide, refund confirm, invoice draft/post, payment confirm/reverse, AI reuse, billing post."
+        "nextAction": "Asset activate/depreciate cut; Finance 32->30. Remaining: closing decision, disposal decide, refund confirm, invoice draft/post, payment confirm/reverse, billing post."
       }
     ],
     "migrationProgress": {
@@ -232430,7 +232488,7 @@
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T01:09:40.399Z",
+    "updatedAt": "2026-11-30T01:18:34.941Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
