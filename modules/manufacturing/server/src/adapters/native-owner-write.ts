@@ -26,7 +26,8 @@ export type ManufacturingOwnerWriteKind =
   | 'order.operation-event'
   | 'order.reservation-release'
   | 'order.transition'
-  | 'order.event';
+  | 'order.event'
+  | 'manufacturing.command-receipt';
 
 export class NativeManufacturingOwnerWriteError extends Error {
   readonly code: string;

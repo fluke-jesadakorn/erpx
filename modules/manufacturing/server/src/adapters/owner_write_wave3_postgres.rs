@@ -6,7 +6,7 @@
 use crate::application::owner_write_wave3::{
     LedgerEntry, OwnerWriteFuture, OwnerWriteRepository, StoredReceipt,
 };
-use crate::domain::owner_write_wave3::{OwnerWrite, invalid};
+use crate::domain::owner_write_wave3::{CallerReceipt, OwnerWrite, invalid};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -229,6 +229,77 @@ impl OwnerWriteRepository for PgOwnerWrite<'_> {
         Box::pin(async move {
             self.ready().await?;
             self.insert_ledger(entry).await
+        })
+    }
+
+    fn caller_ledger<'a>(
+        &'a mut self,
+        key: &'a str,
+        actor: &'a str,
+        receipt: &'a CallerReceipt,
+        now: i64,
+    ) -> OwnerWriteFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            let result_json = serde_json::to_string(&receipt.result)
+                .map_err(|_| Error::from(invalid()))?;
+            let authority_json = serde_json::to_string(&receipt.authority)
+                .map_err(|_| Error::from(invalid()))?;
+            let record_version = receipt
+                .result
+                .get("version")
+                .and_then(Value::as_i64)
+                .filter(|value| *value >= 1)
+                .unwrap_or(1);
+            let record_type = receipt
+                .operation
+                .split('.')
+                .take(2)
+                .collect::<Vec<_>>()
+                .join("_");
+            let stored = sqlx::query_scalar::<_, String>(
+                "INSERT INTO command_receipts                 (command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json)                  VALUES($1,$2,$3,$4,$5,$6,$7,$8)                  ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id                  RETURNING request_hash",
+            )
+            .bind(key)
+            .bind(&receipt.operation)
+            .bind(actor)
+            .bind(&receipt.request_hash)
+            .bind(&receipt.record_id)
+            .bind(&result_json)
+            .bind(now)
+            .bind(&authority_json)
+            .fetch_one(&mut *self.connection)
+            .await?;
+            if stored != receipt.request_hash {
+                return Err(conflict().into());
+            }
+            sqlx::query(
+                "INSERT INTO audit_events                 (id,command_id,actor_id,assignment_id,action,record_type,record_id,                 record_version,purpose,created_at,authority_json)                  VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,$7,$4,$8,$9)                  ON CONFLICT(id) DO NOTHING",
+            )
+            .bind(key)
+            .bind(actor)
+            .bind(&receipt.assignment_id)
+            .bind(&receipt.operation)
+            .bind(&record_type)
+            .bind(&receipt.record_id)
+            .bind(record_version)
+            .bind(now)
+            .bind(&authority_json)
+            .execute(&mut *self.connection)
+            .await?;
+            sqlx::query(
+                "INSERT INTO outbox_events                 (id,command_id,event_type,aggregate_type,aggregate_id,aggregate_version,                 payload_json,created_at)                  VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,$7)                  ON CONFLICT(id) DO NOTHING",
+            )
+            .bind(key)
+            .bind(&receipt.operation)
+            .bind(&record_type)
+            .bind(&receipt.record_id)
+            .bind(record_version)
+            .bind(&result_json)
+            .bind(now)
+            .execute(&mut *self.connection)
+            .await?;
+            Ok(())
         })
     }
 

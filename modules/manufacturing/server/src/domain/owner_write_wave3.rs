@@ -10,6 +10,10 @@ use erpx_platform_runtime_server::public::http_support::serde_json::Value;
 
 pub const OWNER_WRITE_OPERATION: &str = "manufacturing.owner-write.v1";
 
+/// Ledger-only kind: the command's business writes already executed as their
+/// own native kinds; this writes the caller's workflow-compatible receipt.
+pub const CALLER_RECEIPT_KIND: &str = "manufacturing.command-receipt";
+
 /// (SQL discriminator, exact arity, ledger record type).
 pub fn kind_spec(kind: &str) -> Option<(&'static str, usize, &'static str)> {
     Some(match kind {
@@ -59,6 +63,55 @@ pub fn parse_owner_write(raw: &Value) -> Result<OwnerWrite, BusinessError> {
         record_type,
         record_id,
     })
+}
+
+/// Caller receipt envelope carried by [`CALLER_RECEIPT_KIND`]. The HTTP key is
+/// the command id; these values preserve the exact replay identity.
+#[derive(Clone, Debug)]
+pub struct CallerReceipt {
+    pub operation: String,
+    pub record_id: String,
+    pub request_hash: String,
+    pub result: Value,
+    pub authority: Value,
+    pub assignment_id: String,
+}
+
+pub fn parse_caller_receipt(raw: &Value) -> Result<CallerReceipt, BusinessError> {
+    let values = match raw.get("values") {
+        Some(Value::Array(items)) if items.len() == 6 => items,
+        _ => return Err(invalid()),
+    };
+    let text = |index: usize, max: usize| -> Result<String, BusinessError> {
+        values
+            .get(index)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty() && value.len() <= max)
+            .map(str::to_owned)
+            .ok_or_else(invalid)
+    };
+    let operation = text(0, 180)?;
+    if !operation
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+    {
+        return Err(invalid());
+    }
+    let record_id = text(1, 200)?;
+    if record_id.contains('\0') || record_id.bytes().any(|byte| byte.is_ascii_control()) {
+        return Err(invalid());
+    }
+    let request_hash = text(2, 64)?;
+    if request_hash.len() != 64 || !request_hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(invalid());
+    }
+    let result: Value = serde_json::from_str(&text(3, 64 * 1024)?).map_err(|_| invalid())?;
+    let authority: Value = serde_json::from_str(&text(4, 16 * 1024)?).map_err(|_| invalid())?;
+    if !authority.is_object() {
+        return Err(invalid());
+    }
+    let assignment_id = text(5, 200)?;
+    Ok(CallerReceipt { operation, record_id, request_hash, result, authority, assignment_id })
 }
 
 pub fn company(raw: &Value) -> Result<String, BusinessError> {

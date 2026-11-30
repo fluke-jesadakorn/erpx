@@ -5,7 +5,8 @@
 //! committed in the same unit as the owner write (CQRS command side). No other
 //! owner's rows and no TypeScript writer are involved.
 use crate::domain::owner_write_wave3::{
-    OWNER_WRITE_OPERATION, OwnerWrite, invalid, parse_owner_write,
+    CALLER_RECEIPT_KIND, CallerReceipt, OWNER_WRITE_OPERATION, OwnerWrite, invalid,
+    parse_caller_receipt, parse_owner_write,
 };
 use erpx_platform_runtime_server::public::http_support::serde_json::{self, Value};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, TimestampMillis};
@@ -44,6 +45,13 @@ pub trait OwnerWriteRepository: Send {
         key: &'a str,
     ) -> OwnerWriteFuture<'a, Option<StoredReceipt>, Self::Error>;
     fn ledger<'a>(&'a mut self, entry: &'a LedgerEntry<'a>) -> OwnerWriteFuture<'a, (), Self::Error>;
+    fn caller_ledger<'a>(
+        &'a mut self,
+        key: &'a str,
+        actor: &'a str,
+        receipt: &'a CallerReceipt,
+        now: i64,
+    ) -> OwnerWriteFuture<'a, (), Self::Error>;
     fn apply<'a>(&'a mut self, write: &'a OwnerWrite) -> OwnerWriteFuture<'a, (), Self::Error>;
 }
 
@@ -67,6 +75,14 @@ pub async fn execute_owner_write<R: OwnerWriteRepository>(
     now: TimestampMillis,
 ) -> Result<Value, R::Error> {
     let key = command_key(key).map_err(R::Error::from)?;
+    if raw.get("kind").and_then(Value::as_str) == Some(CALLER_RECEIPT_KIND) {
+        let receipt = parse_caller_receipt(raw).map_err(R::Error::from)?;
+        repository.lock_command(key.as_str()).await?;
+        repository
+            .caller_ledger(key.as_str(), actor_id, &receipt, now.get())
+            .await?;
+        return Ok(serde_json::json!({"id": receipt.record_id, "kind": CALLER_RECEIPT_KIND}));
+    }
     let write = parse_owner_write(raw).map_err(R::Error::from)?;
     repository.lock_command(key.as_str()).await?;
     let request_hash = repository
