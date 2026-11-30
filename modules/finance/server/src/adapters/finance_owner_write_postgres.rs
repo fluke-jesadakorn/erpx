@@ -30,6 +30,8 @@ use erpx_collaboration_server::public::notification_statement::{
     finance_collection_prepare_statement, finance_collection_revise_statement,
     finance_collection_supersede_statement, finance_company_tool_set_statement,
     finance_group_entity_statement, finance_intercompany_claim_statement,
+    finance_plan_edition_create_statement, finance_plan_edition_review_statement,
+    finance_report_snapshot_statement,
     finance_intercompany_claims_clear_statement, finance_intercompany_event_statement,
     finance_intercompany_pair_create_statement, finance_intercompany_pair_decide_statement,
     finance_intercompany_status_statement, finance_intercompany_transaction_statement,
@@ -331,6 +333,18 @@ async fn collaboration_statements(
                 .await,
             );
         }
+        "collab_plan_edition_create" => built.push(
+            finance_plan_edition_create_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_plan_edition_review" => built.push(
+            finance_plan_edition_review_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
+        "collab_plan_snapshot" => built.push(
+            finance_report_snapshot_statement(connection, company, &statement(values, None, None)?)
+                .await,
+        ),
         "collab_accrual_schedule" => {
             if count != 22 {
                 return Err(unavailable());
