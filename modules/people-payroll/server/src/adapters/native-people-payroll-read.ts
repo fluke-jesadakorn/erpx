@@ -38,6 +38,9 @@ export const PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENT_BY_ID = 'people_payroll_rd_rost
 export const PEOPLE_PAYROLL_RD_ROSTER_ASSIGNMENT_BY_SHIFT = 'people_payroll_rd_roster_assignment_by_shift';
 export const PEOPLE_PAYROLL_RD_COMMAND_RECEIPT_PRIOR = 'people_payroll_rd_command_receipt_prior';
 export const PEOPLE_PAYROLL_RD_ACTIVE_PAYEE = 'people_payroll_rd_active_payee';
+export const PEOPLE_PAYROLL_RD_COUNTRY_PACKS = 'people_payroll_rd_country_packs';
+export const PEOPLE_PAYROLL_RD_THAI_STATUTORY_EMPLOYEES = 'people_payroll_rd_thai_statutory_employees';
+export const PEOPLE_PAYROLL_RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS = 'people_payroll_rd_payroll_posting_account_mappings';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

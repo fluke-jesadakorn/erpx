@@ -253,6 +253,34 @@ const READ_ACTIVE_PAYEE: NativeReadStatement = NativeReadStatement {
     bind_count: 2,
 };
 
+/// Native successors of the three static TypeScript payroll-settings reads:
+/// the country-pack list, the Thai statutory employee list and the posting
+/// account-mapping list. Same literals and binds; the callers execute them on
+/// their open unit with no TypeScript SQL left for these kinds.
+pub const RD_COUNTRY_PACKS: &str = "people_payroll_rd_country_packs";
+const SQL_COUNTRY_PACKS: &str = "SELECT id,country_code,version,status,effective_from,effective_to,adapter_id,source_digest,record_version,export_formats_json,validated_by,updated_at FROM hr_country_packs ORDER BY country_code,version DESC";
+const READ_COUNTRY_PACKS: NativeReadStatement = NativeReadStatement {
+    kind: RD_COUNTRY_PACKS,
+    sql: SQL_COUNTRY_PACKS,
+    bind_count: 0,
+};
+
+pub const RD_THAI_STATUTORY_EMPLOYEES: &str = "people_payroll_rd_thai_statutory_employees";
+const SQL_THAI_STATUTORY_EMPLOYEES: &str = "SELECT e.id,e.version,e.status,e.worker_type,e.employment_type,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.currency='THB' AND e.worker_type='employee' ORDER BY p.legal_name,e.id";
+const READ_THAI_STATUTORY_EMPLOYEES: NativeReadStatement = NativeReadStatement {
+    kind: RD_THAI_STATUTORY_EMPLOYEES,
+    sql: SQL_THAI_STATUTORY_EMPLOYEES,
+    bind_count: 1,
+};
+
+pub const RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS: &str = "people_payroll_rd_payroll_posting_account_mappings";
+const SQL_PAYROLL_POSTING_ACCOUNT_MAPPINGS: &str = "SELECT id,pay_group_id,chart_id,accounts_json,status,version,created_by,approved_by FROM hr_payroll_account_mappings WHERE company_id=? AND status IN ('draft','approved') ORDER BY pay_group_id,created_at DESC";
+const READ_PAYROLL_POSTING_ACCOUNT_MAPPINGS: NativeReadStatement = NativeReadStatement {
+    kind: RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
+    sql: SQL_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
+    bind_count: 1,
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_RECORD_SUPPLEMENT_ROWS,
     READ_ORG_ROSTER_EXIT_ENGAGEMENT_IDS,
@@ -275,6 +303,9 @@ const READS: &[NativeReadStatement] = &[
     READ_ROSTER_ASSIGNMENT_BY_SHIFT,
     READ_COMMAND_RECEIPT_PRIOR,
     READ_ACTIVE_PAYEE,
+    READ_COUNTRY_PACKS,
+    READ_THAI_STATUTORY_EMPLOYEES,
+    READ_PAYROLL_POSTING_ACCOUNT_MAPPINGS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -499,8 +530,32 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 21);
+        assert_eq!(READS.len(), 24);
         assert!(!is_read("people_payroll_stmt_1"));
+    }
+
+    #[test]
+    fn r65_payroll_settings_read_registry_matches_retired_literals_and_binds() {
+        let cases = [
+            (RD_COUNTRY_PACKS, "SELECT id,country_code,version,status,effective_from,effective_to,adapter_id,source_digest,record_version,export_formats_json,validated_by,updated_at FROM hr_country_packs ORDER BY country_code,version DESC", 0usize),
+            (RD_THAI_STATUTORY_EMPLOYEES, "SELECT e.id,e.version,e.status,e.worker_type,e.employment_type,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.currency='THB' AND e.worker_type='employee' ORDER BY p.legal_name,e.id", 1usize),
+            (RD_PAYROLL_POSTING_ACCOUNT_MAPPINGS, "SELECT id,pay_group_id,chart_id,accounts_json,status,version,created_by,approved_by FROM hr_payroll_account_mappings WHERE company_id=? AND status IN ('draft','approved') ORDER BY pay_group_id,created_at DESC", 1usize),
+        ];
+        for (kind, literal, binds) in cases {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql, literal);
+            assert_eq!(read.bind_count, binds);
+            assert_eq!(read.sql.matches('?').count(), binds);
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"));
+            assert!(!upper.contains("INSERT"));
+            assert!(!upper.contains("DELETE"));
+            assert!(!upper.contains("FOR UPDATE"));
+            assert!(!upper.contains("FOR SHARE"));
+            assert!(is_read(kind));
+        }
+        assert_eq!(READS.len(), 24);
     }
 
     #[test]

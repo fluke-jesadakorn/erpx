@@ -7,7 +7,8 @@ import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
@@ -36,7 +37,7 @@ function application(provided?: SqlDatabase) {
         posting(...args) { return postingSource(database).posting(...args); },
         guard12(commandId: string, value: "payslip-source", runId: string, companyId: string, expectedVersion: number) { return assertion(database, commandId, value, ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted'), [runId, companyId, expectedVersion]); },
         guard13(commandId: string, value: "payslips-not-issued", runId: string) { return assertion(database, commandId, value, ppRd26RunIdGuard('hr_issued_payslips'), [runId]); } };
-    return createPayrollPayslipApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) } });
+    return createPayrollPayslipApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpLedgerCommit(database, ...args) } });
 }
 async function invoke<Result>(run: () => Promise<Result>) {
     try {

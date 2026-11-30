@@ -9,7 +9,8 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources, runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import { assertStatutoryRunReady } from "@erpx/people-payroll-server/adapters/payroll-statutory";
 import type { SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
@@ -39,7 +40,7 @@ function application(provided?: SqlDatabase) {
             return nativePeopleBatchC(database).remittance({companyId,values:[remittanceId, companyId, runId, kind, amountMinor, accountId, bankAccountId, bankTransactionId, id, bankReference, userId, now]});
         },
         matchBank(...args) { return payrollRemittanceSources(database).matchBank(...args); } };
-    const ports = { repository, clock: { now: Date.now }, production: async () => (await runtimeEnv()).ERPX_ENVIRONMENT === 'production', authorize: requirePermission, prepare: async (holding: string) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: <Result = Record<string, unknown>>(...args: Parameters<import("@erpx/people-payroll-server/application/payroll-statutory").PayrollStatutoryCommands<SqlStatement>['replay']>) => replayCommand<Result>(database, ...args), commit: <Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: SqlStatement[]) => executeCommand(database, actor, key, operation, input, id, version, result, effects) }, statutoryReady: (id: string) => assertStatutoryRunReady(database, id), journal: (...args: Parameters<import("@erpx/people-payroll-server/application/payroll-remittance").PayrollRemittancePorts<SqlStatement>['journal']>) => prepareJournal(database, ...args) };
+    const ports = { repository, clock: { now: Date.now }, production: async () => (await runtimeEnv()).ERPX_ENVIRONMENT === 'production', authorize: requirePermission, prepare: async (holding: string) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: <Result = Record<string, unknown>>(...args: Parameters<import("@erpx/people-payroll-server/application/payroll-statutory").PayrollStatutoryCommands<SqlStatement>['replay']>) => replayCommand<Result>(database, ...args), commit: <Result>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: SqlStatement[]) => nativePpLedgerCommit(database, actor, key, operation, input, id, version, result, effects) }, statutoryReady: (id: string) => assertStatutoryRunReady(database, id), journal: (...args: Parameters<import("@erpx/people-payroll-server/application/payroll-remittance").PayrollRemittancePorts<SqlStatement>['journal']>) => prepareJournal(database, ...args) };
     return createPayrollRemittanceApplication(ports);
 }
 async function invoke<Result>(run: () => Promise<Result>) { try {

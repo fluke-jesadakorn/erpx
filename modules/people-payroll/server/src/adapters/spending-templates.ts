@@ -2,7 +2,7 @@ import {spendingTemplateOwner} from "@erpx/organization-server/public/spending-t
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { executeCommand } from "@erpx/workflow-server/public/commands";
+import { nativePpLedgerCommit } from './native-people-payroll-commit';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { activeSpendingPosition } from '@erpx/organization-server/public/spending-position';
@@ -12,7 +12,7 @@ import type { SpendingTemplateInput } from '@erpx/people-payroll-server/domain/s
 function application(db: SqlDatabase) {
     return createSpendingTemplateApplication({ clock: { now: Date.now }, authorize: requirePermission, read: company => spendingTemplateOwner(db).read(company), activePosition: (company, id) => activeSpendingPosition(db, company, id), commit: async <Result>(m: SpendingTemplateMutation, result: Result) => {
             const { actor, input, key, version, now } = m;
-            return executeCommand(db, actor, key, "spending.template.save", input, actor.companyId, version, result, await Promise.all([
+            return nativePpLedgerCommit(db, actor, key, "spending.template.save", input, actor.companyId, version, result, await Promise.all([
                 spendingTemplateOwner(db).guard(key,actor.companyId,input.expectedVersion),
                 spendingTemplateOwner(db).publish(actor.companyId,version,JSON.stringify(input.exceptions),input.reason,actor.userId,now),
             ]));

@@ -48,8 +48,8 @@ type Permits = (companyId: string, purpose: CapabilityPurpose) => Promise<boolea
  * Native submit-review commit. The single allow-listed write executes through
  * the mounted ledger-preserving people-payroll route; its envelope carries the
  * workflow fingerprint, operation, record, result and authority so replay
- * returns the exact application result. Every caller-unit guard asserted by
- * `executeCommand` stays on the caller unit; no TS writer or fallback remains.
+ * returns the exact application result. Every caller-unit guard stays on the
+ * caller unit; no TS writer or fallback remains.
  */
 async function nativeCommit<Result>(database: SqlDatabase,actor: WorkContext,key: string,operation: string,input: unknown,id: string,_version: number,result: Result,effects: SqlStatement[]): Promise<Result> {
     if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(key)) throw new BusinessRuleError(422,'COMMAND_KEY_REQUIRED','Use a valid Idempotency-Key for this action.');

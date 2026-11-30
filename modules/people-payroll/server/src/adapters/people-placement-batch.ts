@@ -6,7 +6,8 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { previewLifecycle, saveLifecycle } from "@erpx/people-payroll-server/adapters/people-lifecycle";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import { nativePpLedgerCommit } from './native-people-payroll-commit';
 import { isTransactionalSqlDatabase, type SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { peoplePlacementBatchFacts } from '@erpx/organization-server/public/people-placement-batch-facts';
@@ -22,7 +23,7 @@ function context(database: SqlDatabase): PeoplePlacementBatchPorts<SqlStatement>
                     status: string;
                     position_id: string | null;
                 }>();
-            }, activePositions(...args) { return peoplePlacementBatchFacts(database).activePositions(...args); } }, authorize: requirePermission, hash: value => createHash('sha256').update(value).digest('hex'), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, preview: (...args) => fromNative(() => previewLifecycle(database, ...args)), save: (...args) => fromNative(() => saveLifecycle(database, ...args)), transaction: run => {
+            }, activePositions(...args) { return peoplePlacementBatchFacts(database).activePositions(...args); } }, authorize: requirePermission, hash: value => createHash('sha256').update(value).digest('hex'), commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpLedgerCommit(database, ...args) }, preview: (...args) => fromNative(() => previewLifecycle(database, ...args)), save: (...args) => fromNative(() => saveLifecycle(database, ...args)), transaction: run => {
             if (!isTransactionalSqlDatabase(database))
                 throw new Error('PAYROLL_TRANSACTION_REQUIRED');
             return database.transaction(tx => run(context(tx)));

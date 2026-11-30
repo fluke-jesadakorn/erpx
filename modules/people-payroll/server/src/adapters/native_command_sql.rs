@@ -1422,6 +1422,15 @@ const STATEMENTS: &[NativeStatement] = &[
         sql: r#"UPDATE hr_engagements e SET position_id=p.id,level_id=p.level_id,manager_person_id=NULL,branch_id=NULL,department_id=NULL,job_title=p.title,version=e.version+1,updated_at=$1 FROM (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) p WHERE p.id=$2 AND p.company_id=e.company_id AND e.company_id=$3 AND e.person_id=$4 AND e.status='active'"#,
         bind_count: 4,
     }, // owner-dynamic-writes
+    // Ledger-only kind. Business effects already ran on the caller's owned unit;
+    // this harmless no-op statement reaches the same composition route so the
+    // caller envelope writes command_receipts/audit_events/outbox_events under
+    // the caller Idempotency-Key. It never touches a business row.
+    NativeStatement {
+        kind: "pp_command_receipt",
+        sql: r#"SELECT 1 WHERE $1||$2||$3||$4||$5||$6||$7||$8<>''"#,
+        bind_count: 8,
+    }, // ledger-only-caller-receipt
 ];
 
 /// The complete allow-listed set of native write kinds. Only these may cross
@@ -1441,7 +1450,7 @@ mod tests {
 
     #[test]
     fn every_statement_is_well_formed() {
-        assert_eq!(statement_count(), 278);
+        assert_eq!(statement_count(), 279);
         for item in STATEMENTS {
             assert!(!item.kind.is_empty() && !item.sql.is_empty());
             assert_eq!(
@@ -1458,5 +1467,15 @@ mod tests {
     fn unknown_kinds_are_not_admitted() {
         assert!(statement("not_a_native_statement").is_none());
         assert!(statement("").is_none());
+    }
+
+    #[test]
+    fn ledger_only_receipt_kind_is_admitted_without_business_sql() {
+        let receipt = statement("pp_command_receipt").unwrap();
+        assert_eq!(receipt.bind_count, 8);
+        assert!(receipt.sql.starts_with("SELECT 1"));
+        assert!(!receipt.sql.to_ascii_uppercase().contains("INSERT"));
+        assert!(!receipt.sql.to_ascii_uppercase().contains("UPDATE"));
+        assert!(!receipt.sql.to_ascii_uppercase().contains("DELETE"));
     }
 }

@@ -1,4 +1,5 @@
 import { ppRd59ThaiProfilesByCompanySql } from './pp-read-tail-r59-sources';
+import { thaiStatutoryEmployees } from './pp-read-tail-r65-native';
 import { ppRd25ByIdCompany } from './pp-read-tail-r25-sources';
 import { readRetainedPack, readStatutoryCountryPack, readStatutoryItems, readStatutoryPayGroup, readStatutoryRun } from './native-lane-8/client';
 import { ppRd30Exists4Guard } from './pp-read-tail-r30-sources';
@@ -15,7 +16,8 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { type PayrollStatutoryRun, type PackRow, thaiPayrollProfileSchema, thaiPayrollProfileDecisionSchema, type Profile, type PriorItem, type ThaiPayrollEvidence, type Calculated } from '@erpx/people-payroll-server/domain/payroll-statutory';
@@ -41,7 +43,7 @@ function application(provided?: SqlDatabase) {
         decideProfile(status: "approved" | "superseded", status2: "approved" | "superseded", userId: string, now: number, id: string, companyId: string) { return payrollStatutory(database).decideProfile({ status, status2, userId, now, id, companyId }); },
         ...payrollStatutoryDecisionEffects(()=>database),
         profiles(companyId: string, value: string | null, value2: string | null) { return database.prepare(ppRd59ThaiProfilesByCompanySql(" AND (?::text IS NULL OR engagement_id=?) ORDER BY created_at DESC,id")).bind(companyId, value, value2).all(); },
-        employees(companyId: string) { return database.prepare("SELECT e.id,e.version,e.status,e.worker_type,e.employment_type,p.legal_name FROM hr_engagements e JOIN hr_people p ON p.id=e.person_id WHERE e.company_id=? AND e.currency='THB' AND e.worker_type='employee' ORDER BY p.legal_name,e.id").bind(companyId).all(); },
+        employees(companyId: string) { return thaiStatutoryEmployees(database, companyId); },
         employeeProfiles(company_id: string, engagementId: string, year: number, pay_date: string | undefined, pay_date2: string | undefined) { return database.prepare(ppRd59ThaiProfilesByCompanySql(" AND engagement_id=? AND tax_year=? AND status='approved' AND effective_from<=? AND effective_to>=?")).bind(company_id, engagementId, year, pay_date, pay_date2).all<Profile>(); },
         priorItems(company_id: string, engagementId: string, opening_through_date: string, pay_date: string | undefined, id: string, value: string) {
             return database.prepare(`SELECT i.id,i.run_id,r.version run_version,r.input_digest,i.result_json,r.pay_date FROM hr_payroll_items i JOIN hr_payroll_runs r ON r.id=i.run_id WHERE r.company_id=? AND i.engagement_id=? AND r.status='posted' AND r.currency='THB' AND r.pay_date>? AND r.pay_date<=? AND r.id<>? AND r.pay_date>=? ORDER BY r.pay_date,i.id`)
@@ -55,7 +57,7 @@ function application(provided?: SqlDatabase) {
         run(runId: string) { return readStatutoryRun(database, runId); },
         items(runId: string) { return readStatutoryItems(database, runId); },
         retainedPack(country_pack_id: string) { return readRetainedPack(database, country_pack_id).then(asPackRow); } };
-    return createPayrollStatutoryApplication({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) } });
+    return createPayrollStatutoryApplication({ repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpLedgerCommit(database, ...args) } });
 }
 function sync<Result>(run: () => Result) { try {
     return run();

@@ -1,7 +1,8 @@
 import {requireExpensePortUnit} from "@erpx/people-payroll-server/adapters/expense-purchases";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { executeCommand, replayCommand } from "@erpx/workflow-server/public/commands";
+import { replayCommand } from "@erpx/workflow-server/public/commands";
+import { nativePpLedgerCommit } from './native-people-payroll-commit';
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import type { ExpenseCommandActor, ExpenseCommandPort, ExpenseMutation } from "@erpx/people-payroll-server/application/expense-commands";
 
@@ -24,9 +25,9 @@ export function expenseCommandPort<Actor extends ExpenseCommandActor = WorkConte
     error: violation => new ApiError(violation.status, violation.code, violation.message),
     async commit(actor, key, operation, input, id, version, mutation, scope) {
       await requireExpensePortUnit(database, actor,key,operation);
-      // executeCommand preserves guards, receipt, audit and outbox in the same
-      // committing batch. PostgreSQL checks that every statement owns this DB.
-      return executeCommand(database, actor, key, operation, input, id, version, mutation.result, expenseStatements(mutation), scope ?? actor);
+      // The native ledger commit preserves guards and effect order on this
+      // owned unit, then writes the caller receipt through the axum route.
+      return nativePpLedgerCommit(database, actor, key, operation, input, id, version, mutation.result, expenseStatements(mutation), scope ?? actor);
     },
   };
 }

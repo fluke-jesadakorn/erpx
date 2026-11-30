@@ -9,7 +9,8 @@ import "server-only";
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import {snapshotMoney} from '@erpx/finance-server/public/company-money';
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -63,7 +64,7 @@ function application(provided?:SqlDatabase) {
         stageChangeCandidatePrivacyEffect2(...args) { return peopleHireHandoffFacts(database).stageChangeCandidatePrivacyEffect2(...args); },
         stageChangeCandidatePrivacyEffect3(...args) { return peopleHireHandoffFacts(database).stageChangeCandidatePrivacyEffect3(...args); },
         stageChangeCandidatePrivacyEffect4(...args) { return peopleHireHandoffFacts(database).stageChangeCandidatePrivacyEffect4(...args); } };
-    return createPeopleHandoffApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided??(await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => executeCommand(database, ...args) }, money: (actor, input) => snapshotMoney(database, actor, input) });
+    return createPeopleHandoffApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided??(await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpLedgerCommit(database, ...args) }, money: (actor, input) => snapshotMoney(database, actor, input) });
 }
 async function invoke<Result>(run: () => Promise<Result>) { try {
     return await run();

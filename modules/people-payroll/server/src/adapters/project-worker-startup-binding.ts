@@ -3,7 +3,8 @@ import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase,SqlStatement} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {executeCommand,replayCommand} from '@erpx/workflow-server/public/commands';
+import {replayCommand} from '@erpx/workflow-server/public/commands';
+import {nativePpLedgerCommit} from './native-people-payroll-commit';
 import type {RosterCommands} from '@erpx/people-payroll-server/application/people-roster';
 import {workerStartupSourcePolicy,type WorkerStartupConsumer,type ProjectWorkerStartupProof,type ProjectWorkerPlacementProof} from '@erpx/people-payroll-server/adapters/project-worker-startup-source-sql';
 const units=new WeakMap<SqlDatabase,{identity:string;consumer:WorkerStartupConsumer}>();
@@ -26,5 +27,5 @@ export function requireProjectWorkerNativeCommand(database:SqlDatabase,actor:Wor
  * envelope and immutable private result marker. Ordinary behavior is exact. */
 export function projectWorkerNativeCommands(database:SqlDatabase):RosterCommands<SqlStatement>{return {
  replay:(actor,key,operation,id,input)=>{const binding=commands.get(database);if(binding)requireProjectWorkerNativeCommand(database,actor,key,operation);return replayCommand(database,actor,key,operation,id,binding?.input??input);},
- commit:(actor,key,operation,input,id,version,result,effects,scope)=>{const binding=commands.get(database);if(binding)requireProjectWorkerNativeCommand(database,actor,key,operation);return executeCommand(database,actor,key,operation,binding?.input??input,id,version,binding?Object.assign({},result,{[binding.marker]:binding.proof}):result,effects,scope);},
+ commit:(actor,key,operation,input,id,version,result,effects,scope)=>{const binding=commands.get(database);if(binding)requireProjectWorkerNativeCommand(database,actor,key,operation);return nativePpLedgerCommit(database,actor,key,operation,binding?.input??input,id,version,binding?Object.assign({},result,{[binding.marker]:binding.proof}):result,effects,scope);},
 };}
