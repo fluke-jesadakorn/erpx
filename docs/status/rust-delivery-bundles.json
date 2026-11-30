@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17016,
+    "revision": 17019,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -16133,11 +16133,11 @@
         "resources": [
           "owner:manage_erpx"
         ],
-        "status": "blocked",
+        "status": "ready_for_integration",
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "bd8549305a91b2ccfeac1acd3fe4f98952f8e65f",
+        "implementedCommit": "91da90ebacf5796c015e226a7b4cbc7e45ccfc3a",
+        "lastPushedSha": "91da90ebacf5796c015e226a7b4cbc7e45ccfc3a",
         "checks": [
           {
             "command": "cargo check -p erpx-server-manage-erpx",
@@ -16177,18 +16177,42 @@
             "command": "cargo check -p erpx-service --features private-development-api,existing-business,contracts --locked",
             "result": "passed",
             "sourceSha": "b0a7e1eac12a5e26381ac0bd05ec2d90ea5f4054"
+          },
+          {
+            "sourceSha": "91da90ebacf5796c015e226a7b4cbc7e45ccfc3a",
+            "command": "cargo test -p erpx-manage-erpx-server --lib owner_write",
+            "result": "passed",
+            "detail": "7/7"
+          },
+          {
+            "sourceSha": "91da90ebacf5796c015e226a7b4cbc7e45ccfc3a",
+            "command": "bun run test:unit manage_erpx/management-services",
+            "result": "passed",
+            "detail": "28/28"
+          },
+          {
+            "sourceSha": "91da90ebacf5796c015e226a7b4cbc7e45ccfc3a",
+            "command": "cargo check -p erpx-platform-composition --features existing-business",
+            "result": "passed"
+          },
+          {
+            "sourceSha": "91da90ebacf5796c015e226a7b4cbc7e45ccfc3a",
+            "command": "retirement:ts-writes manage-erpx.workflow-envelope",
+            "result": "passed",
+            "before": 2,
+            "after": 0
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Zero-writer close-out recorded; claim released",
+        "blocker": "released with work preserved",
+        "nextAction": "Manage ERPX beta branch/member writers use the native command ledger; manage-erpx 0. Next: manufacturing needs the same caller-envelope receipt, not a derived-key owner receipt.",
         "handoff": {
-          "runId": "run-20261123-f",
-          "agentId": "wC02",
-          "at": "2026-11-23T17:16:48.923Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Zero-writer close-out recorded; claim released"
+          "runId": "run-20261129-leadfinal8",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T03:09:09.973Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "Manage ERPX beta branch/member writers use the native command ledger; manage-erpx 0. Next: manufacturing needs the same caller-envelope receipt, not a derived-key owner receipt."
         },
         "procedureRef": "executionPlan.sliceProcedure",
         "registeredPackage": "erpx-server-manage-erpx",
@@ -232860,16 +232884,16 @@
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
-        "ready_for_integration": 179,
+        "ready_for_integration": 180,
         "integrating": 0,
         "migrated": 383,
-        "blocked": 1927,
+        "blocked": 1926,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 239,
-    "updatedAt": "2026-11-30T02:59:19.452Z",
+    "updatedAt": "2026-11-30T03:09:09.977Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
