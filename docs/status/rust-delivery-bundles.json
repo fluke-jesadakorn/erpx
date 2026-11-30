@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 17767,
+    "revision": 18048,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261130-g5d",
       "agentId": "opencode-lead",
       "startedAt": "2026-11-30T08:06:03.480Z",
-      "heartbeatAt": "2026-11-30T08:19:54.880Z",
-      "expiresAt": "2026-11-30T08:49:54.880Z",
+      "heartbeatAt": "2026-11-30T08:25:20.982Z",
+      "expiresAt": "2026-11-30T08:55:20.982Z",
       "generation": 243,
       "tokenHash": "dd74f8466b55e1cf847bf752beb528d9bf02a6afcfd279e70620244037c1c72b"
     },
@@ -119984,7 +119984,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 2)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -119997,9 +119997,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -120019,18 +120019,38 @@
             "command": "vitest native-pms-read-plan (4) + tsc owner/tests-config",
             "result": "passed",
             "sourceSha": "ed10bbc2c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r2*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 537,
+            "after": 0,
+            "note": "The r2 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wAHpms",
-          "at": "2026-11-23T21:47:26.389Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:21.893Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -122274,7 +122294,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 3)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -122287,9 +122307,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -122309,18 +122329,38 @@
             "command": "vitest native-pms-read-plan (7) + tsc pms",
             "result": "passed",
             "sourceSha": "4844158a0"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r3*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 535,
+            "after": 0,
+            "note": "The r3 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBApms",
-          "at": "2026-11-23T22:08:07.545Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:23.248Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -123106,7 +123146,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 4)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -123119,9 +123159,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -123141,18 +123181,38 @@
             "command": "vitest pms native read plan (10) + pms suites (123) + scoped tsc",
             "result": "passed",
             "sourceSha": "9510e549e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r4*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 532,
+            "after": 0,
+            "note": "The r4 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wBM1pms",
-          "at": "2026-11-23T22:34:21.561Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:24.606Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -124218,7 +124278,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 5)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -124231,9 +124291,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -124253,18 +124313,38 @@
             "command": "vitest native-pms-read-plan (13) + tsc tests-config",
             "result": "passed",
             "sourceSha": "eade826a8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r5*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 529,
+            "after": 0,
+            "note": "The r5 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-g",
-          "agentId": "wC03pms",
-          "at": "2026-11-23T22:55:09.935Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:25.965Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125310,7 +125390,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 6)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125323,9 +125403,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -125345,18 +125425,38 @@
             "command": "vitest native-pms-read-plan (16) + tsc pms",
             "result": "passed",
             "sourceSha": "f88639b71"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r6*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 527,
+            "after": 0,
+            "note": "The r6 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCM1pms",
-          "at": "2026-11-23T23:10:10.928Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:27.318Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -125922,7 +126022,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 7)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -125935,9 +126035,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -125957,18 +126057,38 @@
             "command": "vitest native-pms-read-plan (19) + tsc pms",
             "result": "passed",
             "sourceSha": "543e76da4"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r7*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 526,
+            "after": 0,
+            "note": "The r7 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-h",
-          "agentId": "wCX1pms",
-          "at": "2026-11-23T23:22:10.216Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:28.665Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -126634,7 +126754,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r8)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -126647,9 +126767,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -126669,18 +126789,38 @@
             "command": "vitest native-pms-read-plan (22) + scoped tsc",
             "result": "passed",
             "sourceSha": "c699c0e4c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r8*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 526,
+            "after": 0,
+            "note": "The r8 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wD09pms",
-          "at": "2026-11-23T23:32:58.440Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:30.009Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127214,7 +127354,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 9)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127227,9 +127367,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -127249,18 +127389,38 @@
             "command": "vitest native-pms-read-plan (25) + scoped tsc",
             "result": "passed",
             "sourceSha": "5b39676cf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r9*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 525,
+            "after": 0,
+            "note": "The r9 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDI1pms",
-          "at": "2026-11-23T23:48:14.394Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:31.369Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -127794,7 +127954,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 10)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -127807,9 +127967,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -127829,18 +127989,38 @@
             "command": "vitest native-pms-read-plan (28) + tsc root/tests-config",
             "result": "passed",
             "sourceSha": "ff1d23fb8"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r10*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 523,
+            "after": 0,
+            "note": "The r10 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDR1pms",
-          "at": "2026-11-23T23:56:42.032Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:32.716Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128206,7 +128386,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 11)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128219,9 +128399,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -128241,18 +128421,38 @@
             "command": "vitest native-pms-read-plan (31) + tsc root",
             "result": "passed",
             "sourceSha": "5a2013ecf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r11*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 522,
+            "after": 0,
+            "note": "The r11 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wDY1pms",
-          "at": "2026-11-24T00:06:13.337Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:34.096Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -128542,7 +128742,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 12)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -128555,9 +128755,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -128577,18 +128777,38 @@
             "command": "vitest native-pms-read-plan (34) + tsc pms",
             "result": "passed",
             "sourceSha": "402e98d86"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r12*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 519,
+            "after": 0,
+            "note": "The r12 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wE41pms",
-          "at": "2026-11-24T00:25:20.090Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:35.436Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -129870,7 +130090,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r13)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -129883,9 +130103,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -129905,18 +130125,38 @@
             "command": "vitest native-pms-read-plan (37)",
             "result": "passed",
             "sourceSha": "67ed37343"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r13*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 517,
+            "after": 0,
+            "note": "The r13 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wF22pms",
-          "at": "2026-11-24T00:48:33.597Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:36.811Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -132338,7 +132578,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 14)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -132351,9 +132591,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -132373,18 +132613,38 @@
             "command": "vitest pms read plan (40) + tsc pms/tests-config",
             "result": "passed",
             "sourceSha": "5a875ebb2"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r14*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 515,
+            "after": 0,
+            "note": "The r14 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wG32pms",
-          "at": "2026-11-24T01:35:36.616Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:38.165Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -137132,7 +137392,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 15)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -137145,9 +137405,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -137167,18 +137427,38 @@
             "command": "tsc pms scope",
             "result": "passed",
             "sourceSha": "796b03bed"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r15*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 513,
+            "after": 0,
+            "note": "The r15 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGAJpms",
-          "at": "2026-11-24T01:53:15.990Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:39.516Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -139585,7 +139865,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 16)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -139598,9 +139878,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -139615,18 +139895,38 @@
             "command": "rustc native_read_sql (16) + vitest pms (46) + tsc pms/tests-config",
             "result": "passed",
             "sourceSha": "206772358"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r16*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 509,
+            "after": 0,
+            "note": "The r16 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-i",
-          "agentId": "wGBWpms",
-          "at": "2026-11-24T02:24:58.158Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:40.856Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -143623,7 +143923,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r17)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -143636,9 +143936,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -143653,18 +143953,38 @@
             "command": "vitest pms r17 (4) + scoped tsc",
             "result": "passed",
             "sourceSha": "d8da6c09c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r17*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 501,
+            "after": 0,
+            "note": "The r17 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCHpms2",
-          "at": "2026-11-24T04:26:40.598Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:42.218Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149614,7 +149934,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r18)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149627,9 +149947,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -149644,18 +149964,38 @@
             "command": "vitest pms r17/r18 (8) + tsc pms",
             "result": "passed",
             "sourceSha": "47819435e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r18*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 490,
+            "after": 0,
+            "note": "The r18 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCIpms",
-          "at": "2026-11-24T04:33:29.569Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:43.593Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -149869,7 +150209,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r19)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -149882,9 +150222,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -149899,18 +150239,38 @@
             "command": "vitest pms r17/r18/r19 (12) + tsc pms",
             "result": "passed",
             "sourceSha": "e23146641"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r19*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 487,
+            "after": 0,
+            "note": "The r19 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCJpms",
-          "at": "2026-11-24T04:57:22.881Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:44.947Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -150470,7 +150830,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r20)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -150483,9 +150843,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -150500,18 +150860,38 @@
             "command": "vitest pms r17-r20 (16) + tsc pms",
             "result": "passed",
             "sourceSha": "09ae0882e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r20*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 481,
+            "after": 0,
+            "note": "The r20 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCKpms",
-          "at": "2026-11-24T05:06:37.883Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:46.327Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -151814,7 +152194,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r21)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -151827,9 +152207,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -151844,18 +152224,38 @@
             "command": "vitest pms r17-r21 (20) + tsc pms at base",
             "result": "passed",
             "sourceSha": "3cb764abc"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r21*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 477,
+            "after": 0,
+            "note": "The r21 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-j",
-          "agentId": "wGCLpms",
-          "at": "2026-11-24T05:17:04.887Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:47.705Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -153915,7 +154315,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 22)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -153928,9 +154328,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -153945,18 +154345,38 @@
             "command": "vitest pms r17-r22 + transports (185) + scoped tsc",
             "result": "passed",
             "sourceSha": "f2b525a6a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r22*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 474,
+            "after": 0,
+            "note": "The r22 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCFpms",
-          "at": "2026-11-24T05:35:49.757Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:49.067Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -156136,7 +156556,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r23)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -156149,9 +156569,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -156166,18 +156586,38 @@
             "command": "vitest pms r17-r23 (30) + tsc pms",
             "result": "passed",
             "sourceSha": "2f29ff3ac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r23*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 468,
+            "after": 0,
+            "note": "The r23 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-k",
-          "agentId": "wGCMpms",
-          "at": "2026-11-24T05:47:33.661Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:50.416Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -157335,7 +157775,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r24)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -157348,9 +157788,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -157365,18 +157805,38 @@
             "command": "vitest pms r17-r24 (34) + tsc pms",
             "result": "passed",
             "sourceSha": "e8913940a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r24*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 435,
+            "after": 0,
+            "note": "The r24 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCOpms",
-          "at": "2026-11-24T06:02:13.697Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:51.764Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159088,7 +159548,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r25)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159101,9 +159561,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -159118,18 +159578,38 @@
             "command": "vitest pms r17-r25 (38) + tsc pms",
             "result": "passed",
             "sourceSha": "0ee806c00"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r25*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 420,
+            "after": 0,
+            "note": "The r25 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-l",
-          "agentId": "wGCSpms",
-          "at": "2026-11-24T06:14:56.013Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:53.101Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -159974,7 +160454,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (r26)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -159987,9 +160467,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -160004,18 +160484,38 @@
             "command": "vitest pms dedupe (42) + tsc pms/tests",
             "result": "passed",
             "sourceSha": "00e61b1ac"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r26*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 414,
+            "after": 0,
+            "note": "The r26 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-m",
-          "agentId": "wGCWpms",
-          "at": "2026-11-24T07:00:09.855Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:54.460Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -162811,7 +163311,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 27)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -162824,9 +163324,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -162841,18 +163341,38 @@
             "command": "vitest pms r17-r27 (46) + scoped tsc",
             "result": "passed",
             "sourceSha": "991a23c45"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r27*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 405,
+            "after": 0,
+            "note": "The r27 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261123-n",
-          "agentId": "wGCMpms2",
-          "at": "2026-11-24T07:44:13.715Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:55.808Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -165639,7 +166159,7 @@
         "owner": "pms",
         "title": "pms scoped records native read port",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -165652,9 +166172,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -165669,18 +166189,38 @@
             "command": "cargo test -p erpx-server-pms --lib (60) + vitest pms (70) + scoped tsc",
             "result": "passed",
             "sourceSha": "53111399a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r28*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 404,
+            "after": 0,
+            "note": "The r28 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpms3",
-          "at": "2026-11-24T08:09:14.739Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:57.142Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -166577,7 +167117,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 29)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -166590,9 +167130,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -166607,18 +167147,38 @@
             "command": "cargo check -p erpx-server-pms --test pms_guest_accounts + vitest pms (46) + scoped tsc",
             "result": "passed",
             "sourceSha": "6a08fef0e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r29*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 367,
+            "after": 0,
+            "note": "The r29 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpms4",
-          "at": "2026-11-24T08:45:25.508Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:58.494Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169090,7 +169650,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 30)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169103,9 +169663,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -169120,18 +169680,38 @@
             "command": "vitest pms dedupe (40) + native transport (77) + scoped tsc",
             "result": "passed",
             "sourceSha": "bf0aa1694"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r30*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 361,
+            "after": 0,
+            "note": "The r30 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpms5",
-          "at": "2026-11-24T08:56:34.135Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:25:59.848Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -169365,7 +169945,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 31)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -169378,9 +169958,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -169395,18 +169975,38 @@
             "command": "vitest pms r17-r31 (55) + scoped tsc",
             "result": "passed",
             "sourceSha": "f73bd0d8f"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r31*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 358,
+            "after": 0,
+            "note": "The r31 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpms6",
-          "at": "2026-11-24T09:11:29.766Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:01.204Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171394,7 +171994,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 32)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171407,9 +172007,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -171424,18 +172024,38 @@
             "command": "vitest pms r17-r32 (60) + scoped tsc",
             "result": "passed",
             "sourceSha": "f1fe4ae40"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r32*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 347,
+            "after": 0,
+            "note": "The r32 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-a",
-          "agentId": "wGCMpms7",
-          "at": "2026-11-24T09:20:06.397Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:02.549Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -171854,7 +172474,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (round 33)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -171867,9 +172487,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -171884,18 +172504,38 @@
             "command": "vitest pms r17-r33 (65) + scoped tsc",
             "result": "passed",
             "sourceSha": "03086e320"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r33*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 345,
+            "after": 0,
+            "note": "The r33 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "lead-opencode",
-          "at": "2026-11-24T10:13:59.989Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:03.904Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -174136,7 +174776,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -174149,9 +174789,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -174166,18 +174806,38 @@
             "command": "vitest pms r17-r34 (72) + scoped tsc",
             "result": "passed",
             "sourceSha": "4a26c3048"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r34*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 344,
+            "after": 0,
+            "note": "The r34 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMpms9",
-          "at": "2026-11-24T10:24:33.599Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:05.269Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -175431,7 +176091,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -175444,9 +176104,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -175461,18 +176121,38 @@
             "command": "vitest pms r17-r35 (79) + scoped tsc",
             "result": "passed",
             "sourceSha": "01ba93b0a"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r35*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 337,
+            "after": 0,
+            "note": "The r35 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-b",
-          "agentId": "wGCMpmsa",
-          "at": "2026-11-24T10:36:39.146Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:06.653Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -176883,7 +177563,7 @@
         "owner": "pms",
         "title": "pms TS read tail native cutover (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -176896,9 +177576,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -176913,18 +177593,38 @@
             "command": "vitest pms r17-r36 (145) + scoped tsc",
             "result": "passed",
             "sourceSha": "fc0f4c49c"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r36*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 332,
+            "after": 0,
+            "note": "The r36 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wF4a11",
-          "at": "2026-11-24T11:43:20.651Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:08.028Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -178626,7 +179326,7 @@
         "owner": "pms",
         "title": "pms TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -178639,9 +179339,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -178656,18 +179356,38 @@
             "command": "vitest pms (152) + scoped tsc + 7/7 byte oracle",
             "result": "passed",
             "sourceSha": "ea03d7925"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r37*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 328,
+            "after": 0,
+            "note": "The r37 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4b14",
-          "at": "2026-11-24T12:09:28.655Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:09.398Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -180235,7 +180955,7 @@
         "owner": "pms",
         "title": "pms home counts and stay prefixes",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -180248,9 +180968,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -180265,18 +180985,38 @@
             "command": "vitest pms (158)",
             "result": "passed",
             "sourceSha": "1786e84e5"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r38*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 323,
+            "after": 0,
+            "note": "The r38 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4e01",
-          "at": "2026-11-24T12:25:32.427Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:10.757Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -181493,7 +182233,7 @@
         "owner": "pms",
         "title": "pms TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -181506,9 +182246,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -181523,18 +182263,38 @@
             "command": "vitest pms r38/r39 (96) + scoped tsc",
             "result": "passed",
             "sourceSha": "e30655411"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r39*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 317,
+            "after": 0,
+            "note": "The r39 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4g06",
-          "at": "2026-11-24T12:42:35.567Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:12.117Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -182090,7 +182850,7 @@
         "owner": "pms",
         "title": "pms TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -182103,9 +182863,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -182120,18 +182880,38 @@
             "command": "vitest pms (105) + scoped tsc",
             "result": "passed",
             "sourceSha": "0c3876584"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r40*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 313,
+            "after": 0,
+            "note": "The r40 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4i09",
-          "at": "2026-11-24T13:11:47.690Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:13.464Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -183389,7 +184169,7 @@
         "owner": "pms",
         "title": "pms TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -183402,9 +184182,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -183419,18 +184199,38 @@
             "command": "vitest PMS (118) + scoped tsc + 8/8 byte oracle",
             "result": "passed",
             "sourceSha": "83ee91670"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r41*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 310,
+            "after": 0,
+            "note": "The r41 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n04",
-          "at": "2026-11-24T13:38:12.569Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:14.794Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -184210,7 +185010,7 @@
         "owner": "pms",
         "title": "pms stay exists, correction and selected records heads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -184222,9 +185022,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -184239,18 +185039,38 @@
             "command": "vitest PMS dedupe (124) + scoped tsc + byte oracle",
             "result": "passed",
             "sourceSha": "7176b42b6"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r42*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 305,
+            "after": 0,
+            "note": "The r42 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n20",
-          "at": "2026-11-24T13:57:28.883Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:16.181Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185003,7 +185823,7 @@
         "owner": "pms",
         "title": "pms night lineage and booking email heads",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185015,9 +185835,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -185032,18 +185852,38 @@
             "command": "vitest PMS dedupe (132) + scoped tsc + byte proof",
             "result": "passed",
             "sourceSha": "d9e21bbc1"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r43*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 302,
+            "after": 0,
+            "note": "The r43 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n35",
-          "at": "2026-11-24T14:08:16.917Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:17.592Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -185683,7 +186523,7 @@
         "owner": "pms",
         "title": "pms TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -185695,9 +186535,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -185712,18 +186552,38 @@
             "command": "vitest pms (139) + scoped tsc + 7 byte oracles",
             "result": "passed",
             "sourceSha": "ee3c13877"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r44*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 299,
+            "after": 0,
+            "note": "The r44 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-c",
-          "agentId": "wH4n49",
-          "at": "2026-11-24T14:47:19.853Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:18.956Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -186374,7 +187234,7 @@
         "owner": "pms",
         "title": "pms TS read tail (next round)",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -186386,9 +187246,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -186403,18 +187263,38 @@
             "command": "vitest pms (147 targeted) + scoped tsc + byte reverse",
             "result": "passed",
             "sourceSha": "93ecb3ebf"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r45*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 292,
+            "after": 0,
+            "note": "The r45 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261124-d",
-          "agentId": "wH4n90",
-          "at": "2026-11-24T16:31:08.921Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:20.299Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -187922,7 +188802,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -187934,9 +188814,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -187951,18 +188831,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "2e4ce5620"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r46*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 286,
+            "after": 0,
+            "note": "The r46 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-a",
-          "agentId": "wH4n105",
-          "at": "2026-11-24T17:24:50.393Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:21.648Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -188907,7 +189807,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -188919,9 +189819,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -188936,18 +189836,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "54bb12c38"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r47*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 283,
+            "after": 0,
+            "note": "The r47 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "lead-opencode",
-          "at": "2026-11-25T00:16:19.183Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:22.997Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -189942,7 +190862,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -189954,9 +190874,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -189971,18 +190891,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib/module",
             "result": "passed",
             "sourceSha": "0460a921e"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r48*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 275,
+            "after": 0,
+            "note": "The r48 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n160",
-          "at": "2026-11-25T00:29:46.631Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:24.346Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -190812,7 +191752,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -190824,9 +191764,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -190841,18 +191781,38 @@
             "command": "targeted vitest + scoped tsc",
             "result": "passed",
             "sourceSha": "fcf410d42"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r49*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 258,
+            "after": 0,
+            "note": "The r49 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n177",
-          "at": "2026-11-25T01:03:34.837Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:25.678Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -191858,7 +192818,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -191870,9 +192830,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements -- ':(glob)packages/server-pms/src/**/*.ts'",
@@ -191887,18 +192847,38 @@
             "command": "targeted vitest + scoped tsc + cargo lib where applicable",
             "result": "passed",
             "sourceSha": "29171c082"
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r50*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 255,
+            "after": 0,
+            "note": "The r50 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n197",
-          "at": "2026-11-25T01:16:52.675Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:27.010Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192198,7 +193178,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192210,20 +193190,41 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r51*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 1,
+            "after": 0,
+            "note": "The r51 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n204",
-          "at": "2026-11-25T01:29:22.842Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:28.361Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -192429,7 +193430,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -192441,20 +193442,41 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r52*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 1,
+            "after": 0,
+            "note": "The r52 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n217",
-          "at": "2026-11-25T01:39:11.471Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:29.725Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -194351,7 +195373,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -194363,9 +195385,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -194374,18 +195396,38 @@
             "before": 246,
             "after": 245,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r53*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 246,
+            "after": 0,
+            "note": "The r53 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n255",
-          "at": "2026-11-25T02:08:22.204Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:31.071Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -195119,7 +196161,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -195131,9 +196173,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "64b799fabd6172b7da9fab8be3577948ea90726c",
-        "lastPushedSha": "64b799fabd6172b7da9fab8be3577948ea90726c",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -195142,18 +196184,38 @@
             "before": 245,
             "after": 244,
             "note": "Literals folded with byte-identical rendered SQL; record updated through lead integration."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r54*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 245,
+            "after": 0,
+            "note": "The r54 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n272",
-          "at": "2026-11-25T02:20:53.284Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:32.434Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -196074,7 +197136,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -196086,9 +197148,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
-        "lastPushedSha": "cd8870ccb0ee043f31e9dc66ed4d91d4e6b0df88",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -196097,18 +197159,38 @@
             "before": 244,
             "after": 243,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r55*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 244,
+            "after": 0,
+            "note": "The r55 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n293",
-          "at": "2026-11-25T02:36:08.531Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:33.788Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -197434,7 +198516,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -197446,9 +198528,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
-        "lastPushedSha": "c2a7ec0a0ce0934e3faedcf11e4a9fa178091c8f",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -197457,18 +198539,38 @@
             "before": 243,
             "after": 242,
             "note": "Byte-identical literal fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r56*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 243,
+            "after": 0,
+            "note": "The r56 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-d",
-          "agentId": "wH4n323",
-          "at": "2026-11-25T02:50:51.468Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:35.130Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -198706,7 +199808,7 @@
         "owner": "pms",
         "title": "pms read slice",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -198718,9 +199820,9 @@
           "owner:pms"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
-        "lastPushedSha": "cd987ab03d1ce0877819f37ab7e9513b81a592d0",
+        "baseSha": "6352e402ea1246a81ef9bf1d57f0570c0ea99ace",
+        "implementedCommit": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+        "lastPushedSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -198729,18 +199831,38 @@
             "before": 242,
             "after": 241,
             "note": "Wave-40 byte-identical fold integrated; acceptance deferred."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/pms/server/src/adapters/read-tail-r57*'",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "before": 242,
+            "after": 0,
+            "note": "The r57 round-specific Finance source carries no SQL statement at the pushed candidate; retained reads are covered by the owner residual tasks."
+          },
+          {
+            "command": "bun run test:unit -- pms read-tail suites",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "46 files / 406 tests passed."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib (isolated test admin)",
+            "result": "passed",
+            "sourceSha": "b0b79493904a61885cbb2fe1da854dbc5e3b4d1a",
+            "note": "153 Rust tests passed."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
-        "nextAction": "Integrated and pushed; claim released",
+        "blocker": null,
+        "nextAction": "Round-specific PMS read-tail source carries no SQL; owner residual reads remain under the PMS next-read-family tasks.",
         "handoff": {
-          "runId": "run-20261125-e",
-          "agentId": "wH4n406",
-          "at": "2026-11-25T03:57:12.839Z",
-          "previousStatus": "in_progress",
-          "reason": "handoff",
-          "nextAction": "Integrated and pushed; claim released"
+          "runId": "run-20261130-g5d",
+          "agentId": "opencode-lead",
+          "at": "2026-11-30T08:26:36.486Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "released with work preserved",
+          "nextAction": "PM S round verified; hand off for integration."
         },
         "scopeRefinementRequired": false
       },
@@ -235725,20 +236847,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2506,
-      "migratedPackets": 529,
+      "migratedPackets": 585,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 180,
         "integrating": 0,
-        "migrated": 529,
-        "blocked": 1780,
+        "migrated": 585,
+        "blocked": 1724,
         "deferred": 2,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 243,
-    "updatedAt": "2026-11-30T08:21:25.837Z",
+    "updatedAt": "2026-11-30T08:26:37.035Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
