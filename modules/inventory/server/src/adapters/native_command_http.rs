@@ -20,6 +20,74 @@ pub struct NativeCommand {
     pub values: Vec<Value>,
     #[serde(default)]
     pub now: i64,
+    /// Optional workflow-compatible receipt envelope. The kind still selects
+    /// the owner statement; these fields carry the caller replay identity so
+    /// the ledger is written under the caller Idempotency-Key.
+    #[serde(default)]
+    pub operation: Option<String>,
+    #[serde(default)]
+    pub record_id: Option<String>,
+    #[serde(default)]
+    pub request_hash: Option<String>,
+    #[serde(default)]
+    pub result: Option<Value>,
+    #[serde(default)]
+    pub authority: Option<Value>,
+}
+
+impl NativeCommand {
+    /// Whether this command carries any receipt fact.
+    pub fn has_envelope(&self) -> bool {
+        self.operation.is_some()
+            || self.record_id.is_some()
+            || self.request_hash.is_some()
+            || self.result.is_some()
+            || self.authority.is_some()
+    }
+}
+
+/// Validated caller envelope carried by one native command.
+#[derive(Clone, Debug)]
+pub struct NativeEnvelope {
+    pub operation: String,
+    pub record_id: String,
+    pub request_hash: String,
+    pub result: Value,
+    pub authority: Value,
+}
+
+pub fn envelope(command: &NativeCommand) -> Result<NativeEnvelope, BusinessError> {
+    let operation = command
+        .operation
+        .as_deref()
+        .filter(|value| !value.is_empty() && value.len() <= 180)
+        .filter(|value| value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')))
+        .ok_or_else(invalid)?
+        .to_owned();
+    let record_id = command
+        .record_id
+        .as_deref()
+        .filter(|value| !value.is_empty() && value.len() <= 200)
+        .filter(|value| !value.bytes().any(|byte| byte.is_ascii_control()))
+        .ok_or_else(invalid)?
+        .to_owned();
+    let request_hash = command
+        .request_hash
+        .as_deref()
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(invalid)?
+        .to_owned();
+    let result = command.result.clone().ok_or_else(invalid)?;
+    if serde_json::to_string(&result).map(|text| text.len() > 64 * 1024).unwrap_or(true) {
+        return Err(invalid());
+    }
+    let authority = command.authority.clone().ok_or_else(invalid)?;
+    if !authority.is_object()
+        || serde_json::to_string(&authority).map(|text| text.len() > 16 * 1024).unwrap_or(true)
+    {
+        return Err(invalid());
+    }
+    Ok(NativeEnvelope { operation, record_id, request_hash, result, authority })
 }
 
 pub type NativeCommandHttpFuture<'a> =
@@ -138,6 +206,9 @@ fn decode(raw: Value) -> Result<NativeCommand, BusinessError> {
         || !crate::adapters::native_command_sql::supported(&c.kind)
     {
         return Err(invalid());
+    }
+    if c.has_envelope() {
+        envelope(&c)?;
     }
     Ok(c)
 }

@@ -103,6 +103,10 @@ const STATEMENTS: &[NativeStatement] = &[
     }, // commerce-stock-owner-effects.ts
 ];
 
+/// Ledger-only command: business writes already executed as their own native
+/// kinds; the commit backend writes the caller receipt under this kind.
+pub const COMMAND_RECEIPT_KIND: &str = "inventory_command_receipt";
+
 pub fn statement(kind: &str) -> Option<&'static NativeStatement> {
     STATEMENTS.iter().find(|s| s.kind == kind)
 }

@@ -12,7 +12,8 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
+import {replayCommand} from "@erpx/workflow-server/public/commands";
+import {nativeInventoryCommandCommit} from "./native-inventory-commit";
 import {prepareJournal} from '@erpx/finance-server/public/journal-planning';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {prepareBusinessEvidence} from "@erpx/records-server/public/business-evidence";
@@ -62,7 +63,7 @@ guardReceiveDate(key:string,value:string,target_warehouse_id:string | number | n
 async targetLotBalance(lot_id:string | number | null,target_warehouse_id:string | number | null){return lotBalanceVersion(db,lot_id,target_warehouse_id);},
 guardTargetLotVersion(key:string,value:string,lot_id:string | number | null,target_warehouse_id:string | number | null,version:string | number | null){return assertion(db,key,value,lotBalanceGuardSql(' AND version=?'),[lot_id,target_warehouse_id,version]);},
 guardTargetLotAbsent(key:string,value:string,lot_id:string | number | null,target_warehouse_id:string | number | null){return assertion(db,key,value,noLotBalanceSql,[lot_id,target_warehouse_id]);},
-...owner0(db),...owner1(db,a),...owner2(db),...owner3(db)} as unknown as InventoryTransitRepository<SqlStatement>;return createInventoryTransitApplication({repository,clock:{now:()=>Date.now()},requirePermission:(...args)=>{try{return requirePermission(...args);}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}},commands:{replay:(...args)=>inward(()=>replayCommand(db,...args)),commit:(...args)=>inward(()=>executeCommand(db,...args))},prepareJournal:(...args)=>inward(()=>prepareJournal(db,...args)),prepareEvidence:(...args)=>inward(()=>prepareBusinessEvidence(db,...args))});}
+...owner0(db),...owner1(db,a),...owner2(db),...owner3(db)} as unknown as InventoryTransitRepository<SqlStatement>;return createInventoryTransitApplication({repository,clock:{now:()=>Date.now()},requirePermission:(...args)=>{try{return requirePermission(...args);}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}},commands:{replay:(...args)=>inward(()=>replayCommand(db,...args)),commit:(...args)=>inward(()=>nativeInventoryCommandCommit(db,...args))},prepareJournal:(...args)=>inward(()=>prepareJournal(db,...args)),prepareEvidence:(...args)=>inward(()=>prepareBusinessEvidence(db,...args))});}
 export async function getTransit(a:WorkContext,id:string){const {write:db}=await holdingResources(a.holdingId);await requireTransferPurchasedRead(db,a,{kind:"transit",id});return exposed(()=>application(db,a).getTransit(a,id));}
 export async function listTransit(a:WorkContext){const {write:db}=await holdingResources(a.holdingId);await requireTransferPurchasedRead(db,a);return exposed(()=>application(db,a).listTransit(a));}
 export async function transitDetail(a:WorkContext,id:string){const {write:db}=await holdingResources(a.holdingId);await requireTransferPurchasedRead(db,a,{kind:"transit",id});return exposed(()=>application(db,a).transitDetail(a,id));}
