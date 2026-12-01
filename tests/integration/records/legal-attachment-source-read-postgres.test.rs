@@ -1,11 +1,20 @@
-//! PostgreSQL integration test for the native Records command-plan read
-//! `records_rd_legal_request_source_image`.
+//! PostgreSQL integration test for the native Records owner read families.
 //!
-//! The owner HTTP router plans the exact allow-listed statement, which is then
-//! executed on the same freshly opened serializable transaction as the fixture
-//! rows. The returned `image` must contain the request, its time-ordered events,
-//! company-scoped children and approvals with id-ordered steps and decisions,
-//! and must exclude foreign-company rows. Nothing commits.
+//! Two owner routes are covered over a real migrated Holding database:
+//!
+//! 1. The command-plan read `records_rd_legal_request_source_image`. The owner
+//!    HTTP router plans the exact allow-listed statement, which is then executed
+//!    on the same freshly opened serializable transaction as the fixture rows.
+//!    The returned `image` must contain the request, its time-ordered events,
+//!    company-scoped children and approvals with id-ordered steps and decisions,
+//!    and must exclude foreign-company rows. Nothing commits.
+//! 2. The department override pending read. The owner route executes the
+//!    statement on the Holding pool and returns typed rows: only the company's
+//!    pending department-approval requests, in `updated_at` order, with the
+//!    PostgreSQL `bigint` columns kept as exact numbers and the JSON payloads
+//!    kept as strings. The route is merged into the mounted lane-35 router, so
+//!    the production mount reaches the owner statement without a composition
+//!    change.
 //!
 //! The planned Rust literal's SHA-256 is asserted byte-for-byte by
 //! `tests/unit/records/native-records-read.test.ts`; `sha2` is not a dev
@@ -19,6 +28,12 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_records_server::public::native_department_override_read::{
+    PendingRequestsTarget, router_for_holdings as pending_router_for_holdings,
+};
+use erpx_records_server::public::native_lane_35::{
+    LaneTarget, router_for_holdings as lane35_router_for_holdings,
+};
 use erpx_records_server::public::record_registry_http::{
     RecordsRegistryHttpBackend, RecordsRegistryHttpFuture, RecordsRegistryHttpRequest,
     RecordsRegistryHttpResponse, RecordsRegistryHttpTarget, records_registry_http_router,
@@ -215,6 +230,169 @@ async fn planned_source_image_reads_one_snapshot_without_foreign_rows() {
         assert_eq!(decisions[1]["id"], serde_json::json!("dec-2"));
 
         tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// The company whose pending department-approval requests are readable.
+const PENDING_COMPANY: &str = "company";
+
+/// Seed the pending department-approval rows of one company plus the rows the
+/// owner statement must not admit: another approval stage, a draft and a
+/// foreign company.
+async fn seed_pending_requests(pool: &DatabasePool) {
+    let mut connection = pool.raw().acquire().await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO employee_requests(id,company_id,kind,category,title,description,requester_user_id,created_by,state,approval_json,created_at,updated_at,version) VALUES \
+         ('req-pending','company','purchase','it','Pending','first','maker','maker','awaiting_approval','{\"currentStep\":0,\"route\":{\"steps\":[{\"stage\":\"department_approval\",\"userId\":\"reviewer\"}]}}',100,300,2),\
+         ('req-newer','company','service','it','Newer','second','maker','maker','awaiting_approval','{\"currentStep\":0,\"route\":{\"steps\":[{\"stage\":\"department_approval\",\"userId\":\"reviewer\"}]}}',110,400,1),\
+         ('req-other-stage','company','purchase','it','Other','third','maker','maker','awaiting_approval','{\"currentStep\":0,\"route\":{\"steps\":[{\"stage\":\"finance_approval\",\"userId\":\"reviewer\"}]}}',120,500,1),\
+         ('req-foreign','foreign','purchase','it','Foreign','fourth','maker','maker','awaiting_approval','{\"currentStep\":0,\"route\":{\"steps\":[{\"stage\":\"department_approval\",\"userId\":\"reviewer\"}]}}',130,600,1),\
+         ('req-draft','company','purchase','it','Draft','fifth','maker','maker','draft','{}',140,700,1);",
+    )
+    .execute(&mut *connection)
+    .await
+    .unwrap();
+}
+
+fn pending_request(host: &str, company: &str, body: &str) -> String {
+    format!(
+        "POST /api/v1/holdings/acme/records/department-override-pending-requests HTTP/1.1\r\n\
+         Host: {host}\r\n\
+         x-erpx-context-company: {company}\r\n\
+         Content-Type: application/json\r\n\
+         Content-Length: {length}\r\n\
+         Connection: close\r\n\r\n\
+         {body}",
+        length = body.len(),
+    )
+}
+
+/// The owner route executes the statement on the Holding pool and returns the
+/// pending department-approval rows of that company only.
+#[tokio::test]
+async fn owner_route_returns_the_pending_department_rows() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping Records department override pending read: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
+    fixture::with_database(1, |pool| async move {
+        setup(&pool).await;
+        seed_pending_requests(&pool).await;
+
+        let router = pending_router_for_holdings(vec![(
+            PendingRequestsTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+            },
+            pool.clone(),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+
+        let (status, body) = http(
+            addr,
+            pending_request(
+                "acme.example.test",
+                PENDING_COMPANY,
+                &format!(r#"{{"companyId":"{PENDING_COMPANY}"}}"#),
+            ),
+        )
+        .await;
+        server.abort();
+        assert_eq!(status, 200);
+        let rows = body["data"].as_array().expect("rows");
+        assert_eq!(rows.len(), 2, "only the pending department rows");
+        assert_eq!(rows[0]["id"], "req-newer");
+        assert_eq!(rows[1]["id"], "req-pending");
+
+        let row = &rows[1];
+        assert_eq!(row["company_id"], PENDING_COMPANY);
+        assert_eq!(row["state"], "awaiting_approval");
+        assert_eq!(row["kind"], "purchase");
+        assert_eq!(row["title"], "Pending");
+        assert_eq!(row["version"], 2);
+        assert_eq!(row["evidence_version"], 1);
+        assert_eq!(row["created_at"], 100);
+        assert_eq!(row["updated_at"], 300);
+        assert_eq!(row["branch_id"], serde_json::Value::Null);
+        assert_eq!(row["department_id"], serde_json::Value::Null);
+        assert_eq!(row["engagement_id"], serde_json::Value::Null);
+        // JSON payloads stay serialized strings, exactly like the retired read.
+        assert_eq!(row["items_json"], "[]");
+        assert!(row["approval_json"]
+            .as_str()
+            .expect("approval_json")
+            .contains("department_approval"));
+
+        // A foreign company never leaks into another company's answer.
+        assert!(!body.to_string().contains("foreign"));
+    })
+    .await;
+}
+
+/// The route is merged into the already-mounted owner router, so the production
+/// mount reaches the owner statement without a composition change.
+#[tokio::test]
+async fn mounted_owner_router_serves_the_pending_route() {
+    if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+        eprintln!("skipping Records department override mounted read: ERPX_TEST_ADMIN_URL absent");
+        return;
+    }
+    fixture::with_database(1, |pool| async move {
+        setup(&pool).await;
+        seed_pending_requests(&pool).await;
+
+        let router = lane35_router_for_holdings(vec![(
+            LaneTarget {
+                host: "acme.example.test".into(),
+                holding_slug: "acme".into(),
+            },
+            pool.clone(),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = serve(listener, router).await;
+        });
+
+        let (status, body) = http(
+            addr,
+            pending_request(
+                "acme.example.test",
+                PENDING_COMPANY,
+                &format!(r#"{{"companyId":"{PENDING_COMPANY}"}}"#),
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body["data"].as_array().expect("rows").len(), 2);
+
+        // Another Host never reaches the pool.
+        let (rejected, _) = http(
+            addr,
+            pending_request(
+                "attacker.example.test",
+                PENDING_COMPANY,
+                &format!(r#"{{"companyId":"{PENDING_COMPANY}"}}"#),
+            ),
+        )
+        .await;
+        assert_eq!(rejected, 404);
+
+        // Another Company in the scope header never reaches the pool.
+        let (mismatch, _) = http(
+            addr,
+            pending_request("acme.example.test", PENDING_COMPANY, r#"{"companyId":"other"}"#),
+        )
+        .await;
+        assert_eq!(mismatch, 422);
+        server.abort();
     })
     .await;
 }

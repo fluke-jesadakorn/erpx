@@ -60,13 +60,21 @@ describe('Records static owner-projection head cutover', () => {
       '18980ef56ba727d0cb173302fec18c5b9f886b85496430be02b75f07d1e29a4d',
     );
     expect(commerceFinalOwnerProjectionSources.employee_requests).toBe(projection);
+  });
+
+  test('the department override pending read is owned by Rust now', () => {
     const department = read('modules/records/server/src/adapters/department-override-facts.ts');
-    expect(department).toContain(
-      "const pendingDepartmentRowsSql = `${employeeRequestsProjectionSql} WHERE company_id=? AND state='awaiting_approval'",
+    expect(department).not.toContain('pendingDepartmentRowsSql');
+    expect(department).not.toContain('.prepare(');
+    const owner = read(
+      'modules/records/server/src/adapters/native_department_override_read/domain.rs',
     );
-    expect(department).toContain(
-      "ORDER BY updated_at DESC LIMIT 150`",
+    expect(owner).toContain('employee_requests_projection()');
+    expect(owner).toContain("WHERE company_id=$1 AND state='awaiting_approval'");
+    expect(owner).toContain(
+      "approval_json::jsonb->'route'->'steps'->COALESCE((approval_json::jsonb->>'currentStep')::integer,0)->>'stage'='department_approval'",
     );
+    expect(owner).toContain('ORDER BY updated_at DESC LIMIT 150');
   });
 
   test('owner retirement:ts-statements drops 7 -> 6', () => {
@@ -82,5 +90,166 @@ describe('Records static owner-projection head cutover', () => {
     walk(resolve(root, 'modules/records/server/src'));
     expect(total).toBe(4);
     expect(total).toBeLessThan(7);
+  });
+});
+
+const pendingConfig = JSON.stringify({
+  privateBaseUrl: 'http://127.0.0.1:3198',
+  timeoutMs: 1000,
+  holdings: [
+    {
+      origin: 'https://acme.jesadakorn.com',
+      holdingSlug: 'acme',
+      holdingId: 'h001',
+      companyId: 'acme-co',
+    },
+  ],
+});
+
+const pendingRow = {
+  id: 'request:1',
+  company_id: 'acme-co',
+  branch_id: null,
+  department_id: null,
+  kind: 'purchase',
+  category: 'it',
+  title: 'Laptop',
+  description: '',
+  location: '',
+  impact: 'normal',
+  needed_date: null,
+  items_json: '[]',
+  currency: '',
+  requester_user_id: 'maker',
+  created_by: 'maker',
+  parent_request_id: null,
+  state: 'awaiting_approval',
+  team_id: null,
+  assignee_user_id: null,
+  routing_json: '{}',
+  approval_json: '{"currentStep":0}',
+  blocked_reason: null,
+  resolution: '',
+  purchase_order_id: null,
+  handover_json: '{}',
+  version: 7,
+  evidence_version: 2,
+  created_at: 100,
+  updated_at: 200,
+  engagement_id: null,
+};
+
+const pendingReply = (value: unknown) =>
+  new Response(JSON.stringify(value), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+
+describe('native Records department override pending read', () => {
+  test('the owner returns typed rows and the client carries no statement', async () => {
+    process.env.ERPX_NATIVE_RECORDS_CONFIG = pendingConfig;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(pendingReply({ data: [pendingRow] }));
+    try {
+      const { nativeDepartmentOverridePendingRequests } = await import(
+        '../../../modules/records/server/src/adapters/native-department-override-read/client'
+      );
+      await expect(nativeDepartmentOverridePendingRequests('acme-co')).resolves.toMatchObject([
+        { id: 'request:1', kind: 'purchase', version: 7, updated_at: 200, department_id: null },
+      ]);
+      const call = fetchMock.mock.calls[0]!;
+      expect(String(call[0])).toContain(
+        '/api/v1/holdings/acme/records/department-override-pending-requests',
+      );
+      expect(JSON.parse(String(call[1]!.body))).toEqual({ companyId: 'acme-co' });
+      expect(String(call[1]!.body)).not.toContain('SELECT');
+      const headers = call[1]!.headers as Record<string, string>;
+      expect(headers['x-erpx-context-company']).toBe('acme-co');
+      expect(headers.host).toBe('acme.jesadakorn.com');
+    } finally {
+      fetchMock.mockRestore();
+      delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
+    }
+  });
+
+  test('an unresolved Holding fails closed without a fallback read', async () => {
+    process.env.ERPX_NATIVE_RECORDS_CONFIG = pendingConfig;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(pendingReply({ data: [] }));
+    try {
+      const { nativeDepartmentOverridePendingRequests } = await import(
+        '../../../modules/records/server/src/adapters/native-department-override-read/client'
+      );
+      await expect(nativeDepartmentOverridePendingRequests('other-co')).rejects.toMatchObject({
+        status: 503,
+        code: 'RECORDS_DEPARTMENT_OVERRIDE_PENDING_HOLDING_UNRESOLVED',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+      delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
+    }
+  });
+
+  test('an unavailable owner and an unsafe number fail closed', async () => {
+    process.env.ERPX_NATIVE_RECORDS_CONFIG = pendingConfig;
+    const offline = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    try {
+      const { nativeDepartmentOverridePendingRequests } = await import(
+        '../../../modules/records/server/src/adapters/native-department-override-read/client'
+      );
+      await expect(nativeDepartmentOverridePendingRequests('acme-co')).rejects.toMatchObject({
+        status: 503,
+        code: 'RECORDS_DEPARTMENT_OVERRIDE_PENDING_UNAVAILABLE',
+      });
+    } finally {
+      offline.mockRestore();
+    }
+    const unsafe = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(pendingReply({ data: [{ ...pendingRow, version: 9007199254740992 }] }));
+    try {
+      const { nativeDepartmentOverridePendingRequests } = await import(
+        '../../../modules/records/server/src/adapters/native-department-override-read/client'
+      );
+      await expect(nativeDepartmentOverridePendingRequests('acme-co')).rejects.toMatchObject({
+        status: 503,
+        code: 'RECORDS_DEPARTMENT_OVERRIDE_PENDING_RESPONSE_INVALID',
+      });
+    } finally {
+      unsafe.mockRestore();
+      delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
+    }
+  });
+
+  test('a missing configuration fails closed', async () => {
+    delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(pendingReply({ data: [] }));
+    try {
+      const { nativeDepartmentOverridePendingRequests } = await import(
+        '../../../modules/records/server/src/adapters/native-department-override-read/client'
+      );
+      await expect(nativeDepartmentOverridePendingRequests('acme-co')).rejects.toMatchObject({
+        status: 503,
+        code: 'RECORDS_DEPARTMENT_OVERRIDE_PENDING_CONFIGURATION_REQUIRED',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  test('the consumer keeps no SQL and the owner states the statement', () => {
+    const consumer = read('modules/records/server/src/adapters/department-override-facts.ts');
+    expect(consumer).not.toContain('.prepare(');
+    expect(consumer).not.toContain('pendingDepartmentRowsSql');
+    expect(consumer).not.toContain("state='awaiting_approval'");
+    expect(consumer).toContain('native-department-override-read/client');
+
+    const client = read(
+      'modules/records/server/src/adapters/native-department-override-read/client.ts',
+    );
+    expect(client).not.toContain('.prepare(');
+    expect(client).not.toContain('SELECT ');
   });
 });

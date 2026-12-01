@@ -190,9 +190,27 @@ pub fn router_with_reader(
 
 /// Per-Holding constructor. Composition pairs each registered Holding with its
 /// own pool; every target gets a distinct `PgWorkReportSource` over that pool.
+///
+/// The already-mounted router also serves the owner-local department override
+/// pending read. Composition needs no change: it mounts `router_for_holdings`
+/// and this merge adds the bounded sqlx route inside the owner crate.
 pub fn router_for_holdings(
     targets: Vec<(LaneTarget, DatabasePool)>,
 ) -> Result<Router, BusinessError> {
+    let pending = crate::adapters::native_department_override_read::router_for_holdings(
+        targets
+            .iter()
+            .map(|(target, pool)| {
+                (
+                    crate::adapters::native_department_override_read::PendingRequestsTarget {
+                        host: target.host.clone(),
+                        holding_slug: target.holding_slug.clone(),
+                    },
+                    pool.clone(),
+                )
+            })
+            .collect(),
+    )?;
     let configured = build_handlers(
         targets
             .into_iter()
@@ -204,7 +222,7 @@ pub fn router_for_holdings(
             })
             .collect(),
     )?;
-    Ok(router_from(configured))
+    Ok(router_from(configured).merge(pending))
 }
 
 async fn read_report(
