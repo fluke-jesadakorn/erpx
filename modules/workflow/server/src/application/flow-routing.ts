@@ -23,8 +23,7 @@ type SavedApproval = {
     repairedBy?: string;
 };
 import type {approvalView} from '@erpx/workflow-server/public/approval-planning';
-import type {canOverrideEmployeeRequest} from '@erpx/records-server/public/request-override-read';
-import type {readRequestForOverride} from '@erpx/records-server/public/request-override-read';
+import type {NativeEmployeeRequestOverride} from '@erpx/records-server/public/native-employee-request-http';
 import type { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import type { productionFeatureGuard } from "@erpx/pms-server/public/feature-availability";
 import type { hasPolicyReadSnapshot } from "@erpx/identity-access-server/public/iam-read-snapshot";
@@ -187,8 +186,7 @@ export interface FlowRoutingPorts<Effect> {
     policyNow(): number;
     flowAfterEffects(actor: StaffActor, key: string, kind: FlowKind, id: string): Promise<Effect[]>;
     approvalView(...args: Tail<Parameters<typeof approvalView>>): PortResult<ReturnType<typeof approvalView>, Effect>;
-    canOverrideEmployeeRequest(...args: Tail<Parameters<typeof canOverrideEmployeeRequest>>): PortResult<ReturnType<typeof canOverrideEmployeeRequest>, Effect>;
-    readRequestForOverride(...args: Tail<Parameters<typeof readRequestForOverride>>): PortResult<ReturnType<typeof readRequestForOverride>, Effect>;
+    overrideRead(companyId: string, id: string, actor: StaffActor): Promise<NativeEmployeeRequestOverride>;
     assertProductionModuleEnabled(...args: Tail<Parameters<typeof assertProductionModuleEnabled>>): PortResult<ReturnType<typeof assertProductionModuleEnabled>, Effect>;
     productionFeatureGuard(...args: Tail<Parameters<typeof productionFeatureGuard>>): PortResult<ReturnType<typeof productionFeatureGuard>, Effect>;
     hasPolicyReadSnapshot(...args: Parameters<typeof hasPolicyReadSnapshot>): PortResult<ReturnType<typeof hasPolicyReadSnapshot>, Effect>;
@@ -589,7 +587,7 @@ export function createFlowPlanningApplication<Effect>(ports: FlowPlanningPorts<E
             override?: boolean;
         }).override === true;
         const overrideAllowed = override && (["expense", "leave"].includes(kind) && (await ports.approvalView(kind as "expense" | "leave", id, actor)).canOverride
-            || kind === "request" && await ports.canOverrideEmployeeRequest(actor, await ports.readRequestForOverride(actor.companyId, id)));
+            || kind === "request" && (await ports.overrideRead(actor.companyId, id, actor)).canOverride);
         if (!administrative && !view.canAct && !overrideAllowed)
             throw new BusinessRuleError(view.blocker ? 409 : 403, "FLOW_PRIMARY_REQUIRED", view.blocker ?? `This action belongs to ${view.current?.primary?.name ?? "the responsible staff member"}.`);
         const reason = typeof input === "object" && input !== null ? String((input as Record<string, unknown>).reason ?? (input as Record<string, unknown>).note ?? "") : "";
