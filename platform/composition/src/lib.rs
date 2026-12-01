@@ -263,6 +263,8 @@ pub mod records;
 #[cfg(any(feature = "existing-business", feature = "records-command"))]
 pub mod records_command;
 pub mod records_requests_http;
+#[cfg(any(feature = "existing-business", feature = "records-command"))]
+pub mod records_override;
 pub mod records_request_ai;
 pub mod records_request_ai_provider;
 pub mod staff_settings;

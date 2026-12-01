@@ -4963,19 +4963,56 @@ fn authority_guard(key: &str, authority: &ExpenseAuthoritySnapshot) -> Result<Wo
     workflow_statement(WF_NATIVE_COMMAND_ASSERTIONS_3, values)
 }
 
-async fn can_override_department_step(
+/// Plain identity inputs of the department-override staff check. No session,
+/// cookie or authority grant is carried: the shared owner port below consumes
+/// only the bounded identifiers it actually needs, so the native `act` path and
+/// the un-gated override read compute the same answer from the same facts.
+#[derive(Clone, Debug)]
+pub(crate) struct DepartmentOverrideActor {
+    pub(crate) user_id: String,
+    pub(crate) assignment_id: String,
+    pub(crate) branch_id: Option<String>,
+    pub(crate) department_id: Option<String>,
+}
+
+impl DepartmentOverrideActor {
+    pub(crate) fn from_context(current: &AuthorizedWorkContext) -> Self {
+        Self {
+            user_id: current.user_id().as_str().to_owned(),
+            assignment_id: current.selection().assignment().id.as_str().to_owned(),
+            branch_id: current.selection().workspace().branch_slug.as_deref().map(str::to_owned),
+            department_id: current.selection().workspace().department_slug.as_deref().map(str::to_owned),
+        }
+    }
+}
+
+/// The request facts the shared department-override check reads. Kept separate
+/// from the write path's locked row so the read path can supply the same facts
+/// from its own sqlx row read.
+#[derive(Clone, Debug)]
+pub(crate) struct DepartmentOverrideRequest {
+    pub(crate) requester_user_id: String,
+    pub(crate) created_by: String,
+    pub(crate) branch_id: Option<String>,
+    pub(crate) department_id: Option<String>,
+}
+
+/// Shared owner port: the department-override staff check used by both the
+/// native `act` decision path and the un-gated override read. The query facts
+/// and the authority expression are identical in both callers.
+pub(crate) async fn can_override_department_step(
     connection: &mut PgConnection,
     company: &str,
-    current: &AuthorizedWorkContext,
-    row: &ActRequestRow,
+    actor: &DepartmentOverrideActor,
+    row: &DepartmentOverrideRequest,
     step: &serde_json::Value,
 ) -> Result<bool, Error> {
     let assigned = step
         .get("userId")
         .and_then(|value| value.as_str())
         .unwrap_or_default();
-    let actor = current.user_id().as_str();
-    if assigned.is_empty() || assigned == actor {
+    let actor_id = actor.user_id.as_str();
+    if assigned.is_empty() || assigned == actor_id {
         return Ok(false);
     }
     let people = erpx_people_payroll_server::public::staff_facts::staff_people(connection, company)
@@ -4984,7 +5021,7 @@ async fn can_override_department_step(
     let Some(assigned_fact) = people.iter().find(|person| person.user_id == assigned) else {
         return Ok(false);
     };
-    let Some(reviewer) = people.iter().find(|person| person.user_id == actor) else {
+    let Some(reviewer) = people.iter().find(|person| person.user_id == actor_id) else {
         return Ok(false);
     };
     let (Some(assigned_level), Some(reviewer_level)) =
@@ -5025,8 +5062,6 @@ async fn can_override_department_step(
     if !in_chain {
         return Ok(false);
     }
-    let now = current.expires_at();
-    let _ = now;
     let appointed: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM authority_seats WHERE company_id=$1 AND person_id=$2 \
          AND kind IN ('ceo','hr') AND effective_at<=$3 LIMIT 1",
@@ -5044,7 +5079,7 @@ async fn can_override_department_step(
     if appointed.is_some() {
         return Ok(true);
     }
-    let assignment = current.selection().assignment().id.as_str();
+    let assignment = actor.assignment_id.as_str();
     let role: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM assignments WHERE id=$1 AND company_id=$2 AND user_id=$3 \
          AND iam_role_allows(role,company_id,'workflow.people_manager') \
@@ -5055,7 +5090,7 @@ async fn can_override_department_step(
     )
     .bind(assignment)
     .bind(company)
-    .bind(actor)
+    .bind(actor_id)
     .bind(row.branch_id.as_deref())
     .bind(row.department_id.as_deref())
     .fetch_optional(&mut *connection)
@@ -5168,7 +5203,14 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for DecisionEffects<'_, C> {
             }
             let allowed = match step.as_ref() {
                 Some(step) => {
-                    can_override_department_step(connection, company, self.current, &row, step)
+                    let actor = DepartmentOverrideActor::from_context(self.current);
+                    let request = DepartmentOverrideRequest {
+                        requester_user_id: row.requester_user_id.clone(),
+                        created_by: row.created_by.clone(),
+                        branch_id: row.branch_id.clone(),
+                        department_id: row.department_id.clone(),
+                    };
+                    can_override_department_step(connection, company, &actor, &request, step)
                         .await?
                 }
                 None => false,

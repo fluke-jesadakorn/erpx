@@ -24,7 +24,7 @@ use erpx_identity_access_server::public::rfq_request_membership::{
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, Clock};
+use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use erpx_support_server::public::rfq_request_access::{
     rfq_in_service_workspace, rfq_request_team_name,
 };
@@ -108,12 +108,32 @@ impl<C: Clock + Send + Sync + 'static> RecordsReadService<C> {
     }
 
     /// One employee-request detail in the caller's authorized workspace.
+    /// The default surface keeps evidence and omits the opt-in upload policy.
     pub async fn detail<Input>(
         &self,
         host: &str,
         proof: DeviceProof,
         input: Input,
         request_id: String,
+    ) -> Result<RecordsReadHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        self.detail_with_options(host, proof, input, request_id, true, false)
+            .await
+    }
+
+    /// Typed server-caller variant: evidence can be excluded and the upload
+    /// authority projection can be requested explicitly. Both flags stay in
+    /// Rust; TypeScript receives only the resulting typed projection.
+    pub async fn detail_with_options<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        request_id: String,
+        include_evidence: bool,
+        upload_policy: bool,
     ) -> Result<RecordsReadHttpResponse, Error>
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
@@ -136,9 +156,16 @@ impl<C: Clock + Send + Sync + 'static> RecordsReadService<C> {
                     Box::pin(async move {
                         authorize(current, &holding, &company)?;
                         let policy_now = clock.now().get();
-                        let data = read_detail(connection, current, &request_id, policy_now)
-                            .await?
-                            .ok_or_else(not_found)?;
+                        let data = read_detail(
+                            connection,
+                            current,
+                            &request_id,
+                            policy_now,
+                            include_evidence,
+                            upload_policy,
+                        )
+                        .await?
+                        .ok_or_else(not_found)?;
                         Ok(RecordsReadHttpResponse {
                             data,
                             context: context_value(current),
@@ -404,11 +431,50 @@ async fn department_step_current(
             .is_some_and(|step| step.user_id == current.user_id().as_str()))
 }
 
+/// Native equivalent of the retained `employeeRequestUpload` edit/work/reply
+/// and purpose decision. Computed from the same already-composed detail facts,
+/// so the caller receives a typed projection instead of running TS policy.
+fn project_upload_policy(
+    state: &str,
+    category: &str,
+    actions: &[&str],
+    relationship: &Value,
+) -> Result<Value, BusinessError> {
+    let has = |name: &str| actions.iter().any(|value| *value == name);
+    let can_edit = has("edit");
+    let can_work = relationship.get("assigned").and_then(Value::as_bool).unwrap_or(false)
+        && ["queued", "in_progress", "waiting_requester"].contains(&state);
+    let can_reply = relationship.get("own").and_then(Value::as_bool).unwrap_or(false)
+        && state == "waiting_requester";
+    if !can_edit && !can_work && !can_reply {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "REQUEST_EVIDENCE_LOCKED",
+            "Files can be added while preparing the request or carrying out the assigned work.",
+        ));
+    }
+    let allowed_purpose = if can_edit { "request_evidence" } else { "fulfillment" };
+    let allowed_purposes: Vec<&str> = if can_edit && category == "it" {
+        vec!["request_evidence", "it_request_evidence"]
+    } else {
+        vec![allowed_purpose]
+    };
+    Ok(json!({
+        "canEdit": can_edit,
+        "canWork": can_work,
+        "canReply": can_reply,
+        "allowedPurpose": allowed_purpose,
+        "allowedPurposes": allowed_purposes,
+    }))
+}
+
 async fn read_detail(
     connection: &mut PgConnection,
     current: &AuthorizedWorkContext,
     request_id: &str,
     policy_now: i64,
+    include_evidence: bool,
+    upload_policy: bool,
 ) -> Result<Option<Value>, Error> {
     let company = current.selection().workspace().company_id.as_str();
     let image: Option<String> = sqlx::query_scalar(
@@ -429,14 +495,25 @@ async fn read_detail(
     let kind = row.get("kind").and_then(Value::as_str).unwrap_or("");
     let team = row.get("team_id").and_then(Value::as_str);
     let assignee = row.get("assignee_user_id").and_then(Value::as_str);
-    let events = read_events(&mut *connection, company, request_id).await?;
+    let events = if include_evidence {
+        read_events(&mut *connection, company, request_id).await?
+    } else {
+        Vec::new()
+    };
     let team_name = match team {
         Some(team) => rfq_request_team_name(&mut *connection, company, team).await?,
         None => None,
     };
-    let children =
-        read_children(&mut *connection, company, request_id, current, policy_now).await?;
-    let attachments = read_rfq_request_attachments(&mut *connection, request_id).await?;
+    let children = if include_evidence {
+        read_children(&mut *connection, company, request_id, current, policy_now).await?
+    } else {
+        Vec::new()
+    };
+    let attachments = if include_evidence {
+        read_rfq_request_attachments(&mut *connection, request_id).await?
+    } else {
+        Vec::new()
+    };
     let attachments = attachments
         .into_iter()
         .map(|item| {
@@ -603,7 +680,7 @@ async fn read_detail(
         "approval": access.approver,
         "team": access.member,
     });
-    Ok(Some(json!({
+    let mut detail = json!({
         "request": row,
         "items": items,
         "actions": actions,
@@ -617,7 +694,12 @@ async fn read_detail(
         "attachments": attachments,
         "children": children,
         "relationship": relationship,
-    })))
+    });
+    if upload_policy {
+        let category = row.get("category").and_then(Value::as_str).unwrap_or("");
+        detail["uploadPolicy"] = project_upload_policy(state, category, &actions, &relationship)?;
+    }
+    Ok(Some(detail))
 }
 
 async fn read_events(

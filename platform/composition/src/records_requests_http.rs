@@ -9,6 +9,7 @@ use erpx_platform_runtime_server::public::http_support::{
     StatusCode, body::to_bytes, get, header, post, serde_json,
 };
 use crate::records_request_ai::QueueRequestAiInput;
+use crate::records_override::EmployeeRequestOverrideInput;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_records_server::public::employee_request_save::SaveEmployeeRequestInput;
 use serde_json::Value;
@@ -18,9 +19,27 @@ use std::{future::Future, pin::Pin, sync::Arc};
 const BODY_LIMIT: usize = 64 * 1024;
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
+/// Plain Holding/Company routing scope, not an authority, IAM or cookie input.
+const COMPANY_HEADER: HeaderName = HeaderName::from_static("x-erpx-context-company");
 
 pub type RecordsRequestsFuture<'a> =
     Pin<Box<dyn Future<Output = Result<(Value, Value), BusinessError>> + Send + 'a>>;
+
+/// Typed detail options for server-internal callers. `includeEvidence=false`
+/// omits events/children/attachments and `uploadPolicy=true` adds the native
+/// edit/work/reply + purpose projection. Defaults preserve the public detail.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DetailVariantInput {
+    #[serde(default = "default_true")]
+    pub include_evidence: bool,
+    #[serde(default)]
+    pub upload_policy: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
 
 pub trait RecordsRequestsBackend: Send + Sync {
     fn save<'a>(
@@ -80,6 +99,40 @@ pub trait RecordsRequestsBackend: Send + Sync {
         input: QueueRequestAiInput,
         key: String,
     ) -> RecordsRequestsFuture<'a>;
+
+    /// Un-gated, company-and-id-scoped override read for server-internal
+    /// callers. No workspace/visibility or Account-session check is applied.
+    /// The default keeps finite mock backends compiling; the mounted Records
+    /// backend overrides it with the real owner read.
+    fn override_read<'a>(
+        &'a self,
+        _host: &'a str,
+        _headers: &'a HeaderMap,
+        _request_id: String,
+        _input: EmployeeRequestOverrideInput,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(unavailable_backend()) })
+    }
+
+    /// Typed detail variant for server-internal callers. The default keeps
+    /// finite mock backends compiling; the mounted Records backend overrides it.
+    fn detail_variant<'a>(
+        &'a self,
+        _host: &'a str,
+        _headers: &'a HeaderMap,
+        _request_id: String,
+        _input: DetailVariantInput,
+    ) -> RecordsRequestsFuture<'a> {
+        Box::pin(async { Err(unavailable_backend()) })
+    }
+}
+
+fn unavailable_backend() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "RECORDS_OVERRIDE_READ_UNAVAILABLE",
+        "The native employee-request override read is unavailable.",
+    )
 }
 
 pub struct RecordsRequestsTarget {
@@ -339,6 +392,64 @@ async fn ai_queue(
     }
 }
 
+/// `POST /requests/{id}/override`. This is the one deliberately un-gated route:
+/// a server-internal caller supplies a plain Company scope plus the request id
+/// (and optionally plain actor identifiers); no session/cookie/authority is
+/// read and no workspace/visibility filter is applied.
+async fn override_read(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async {
+        if !valid_request_id(&request_id) {
+            return Err(invalid());
+        }
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        let scoped_company = unique(&headers, COMPANY_HEADER)?
+            .filter(|value| crate::records_override::valid_id(value))
+            .ok_or_else(invalid)?
+            .to_owned();
+        if headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err(invalid());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let input: EmployeeRequestOverrideInput =
+            serde_json::from_slice(&body).map_err(|_| invalid())?;
+        if !crate::records_override::valid_input(&input) || input.company_id != scoped_company {
+            return Err(invalid());
+        }
+        let (data, context) = target
+            .backend
+            .override_read(&host, &headers, request_id, input)
+            .await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 async fn preview(
     State(state): State<Arc<AppState>>,
     Path(holding_slug): Path<String>,
@@ -477,6 +588,55 @@ async fn detail(
     }
 }
 
+/// `POST /requests/{id}/detail`: the same authorized detail with explicit typed
+/// evidence/upload-policy options for server-internal callers.
+async fn detail_variant(
+    State(state): State<Arc<AppState>>,
+    Path((holding_slug, request_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async {
+        if !valid_request_id(&request_id) {
+            return Err(invalid());
+        }
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &holding_slug)?;
+        if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
+            && origin != target.origin
+        {
+            return Err(origin_forbidden());
+        }
+        if headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err(invalid());
+        }
+        let host = unique(&headers, header::HOST)?
+            .filter(|value| !value.is_empty())
+            .ok_or_else(missing)?
+            .to_owned();
+        let body = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| invalid())?;
+        let input: DetailVariantInput =
+            serde_json::from_slice(&body).map_err(|_| invalid())?;
+        let (data, context) = target
+            .backend
+            .detail_variant(&host, &headers, request_id, input)
+            .await?;
+        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+    }
+    .await;
+    match result {
+        Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
 async fn list(
     State(state): State<Arc<AppState>>,
     Path(holding_slug): Path<String>,
@@ -546,6 +706,14 @@ pub fn records_requests_router(
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}/actions",
             post(action),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests/{request_id}/override",
+            post(override_read),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/requests/{request_id}/detail",
+            post(detail_variant),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/requests/{request_id}/ai",

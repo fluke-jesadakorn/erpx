@@ -686,6 +686,29 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
             .map(|response| (response.data, response.context))
     }
 
+    /// Typed detail variant with explicit evidence/upload-policy options.
+    pub async fn read_employee_request_variant(
+        &self,
+        headers: &HeaderMap,
+        host: &str,
+        request_id: String,
+        options: crate::records_requests_http::DetailVariantInput,
+    ) -> Result<(Value, Value), BusinessError> {
+        let (proof, selection) = self.context_request(headers)?;
+        self.read
+            .detail_with_options(
+                host,
+                proof,
+                move || Ok(selection),
+                request_id,
+                options.include_evidence,
+                options.upload_policy,
+            )
+            .await
+            .map_err(business)
+            .map(|response| (response.data, response.context))
+    }
+
     /// Native employee-request list read for the current authorized workspace.
     pub async fn list_employee_requests(
         &self,
@@ -698,6 +721,19 @@ impl<C: Clock + Send + Sync + 'static> RecordsBackend<C> {
             .await
             .map_err(business)
             .map(|response| (response.data, response.context))
+    }
+
+    /// `POST /requests/{id}/override`. Deliberately un-gated: the caller holds
+    /// only a Company scope and an id. The owner slice runs its own sqlx row
+    /// read and reuses the act path's department-override port.
+    pub async fn read_employee_request_override(
+        &self,
+        request_id: String,
+        input: crate::records_override::EmployeeRequestOverrideInput,
+    ) -> Result<(Value, Value), BusinessError> {
+        let data = crate::records_override::read_override(self.control.clone(), &request_id, input)
+            .await?;
+        Ok((data, Value::Null))
     }
 
     /// `POST /requests/preview`. Read-only authority and the caller's current
@@ -1302,6 +1338,29 @@ impl<C: Clock + Send + Sync + 'static> crate::records_requests_http::RecordsRequ
     ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
         Box::pin(async move {
             self.queue_request_ai(headers, host, request_id, input, key)
+                .await
+        })
+    }
+
+    fn override_read<'a>(
+        &'a self,
+        _host: &'a str,
+        _headers: &'a HeaderMap,
+        request_id: String,
+        input: crate::records_override::EmployeeRequestOverrideInput,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move { self.read_employee_request_override(request_id, input).await })
+    }
+
+    fn detail_variant<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+        request_id: String,
+        input: crate::records_requests_http::DetailVariantInput,
+    ) -> crate::records_requests_http::RecordsRequestsFuture<'a> {
+        Box::pin(async move {
+            self.read_employee_request_variant(headers, host, request_id, input)
                 .await
         })
     }
