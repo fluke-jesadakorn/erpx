@@ -40,7 +40,7 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
       expect(plans).toContain(`bind_count: ${binds},`);
       expect(sql).not.toMatch(/FOR UPDATE|LOCK |;|INSERT |UPDATE |DELETE /);
     }
-    expect(http).toContain('native_quality_read_sql::read_statement(kind)');
+    expect(http).toContain('native_quality_read_sql::plan_statement(kind)');
     expect(http).toContain('values.len() != plan.bind_count');
     expect(plans).toContain('fn unknown_kinds_fail_closed()');
   });
@@ -73,8 +73,8 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
 
   it('rewires callers and leaves no TypeScript SQL mirror helper', () => {
     expect(records.match(/qualitySourceArmHead\(/g)).toHaveLength(6);
-    expect(records).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],database)');
-    expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],database)');
+    expect(records).toContain('nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)');
+    expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
     expect(service).toContain('RD_ATTACH_HOLD_CAS');
     expect(operational).toContain('RD_ATTACH_SPEC_CAS');
     expect(service.match(/nativeQualityGuardAssertion\(/g)).toHaveLength(1);

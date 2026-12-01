@@ -1119,7 +1119,7 @@ async fn quality_attachment_descriptor_native_plan_revalidates_under_source_fenc
     // The cutover leaves no TypeScript descriptor SQL; the native plan is the
     // only descriptor statement the owner serves.
     let policy = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/adapters/attachments-policy-facts.ts")).unwrap();
-    assert!(policy.contains("nativeQualityReadFirst"));
+    assert!(policy.contains("nativeQualityPlanFirst"));
     assert!(policy.contains("RD_ATTACHMENT_DESCRIPTOR"));
     assert!(!policy.contains("qualityAttachmentScopeReadSql"));
     assert!(!policy.contains("db.prepare"));

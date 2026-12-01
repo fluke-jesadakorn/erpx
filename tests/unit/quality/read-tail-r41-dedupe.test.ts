@@ -159,12 +159,13 @@ describe('quality final canonical head audit', () => {
 
   test('the native read-plan registry is an allow-list of fixed statements, not a head template', () => {
     const registry = read('adapters/native_quality_read_sql.rs');
-    expect(registry).toContain('pub fn read_statement(kind: &str) -> Option<&\'static QualityReadStatement>');
+    expect(registry).toContain('pub fn plan_statement(kind: &str) -> Option<&\'static QualityReadStatement>');
+    expect(registry).toContain('pub fn data_statement(kind: &str) -> Option<&\'static QualityReadStatement>');
     expect(registry).not.toContain('RD_EVIDENCE_HEAD');
     expect(registry).not.toContain('SELECT ${projection}');
     expect(registry).not.toContain('caller_sql');
     const http = read('adapters/quality_http.rs');
-    expect(http).toContain('native_quality_read_sql::read_statement(kind)');
+    expect(http).toContain('native_quality_read_sql::plan_statement(kind)');
     expect(http).toContain('values.len() != plan.bind_count');
     // A head taking arbitrary projection/FROM/tail fragments is not an
     // allow-listed kind, and native transport is async HTTP, so it cannot

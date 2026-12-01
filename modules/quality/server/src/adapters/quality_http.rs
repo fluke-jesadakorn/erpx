@@ -465,7 +465,7 @@ async fn read_plan(
         if values.len() > 64 {
             return Err(read_plan_invalid());
         }
-        let plan = crate::adapters::native_quality_read_sql::read_statement(kind)
+        let plan = crate::adapters::native_quality_read_sql::plan_statement(kind)
             .ok_or_else(read_plan_invalid)?;
         if values.len() != plan.bind_count {
             return Err(read_plan_invalid());

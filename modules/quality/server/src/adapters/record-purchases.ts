@@ -8,10 +8,10 @@ import {commercePackageEnforcementMode,readPurchasedAccess} from "@erpx/commerci
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {qualityPurchaseSourceRows} from "@erpx/quality-server/adapters/purchase-sources";
 import {qualityClockCte,withScopeSql} from "@erpx/quality-server/adapters/quality-scope-sql";
-import {qualityAlertHoldId,requireQualityPurchasedRead} from "@erpx/quality-server/adapters/purchases";
+import {requireQualityPurchasedRead} from "@erpx/quality-server/adapters/purchases";
 import {qualitySourceArmHead} from "./quality-source-arm-head";
 import {evidenceHead} from "./inspection-evidence-source-sql";
-import {nativeQualityReadFirst,RD_HOLD_EXISTS,RD_SPEC_EXISTS} from "./native-quality-read";
+import {nativeQualityReadFirst,RD_ALERT_HOLD_ID,RD_HOLD_EXISTS,RD_SPEC_EXISTS} from "./native-quality-read";
 /** Fixed owner capability intersection; callers supply only server-owned aliases. */
 export function qualitySourcePurchasePredicate(alias:string,purpose:CapabilityPurpose,clock:string){
  const cap=(capability:string)=>purchasedCapabilityPredicate(`${alias}.company_id`,capability,purpose,clock);
@@ -29,8 +29,11 @@ export async function qualitySourceReadScope(database:SqlDatabase,actor:WorkCont
 }
 export async function requireQualityWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,_moduleId:string,id:string){
  if(await commercePackageEnforcementMode()==="disabled")return;
- const holdId=await qualityAlertHoldId(database,id);
+ // These three probes are committed reads: the owner executes them on the
+ // registered Holding pool and returns the rows, so no SQL crosses back here.
+ const holding={holdingId:actor.holdingId,holdingSlug:actor.holdingSlug};
+ const holdId=(await nativeQualityReadFirst<{hold_id:string}>(RD_ALERT_HOLD_ID,[id],holding))?.hold_id;
  if(holdId){await requireQualityPurchasedRead(database,actor,holdId);return;}
- if(await nativeQualityReadFirst(RD_HOLD_EXISTS,[id],database)){await requireQualityPurchasedRead(database,actor,id);return;}
- if(await nativeQualityReadFirst(RD_SPEC_EXISTS,[id],database))await requireQualityPurchasedRead(database,actor);
+ if(await nativeQualityReadFirst(RD_HOLD_EXISTS,[id],holding)){await requireQualityPurchasedRead(database,actor,id);return;}
+ if(await nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding))await requireQualityPurchasedRead(database,actor);
 }

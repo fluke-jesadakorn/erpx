@@ -8,7 +8,7 @@ vi.mock('../../../modules/quality/server/src/adapters/native-quality-read', () =
   RD_ATTACHMENT_DESCRIPTOR: 'quality_rd_attachment_descriptor',
   RD_LEGACY_ATTACHMENT_SCOPE: 'quality_rd_legacy_attachment_scope',
   RD_ATTACHMENT_SPEC_SCOPE: 'quality_rd_attachment_spec_scope',
-  nativeQualityReadFirst: readFirst,
+  nativeQualityPlanFirst: readFirst,
   nativeQualityGuardAssertion: vi.fn(),
 }));
 import { policyQualityFacts } from '../../../modules/quality/server/src/adapters/attachments-policy-facts';
@@ -77,7 +77,7 @@ describe('quality read-tail r38 attachment scope-read native cutover', () => {
     expect(migration).toContain('RD_LEGACY_ATTACHMENT_SCOPE');
     expect(operational).toContain('RD_ATTACHMENT_SPEC_SCOPE');
     expect(scope).toContain('readNativeQualityScope');
-    expect(policy).toContain('nativeQualityReadFirst');
+    expect(policy).toContain('nativeQualityPlanFirst');
     expect(policy).toContain('RD_ATTACHMENT_DESCRIPTOR');
   });
 

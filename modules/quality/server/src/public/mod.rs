@@ -8,6 +8,8 @@ pub mod initial_count_history;
 pub mod quality_http;
 pub mod quality_alert_queue;
 
+pub mod native_quality_read;
+
 pub mod quality_commands;
 pub mod quality_evidence;
 pub mod quality_read;

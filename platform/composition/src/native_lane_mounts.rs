@@ -1868,6 +1868,19 @@ pub fn mount(
         ).map_err(|_| "PRIVATE_API_QUALITY_EVIDENCE_INVALID")?,
     );
 
+    // Quality: committed native read (alert hold id, hold/spec existence probes).
+    router = router.merge(
+        erpx_quality_server::public::native_quality_read::router_for_holdings(
+            config.holdings.iter().enumerate().map(|(i, holding)| (
+                erpx_quality_server::public::native_quality_read::NativeQualityReadTarget {
+                    host: holding.host.clone(),
+                    holding_slug: holding.registration.slug.clone(),
+                },
+                pools[i + 1].clone(),
+            )).collect(),
+        ).map_err(|_| "PRIVATE_API_QUALITY_NATIVE_READ_INVALID")?,
+    );
+
     // Legal wf3a13 system planner: holdings/companies are only route keys; the
     // caller executes the returned statement on its own Holding unit.
     router = router.merge(

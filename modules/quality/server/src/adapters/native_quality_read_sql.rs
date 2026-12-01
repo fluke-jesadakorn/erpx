@@ -1,16 +1,19 @@
-//! Native Quality read-plan registry for the mounted `/quality/read-plan` route.
+//! Native Quality read registry for the owner read family.
 //!
-//! Nine closed read kinds: the alert-to-hold point lookup and the hold/spec
-//! existence probes used by the retained purchase gates (all unscoped, exactly
-//! one caller-supplied bind), the two attachment owner CAS guards (three binds,
-//! returned as an `EXISTS(...)` wrapper for the caller's command assertion),
-//! the Company-scoped Quality attachment descriptor (the exact statement owned
-//! by the fenced `inventory_quality_holds` descriptor port), and the two
-//! retained attachment owner-scope reads (legacy hold and spec), and the
-//! command-receipt replay probe used by the purchased command boundary. The caller
-//! executes the returned statement on its own already-open unit, so the
-//! uncommitted state of the caller's transaction stays visible and no
-//! TypeScript SQL mirror remains.
+//! One statement registry serves two execution units:
+//!
+//! * A **plan** kind is transaction-bound. The caller must execute the
+//!   statement on its own already-open unit so the read observes the
+//!   caller's uncommitted writes and stays inside the caller's locks. The
+//!   mounted `/quality/read-plan` route returns the statement text and the
+//!   caller-unit path runs it.
+//! * A **data** kind is a committed read. The owner executes the statement on
+//!   the registered Holding pool and returns the typed rows through the
+//!   mounted `/quality/native-read` route; no SQL crosses back to TypeScript.
+//!
+//! The registry is an allow-list of fixed statements: no projection, relation
+//! or predicate fragment is accepted from a caller, and no TypeScript SQL
+//! mirror remains.
 
 /// Allow-listed native Quality read kind: alert id to owning hold id.
 pub const RD_ALERT_HOLD_ID: &str = "quality_rd_alert_hold_id";
@@ -50,10 +53,12 @@ const SQL_HOLD_EXISTS: &str = "SELECT 1 FROM inventory_quality_holds WHERE id=?"
 const SQL_SPEC_EXISTS: &str = "SELECT 1 FROM inventory_quality_specs WHERE id=?";
 
 /// Exact three-bind CAS wrapper retired from the service attachment facts.
-const SQL_ATTACH_HOLD_CAS: &str = "EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)";
+const SQL_ATTACH_HOLD_CAS: &str =
+    "EXISTS(SELECT 1 FROM inventory_quality_holds WHERE id=? AND company_id=? AND version=?)";
 
 /// Exact three-bind CAS wrapper retired from the operational attachment facts.
-const SQL_ATTACH_SPEC_CAS: &str = "EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)";
+const SQL_ATTACH_SPEC_CAS: &str =
+    "EXISTS(SELECT 1 FROM inventory_quality_specs WHERE id=? AND company_id=? AND version=?)";
 
 /// Exact two-bind descriptor statement retired from `policyQualityFacts`. It is
 /// the fenced owner port's capture statement with `$1/$2` rewritten to `?`;
@@ -130,12 +135,12 @@ const READ_RECEIPT_REPLAY: QualityReadStatement = QualityReadStatement {
     bind_count: 5,
 };
 
-/// Resolve one allow-listed kind. No SQL is accepted from the wire.
-pub fn read_statement(kind: &str) -> Option<&'static QualityReadStatement> {
+/// Resolve one transaction-bound plan kind. The caller executes the returned
+/// statement on its own already-open unit, so the caller's uncommitted state
+/// and locks stay visible. No SQL is accepted from the wire.
+pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
     match kind {
         RD_ALERT_HOLD_ID => Some(&READ_ALERT_HOLD_ID),
-        RD_HOLD_EXISTS => Some(&READ_HOLD_EXISTS),
-        RD_SPEC_EXISTS => Some(&READ_SPEC_EXISTS),
         RD_ATTACH_HOLD_CAS => Some(&READ_ATTACH_HOLD_CAS),
         RD_ATTACH_SPEC_CAS => Some(&READ_ATTACH_SPEC_CAS),
         RD_ATTACHMENT_DESCRIPTOR => Some(&READ_ATTACHMENT_DESCRIPTOR),
@@ -146,24 +151,51 @@ pub fn read_statement(kind: &str) -> Option<&'static QualityReadStatement> {
     }
 }
 
+/// Resolve one committed data kind. The owner executes the returned statement
+/// on the registered Holding pool and returns the typed rows; the statement
+/// text never reaches a TypeScript caller.
+pub fn data_statement(kind: &str) -> Option<&'static QualityReadStatement> {
+    match kind {
+        RD_ALERT_HOLD_ID => Some(&READ_ALERT_HOLD_ID),
+        RD_HOLD_EXISTS => Some(&READ_HOLD_EXISTS),
+        RD_SPEC_EXISTS => Some(&READ_SPEC_EXISTS),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn planned(kind: &str, sql: &str, binds: usize) {
-        let plan = read_statement(kind).expect("registered read kind");
+        let plan = plan_statement(kind).expect("registered plan read kind");
         assert_eq!(plan.kind, kind);
         assert_eq!(plan.sql, sql);
         assert_eq!(plan.bind_count, binds);
         assert_eq!(plan.sql.matches('?').count(), plan.bind_count);
-        assert!(plan.sql.contains("FROM inventory_quality_") || plan.sql.contains("FROM command_receipts"));
+        assert!(
+            plan.sql.contains("FROM inventory_quality_")
+                || plan.sql.contains("FROM command_receipts")
+        );
         assert!(!plan.sql.contains("FOR UPDATE"));
         assert!(!plan.sql.contains("LOCK "));
+    }
+
+    fn committed(kind: &str, sql: &str, binds: usize) {
+        let read = data_statement(kind).expect("registered data read kind");
+        assert_eq!(read.kind, kind);
+        assert_eq!(read.sql, sql);
+        assert_eq!(read.bind_count, binds);
+        assert_eq!(read.sql.matches('?').count(), read.bind_count);
+        assert!(read.sql.contains("FROM inventory_quality_"));
+        assert!(!read.sql.contains("FOR UPDATE"));
+        assert!(!read.sql.contains("LOCK "));
     }
 
     #[test]
     fn alert_hold_id_read_plan_is_exact() {
         planned(RD_ALERT_HOLD_ID, SQL_ALERT_HOLD_ID, 1);
+        committed(RD_ALERT_HOLD_ID, SQL_ALERT_HOLD_ID, 1);
         assert!(SQL_ALERT_HOLD_ID.starts_with("SELECT "));
         assert!(!SQL_ALERT_HOLD_ID.contains("company_id"));
         assert!(!SQL_ALERT_HOLD_ID.contains("branch_id"));
@@ -171,8 +203,8 @@ mod tests {
 
     #[test]
     fn hold_and_spec_existence_read_plans_are_exact() {
-        planned(RD_HOLD_EXISTS, SQL_HOLD_EXISTS, 1);
-        planned(RD_SPEC_EXISTS, SQL_SPEC_EXISTS, 1);
+        committed(RD_HOLD_EXISTS, SQL_HOLD_EXISTS, 1);
+        committed(RD_SPEC_EXISTS, SQL_SPEC_EXISTS, 1);
         for sql in [SQL_HOLD_EXISTS, SQL_SPEC_EXISTS] {
             assert!(sql.starts_with("SELECT 1 FROM "));
             assert!(!sql.contains("company_id"));
@@ -196,8 +228,11 @@ mod tests {
     fn attachment_descriptor_read_plan_is_exact() {
         planned(RD_ATTACHMENT_DESCRIPTOR, SQL_ATTACHMENT_DESCRIPTOR, 2);
         assert!(SQL_ATTACHMENT_DESCRIPTOR.starts_with("SELECT CASE WHEN octet_length(company_id)"));
-        assert!(SQL_ATTACHMENT_DESCRIPTOR.contains("NULL::text department_id,version::bigint version"));
-        assert!(SQL_ATTACHMENT_DESCRIPTOR.ends_with("FROM inventory_quality_holds WHERE id=? AND company_id=?"));
+        assert!(
+            SQL_ATTACHMENT_DESCRIPTOR.contains("NULL::text department_id,version::bigint version")
+        );
+        assert!(SQL_ATTACHMENT_DESCRIPTOR
+            .ends_with("FROM inventory_quality_holds WHERE id=? AND company_id=?"));
         assert_eq!(
             SQL_ATTACHMENT_DESCRIPTOR,
             crate::adapters::attachment_descriptor::DESCRIPTOR_CAPTURE_SQL
@@ -233,6 +268,25 @@ mod tests {
     }
 
     #[test]
+    fn committed_kinds_never_expose_a_statement_to_the_plan_route() {
+        for kind in [RD_HOLD_EXISTS, RD_SPEC_EXISTS] {
+            assert!(plan_statement(kind).is_none());
+            assert!(data_statement(kind).is_some());
+        }
+        for kind in [
+            RD_ATTACH_HOLD_CAS,
+            RD_ATTACH_SPEC_CAS,
+            RD_ATTACHMENT_DESCRIPTOR,
+            RD_ATTACHMENT_SPEC_SCOPE,
+            RD_RECEIPT_REPLAY,
+            RD_LEGACY_ATTACHMENT_SCOPE,
+        ] {
+            assert!(plan_statement(kind).is_some());
+            assert!(data_statement(kind).is_none());
+        }
+    }
+
+    #[test]
     fn unknown_kinds_fail_closed() {
         for kind in [
             "unknown_quality_read",
@@ -240,7 +294,8 @@ mod tests {
             "QUALITY_RD_SPEC_EXISTS",
             "",
         ] {
-            assert!(read_statement(kind).is_none());
+            assert!(plan_statement(kind).is_none());
+            assert!(data_statement(kind).is_none());
         }
     }
 }

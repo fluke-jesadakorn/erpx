@@ -9,6 +9,7 @@ pub(crate) mod initial_count_history;
 
 pub mod quality_http;
 pub(crate) mod native_quality_read_sql;
+pub(crate) mod native_quality_read;
 
 pub mod quality_read;
 pub mod quality_alert_queue;
