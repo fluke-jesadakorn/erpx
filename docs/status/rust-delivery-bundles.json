@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25847,
+    "revision": 25871,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -278009,17 +278009,24 @@
       {
         "goalId": "G4",
         "owner": "support",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "cutover.files.incident-attachment-readers"
         ],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "lastPushedSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "checks": [
+          {
+            "sourceSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+            "command": "Support native_support_read_sql owner tests",
+            "result": "passed",
+            "note": "16/16 and synthetic PostgreSQL bind/order/null probe. Wire plans and TS remain."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -278034,7 +278041,282 @@
         "resources": [
           "lane:support-ticket-attachment-source"
         ],
-        "nextAction": "Port exact Ticket and optional aggregate PMS image SQL to typed same-connection SQLx. Reuse Commerce order port; retain existing wire callers until each origin permission and browser byte contract is proved."
+        "nextAction": "Complete POS and PMS exact selected origin scope ports, then assemble ports.files.support-ticket-content-policy and signed HTTP proof. Keep the two Support TS caller files until both legacy routes switch."
+      },
+      {
+        "goalId": "G4",
+        "owner": "pos",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "lastPushedSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "checks": [
+          {
+            "sourceSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+            "command": "POS attachment_read_sources unit tests",
+            "result": "passed",
+            "note": "3/3. Native exact sale image and table fences retain existing TS callers."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-pos-witness",
+        "title": "Read the pos Support Ticket attachment witness in native SQLx",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/attachment_read_sources.rs",
+          "modules/pos/server/src/public/attachment_read_sources.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-pos-witness"
+        ],
+        "nextAction": "Complete POS and PMS exact selected origin scope ports, then assemble ports.files.support-ticket-content-policy and signed HTTP proof. Keep the two Support TS caller files until both legacy routes switch."
+      },
+      {
+        "goalId": "G4",
+        "owner": "assets",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "lastPushedSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "checks": [
+          {
+            "sourceSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+            "command": "Assets native_read owner tests",
+            "result": "passed",
+            "note": "5/5 and same-Company/foreign Asset cases in composed PostgreSQL fixture."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-assets-witness",
+        "title": "Read the assets Support Ticket attachment witness in native SQLx",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/assets/server/src/public/native_read.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-assets-witness"
+        ],
+        "nextAction": "Complete POS and PMS exact selected origin scope ports, then assemble ports.files.support-ticket-content-policy and signed HTTP proof. Keep the two Support TS caller files until both legacy routes switch."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "lastPushedSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "checks": [
+          {
+            "sourceSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+            "command": "Composition check and PostgreSQL Ticket witness",
+            "result": "passed",
+            "note": "Exact same-Company full image observes blocked Finance customer changes and ignores unrelated parties."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-finance-witness",
+        "title": "Read the finance Support Ticket attachment witness in native SQLx",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/field_service_customer.rs",
+          "modules/finance/server/src/public/field_service_customer.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-finance-witness"
+        ],
+        "nextAction": "Complete POS and PMS exact selected origin scope ports, then assemble ports.files.support-ticket-content-policy and signed HTTP proof. Keep the two Support TS caller files until both legacy routes switch."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "lastPushedSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "checks": [
+          {
+            "sourceSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+            "command": "Composition private-development-api Cargo check",
+            "result": "passed",
+            "note": "Passed. Source observation and pre-snapshot leases only; per-origin selected authorization and public wire pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-composed-witness",
+        "title": "Compose same-unit Support Ticket attachment witnesses",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/support_ticket_attachment_sources.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-composed-witness"
+        ],
+        "nextAction": "Complete POS and PMS exact selected origin scope ports, then assemble ports.files.support-ticket-content-policy and signed HTTP proof. Keep the two Support TS caller files until both legacy routes switch."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "lastPushedSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+        "checks": [
+          {
+            "sourceSha": "9cdf2ede2cd01fad632f230f85f74a4c1ed99b99",
+            "command": "Signed-test binary PostgreSQL fixture support_ticket_attachment_witness_tracks_scoped_order_customer_and_asset",
+            "result": "passed",
+            "note": "1/1. Actual Ticket, blocked Finance party, Commerce order and typed Asset mutations; wrong Company and unrelated rows excluded. No runtime POS/PMS branches exercised."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.support-ticket-composed-witness",
+        "title": "Verify exact Ticket and linked owner source selection in PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-composed-fixture"
+        ],
+        "nextAction": "Complete POS and PMS exact selected origin scope ports, then assemble ports.files.support-ticket-content-policy and signed HTTP proof. Keep the two Support TS caller files until both legacy routes switch."
+      },
+      {
+        "goalId": "G4",
+        "owner": "pos",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "de8bfae7ee8d50d6552b2bc87f7bb84d3356df42",
+        "lastPushedSha": "de8bfae7ee8d50d6552b2bc87f7bb84d3356df42",
+        "checks": [
+          {
+            "sourceSha": "de8bfae7ee8d50d6552b2bc87f7bb84d3356df42",
+            "command": "cargo test --locked -p erpx-pos-server --lib",
+            "result": "passed",
+            "note": "112/112. Same-connection selected branch, user, role and active assignment; selected Department rejected. Full migrated IAM integration not yet exercised."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-pos-origin-scope",
+        "title": "Check exact pos selected source scope for Support Ticket",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/record_source.rs",
+          "modules/pos/server/src/public/record_source.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-pos-origin-scope"
+        ],
+        "nextAction": "Use the owner scope port from ports.files.support-ticket-content-policy with exact original purchase mode and Origin errors. Verify deployed signed association and real IAM before retirement."
+      },
+      {
+        "goalId": "G4",
+        "owner": "pms",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d148b349526c91ebf2914507db8b5d56c73b8a2d",
+        "implementedCommit": "de8bfae7ee8d50d6552b2bc87f7bb84d3356df42",
+        "lastPushedSha": "de8bfae7ee8d50d6552b2bc87f7bb84d3356df42",
+        "checks": [
+          {
+            "sourceSha": "de8bfae7ee8d50d6552b2bc87f7bb84d3356df42",
+            "command": "PMS owner cargo check and PostgreSQL scope probe",
+            "result": "passed",
+            "note": "Cargo check passed. Isolated PG18 probe with stub IAM matched 14 input cases and first eligible record/transfer/correction precedence; real signed IAM and package remain to verify."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-pms-origin-scope",
+        "title": "Check exact pms selected source scope for Support Ticket",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/record_source.rs",
+          "modules/pms/server/src/public/record_source.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-pms-origin-scope"
+        ],
+        "nextAction": "Use the owner scope port from ports.files.support-ticket-content-policy with exact original purchase mode and Origin errors. Verify deployed signed association and real IAM before retirement."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "pending",
+        "dependsOn": [
+          "ports.files.support-ticket-composed-witness",
+          "ports.files.support-ticket-pos-origin-scope",
+          "ports.files.support-ticket-pms-origin-scope"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.support-ticket-content-policy",
+        "title": "Compose Support Ticket attachment read authority",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/support_ticket_attachment_policy.rs",
+          "platform/composition/src/lib.rs"
+        ],
+        "resources": [
+          "lane:support-ticket-content-policy"
+        ],
+        "nextAction": "Port Support history default/shadow/enforced, Records-only ticket access and internal evidence policy; reuse exact POS/PMS scope and mode checks. Preserve non-POS/PMS source visibility and legacy supplied-transaction error semantics before mounting."
       }
     ],
     "migrationProgress": {
@@ -278057,7 +278339,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:34:05.589Z",
+    "updatedAt": "2026-12-02T22:41:00.472Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
