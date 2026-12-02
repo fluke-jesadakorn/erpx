@@ -47,18 +47,8 @@ export type NativeMaintenanceReadInput = Readonly<{
     assignmentVersion: number;
   }>;
 }>;
-export type NativeMaintenanceCommandInput = Readonly<{
-  holdingSlug: string;
-  branchSlug?: string;
-  departmentSlug?: string;
-  expected?: NativeMaintenanceReadInput['expected'];
-  body: unknown;
-  idempotencyKey: string;
-  origin?: string;
-}>;
-export type NativeMaintenanceCommandResult = Readonly<{ id: string; version: number; status: string }>;
 export type NativeMaintenanceTransport = (
-  method: 'GET' | 'POST',
+  method: 'GET',
   url: URL,
   headers: Headers,
   body: string | undefined,
@@ -350,14 +340,6 @@ function planDetail(value: unknown, actor: NativeMaintenancePageContext, input: 
   return data as unknown as NativeMaintenancePlanDetail;
 }
 
-function commandResult(value: unknown, actor: NativeMaintenancePageContext, input: NativeMaintenanceReadInput): NativeMaintenanceCommandResult {
-  if (!exact(value, ['data', 'context'])) return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
-  context(value.context, actor, input);
-  if (!exact(value.data, ['id', 'version', 'status']) || !identifier(value.data.id) || !integer(value.data.version, 1) || !identifier(value.data.status))
-    return failure('NATIVE_MAINTENANCE_RESPONSE_INVALID');
-  return value.data as unknown as NativeMaintenanceCommandResult;
-}
-
 const reserved = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 function configuration(raw: NativeMaintenanceConfiguration) {
@@ -415,9 +397,6 @@ function transportCall(
   holdingSlug: string,
   input: NativeMaintenanceReadInput,
   path: string,
-  body: string | undefined,
-  idempotencyKey?: string,
-  origin?: string,
   signal?: AbortSignal,
 ): Promise<Response> {
   const host = incoming.get('host');
@@ -454,26 +433,7 @@ function transportCall(
     headers.set('x-erpx-context-revision', String(input.expected.revision));
     headers.set('x-erpx-context-assignment-version', String(input.expected.assignmentVersion));
   }
-  if (body !== undefined) {
-    if (new TextEncoder().encode(body).length > 64 * 1024)
-      return Promise.reject(new NativeMaintenanceError('NATIVE_MAINTENANCE_REQUEST_INVALID'));
-    headers.set('content-type', 'application/json');
-    if (!idempotencyKey || !/^[A-Za-z0-9:_.-]{8,180}$/.test(idempotencyKey))
-      return Promise.reject(new NativeMaintenanceError('NATIVE_MAINTENANCE_COMMAND_KEY_INVALID'));
-    headers.set('idempotency-key', idempotencyKey);
-    const effectiveOrigin = origin ?? `https://${host}`;
-    let originUrl: URL;
-    try {
-      originUrl = new URL(effectiveOrigin);
-    } catch {
-      return Promise.reject(new NativeMaintenanceError('NATIVE_MAINTENANCE_REQUEST_INVALID'));
-    }
-    if (effectiveOrigin !== originUrl.origin)
-      return Promise.reject(new NativeMaintenanceError('NATIVE_MAINTENANCE_REQUEST_INVALID'));
-    headers.set('origin', effectiveOrigin);
-  } else {
-    headers.set('x-erpx-maintenance-presentation', 'owned');
-  }
+  headers.set('x-erpx-maintenance-presentation', 'owned');
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holdingSlug)}${path}`, base);
   if (input.id !== undefined) url.searchParams.set('id', input.id);
   const controller = new AbortController();
@@ -481,7 +441,7 @@ function transportCall(
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) controller.abort();
   const timer = setTimeout(cancel, 30000);
-  return transport(body === undefined ? 'GET' : 'POST', url, headers, body, controller.signal).finally(() => {
+  return transport('GET', url, headers, undefined, controller.signal).finally(() => {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
   });
@@ -560,16 +520,13 @@ export function createNativeMaintenanceClient(
     actor: NativeMaintenancePageContext,
     input: NativeMaintenanceReadInput,
     path: string,
-    body: string | undefined,
-    idempotencyKey?: string,
-    origin?: string,
     signal?: AbortSignal,
   ) => {
     if (!actor.authority || !actor.iam || actor.holdingSlug !== input.holdingSlug)
       return Promise.reject(new NativeMaintenanceError('NATIVE_MAINTENANCE_CONTEXT_CHANGED'));
     return transportCall(
       transport, config.base, config.holdings, incoming, input.holdingSlug, input, path,
-      body, idempotencyKey, origin, signal,
+      signal,
     ).catch((error: unknown) => {
       if (error instanceof NativeMaintenanceError) throw error;
       return failure('NATIVE_MAINTENANCE_UNAVAILABLE');
@@ -577,21 +534,13 @@ export function createNativeMaintenanceClient(
   };
   return {
     workspace: async (incoming: Pick<Headers, 'get'>, actor: NativeMaintenancePageContext, input: NativeMaintenanceReadInput, signal?: AbortSignal) =>
-      workspace(await boundedJson(await request(incoming, actor, input, '/maintenance', undefined, undefined, undefined, signal)), actor, input),
+      workspace(await boundedJson(await request(incoming, actor, input, '/maintenance', signal)), actor, input),
     detail: async (incoming: Pick<Headers, 'get'>, actor: NativeMaintenancePageContext, input: NativeMaintenanceReadInput & { id: string }, signal?: AbortSignal) =>
-      detail(await boundedJson(await request(incoming, actor, input, '/maintenance', undefined, undefined, undefined, signal)), actor, input),
+      detail(await boundedJson(await request(incoming, actor, input, '/maintenance', signal)), actor, input),
     plans: async (incoming: Pick<Headers, 'get'>, actor: NativeMaintenancePageContext, input: NativeMaintenanceReadInput, signal?: AbortSignal) =>
-      planList(await boundedJson(await request(incoming, actor, input, '/maintenance/plans', undefined, undefined, undefined, signal)), actor, input),
+      planList(await boundedJson(await request(incoming, actor, input, '/maintenance/plans', signal)), actor, input),
     planDetail: async (incoming: Pick<Headers, 'get'>, actor: NativeMaintenancePageContext, input: NativeMaintenanceReadInput & { id: string }, signal?: AbortSignal) =>
-      planDetail(await boundedJson(await request(incoming, actor, input, '/maintenance/plans', undefined, undefined, undefined, signal)), actor, input),
-    command: async (incoming: Pick<Headers, 'get'>, actor: NativeMaintenancePageContext, input: NativeMaintenanceCommandInput) => {
-      const body = JSON.stringify(input.body);
-      return commandResult(
-        await boundedJson(await request(incoming, actor, input, '/maintenance', body, input.idempotencyKey, input.origin)),
-        actor,
-        input,
-      );
-    },
+      planDetail(await boundedJson(await request(incoming, actor, input, '/maintenance/plans', signal)), actor, input),
   };
 }
 

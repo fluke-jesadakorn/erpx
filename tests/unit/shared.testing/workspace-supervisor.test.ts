@@ -424,7 +424,6 @@ it('routes /api to the native service, strips browser context and resolves sessi
 
 it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal with their native authority', async () => {
   await free(3104);
-  await free(3295);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-handover-')));
   const host = 'acme.jesadakorn.com';
   const path = '/api/v1/holdings/acme/handover/post-1/acknowledgement';
@@ -457,10 +456,13 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const assetCommand = '{"id":"asset-1","action":"place","expectedVersion":1}';
   const assetResponse = '{"data":{"id":"asset-1","version":2,"status":"placed"}}';
   const assetBodies: string[] = [];
-  const plansPath = '/api/v1/holdings/acme/maintenance/plans';
+  const maintenancePath = '/api/v1/holdings/acme/maintenance';
+  const plansPath = maintenancePath + '/plans';
+  const workCommand = '{"id":"work-1","action":"start","expectedVersion":1}';
+  const workResponse = '{"data":{"id":"work-1","version":2,"status":"in_progress"}}';
   const planCommand = '{"id":"plan-1","action":"approve","expectedVersion":1}';
   const planResponse = '{"data":{"id":"plan-1","version":2,"status":"active"}}';
-  const planBodies: string[] = [];
+  const maintenanceBodies: string[] = [];
   const salesReviewsResponse = '{"data":{"reviews":[{"kind":"identity","count":0},{"kind":"duplicates","count":3},{"kind":"access","count":2}]}}';
   let calendarContextRequests = 0;
   const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
@@ -557,18 +559,19 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       });
       return;
     }
-    if (req.url === plansPath && req.method === 'POST') {
+    const maintenanceRoute = req.url?.split('?',1)[0];
+    if (maintenanceRoute === maintenancePath || maintenanceRoute === plansPath) {
+      if (req.method !== 'POST') {
+        res.end(JSON.stringify({data:{path:req.url}}));
+        return;
+      }
       let body = '';
       req.setEncoding('utf8');
       req.on('data', chunk => body += chunk);
       req.on('end', () => {
-        planBodies.push(body);
-        res.end(planResponse);
+        maintenanceBodies.push(body);
+        res.end(maintenanceRoute === plansPath ? planResponse : workResponse);
       });
-      return;
-    }
-    if (req.url?.split('?',1)[0] === plansPath) {
-      res.end('Axum '+req.method+' '+req.url);
       return;
     }
     if (req.url === salesReviewsPath) {
@@ -626,7 +629,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       req.on('error', reject);
       req.end(body);
     });
-  const verify = async (nativePolicyRead: boolean, compiled = false) => {
+  const verify = async (nativePolicyRead: boolean) => {
     seen.length = 0;
     staffBodies.length = 0;
     expect((await call('GET', path)).status).toBe(401);
@@ -859,51 +862,63 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
     seen.length = 0;
 
-    planBodies.length = 0;
-    const planHeaders = {Cookie:cookie, 'Idempotency-Key':'plan-approve-001',
-      'Content-Type':'text/plain', 'x-erpx-requested-company':'alternate-company'};
-    const scopedPlans = plansPath.replace('/acme/', '/acme/branches/bangkok/departments/asset-ops/');
-    const planRead = plansPath + '?id=chosen';
-    expect(await call('GET', planRead, {}, ''))
-      .toEqual({status:200, allow:undefined, body:(compiled ? 'Axum' : 'Next') + ' GET ' + planRead});
-    expect(await call('HEAD', compiled ? planRead : '/__erpx/assets' + planRead, {}, ''))
-      .toEqual({status:200, allow:undefined, body:''});
-    expect(seen.map(({method,url}) => [method,url])).toEqual(compiled
-      ? [['GET', planRead], ['HEAD', planRead]] : []);
-    seen.length = 0;
-    expect(await call('OPTIONS', plansPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
-    expect(await call('PATCH', plansPath)).toEqual({status:405, allow:undefined});
-    expect(await call('POST', '/__erpx/finance' + plansPath, planHeaders, planCommand)).toMatchObject({status:404});
-    expect(await call('POST', plansPath.replace('/acme/', '/northstar/'), planHeaders, planCommand)).toMatchObject({status:404});
-    expect(await call('POST', plansPath, {Origin:'https://unregistered.example'}, planCommand))
-      .toEqual({status:403, allow:undefined, body:'{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}'});
-    expect(await call('POST', plansPath, {}, planCommand))
-      .toEqual({status:422, allow:undefined, body:'{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}'});
-    expect(await call('POST', plansPath, {'Idempotency-Key':'plan-approve-001'}, planCommand))
-      .toEqual({status:401, allow:undefined, body:'{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}'});
-    expect(await call('POST', plansPath, {...planHeaders, 'x-erpx-context-assignment':'stale'}, planCommand))
-      .toMatchObject({status:409});
-    expect(seen).toHaveLength(0);
-    expect(await call('POST', '/__erpx/assets' + scopedPlans + '?legacy=ignored',
-      {...planHeaders, Origin:origin, 'x-erpx-private':'forged', 'x-erpx-api-transport':'private'}, planCommand))
-      .toEqual({status:200, allow:undefined, body:planResponse});
-    expect(await call('POST', '/__erpx/compat' + plansPath + '/', planHeaders, planCommand))
-      .toEqual({status:200, allow:undefined, body:planResponse});
-    expect(planBodies).toEqual([planCommand, planCommand]);
-    expect(seen.map(({method,url}) => [method,url])).toEqual([['POST', plansPath], ['POST', plansPath]]);
-    for (const {headers} of seen) {
-      expect(headers).toMatchObject({host,cookie,origin,'idempotency-key':'plan-approve-001',
-        'content-type':'application/json', 'x-erpx-context-company':'alternate-company',
-        'x-erpx-context-user':'reader','x-erpx-context-assignment':'assignment',
-        'x-erpx-context-revision':'3','x-erpx-context-assignment-version':'2',
-        'x-erpx-api-transport':'public'});
-      expect(headers['x-erpx-private']).toBeUndefined();
+    for (const [route, command, reply] of [
+      [maintenancePath,workCommand,workResponse], [plansPath,planCommand,planResponse],
+    ]) {
+      maintenanceBodies.length = 0;
+      const readHeaders = {Cookie:cookie, 'x-erpx-requested-company':'alternate-company'};
+      const commandHeaders = {...readHeaders, 'Idempotency-Key':'maintenance-command-001', 'Content-Type':'text/plain'};
+      const scoped = route!.replace('/acme/', '/acme/branches/bangkok/departments/asset-ops/');
+      const direct = route!;
+      const selected = direct + '?id=one%2Btwo%20three';
+      expect(await call('GET', '/__erpx/assets' + scoped + '?ignored=1&%69d=one%2Btwo+three&id=second',
+        {...readHeaders, 'x-erpx-maintenance-presentation':'forged'}, ''))
+        .toEqual({status:200, allow:undefined, body:JSON.stringify({data:{path:selected}})});
+      expect(await call('HEAD', '/__erpx/compat' + direct + '/?id=&id=second', readHeaders, ''))
+        .toEqual({status:200, allow:undefined, body:''});
+      expect(await call('OPTIONS', direct)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+      expect(await call('PATCH', direct)).toEqual({status:405, allow:undefined});
+      expect(await call('GET', '/__erpx/finance' + direct, readHeaders)).toMatchObject({status:404});
+      expect(await call('POST', direct.replace('/acme/', '/northstar/'), commandHeaders, command)).toMatchObject({status:404});
+      expect(await call('GET', direct)).toMatchObject({status:401});
+      expect(await call('POST', direct, {Origin:'https://unregistered.example'}, command))
+        .toEqual({status:403, allow:undefined, body:'{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}'});
+      expect(await call('POST', direct, {}, command))
+        .toEqual({status:422, allow:undefined, body:'{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}'});
+      expect(await call('POST', direct, {'Idempotency-Key':'maintenance-command-001'}, command))
+        .toEqual({status:401, allow:undefined, body:'{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}'});
+      expect(await call('POST', direct, {...commandHeaders, 'x-erpx-context-assignment':'stale'}, command))
+        .toMatchObject({status:409});
+      expect(seen.map(({method,url}) => [method,url])).toEqual([['GET',selected], ['HEAD',direct]]);
+      expect(await call('POST', '/__erpx/assets' + scoped + '?legacy=ignored',
+        {...commandHeaders, Origin:origin, 'x-erpx-private':'forged', 'x-erpx-api-transport':'private'}, command))
+        .toEqual({status:200, allow:undefined, body:reply});
+      expect(await call('POST', '/__erpx/compat' + direct + '/', commandHeaders, command))
+        .toEqual({status:200, allow:undefined, body:reply});
+      expect(maintenanceBodies).toEqual([command, command]);
+      expect(seen.map(({method,url}) => [method,url])).toEqual([
+        ['GET',selected], ['HEAD',direct], ['POST',direct], ['POST',direct],
+      ]);
+      for (const {headers} of seen) {
+        expect(headers).toMatchObject({host,cookie,'x-erpx-context-company':'alternate-company',
+          'x-erpx-context-user':'reader','x-erpx-context-assignment':'assignment',
+          'x-erpx-context-revision':'3','x-erpx-context-assignment-version':'2',
+          'x-erpx-api-transport':'public'});
+        expect(headers['x-erpx-private']).toBeUndefined();
+        expect(headers['x-erpx-maintenance-presentation']).toBeUndefined();
+      }
+      for (const {headers} of seen.slice(2)) {
+        expect(headers).toMatchObject({origin,'idempotency-key':'maintenance-command-001',
+          'content-type':'application/json'});
+      }
+      for(const index of [0,2]) {
+        expect(seen[index]?.headers).toMatchObject({
+          'x-erpx-workspace-branch':'bangkok','x-erpx-workspace-department':'asset-ops',
+        });
+      }
+      expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+      seen.length = 0;
     }
-    expect(seen[0]?.headers).toMatchObject({
-      'x-erpx-workspace-branch':'bangkok','x-erpx-workspace-department':'asset-ops',
-    });
-    expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
-    seen.length = 0;
 
     agentBodies.length = 0;
     const agentQuery = '?view=%65vidence&view=workspace&future=keep';
@@ -1064,21 +1079,8 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'ops'});
   };
 
-  async function nextAssetsFixture(directory: string) {
-    await mkdir(join(directory,'node_modules/next/dist/bin'),{recursive:true});
-    await mkdir(join(directory,'apps/assets'),{recursive:true});
-    await writeFile(join(directory,'package.json'),JSON.stringify({name:'erpx'}));
-    await writeFile(join(directory,'node_modules/next/package.json'),JSON.stringify({name:'next',type:'commonjs'}));
-    await writeFile(join(directory,'node_modules/next/dist/bin/next'),`
-      if (process.env.ERPX_APP_ID !== 'assets') process.exit(2);
-      require('node:http').createServer((req,res)=>{
-        res.setHeader('X-ERPX-App','assets');
-        res.end('Next '+req.method+' '+req.url);
-      }).listen(Number(process.env.ERPX_APP_PORT),'127.0.0.1');
-    `);
-  }
   try {
-    await nextAssetsFixture(root);
+    await writeFile(join(root, 'package.json'), JSON.stringify({name:'erpx'}));
     await new Promise<void>((resolve, reject) => {
       upstream.once('error', reject);
       upstream.listen(0, '127.0.0.1', resolve);
@@ -1086,16 +1088,17 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     const address = upstream.address();
     if (!address || typeof address === 'string') throw new Error('FIXTURE_LISTENER_MISSING');
     const developmentOptions = {
-      root, node:process.execPath, port:3104, preview:false, fallback:null, appPorts:new Map([['assets',3295]]),
+      root, node:process.execPath, port:3104, preview:false, fallback:null,
       environment:{NODE_ENV:'development', ERPX_ENVIRONMENT:'local', ERPX_PRODUCT_ENVIRONMENT:'development',
         ERPX_HOLDING_ROUTING:'enabled', ERPX_DEV_NATIVE_API:`http://127.0.0.1:${address.port}`},
-      settings:() => ({version:1, activeApps:['apps','sales','supply','assets'], maxApps:1, idleMinutes:10,
+      settings:() => ({version:1, activeApps:['apps','sales','supply'], maxApps:1, idleMinutes:10,
         bundlers:{}, defaultBundler:'webpack'}),
     } satisfies Parameters<typeof startWorkspaceGateway>[0];
     const development = await startWorkspaceGateway(developmentOptions);
     try { await verify(false); } finally { await development.close(); }
     const readRoot = join(root, 'native-policy-read');
-    await nextAssetsFixture(readRoot);
+    await mkdir(readRoot);
+    await writeFile(join(readRoot, 'package.json'), JSON.stringify({name:'erpx'}));
     const developmentWithRead = await startWorkspaceGateway({
       ...developmentOptions, root:readRoot,
       environment:{...developmentOptions.environment, ERPX_DEV_NATIVE_PATHS:
@@ -1107,7 +1110,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     const release = await startCompiledWorkspaceGateway({
       ...config, hosts:{...config.hosts, [host]:'apps'}, api:address.port,
     }, 3104);
-    try { await verify(true,true); } finally { await release.close(); }
+    try { await verify(true); } finally { await release.close(); }
   } finally {
     await new Promise<void>(resolve => upstream.close(() => resolve()));
     await rm(root, {recursive:true, force:true});

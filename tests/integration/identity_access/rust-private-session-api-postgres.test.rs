@@ -1700,7 +1700,8 @@ async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
                INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy)
                  VALUES('company','fixture-a','local:fixture-a','read-worker','active','local');
                INSERT INTO operational_assets(id,company_id,branch_id,code,name,category,currency,created_by,created_at,updated_at)
-                 VALUES('read-asset','company','read-branch','READ-ASSET','Read asset','equipment','THB','fixture-a',0,0);
+                 VALUES('read-asset','company','read-branch','READ-ASSET','Read asset','equipment','THB','fixture-a',0,0),
+                       ('public-create-asset','company','read-branch','CREATE-ASSET','Create asset','equipment','THB','fixture-a',0,0);
                INSERT INTO maintenance_work_orders(id,company_id,branch_id,asset_id,title,priority,status,owner_id,created_by,created_at,updated_at)
                  VALUES('read-work','company','read-branch','read-asset','Read work','normal','in_progress','fixture-a','fixture-a',0,0);
                INSERT INTO maintenance_work_events(id,work_order_id,version,action,actor_id,reason,status,owner_id,created_at)
@@ -1727,8 +1728,9 @@ async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
         .unwrap();
         let router = runtime.router();
         check_and_close(runtime, async {
-            let send = |suffix: &str, owned: bool| {
+            let request = |method: &str, suffix: &str, owned: bool, public: bool| {
                 let mut request = Request::builder()
+                    .method(method)
                     .uri(format!("/api/v1/holdings/acme/maintenance{suffix}"))
                     .header("host", "acme.example.test")
                     .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
@@ -1739,8 +1741,16 @@ async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
                 if owned {
                     request = request.header("x-erpx-maintenance-presentation", "owned");
                 }
-                router.clone().oneshot(request.body(Body::empty()).unwrap())
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                request
             };
+            let call = |method, suffix, owned, public| {
+                router.clone().oneshot(request(method, suffix, owned, public).body(Body::empty()).unwrap())
+            };
+            let send = |suffix, owned| call("GET", suffix, owned, false);
+            let send_public = |suffix| call("GET", suffix, false, true);
             async fn wire(response: axum::response::Response) -> (StatusCode, Value) {
                 let status = response.status();
                 let body = serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap())
@@ -1754,6 +1764,9 @@ async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
                 for suffix in ["", "?id=read-work", "/plans", "/plans?id=read-plan"] {
                     let (status, body) = wire(send(suffix, true).await.unwrap()).await;
                     assert_eq!(status, StatusCode::FORBIDDEN, "{suffix}: {body}");
+                    assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+                    let (status, body) = wire(send_public(suffix).await.unwrap()).await;
+                    assert_eq!(status, StatusCode::FORBIDDEN, "public {suffix}: {body}");
                     assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
                 }
                 let (status, body) = wire(send("", false).await.unwrap()).await;
@@ -1818,6 +1831,15 @@ async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
                 assert_eq!(status, StatusCode::OK, "{suffix}: {body}");
                 assert_eq!(body["context"]["assignmentId"], "finance-fixture-a");
                 let data = &body["data"];
+                let public = send_public(suffix).await.unwrap();
+                assert_eq!(public.headers()["cache-control"], "private, no-store");
+                let (public_status, public_body) = wire(public).await;
+                assert_eq!(public_status, StatusCode::OK, "{suffix}: {public_body}");
+                assert_eq!(public_body, json!({"data": data}), "{suffix}");
+                let head = call("HEAD", suffix, false, true).await.unwrap();
+                assert_eq!(head.status(), StatusCode::OK, "{suffix}");
+                assert_eq!(head.headers()["cache-control"], "private, no-store");
+                assert!(to_bytes(head.into_body(), 32768).await.unwrap().is_empty());
                 match suffix {
                     "" => assert_eq!(data["items"][0]["id"], "read-work"),
                     "?id=read-work" => assert_eq!(data["work"]["id"], "read-work"),
@@ -1841,6 +1863,39 @@ async fn mounted_maintenance_owned_reads_compose_purchase_and_owner_options() {
                     assert!(data.get("purchases").is_none());
                 }
             }
+
+            for suffix in ["?id=missing", "/plans?id=missing"] {
+                let (status, body) = wire(send_public(suffix).await.unwrap()).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{suffix}: {body}");
+                assert_eq!(body["error"]["code"], "NOT_FOUND");
+            }
+
+            let create = || {
+                router.clone().oneshot(
+                    request("POST", "", false, true)
+                        .header("origin", "https://acme.example.test")
+                        .header("content-type", "application/json")
+                        .header("idempotency-key", "public-maintenance-root-create")
+                        .body(Body::from(r#"{"assetId":"public-create-asset","assetVersion":1,"title":"Public Maintenance create","priority":"normal","ownerId":"fixture-a","reason":"Signed Maintenance replay fixture"}"#))
+                        .unwrap(),
+                )
+            };
+            let created = create().await.unwrap();
+            assert_eq!(created.headers()["cache-control"], "private, no-store");
+            let expected = json!({
+                "data": {"id":"maintenance-public-maintenance-root-create","version":1,"status":"open"}
+            });
+            assert_eq!(wire(created).await, (StatusCode::OK, expected.clone()));
+            assert_eq!(wire(create().await.unwrap()).await, (StatusCode::OK, expected));
+            let rows: (i64, i64) = sqlx::query_as(
+                "SELECT
+                    (SELECT count(*) FROM maintenance_work_orders WHERE asset_id='public-create-asset'),
+                    (SELECT count(*) FROM command_receipts WHERE command_id='public-maintenance-root-create')",
+            )
+            .fetch_one(db.raw())
+            .await
+            .unwrap();
+            assert_eq!(rows, (1, 1));
 
             if enforced {
                 sqlx::raw_sql(

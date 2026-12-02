@@ -88,8 +88,6 @@
 @source "../../../../modules/assets/ui/src/public/native-assets.ts";
 @source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/[...path]/route.ts";
 @source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/route.ts";
-@source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts";
-@source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts";
 @source "../../../../modules/assets/ui/src/routes/holdings/[holdingSlug]/@record/services/assets/accounting/[id]/page.tsx";
 @source "../../../../modules/assets/ui/src/routes/holdings/[holdingSlug]/@record/services/assets/accounting/page.tsx";
 @source "../../../../modules/assets/ui/src/routes/holdings/[holdingSlug]/@record/services/assets/maintenance/[id]/[recordSection]/page.tsx";

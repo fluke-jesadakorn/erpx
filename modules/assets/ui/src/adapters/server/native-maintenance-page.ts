@@ -12,7 +12,6 @@ import type {
   NativeMaintenanceWorkspace,
 } from '../../lib/maintenance-view';
 import {
-  createNextNativeMaintenanceCommand,
   createNextNativeMaintenanceDetailReader,
   createNextNativeMaintenancePlanDetailReader,
   createNextNativeMaintenancePlanReader,
@@ -45,10 +44,6 @@ function client() {
 
 /** Selector presence only; unset configuration keeps the explicit fail-closed
  * page/route policy without probing the private service. */
-export function nativeMaintenanceAvailable(): boolean {
-  return process.env.ERPX_NATIVE_MAINTENANCE_CONFIG !== undefined;
-}
-
 export async function nativeMaintenanceWorkspace(
   actor: NativeMaintenancePageContext,
   holdingSlug: string,
@@ -101,26 +96,6 @@ export async function nativeMaintenancePlanDetail(
   return createNextNativeMaintenancePlanDetailReader((incoming, input, signal) =>
     native.planDetail(incoming, actor, input, signal),
   )({ holdingSlug, id, ...scope(actor), expected: expected(actor) });
-}
-
-export async function nativeMaintenanceCommand(
-  actor: NativeMaintenancePageContext,
-  holdingSlug: string,
-  body: unknown,
-  idempotencyKey: string,
-): Promise<{ id: string; version: number; status: string } | undefined> {
-  const native = client();
-  if (!native) return undefined;
-  if (actor.holdingSlug !== holdingSlug) throw new NativeMaintenanceError('NATIVE_MAINTENANCE_CONTEXT_CHANGED');
-  return createNextNativeMaintenanceCommand((incoming, input) =>
-    native.command(incoming, actor, input),
-  )({
-    holdingSlug,
-    ...scope(actor),
-    expected: expected(actor),
-    body,
-    idempotencyKey,
-  });
 }
 
 /** Bounded failure policy for the retained page/route error handling. */

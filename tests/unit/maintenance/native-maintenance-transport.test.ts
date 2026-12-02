@@ -6,31 +6,10 @@ import {
   NativeMaintenanceError,
   type NativeMaintenancePageContext,
 } from '../../../modules/assets/ui/src/adapters/server/native-maintenance';
-import { nativeMaintenanceAvailable } from '../../../modules/assets/ui/src/adapters/server/native-maintenance-page';
 vi.mock('server-only',()=>({}));
 vi.mock('next/headers',()=>({headers:async()=>new Headers({host:'acme.example.com',cookie:'__Host-erpx-product=session'})}));
 vi.mock('@erpx/identity-access-server/public/iam-permissions',()=>({requirePermission:()=>{}}));
 vi.mock('../../../platform/runtime/server/src/public/runtime',()=>({holdingResources:async()=>({write:{prepare:()=>{throw Error('Legacy Maintenance source SQL must not execute');}}})}));
-/** Exercise the Next route with its server dependencies replaced, so the
- * native-only selection and closed failure policy are directly observable. */
-const routeMocks=vi.hoisted(()=>({
-  nativeCommand:vi.fn(),
-  actor:{userId:'user',holdingId:'h001',holdingSlug:'acme',companyId:'company',branchId:null,departmentId:null,assignmentId:'assignment',role:'owner',assignmentScope:'holding',scope:{kind:'holding' as const},authority:{revision:7,assignmentVersion:3},modules:['maintenance'],iam:{permissions:['records.read','records.write','records.review']}},
-}));
-vi.mock('@erpx/assets-ui/adapters/server/native-maintenance-owned',()=>({
-  ownedMaintenanceCommand:routeMocks.nativeCommand,
-  ownedMaintenanceWorkspace:vi.fn(),
-  ownedMaintenanceDetail:vi.fn(),
-}));
-vi.mock('@erpx/identity-access-server/public/authorization',()=>({
-  requireWorkContext:async()=>routeMocks.actor,
-}));
-vi.mock('@erpx/manage-erpx-server/public/public-origin',()=>({
-  requestPublicOrigin:()=> 'https://acme.example.com',
-}));
-vi.mock('@erpx/work-projection-ui/lib/destination-links',()=>({
-  canonicalDestinationLinks:(value:unknown)=>value,
-}));
 vi.mock('@erpx/platform-runtime-server/public/http',()=>({
   ApiError:class ApiError extends Error{
     constructor(readonly status:number,readonly code:string,message:string){super(message);this.name='ApiError';}
@@ -40,8 +19,6 @@ vi.mock('@erpx/platform-runtime-server/public/http',()=>({
     return Response.json({error:{code:value.code??'INTERNAL',message:value.message??'Request failed.'}},{status:value.status??500});
   },
 }));
-const maintenanceRoute=await import('../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route');
-
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44992',
   timeoutMs:1000,
@@ -157,57 +134,6 @@ describe('native Maintenance transport',()=>{
     .toEqual(Array(6).fill('owned'));
  });
 
- it('sends one keyed command with origin and returns the owner acknowledgement',async()=>{
-  const transport=vi.fn().mockResolvedValue(ok({data:{id:'work',version:2,status:'completed'},context}));
-  const client=createNativeMaintenanceClient(JSON.parse(config()),transport);
-  const result=await client.command(incoming(),actor,{
-    holdingSlug:'acme',
-    body:{id:'work',action:'complete',expectedVersion:1,resultingCondition:'good',evidence:'Repaired',reason:'Completed repairs'},
-    idempotencyKey:'maintenance-command-1',
-    origin:'https://acme.example.com',
-  });
-  expect(result).toEqual({id:'work',version:2,status:'completed'});
-  const [method,url,headers,body]=transport.mock.calls[0];
-  expect(method).toBe('POST');
-  expect(url.toString()).toBe('http://127.0.0.1:44992/api/v1/holdings/acme/maintenance');
-  expect(headers.get('origin')).toBe('https://acme.example.com');
-  expect(headers.get('idempotency-key')).toBe('maintenance-command-1');
-  expect(headers.get('content-type')).toBe('application/json');
-  expect(headers.get('x-erpx-maintenance-presentation')).toBeNull();
-  expect(JSON.parse(body)).toMatchObject({id:'work',action:'complete',expectedVersion:1});
- });
-
- it('surfaces a bounded owner error with its status, code and message',async()=>{
-  const transport=vi.fn().mockResolvedValue(new Response(
-    JSON.stringify({error:{code:'MAINTENANCE_OWNER_REQUIRED',message:'The current owner or an eligible reviewer must perform this action.'}}),
-    {status:403,headers:{'content-type':'application/json'}},
-  ));
-  const client=createNativeMaintenanceClient(JSON.parse(config()),transport);
-  await expect(client.command(incoming(),actor,{
-    holdingSlug:'acme',body:{id:'work',action:'start',expectedVersion:1,reason:'Start work'},
-    idempotencyKey:'maintenance-command-2',origin:'https://acme.example.com',
-  })).rejects.toMatchObject({
-    code:'MAINTENANCE_OWNER_REQUIRED',status:403,
-    message:'The current owner or an eligible reviewer must perform this action.',
-  });
- });
-
- it('maps a configured native unavailability to a closed command failure',async()=>{
-  const transport=vi.fn().mockResolvedValue(new Response(
-    JSON.stringify({error:{code:'MAINTENANCE_COMMAND_UNAVAILABLE',message:'Native Maintenance commands are not enabled yet.'}}),
-    {status:503,headers:{'content-type':'application/json'}},
-  ));
-  const client=createNativeMaintenanceClient(JSON.parse(config()),transport);
-  await expect(client.command(incoming(),actor,{
-    holdingSlug:'acme',body:{id:'work',action:'block',expectedVersion:1,reason:'Waiting for parts'},
-    idempotencyKey:'maintenance-command-3',origin:'https://acme.example.com',
-  })).rejects.toMatchObject({
-    code:'MAINTENANCE_COMMAND_UNAVAILABLE',status:503,
-    message:'Native Maintenance commands are not enabled yet.',
-  });
-  expect(transport).toHaveBeenCalledTimes(1);
- });
-
  it('rejects an unconfigured host, a changed context and a malformed response before returning data',async()=>{
   const client=createNativeMaintenanceClient(JSON.parse(config()),vi.fn());
   await expect(client.workspace(incoming({host:'evil.example.com'}),actor,readInput))
@@ -224,34 +150,15 @@ describe('native Maintenance transport',()=>{
     .rejects.toMatchObject({code:'NATIVE_MAINTENANCE_RESPONSE_INVALID'});
  });
 
- it('fails closed when the native Maintenance configuration is absent',()=>{
-  const previous=process.env.ERPX_NATIVE_MAINTENANCE_CONFIG;
-  delete process.env.ERPX_NATIVE_MAINTENANCE_CONFIG;
-  expect(nativeMaintenanceAvailable()).toBe(false);
-  if(previous!==undefined)process.env.ERPX_NATIVE_MAINTENANCE_CONFIG=previous;
- });
-
- it('rejects reserved loopback ports, insecure Holding origins, malformed config and a short key',async()=>{
+ it('rejects reserved loopback ports, insecure Holding origins, and malformed config',async()=>{
   expect(()=>createNativeMaintenanceClient(nativeMaintenanceConfiguration(config({privateBaseUrl:'http://127.0.0.1:3100'})),vi.fn())).toThrow();
   expect(()=>createNativeMaintenanceClient(nativeMaintenanceConfiguration(config({privateBaseUrl:'http://10.0.0.1:44992'})),vi.fn())).toThrow();
   expect(()=>createNativeMaintenanceClient(nativeMaintenanceConfiguration(config({
     holdings:[{origin:'http://acme.example.com',holdingSlug:'acme',holdingId:'h001'}],
   })),vi.fn())).toThrow();
   expect(()=>nativeMaintenanceConfiguration('{not-json')).toThrow();
-  const transport=vi.fn();
-  const client=createNativeMaintenanceClient(JSON.parse(config()),transport);
-  await expect(client.command(incoming(),actor,{
-    holdingSlug:'acme',body:{},idempotencyKey:'short',origin:'https://acme.example.com',
-  })).rejects.toMatchObject({code:'NATIVE_MAINTENANCE_COMMAND_KEY_INVALID'});
-  expect(transport).not.toHaveBeenCalled();
  });
 });
-
-const workRequest=(body:Record<string,unknown>,key:string|null='maintenance-command-1')=>new Request(
-  'https://acme.example.com/api/v1/holdings/acme/maintenance',
-  {method:'POST',headers:{origin:'https://acme.example.com','content-type':'application/json',...(key!==null?{'idempotency-key':key}:{})},body:JSON.stringify(body)},
-);
-const routeContext={params:Promise.resolve({holdingSlug:'acme'})};
 
 it('preserves package configuration failures from the owned native reads',async()=>{
  const page=await import('../../../modules/assets/ui/src/adapters/server/native-maintenance-page');
@@ -259,7 +166,7 @@ it('preserves package configuration failures from the owned native reads',async(
   '../../../modules/assets/ui/src/adapters/server/native-maintenance-owned',
  );
  const read=vi.spyOn(page,'nativeMaintenanceWorkspace');
- const workActor=routeMocks.actor as unknown as WorkContext;
+ const workActor=actor as unknown as WorkContext;
  try{
   for(const [code,message] of [
    ['PACKAGE_ENFORCEMENT_CONFIGURATION','Package enforcement is unavailable.'],
@@ -270,106 +177,6 @@ it('preserves package configuration failures from the owned native reads',async(
     .rejects.toMatchObject({status:503,code,message});
   }
  }finally{vi.restoreAllMocks();}
-});
-
-it('preserves the transition source refusal for enabled package mode without a TS preflight',async()=>{
- const page=await import('../../../modules/assets/ui/src/adapters/server/native-maintenance-page');
- const purchase=await import('@erpx/commercial-server/public/purchase-command-boundary');
- const owned=await vi.importActual<typeof import('../../../modules/assets/ui/src/adapters/server/native-maintenance-owned')>(
-  '../../../modules/assets/ui/src/adapters/server/native-maintenance-owned',
- );
- const sourceError=new NativeMaintenanceError(
-  'ASSETS_SOURCE_NOT_FOUND',404,'The actual Assets or Maintenance source was not found in this workspace.',
- );
- const command=vi.spyOn(page,'nativeMaintenanceCommand').mockRejectedValue(sourceError);
- const mode=vi.spyOn(purchase,'assetsPackageEnforcementMode')
-  .mockResolvedValueOnce('enforced').mockResolvedValueOnce('disabled');
- const body={id:'work',action:'start',expectedVersion:1,reason:'Start work'};
- const workActor=routeMocks.actor as unknown as WorkContext;
- vi.spyOn(page,'nativeMaintenanceAvailable').mockReturnValue(true);
- try{
-  await expect(owned.ownedMaintenanceCommand(workActor,'acme',body,'maintenance-command-1'))
-   .rejects.toMatchObject({status:404,code:'ASSETS_SOURCE_NOT_FOUND',message:sourceError.message});
-  await expect(owned.ownedMaintenanceCommand(workActor,'acme',body,'maintenance-command-2'))
-   .rejects.toMatchObject({status:404,code:'NOT_FOUND',message:'Maintenance record not found in this scope.'});
-  expect(command).toHaveBeenCalledTimes(2);
-  expect(mode).toHaveBeenCalledTimes(2);
- }finally{vi.restoreAllMocks();}
-});
-
-describe('Maintenance work command route selection',()=>{
- beforeEach(()=>{vi.resetAllMocks();});
-
- it('forwards schedule and issue-part transitions on the native path',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue({id:'work',version:2,status:'scheduled'});
-  const schedule={id:'work',action:'schedule',expectedVersion:1,ownerId:'user',scheduledAt:1_800_000_000_000,reason:'Plan the repair'};
-  const issue={id:'work',action:'issue-part',expectedVersion:2,warehouseId:'warehouse',productId:'product',quantityMilli:1000,entryDate:'2026-11-06',reason:'Issue the spare'};
-  await maintenanceRoute.POST(workRequest(schedule,'schedule-key-1'),routeContext);
-  await maintenanceRoute.POST(workRequest(issue,'parts-key-1'),routeContext);
-  expect(routeMocks.nativeCommand).toHaveBeenNthCalledWith(1,routeMocks.actor,'acme',schedule,'schedule-key-1');
-  expect(routeMocks.nativeCommand).toHaveBeenNthCalledWith(2,routeMocks.actor,'acme',issue,'parts-key-1');
- });
-
- it('closes when the native owner command is unavailable',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue(undefined);
-  const body={id:'work',action:'start',expectedVersion:1,reason:'Start work'};
-  const response=await maintenanceRoute.POST(workRequest(body,'maintenance-command-1'),routeContext);
-  expect(response.status).toBe(503);
-  expect((await response.json()).error.code).toBe('NATIVE_MAINTENANCE_UNAVAILABLE');
-  expect(routeMocks.nativeCommand).toHaveBeenCalledWith(routeMocks.actor,'acme',body,'maintenance-command-1');
- });
-
- it('forwards a complete transition on the native path with the exact key and body',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue({id:'work',version:2,status:'completed'});
-  const body={id:'work',action:'complete',expectedVersion:1,resultingCondition:'good',evidence:'Repaired',reason:'Completed repairs'};
-  const response=await maintenanceRoute.POST(workRequest(body,'maintenance-command-2'),routeContext);
-  expect(response.status).toBe(200);
-  expect(routeMocks.nativeCommand).toHaveBeenCalledWith(routeMocks.actor,'acme',body,'maintenance-command-2');
- });
-
- it('closes a native failure without a retained fallback',async()=>{
-  routeMocks.nativeCommand.mockRejectedValue(Object.assign(new Error('Native Maintenance commands are not enabled yet.'),{status:503,code:'MAINTENANCE_COMMAND_UNAVAILABLE'}));
-  const response=await maintenanceRoute.POST(workRequest({id:'work',action:'block',expectedVersion:1,reason:'Waiting for parts'}),routeContext);
-  expect(response.status).toBe(503);
-  expect((await response.json()).error.code).toBe('MAINTENANCE_COMMAND_UNAVAILABLE');
- });
-
- it('closes a native command that returns no acknowledgement',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue(undefined);
-  const response=await maintenanceRoute.POST(workRequest({id:'work',action:'resume',expectedVersion:1,reason:'Parts arrived'}),routeContext);
-  expect(response.status).toBe(503);
- });
-
- it('forwards creation to the native owner command',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue({id:'maintenance-maintenance-command-3',version:1,status:'open'});
-  const body={assetId:'asset',assetVersion:1,title:'Synthetic work',priority:'normal',ownerId:'user',scheduledAt:null,reason:'Synthetic reason'};
-  const response=await maintenanceRoute.POST(workRequest(body,'maintenance-command-3'),routeContext);
-  expect(response.status).toBe(200);
-  expect(routeMocks.nativeCommand).toHaveBeenCalledWith(routeMocks.actor,'acme',body,'maintenance-command-3');
- });
-
- it('closes creation when the native owner command returns no acknowledgement',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue(undefined);
-  const body={assetId:'asset',assetVersion:1,title:'Synthetic work',priority:'normal',ownerId:'user',scheduledAt:null,reason:'Synthetic reason'};
-  const response=await maintenanceRoute.POST(workRequest(body,'maintenance-command-4'),routeContext);
-  expect(response.status).toBe(503);
-  expect(routeMocks.nativeCommand).toHaveBeenCalledWith(routeMocks.actor,'acme',body,'maintenance-command-4');
- });
-
- it('maps retries of the same transition to the same idempotency key',async()=>{
-  routeMocks.nativeCommand.mockResolvedValue({id:'work',version:2,status:'in_progress'});
-  const body={id:'work',action:'start',expectedVersion:1,reason:'Start work'};
-  await maintenanceRoute.POST(workRequest(body,'replay-command-key'),routeContext);
-  await maintenanceRoute.POST(workRequest(body,'replay-command-key'),routeContext);
-  expect(routeMocks.nativeCommand).toHaveBeenNthCalledWith(1,routeMocks.actor,'acme',body,'replay-command-key');
-  expect(routeMocks.nativeCommand).toHaveBeenNthCalledWith(2,routeMocks.actor,'acme',body,'replay-command-key');
- });
-
- it('rejects a missing idempotency key before the native owner command',async()=>{
-  const response=await maintenanceRoute.POST(workRequest({id:'work',action:'cancel',expectedVersion:1,reason:'No longer required'},null),routeContext);
-  expect(response.status).toBe(422);
-  expect(routeMocks.nativeCommand).not.toHaveBeenCalled();
- });
 });
 
 /** Records source cutover oracle: Maintenance plans and work are read only
@@ -1406,17 +1213,13 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
  });
 });
 
-it('retires Plans POST from Next while keeping the shared read route', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const shared = 'modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts';
-  const routeFiles = [
-    shared,
-    'apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts',
-    'apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts',
-  ];
-  for (const path of routeFiles) {
-    const source = await readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
-    expect(source).toMatch(/^export .*\bGET\b/m);
-    expect(source).not.toMatch(/^export .*\bPOST\b/m);
+it('retires all six Next Maintenance and Plans route files', async () => {
+  const { access } = await import('node:fs/promises');
+  const roots = ['apps/assets/src/app', 'apps/compat/src/app', 'modules/assets/ui/src/routes'];
+  for (const root of roots) {
+    for (const route of ['maintenance', 'maintenance/plans']) {
+      await expect(access(new URL(`../../../${root}/api/v1/holdings/[holdingSlug]/${route}/route.ts`, import.meta.url)))
+        .rejects.toMatchObject({ code: 'ENOENT' });
+    }
   }
 });

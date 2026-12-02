@@ -380,27 +380,7 @@ async fn read_work(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
-    let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
-        let id = query_id(&request)?;
-        let kind = id
-            .map(MaintenanceHttpReadKind::Detail)
-            .unwrap_or(MaintenanceHttpReadKind::Workspace);
-        target
-            .backend
-            .read(MaintenanceHttpReadRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: request.headers(),
-                kind,
-            })
-            .await
-    }
-    .await;
-    match result {
-        Ok(reply) => bounded(reply.value()),
-        Err(error) => error_response(error),
-    }
+    read_response(&state, &slug, request, MaintenanceHttpReadKind::Workspace, MaintenanceHttpReadKind::Detail).await
 }
 
 async fn read_plans(
@@ -408,26 +388,57 @@ async fn read_plans(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
+    read_response(&state, &slug, request, MaintenanceHttpReadKind::Plans, MaintenanceHttpReadKind::PlanDetail).await
+}
+
+fn public_transport(headers: &HeaderMap) -> Result<bool, BusinessError> {
+    Ok(unique_header(headers, HeaderName::from_static("x-erpx-api-transport"))? == Some("public"))
+}
+
+async fn read_response(
+    state: &MaintenanceHttpState,
+    slug: &str,
+    request: Request,
+    list: MaintenanceHttpReadKind,
+    detail: fn(String) -> MaintenanceHttpReadKind,
+) -> Response {
+    let public = match public_transport(request.headers()) {
+        Ok(value) => value,
+        Err(error) => return error_response(error),
+    };
     let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
-        let id = query_id(&request)?;
-        let kind = id
-            .map(MaintenanceHttpReadKind::PlanDetail)
-            .unwrap_or(MaintenanceHttpReadKind::Plans);
-        target
-            .backend
-            .read(MaintenanceHttpReadRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: request.headers(),
-                kind,
-            })
-            .await
-    }
-    .await;
+        let target = target(state, request.headers(), slug)?;
+        let kind = query_id(&request)?.map(detail).unwrap_or(list);
+        target.backend.read(MaintenanceHttpReadRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            headers: request.headers(),
+            kind,
+        }).await
+    }.await;
     match result {
+        Ok(reply) if public => bounded(serde_json::json!({"data": reply.data})),
         Ok(reply) => bounded(reply.value()),
+        Err(error) if public => error_response(public_maintenance_error(error)),
         Err(error) => error_response(error),
+    }
+}
+
+fn public_maintenance_error(error: BusinessError) -> BusinessError {
+    match error.kind {
+        FailureKind::Unauthenticated => BusinessError::new(
+            error.kind, "UNAUTHENTICATED", "Sign in to continue.",
+        ),
+        FailureKind::NotFound if error.code != "ASSETS_SOURCE_NOT_FOUND" => BusinessError::new(
+            error.kind, "NOT_FOUND", "Maintenance record not found in this scope.",
+        ),
+        FailureKind::Unavailable if !matches!(error.code,
+            "PACKAGE_ENFORCEMENT_CONFIGURATION" | "PACKAGE_ENFORCEMENT_ENVIRONMENT") =>
+        {
+            BusinessError::new(error.kind, "NATIVE_MAINTENANCE_UNAVAILABLE",
+                "The native Maintenance service is unavailable.")
+        }
+        _ => error,
     }
 }
 
@@ -604,25 +615,49 @@ async fn command_body(
 async fn command_work(
     State(state): State<Arc<MaintenanceHttpState>>,
     Path(slug): Path<String>,
-    request: Request,
+    mut request: Request,
 ) -> Response {
-    let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
-        let (key, headers, body) = command_body(request, target).await?;
-        let command = decode_command(&body, key)?;
-        target
-            .backend
-            .command(MaintenanceHttpCommandRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                command,
-            })
-            .await
+    let public = match public_transport(request.headers()) {
+        Ok(value) => value,
+        Err(error) => return error_response(error),
+    };
+    let target = match target(&state, request.headers(), &slug) {
+        Ok(target) => target,
+        Err(error) => return error_response(error),
+    };
+    let empty_origin = public && unique_header(request.headers(), header::ORIGIN) == Ok(Some(""));
+    if empty_origin {
+        request.headers_mut().remove(header::ORIGIN);
     }
-    .await;
-    match result {
+    let supplied_key = request.headers().get("idempotency-key").is_some_and(|value| !value.is_empty());
+    let (key, headers, body) = match command_body(request, target).await {
+        Ok(parts) => parts,
+        Err(error) if public && (error.code == "BODY_TOO_LARGE" ||
+            (error.code == "COMMAND_KEY_REQUIRED" && supplied_key)) => return public_maintenance_transport_error(),
+        Err(error) => return error_response(error),
+    };
+    if public {
+        match serde_json::from_slice::<serde_json::Value>(&body) {
+            Err(_) => return public_maintenance_transport_error(),
+            Ok(body) if !body.is_object() => return error_response(BusinessError::invalid(
+                "MAINTENANCE_INPUT_INVALID", "Use a Maintenance work command object.",
+            )),
+            _ => {}
+        }
+        if empty_origin {
+            return public_maintenance_transport_error();
+        }
+    }
+    let command = match decode_command(&body, key) {
+        Ok(command) => command,
+        Err(error) => return error_response(error),
+    };
+    match target.backend.command(MaintenanceHttpCommandRequest {
+        host: &target.host, holding_slug: &target.holding_slug, headers: &headers, command,
+    }).await {
+        Ok(reply) if public => bounded(serde_json::json!({"data": reply.data})),
         Ok(reply) => bounded(reply.value()),
+        Err(error) if public => error_response(public_maintenance_error(error)),
         Err(error) => error_response(error),
     }
 }
@@ -657,7 +692,7 @@ async fn command_plans(
             if public && error.code != "ORIGIN_FORBIDDEN"
                 && (error.code != "COMMAND_KEY_REQUIRED" || supplied_key) =>
         {
-            return public_plan_transport_error();
+            return public_maintenance_transport_error();
         }
         Err(error) => return error_response(error),
     };
@@ -667,12 +702,12 @@ async fn command_plans(
             if serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|value| !value.is_object()) {
                 return error_response(plan_malformed());
             }
-            return public_plan_transport_error();
+            return public_maintenance_transport_error();
         }
         Err(error) => return error_response(error),
     };
     if empty_origin {
-        return public_plan_transport_error();
+        return public_maintenance_transport_error();
     }
     match target
         .backend
@@ -686,14 +721,14 @@ async fn command_plans(
     {
         Ok(reply) if public => bounded(serde_json::json!({"data": reply.data})),
         Ok(reply) => bounded(reply.value()),
-        Err(_) if public => public_plan_transport_error(),
+        Err(_) if public => public_maintenance_transport_error(),
         Err(error) => error_response(error),
     }
 }
 
 /// The Next Plans adapter returned a generic response for private transport
 /// and owner errors. Preserve that public contract at the new boundary.
-fn public_plan_transport_error() -> Response {
+fn public_maintenance_transport_error() -> Response {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(serde_json::json!({

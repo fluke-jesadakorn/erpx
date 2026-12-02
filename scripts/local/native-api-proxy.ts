@@ -191,7 +191,7 @@ export function nativeHoldingRouteUnavailable(res: ServerResponse, resource: Dir
     return nativeApiError(res, 503, "NATIVE_AGENT_UNAVAILABLE", "The native Agent service is unavailable.");
   if (resource === 'assets')
     return nativeApiError(res, 503, "NATIVE_ASSETS_UNAVAILABLE", "The native Assets service is unavailable.");
-  if (resource === 'maintenance/plans')
+  if (resource === 'maintenance' || resource === 'maintenance/plans')
     return nativeApiError(res, 503, "NATIVE_MAINTENANCE_UNAVAILABLE", "The native Maintenance service is unavailable.");
   if (resource === 'staff-work')
     return nativeApiError(res, 503, "NATIVE_STAFF_WORK_UNAVAILABLE", "The native Task owner is unavailable.");
@@ -236,7 +236,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   };
   const url = options.url ?? req.url ?? "/";
   const queryStart = url.indexOf("?");
-  const apiPath = url.split("?", 1)[0];
+  const apiPath = queryStart === -1 ? url : url.slice(0, queryStart);
   const platformProvision = apiPath === "/api/v1/platform/operations/provision";
   const platformForecast = isPlatformBillingForecastPath(url);
   const brandingBrowser = options.brandingBrowser;
@@ -244,8 +244,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const withdrawal = directHoldingResource === "attachment-link-withdraw";
   const staffWork = directHoldingResource === "staff-work";
   const assetCommand = directHoldingResource === "assets";
-  const maintenancePlanCommand = directHoldingResource === "maintenance/plans";
-  const signedDirectRoute = withdrawal || staffWork || assetCommand || maintenancePlanCommand ||
+  const maintenance = directHoldingResource === "maintenance" || directHoldingResource === "maintenance/plans";
+  const maintenanceCommand = maintenance && req.method === "POST";
+  const signedDirectRoute = withdrawal || staffWork || assetCommand || maintenance ||
     directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
   if (withdrawal) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
@@ -264,14 +265,17 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const memberProfile = contextGuard === "member-profile";
   const projectId = staffWork && queryStart !== -1 && (req.method === "GET" || req.method === "HEAD")
     ? new URLSearchParams(url.slice(queryStart + 1)).get("projectId") : null;
-  const target = staffWork
-    ? apiPath + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : "")
-    : queryStart !== -1 && (withdrawal || assetCommand || maintenancePlanCommand || guidedIntake || memberProfile || (recordAction && req.method !== "DELETE"))
-    ? url.slice(0, queryStart) : url;
+  const id = maintenance && queryStart !== -1 && (req.method === "GET" || req.method === "HEAD")
+    ? new URLSearchParams(url.slice(queryStart + 1)).get("id") : null;
+  let target = url;
+  if (staffWork) target = apiPath + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : "");
+  else if (maintenance) target = apiPath + (id ? `?id=${encodeURIComponent(id)}` : "");
+  else if (queryStart !== -1 && (withdrawal || assetCommand || guidedIntake || memberProfile || (recordAction && req.method !== "DELETE")))
+    target = apiPath;
   if ((qualityCommand || memberProfile) && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
   }
-  if (contextGuard === "supplier-bill-policy" || assetCommand || maintenancePlanCommand || (directHoldingResource === "agents" && req.method === "POST")) {
+  if (contextGuard === "supplier-bill-policy" || assetCommand || maintenanceCommand || (directHoldingResource === "agents" && req.method === "POST")) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
       return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
     if (!req.headers["idempotency-key"])
@@ -354,8 +358,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
           ? {"x-erpx-platform-assignment": req.headers["x-erpx-platform-assignment"]} : {}),
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
-        ...(withdrawal || assetCommand || maintenancePlanCommand || (staffWork && req.method === "POST") ? { "content-type": "application/json" } : {}),
-        ...(maintenancePlanCommand ? { origin: req.headers.origin ?? `https://${req.headers.host}` } : {}),
+        ...(withdrawal || assetCommand || maintenanceCommand || (staffWork && req.method === "POST") ? { "content-type": "application/json" } : {}),
+        ...(maintenanceCommand ? { origin: req.headers.origin ?? `https://${req.headers.host}` } : {}),
         ...(withdrawal && renderedSelectionHeaders.every(name => req.headers[name] === context[name])
           ? { "x-erpx-withdraw-rendered": "1" } : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),

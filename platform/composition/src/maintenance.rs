@@ -210,13 +210,7 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceService<C> {
         selection: HoldingWorkspaceRequest,
         kind: MaintenanceHttpReadKind,
     ) -> Result<MaintenanceHttpResponse, Error> {
-        let raw_mode = std::env::var_os("ERPX_ASSETS_PACKAGE_ENFORCEMENT");
-        let mode = resolve_assets_package_mode(
-            raw_mode.as_deref().map(|value| value.to_str().unwrap_or("")),
-            || Ok(ResolvedPackageEnvironment::from_trusted_runtime(
-                std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
-            )),
-        )?;
+        let mode = maintenance_purchase_mode()?;
         let enforce_purchase = mode != PackageEnforcementMode::Disabled;
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
@@ -634,6 +628,16 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceService<C> {
     }
 }
 
+fn maintenance_purchase_mode() -> Result<PackageEnforcementMode, BusinessError> {
+    let raw_mode = std::env::var_os("ERPX_ASSETS_PACKAGE_ENFORCEMENT");
+    resolve_assets_package_mode(
+        raw_mode.as_deref().map(|value| value.to_str().unwrap_or("")),
+        || Ok(ResolvedPackageEnvironment::from_trusted_runtime(
+            std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
+        )),
+    )
+}
+
 async fn read_maintenance_purchase_projection(
     connection: &mut PgConnection,
     holding: &HoldingId,
@@ -1032,7 +1036,8 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceHttpBackend for MaintenanceBac
     ) -> MaintenanceHttpFuture<'a, MaintenanceHttpResponse> {
         Box::pin(async move {
             let (proof, selection) = self.context(request.headers)?;
-            if unique_request_header(request.headers, "x-erpx-maintenance-presentation")? == Some("owned") {
+            if unique_request_header(request.headers, "x-erpx-maintenance-presentation")? == Some("owned")
+                || unique_request_header(request.headers, "x-erpx-api-transport")? == Some("public") {
                 return self.service.read_owned(request.host, proof, selection, request.kind)
                     .await.map_err(business);
             }
@@ -1119,10 +1124,19 @@ impl<C: Clock + Send + Sync + 'static> MaintenanceHttpBackend for MaintenanceBac
             let Some(command) = request.command.change_command() else {
                 return Err(command_unavailable());
             };
+            let public = unique_request_header(request.headers, "x-erpx-api-transport")? == Some("public");
+            let preserve_purchase_source = public && maintenance_purchase_mode()? != PackageEnforcementMode::Disabled;
             self.service
                 .command(request.host, proof, selection, command)
                 .await
                 .map_err(business)
+                .map_err(|error| {
+                    if public && !preserve_purchase_source && error.code == "ASSETS_SOURCE_NOT_FOUND" {
+                        BusinessError::new(error.kind, "NOT_FOUND", "Maintenance record not found in this scope.")
+                    } else {
+                        error
+                    }
+                })
         })
     }
 }

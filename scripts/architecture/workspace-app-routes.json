@@ -1324,8 +1324,6 @@
         "src/app/api/v1/holdings/[holdingSlug]/work/summary/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/work/reports/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/money/[[...path]]/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/profiles/me/media/[kind]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/profiles/[userId]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/profiles/[userId]/media/[kind]/route.ts",

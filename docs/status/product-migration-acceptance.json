@@ -6728,8 +6728,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/maintenance/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts"
+            "modules/maintenance/server/src/adapters/http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts",
@@ -6777,8 +6776,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/maintenance/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts"
+            "modules/maintenance/server/src/adapters/http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts",
@@ -6824,8 +6822,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/maintenance/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts"
+            "modules/maintenance/server/src/adapters/http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts",
@@ -6871,8 +6868,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/maintenance/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts"
+            "modules/maintenance/server/src/adapters/http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts",
@@ -6920,8 +6916,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/maintenance/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts"
+            "modules/maintenance/server/src/adapters/http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts",

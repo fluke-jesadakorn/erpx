@@ -160,7 +160,7 @@ export function respondToBrandingBrowserMethod(response: ServerResponse, method:
   return true;
 }
 
-const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents', 'assets', 'maintenance/plans'] as const;
+const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents', 'assets', 'maintenance', 'maintenance/plans'] as const;
 export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work';
 
 function staffWorkPath(path: string): string | null | undefined {
@@ -207,7 +207,8 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
   if (resource === 'customer-reviews/counts') return app === 'sales';
   if (resource === 'finance') return app === 'finance' || app === 'compat';
   if (resource === 'agents') return app === 'admin' || app === 'compat';
-  if (resource === 'assets' || resource === 'maintenance/plans') return app === 'assets' || app === 'compat';
+  if (resource === 'assets' || resource === 'maintenance' || resource === 'maintenance/plans')
+    return app === 'assets' || app === 'compat';
   if (resource === 'staff-work') return app === 'compat' || app === 'apps' || app === 'projects';
   if (resource === 'attachment-link-withdraw') return app === 'compat' || holdingSharedWriteAppAllowed(app);
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
@@ -221,7 +222,8 @@ export function respondToDirectHoldingResourceMethod(res: ServerResponse, method
     res.end();
     return true;
   }
-  const allowsPost = resource === 'agents' || resource === 'staff-work' || resource === 'maintenance/plans';
+  const allowsPost = resource === 'agents' || resource === 'staff-work' ||
+    resource === 'maintenance' || resource === 'maintenance/plans';
   if (method === 'GET' || method === 'HEAD' || (allowsPost && method === 'POST')) return false;
   if (resource !== 'leave/calendar') {
     if (method === 'OPTIONS') res.writeHead(204, { Allow: allowsPost ? 'GET, HEAD, OPTIONS, POST' : 'GET, HEAD, OPTIONS' });

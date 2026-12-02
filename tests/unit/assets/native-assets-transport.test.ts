@@ -130,18 +130,7 @@ describe('native Assets transport',()=>{
   expect(pathRoute).not.toContain('@erpx/assets-server/');
  });
 
- it('routes maintenance creation through the native owner command without a TS create branch',async()=>{
-  const routeUrl=new URL('../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts',import.meta.url);
-  const ownedUrl=new URL('../../../modules/assets/ui/src/adapters/server/native-maintenance-owned.ts',import.meta.url);
-  const [route,owned]=await Promise.all([readFile(routeUrl,'utf8'),readFile(ownedUrl,'utf8')]);
-  expect(route).toContain('ownedMaintenanceCommand');
-  expect(route).not.toContain('createMaintenanceWork');
-  expect(route).not.toContain('changeMaintenanceWork');
-  expect(route).not.toContain('nativeMaintenanceTransitionAvailable');
-  expect(owned).toContain('nativeMaintenanceCommand');
-  expect(owned).not.toContain("withAssetPurchasedCommand");
-  expect(owned).not.toContain('nativeMaintenanceTransitionAvailable');
- });
+
 });
 
 /** Asset source cutover oracle: the source facts consumed by Records and

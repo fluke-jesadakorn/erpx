@@ -1,7 +1,6 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import type {
-  NativeMaintenanceCommandInput,
   NativeMaintenanceReadInput,
 } from './native-maintenance';
 import type {
@@ -53,16 +52,4 @@ export function createNextNativeMaintenancePlanDetailReader(
 ) {
   return async (input: NativeMaintenanceReadInput & { id: string }, signal?: AbortSignal) =>
     detail(await headers(), input, signal);
-}
-
-export function createNextNativeMaintenanceCommand(
-  command: (
-    incoming: Pick<Headers, 'get'>,
-    input: NativeMaintenanceCommandInput,
-  ) => Promise<{ id: string; version: number; status: string }>,
-) {
-  return async (input: Omit<NativeMaintenanceCommandInput, 'origin'>) => {
-    const incoming = await headers();
-    return command(incoming, { ...input, origin: incoming.get('origin') ?? undefined });
-  };
 }

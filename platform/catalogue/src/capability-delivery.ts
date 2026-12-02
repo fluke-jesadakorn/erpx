@@ -488,7 +488,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 4,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/maintenance/screen.tsx",
-    "api": "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts; modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+    "api": "modules/maintenance/server/src/adapters/http.rs",
     "service": "modules/assets/server/src/public/asset-maintenance.ts; modules/maintenance/server/src/public/maintenance-preventive.ts",
     "schema": "migrations/postgres/holding-write/0225_asset_maintenance.sql",
     "test": "tests/integration/assets/asset-maintenance.test.ts; tests/integration/maintenance/maintenance-preventive.test.ts; tests/journeys/shared.business-journeys/demo-engineering-business.spec.ts",
