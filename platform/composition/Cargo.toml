@@ -685,3 +685,7 @@ name = "rfq_team_handlers_postgres"
 path = "../../tests/integration/procurement/rust-rfq-team-handlers-postgres.test.rs"
 required-features = ["existing-business"]
 
+[[test]]
+name = "learning_executive_http_postgres"
+path = "../../tests/integration/learning/rust-learning-executive-http-postgres.test.rs"
+required-features = ["existing-business"]

@@ -71739,6 +71739,50 @@
       ]
     },
     {
+      "id": "learning.rust-learning-executive-http-postgres.integration",
+      "lane": "integration",
+      "owner": "learning",
+      "modules": [
+        "learning"
+      ],
+      "files": [
+        "tests/integration/learning/rust-learning-executive-http-postgres.test.rs"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "Native Executive Learning HTTP preserves the signed Holding selection and PostgreSQL metric/source scope."
+      },
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-platform-composition",
+        "targets": [
+          "learning_executive_http_postgres"
+        ],
+        "features": [
+          "existing-business"
+        ]
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "platform/composition/Cargo.toml"
+      ],
+      "apps": [
+        "learn"
+      ],
+      "packages": [
+        "@erpx/learning-server",
+        "@erpx/identity-access-server",
+        "@erpx/platform-runtime-server"
+      ]
+    },
+    {
       "id": "learning.rust-learning-postgres.integration",
       "lane": "integration",
       "owner": "learning",
