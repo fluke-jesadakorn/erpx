@@ -473,27 +473,8 @@ const READ_EXPENSE_PREREQUISITE_SETTINGS_SOURCE: NativeCommerceReadStatement =
         bind_count: 1,
     };
 
-/// Native successor of the supplier-bill attachment receipt-id read. The
-/// caller binds `[company_id, invoice_id]`; the Purchase predicate and id order
-/// stay in the retired statement.
-pub const RD_SUPPLIER_BILL_RECEIPT_IDS: &str = "commerce_rd_supplier_bill_receipt_ids";
-macro_rules! supplier_bill_receipt_ids_sql {
-    ($company:literal, $invoice:literal) => {
-        concat!(
-            "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=",
-            $company,
-            " AND o.kind='purchase' WHERE f.invoice_id=",
-            $invoice,
-            " ORDER BY f.id"
-        )
-    };
-}
-const SQL_SUPPLIER_BILL_RECEIPT_IDS: &str = supplier_bill_receipt_ids_sql!("?", "?");
-const READ_SUPPLIER_BILL_RECEIPT_IDS: NativeCommerceReadStatement = NativeCommerceReadStatement {
-    kind: RD_SUPPLIER_BILL_RECEIPT_IDS,
-    sql: SQL_SUPPLIER_BILL_RECEIPT_IDS,
-    bind_count: 2,
-};
+const SUPPLIER_BILL_RECEIPT_IDS_SQL: &str =
+    "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=$1 AND o.kind='purchase' WHERE f.invoice_id=$2 ORDER BY f.id";
 
 /// Read original Purchase receipt IDs inside the caller's source-lease unit.
 pub async fn supplier_bill_receipt_ids(
@@ -501,7 +482,7 @@ pub async fn supplier_bill_receipt_ids(
     company_id: &CompanyId,
     invoice_id: &RecordId,
 ) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(supplier_bill_receipt_ids_sql!("$1", "$2"))
+    sqlx::query_scalar(SUPPLIER_BILL_RECEIPT_IDS_SQL)
         .bind(company_id.as_str())
         .bind(invoice_id.as_str())
         .fetch_all(connection)
@@ -900,7 +881,6 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_MFG_EXISTING_POSTING_SCHEMA,
     READ_LEGACY_ATTACHMENT_SCOPE,
     READ_EXPENSE_PREREQUISITE_SETTINGS_SOURCE,
-    READ_SUPPLIER_BILL_RECEIPT_IDS,
     READ_POS_PRODUCT_VERSION,
     READ_POS_PRODUCT_IMAGE,
     READ_LANDED_COST_RECEIPT_LINES,
@@ -1015,11 +995,6 @@ mod tests {
                 RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE,
                 SQL_EXPENSE_PREREQUISITE_SETTINGS_SOURCE,
                 1usize,
-            ),
-            (
-                RD_SUPPLIER_BILL_RECEIPT_IDS,
-                SQL_SUPPLIER_BILL_RECEIPT_IDS,
-                2usize,
             ),
             (RD_POS_PRODUCT_VERSION, SQL_POS_PRODUCT_VERSION, 2usize),
             (RD_POS_PRODUCT_IMAGE, SQL_POS_PRODUCT_IMAGE, 2usize),
@@ -1446,19 +1421,13 @@ mod tests {
         }
     }
 
-    /// Supplier-bill receipt ids keep the exact Purchase join, two bind
-    /// positions and stable id order of the retired TypeScript read.
     #[test]
-    fn supplier_bill_receipt_ids_keep_their_exact_literal() {
-        let plan = read_statement(RD_SUPPLIER_BILL_RECEIPT_IDS).expect("supplier bill ids");
+    fn supplier_bill_receipt_ids_have_no_http_plan() {
+        assert!(read_statement("commerce_rd_supplier_bill_receipt_ids").is_none());
         assert_eq!(
-            plan.sql,
-            "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=? AND o.kind='purchase' WHERE f.invoice_id=? ORDER BY f.id"
+            SUPPLIER_BILL_RECEIPT_IDS_SQL,
+            "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=$1 AND o.kind='purchase' WHERE f.invoice_id=$2 ORDER BY f.id"
         );
-        assert_eq!(plan.bind_count, 2);
-        assert_eq!(plan.sql.matches('?').count(), 2);
-        assert!(plan.sql.starts_with("SELECT "));
-        assert!(!plan.sql.contains(';'));
     }
 
     /// The expense-posting prerequisite settings source keeps its byte-exact

@@ -546,15 +546,11 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     );
   });
 
-  it('owns the supplier-bill attachment receipt-id read as a native kind', async () => {
+  it('keeps Supplier Bill receipt IDs in the same-connection Rust reader only', async () => {
     const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
-    expect(plans).toContain(
-      'pub const RD_SUPPLIER_BILL_RECEIPT_IDS: &str = "commerce_rd_supplier_bill_receipt_ids";',
-    );
-    expect(plans).toContain('kind: RD_SUPPLIER_BILL_RECEIPT_IDS,');
-    expect(plans).toContain('fn supplier_bill_receipt_ids_keep_their_exact_literal()');
+    expect(plans).toContain('fn supplier_bill_receipt_ids_have_no_http_plan()');
     expect(plans).toContain('pub async fn supplier_bill_receipt_ids(');
-    expect(plans).toContain('sqlx::query_scalar(supplier_bill_receipt_ids_sql!("$1", "$2"))');
+    expect(plans).toContain('sqlx::query_scalar(SUPPLIER_BILL_RECEIPT_IDS_SQL)');
     expect(plans).toContain('.fetch_all(connection)');
     const publicSource = await readFile(adapters('../public/native_commerce_read_sql.rs'), 'utf8');
     expect(publicSource).toContain('supplier_bill_receipt_ids');
