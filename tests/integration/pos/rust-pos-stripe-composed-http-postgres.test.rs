@@ -574,6 +574,62 @@ async fn native_stripe_signed_http_webhook_replays_once_and_recovers_paid_money_
 }
 
 #[tokio::test]
+async fn native_refresh_replaces_only_an_unattempted_legacy_job() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        prepare(&p).await;
+        let app = router(&p);
+        let provider = Arc::new(ProviderFixture::default());
+        let w = worker(&p, provider.clone());
+        command(&p, &app, "connection.create", json!({"livemode": false}), "prepare-native-refresh", false).await;
+        assert!(w.run_once(1).await.unwrap().errors.is_empty());
+        provider.calls.lock().unwrap().clear();
+
+        let connection = p.system.holdings[0].raw();
+        let user: String = sqlx::query_scalar("SELECT user_id FROM assignments WHERE id='finance-fixture-a'")
+            .fetch_one(connection).await.unwrap();
+        let source = json!({"livemode": false, "userId": user, "holdingSlug": "acme", "assignmentId": "finance-fixture-a"}).to_string();
+        let pristine = "d23b7a10-f61c-401b-88e7-d7111c249957";
+        let attempted = "562f16a4-a29c-4768-8bf5-270f1094a668";
+        sqlx::query("INSERT INTO pos_jobs(id,company_id,kind,record_id,state,attempts,payload_json,created_at) VALUES ('internal-pristine','company','connect_refresh',$1,'pending',0,$3,$4),('internal-attempted','company','connect_refresh',$2,'pending',1,$3,$4)")
+            .bind(pristine).bind(attempted).bind(&source).bind(p.system.scenario.clock.now().get())
+            .execute(connection).await.unwrap();
+        let path = "/api/v1/holdings/acme/pos/commands/connection.refresh";
+        let blocked = app.clone().oneshot(request_op(&p, path, &json!({"legacyJobId": attempted}).to_string(), "attempted-legacy-refresh")).await.unwrap();
+        assert_eq!(blocked.status(), StatusCode::CONFLICT);
+
+        let retried = "71f8990e-39b5-402e-a44d-534363246fa2";
+        let mut retried_source: Value = serde_json::from_str(&source).unwrap();
+        retried_source["resolutionReason"] = json!("reviewed by cashier");
+        sqlx::query("INSERT INTO pos_jobs(id,company_id,kind,record_id,state,attempts,payload_json,created_at) VALUES ('internal-retried','company','connect_refresh',$1,'pending',0,$2,$3)")
+            .bind(retried).bind(retried_source.to_string()).bind(p.system.scenario.clock.now().get())
+            .execute(connection).await.unwrap();
+        let blocked = app.clone().oneshot(request_op(&p, path, &json!({"legacyJobId": retried}).to_string(), "retried-legacy-refresh")).await.unwrap();
+        assert_eq!(blocked.status(), StatusCode::CONFLICT);
+        assert!(provider.calls.lock().unwrap().is_empty());
+
+        let body = json!({"legacyJobId": pristine});
+        let migrated = command(&p, &app, "connection.refresh", body.clone(), "migrate-legacy-refresh", false).await;
+        let replay = command(&p, &app, "connection.refresh", body, "migrate-legacy-refresh", false).await;
+        assert_eq!(migrated, replay);
+        let legacy: Vec<(String, String, i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT id,state,attempts,payload_json,last_error FROM pos_jobs WHERE kind='connect_refresh' ORDER BY id"
+        ).fetch_all(connection).await.unwrap();
+        assert_eq!(legacy, [
+            ("internal-attempted".into(), "pending".into(), 1, source.clone(), None),
+            ("internal-pristine".into(), "exception".into(), 0, source, Some("POS_LEGACY_REFRESH_MOVED_TO_NATIVE".into())),
+            ("internal-retried".into(), "pending".into(), 0, retried_source.to_string(), None),
+        ]);
+        assert!(w.run_once(1).await.unwrap().errors.is_empty());
+        let result_count: i64 = sqlx::query_scalar("SELECT count(*) FROM pos_stripe_provider_results WHERE job_id=$1")
+            .bind(migrated["id"].as_str().unwrap()).fetch_one(connection).await.unwrap();
+        assert_eq!(result_count, 1);
+        let calls = provider.calls.lock().unwrap();
+        assert_eq!(calls.iter().filter(|call| call.path == "account_links").count(), 1);
+    }).await;
+}
+
+#[tokio::test]
 async fn native_stripe_fresh_authority_recovers_connection_exception_without_rewriting_original() {
     review::account::with_system(|system| async move {
         let p = review::setup_with_finance(system, false).await;

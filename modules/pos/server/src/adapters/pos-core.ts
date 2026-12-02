@@ -471,7 +471,7 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         readPosJobs2: (facts: {
             id: string;
             company: string;
-        }) => one(db, "SELECT * FROM pos_jobs WHERE id=? AND company_id=? AND state='exception' FOR UPDATE", facts.id, facts.company),
+        }) => one(db, "SELECT * FROM pos_jobs WHERE id=? AND company_id=? AND state='exception' AND last_error IS DISTINCT FROM 'POS_LEGACY_REFRESH_MOVED_TO_NATIVE' FOR UPDATE", facts.id, facts.company),
         readPosRefundPayments2: (facts: {
             providerId: string;
             record_id: string | number | boolean | null;

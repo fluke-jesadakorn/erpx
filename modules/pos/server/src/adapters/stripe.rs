@@ -227,7 +227,7 @@ impl StripeProviderPort for StripeApiClient {
 // POS-owned durable provider intentions. Provider calls happen outside this
 // transaction; original payloads are persisted before dispatch and every apply
 // uses the exact lease token. No other owner's table is read or mutated here.
-use crate::application::stripe::{LeasedStripeWork, StripeWorkPayload};
+use crate::application::stripe::{LeasedStripeWork, StripeWork, StripeWorkPayload};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use sqlx::{Connection, PgConnection, Row};
 type StripeDbError = PgTransactionError<BusinessError>;
@@ -291,6 +291,52 @@ impl<'a> PgStripeWorkRepository<'a> {
         }
         Ok(row.try_get("id")?)
     }
+    /// Only a fresh signed refresh can replace a legacy job that has never
+    /// acquired a lease. The caller enqueues the replacement on this unit.
+    pub(crate) async fn retire_unattempted_legacy_refresh(
+        &mut self,
+        record_id: &str,
+        payload: &StripeWorkPayload,
+    ) -> Result<(), StripeDbError> {
+        self.ready().await?;
+        let StripeWork::Refresh { holding_slug, .. } = &payload.work else {
+            return Err(invalid().into());
+        };
+        let recovery_required = || BusinessError::new(
+            FailureKind::Conflict,
+            "POS_LEGACY_REFRESH_RECONCILIATION_REQUIRED",
+            "Review the original Stripe refresh and its provider outcome before retrying.",
+        );
+        let (id, body): (String, String) = sqlx::query_as(
+            "SELECT id,payload_json FROM pos_jobs WHERE company_id=$1 AND kind='connect_refresh' AND record_id=$2 \
+             AND state='pending' AND attempts=0 AND lease_token IS NULL AND lease_until IS NULL FOR UPDATE",
+        )
+        .bind(&payload.actor.company_id)
+        .bind(record_id)
+        .fetch_optional(&mut *self.connection)
+        .await?
+        .ok_or_else(recovery_required)?;
+        let original: Value = serde_json::from_str(&body).map_err(|_| recovery_required())?;
+        // Legacy exception.retry resets attempts but adds resolution fields.
+        // Only the producer's exact shape proves this is an untouched intent.
+        let submitted = serde_json::json!({
+            "livemode": false,
+            "holdingSlug": holding_slug,
+            "userId": payload.actor.user_id,
+            "assignmentId": payload.actor.assignment_id,
+        });
+        if original != submitted {
+            return Err(recovery_required().into());
+        }
+        sqlx::query(
+            "UPDATE pos_jobs SET state='exception', last_error='POS_LEGACY_REFRESH_MOVED_TO_NATIVE' WHERE id=$1",
+        )
+        .bind(id)
+        .execute(&mut *self.connection)
+        .await?;
+        Ok(())
+    }
+
     /// Claim one native job from this exact Holding. Legacy TS jobs are never
     /// reinterpreted as native intentions or given a new provider key.
     pub async fn lease(

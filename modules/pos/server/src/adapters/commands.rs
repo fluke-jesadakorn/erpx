@@ -165,6 +165,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
         &'a mut self,
         actor: &'a PosActor,
         operation: crate::domain::commands::PosOperation,
+        legacy_job_id: Option<&'a str>,
         now: TimestampMillis,
     ) -> Fut<'a, String> {
         Box::pin(async move {
@@ -187,13 +188,13 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
             {
                 return Err(crate::domain::stripe::provider_mismatch().into());
             }
-            let existing: Option<(Option<String>, bool)> = sqlx::query_as(
-                "SELECT account_id,livemode FROM pos_connections WHERE company_id=$1 FOR UPDATE",
+            let existing: Option<(Option<String>, bool, bool)> = sqlx::query_as(
+                "SELECT account_id,livemode,native_profile_json IS NOT NULL FROM pos_connections WHERE company_id=$1 FOR UPDATE",
             )
             .bind(actor.company_id.as_str())
             .fetch_optional(&mut *self.connection)
             .await?;
-            if existing.as_ref().is_some_and(|(_, live)| *live) {
+            if existing.as_ref().is_some_and(|(_, live, _)| *live) {
                 return Err(BusinessError::new(
                     erpx_platform_shared_server::public::FailureKind::Forbidden,
                     "POS_STRIPE_LIVE_DISABLED",
@@ -201,7 +202,15 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 )
                 .into());
             }
-            let account = existing.and_then(|(id, _)| id);
+            if legacy_job_id.is_some() && !existing.as_ref().is_some_and(|(_, _, verified)| *verified) {
+                return Err(BusinessError::new(
+                    erpx_platform_shared_server::public::FailureKind::Conflict,
+                    "POS_STRIPE_NATIVE_PROFILE_REQUIRED",
+                    "Verify the Stripe connection before moving a legacy refresh.",
+                )
+                .into());
+            }
+            let account = existing.and_then(|(id, _, _)| id);
             if operation == crate::domain::commands::PosOperation::ConnectionRefresh
                 && account.is_none()
             {
@@ -282,7 +291,11 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
                 )
                 .into());
             }
-            let result = crate::adapters::stripe::PgStripeWorkRepository::new(self.connection)
+            let mut repository = crate::adapters::stripe::PgStripeWorkRepository::new(self.connection);
+            if let Some(legacy_job_id) = legacy_job_id {
+                repository.retire_unattempted_legacy_refresh(legacy_job_id, &payload).await?;
+            }
+            let result = repository
                 .enqueue(&id, &record, &payload, now.get())
                 .await?;
             if let Some((parent, _, _)) = previous {

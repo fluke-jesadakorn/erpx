@@ -564,7 +564,7 @@ pub struct PosFulfillmentReservation {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PosCommandInput {
-    StripeConnection,
+    StripeConnection { legacy_job_id: Option<String> },
     StripePaymentAction(SaleVersionInput),
     Kitchen(KitchenInput),
     ShiftOpen(ShiftOpenInput),
@@ -1569,7 +1569,7 @@ impl PosResult {
     pub fn acknowledges(&self, command: &PosCommand) -> bool {
         match (&command.input, &self.acknowledgement) {
             (
-                PosCommandInput::StripeConnection,
+                PosCommandInput::StripeConnection { .. },
                 Some(PosAcknowledgement::ProviderQueued { operation }),
             ) => {
                 self.version.is_none()
@@ -1584,7 +1584,7 @@ impl PosResult {
                     && self.version == input.expected_version.checked_add(1)
                     && operation == command.operation.as_str()
             }
-            (PosCommandInput::StripeConnection | PosCommandInput::StripePaymentAction(_), _) => {
+            (PosCommandInput::StripeConnection { .. } | PosCommandInput::StripePaymentAction(_), _) => {
                 false
             }
             (
@@ -2002,7 +2002,11 @@ impl PosCommand {
     ) -> Result<Self, BusinessError> {
         let (input, canonical_input) = match operation {
             PosOperation::ConnectionCreate | PosOperation::ConnectionRefresh => {
-                object(value, &["livemode"], &[])?;
+                if operation == PosOperation::ConnectionRefresh {
+                    object(value, &["livemode", "legacyJobId"], &[])?;
+                } else {
+                    object(value, &["livemode"], &[])?;
+                }
                 if value
                     .get("livemode")
                     .is_some_and(|v| v.as_bool() != Some(false))
@@ -2013,10 +2017,24 @@ impl PosCommand {
                         "This native provider is configured for sandbox payments.",
                     ));
                 }
-                (
-                    PosCommandInput::StripeConnection,
-                    "{\"livemode\":false}".into(),
-                )
+                let legacy_job_id = value
+                    .get("legacyJobId")
+                    .map(|value| {
+                        value
+                            .as_str()
+                            .filter(|id| valid_uuid(id))
+                            .ok_or_else(|| request_invalid("POS_COMMAND_INVALID", "Choose a current POS job."))
+                    })
+                    .transpose()?
+                    .map(str::to_owned);
+                let canonical_input = match &legacy_job_id {
+                    Some(id) => canonical(&[
+                        ("livemode", "false".into()),
+                        ("legacyJobId", json_string(id)),
+                    ]),
+                    None => "{\"livemode\":false}".into(),
+                };
+                (PosCommandInput::StripeConnection { legacy_job_id }, canonical_input)
             }
             PosOperation::PaymentRetry | PosOperation::PaymentCancel => {
                 object(

@@ -47,9 +47,10 @@ pub trait PosCommandRepository: Send {
         &'a mut self,
         actor: &'a PosActor,
         operation: PosOperation,
+        legacy_job_id: Option<&'a str>,
         now: TimestampMillis,
     ) -> PosFuture<'a, String, Self::Error> {
-        let _ = (actor, operation, now);
+        let _ = (actor, operation, legacy_job_id, now);
         Box::pin(async { Err(source_invalid().into()) })
     }
     fn queue_stripe_action<'a>(
@@ -1333,9 +1334,9 @@ where
         return Ok(result);
     }
     let result = match &command.input {
-        PosCommandInput::StripeConnection => {
+        PosCommandInput::StripeConnection { legacy_job_id } => {
             let id = repository
-                .queue_stripe_connection(actor, command.operation, now)
+                .queue_stripe_connection(actor, command.operation, legacy_job_id.as_deref(), now)
                 .await?;
             if !valid_uuid(&id) {
                 return Err(source_invalid().into());
