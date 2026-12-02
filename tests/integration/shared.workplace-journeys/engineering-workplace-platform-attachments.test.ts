@@ -52,7 +52,7 @@ describe('Workplace and Platform File Sources owner intake',()=>{
   await expect(reserveAttachmentFile(db,actor,set.id,{...fileInput,caption:'Different reviewed payload'},reservationKey)).rejects.toMatchObject({code:'IDEMPOTENCY_CONFLICT'});
   const extraSet=await createAttachmentSet(db,actor,{...input,componentRef:`${owner.componentRef??'record'}:revocation-intake`},key()),extra=await reserveAttachmentFile(db,actor,extraSet.id,fileInput,key()),body=Uint8Array.from(png).buffer;
   const uploaded=await completeAttachmentUpload(db,env.H001_FILES,actor,reserved.uploadIntentId,body);expect(uploaded).toMatchObject({state:'quarantined',status:'scan_pending'});expect((await completeAttachmentUpload(db,env.H001_FILES,actor,reserved.uploadIntentId,body)).sourceId).toBe(uploaded.sourceId);
-  if (tuple.targetType !== 'messaging_room') {
+  if (tuple.targetType !== 'messaging_room' && tuple.targetType !== 'support_incident') {
     await expect(attachmentContent(db,env.H001_FILES,actor,reserved.attachmentLinkId,'original')).rejects.toMatchObject({code:'ATTACHMENT_NOT_AVAILABLE'});
   }
   expect(await drainAttachmentScans(db,env.H001_FILES,uploaded.sourceId)).toBe(true);
@@ -86,8 +86,8 @@ describe('Workplace and Platform File Sources owner intake',()=>{
   if(tuple.targetType==='messaging_room')expect(await db.prepare('SELECT body FROM messaging_messages WHERE id=?').bind(`message-${command}`).first('body')).toBe('Synthetic scanned evidence attached to this real message');
   if(tuple.targetType==='customer_access_binding')expect(await db.prepare('SELECT action,status FROM customer_portal_actions WHERE binding_id=?').bind(owner.targetId).first()).toEqual({action:'request_support',status:'recorded'});
   const reloaded=await listAttachmentSets(db,actor,{targetType:tuple.targetType,targetId:owner.targetId,purposeKey:tuple.purposeKey,componentKind:tuple.componentKind});expect(reloaded.filter(row=>row.state==='bound')).toHaveLength(1);expect(reloaded.find(row=>row.id===set.id)).toMatchObject({state:'bound',links:[expect.objectContaining({id:reserved.attachmentLinkId,sourceId:uploaded.sourceId,sourceState:'available',linkState:'bound'})]});
-  // Signed Rust owns the Messaging byte and denial assertions.
-  if (tuple.targetType !== 'messaging_room') {
+  // Signed Rust owns the Messaging and Support Incident byte and denial assertions.
+  if (tuple.targetType !== 'messaging_room' && tuple.targetType !== 'support_incident') {
   const original=await attachmentContent(db,env.H001_FILES,actor,reserved.attachmentLinkId,'original'),preview=await attachmentContent(db,env.H001_FILES,actor,reserved.attachmentLinkId,'preview');expect(Buffer.from(await original.object.arrayBuffer())).toEqual(png);expect(preview.mediaType).toBe('image/webp');expect((await preview.object.arrayBuffer()).byteLength).toBeGreaterThan(0);
   }
   if(tuple.componentKind==='publication'){
@@ -97,7 +97,7 @@ describe('Workplace and Platform File Sources owner intake',()=>{
   expect(await listAttachmentSets(db,foreignActor,{targetType:tuple.targetType,targetId:owner.targetId})).toEqual([]);await expect(attachmentContent(db,env.H001_FILES,foreignActor,reserved.attachmentLinkId,'original')).rejects.toMatchObject({status:404});await expect(reserveAttachmentFile(db,foreignActor,set.id,fileInput,key())).rejects.toMatchObject({status:404});
   if(owner.revoke)await owner.revoke();else await db.prepare('UPDATE assignments SET revoked_at=?,version=version+1 WHERE id=?').bind(Date.now(),actor.assignmentId).run();
   await expect(listAttachmentSets(db,actor,{targetType:tuple.targetType,targetId:owner.targetId})).rejects.toMatchObject({status:404});
-  if (tuple.targetType !== 'messaging_room') {
+  if (tuple.targetType !== 'messaging_room' && tuple.targetType !== 'support_incident') {
     await expect(attachmentContent(db,env.H001_FILES,actor,reserved.attachmentLinkId,'original')).rejects.toMatchObject({status:404});
   }
   await expect(createAttachmentSet(db,actor,input,key())).rejects.toMatchObject({status:404});await expect(completeAttachmentUpload(db,env.H001_FILES,actor,reserved.uploadIntentId,body)).rejects.toMatchObject({status:404});await expect(completeAttachmentUpload(db,env.H001_FILES,actor,extra.uploadIntentId,body)).rejects.toMatchObject({status:404});

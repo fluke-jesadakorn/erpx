@@ -3085,9 +3085,12 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
         .unwrap();
         sqlx::raw_sql(
             r#"INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
-                 VALUES('support-fixture-a','fixture-a','custom_support_agent','["support"]','company',0,9007199254740991,3,'holding');
-               UPDATE active_work_contexts SET assignment_id='support-fixture-a',assignment_version=3
+                 VALUES('support-fixture-a','fixture-a','custom_support_agent','["support"]','company',0,9007199254740991,3,'holding'),
+                       ('support-fixture-b','fixture-b','custom_support_manager','["support"]','company',0,9007199254740991,3,'holding');
+               UPDATE active_work_contexts SET assignment_id='support-fixture-a',assignment_version=3,revision=7
                  WHERE user_id='fixture-a';
+               UPDATE active_work_contexts SET assignment_id='support-fixture-b',assignment_version=3,revision=7
+                 WHERE user_id='fixture-b';
                INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)
                  VALUES('mounted-incident-customer','company','customer','INC-C','Synthetic customer','THB',0,0);
                INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
@@ -3133,8 +3136,9 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
         .bind(PREVIEW_KEY).bind(PREVIEW.len() as i64).bind(hex::encode(Sha256::digest(PREVIEW)))
         .execute(db).await.unwrap();
         sqlx::query(
-            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
-             VALUES('mounted-incident-link','mounted-incident-set','mounted-incident-source','draft','fixture-a',0,4102444800000)",
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,bound_at,binding_type,binding_id)
+             VALUES('mounted-incident-link','mounted-incident-set','mounted-incident-source','bound','fixture-a',
+                    0,4102444800000,1,'support_incident','mounted-incident')",
         ).execute(db).await.unwrap();
 
         let mut config = document(&prepared.system).await;
@@ -3158,23 +3162,27 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
         ).await.unwrap();
         let router = runtime.router();
         check_and_close(runtime, async {
-            let request = |link: &str, variant: &str, signed: bool, public: bool| {
+            const DIRECT: &str = "shared-incident-content";
+            const SHARED: &str = "shared-link-content";
+            const OWNER_HEADER: &str = "x-erpx-link-content-owner";
+            let request = |route: &str, link: &str, variant: &str, signed: bool, public: bool, manager: bool| {
                 let mut request = Request::builder()
-                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-incident-content?variant={variant}"))
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/{route}?variant={variant}"))
                     .header("host", "acme.example.test")
                     .header("x-erpx-context-company", "company")
-                    .header("x-erpx-context-assignment", "support-fixture-a")
+                    .header("x-erpx-context-assignment", if manager { "support-fixture-b" } else { "support-fixture-a" })
                     .header("x-erpx-context-revision", "7")
                     .header("x-erpx-context-assignment-version", "3");
                 if signed {
-                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()));
+                    let token = if manager { &prepared.reviewer_token } else { &prepared.maker_token };
+                    request = request.header("cookie", format!("__Host-erpx-product={}", token.expose()));
                 }
                 if public {
                     request = request.header("x-erpx-api-transport", "public");
                 }
                 request.body(Body::empty()).unwrap()
             };
-            let selected = |variant| request("mounted-incident-link", variant, true, false);
+            let selected = |route, variant| request(route, "mounted-incident-link", variant, true, false, false);
             let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
                 let actual = response.status();
                 let body = to_bytes(response.into_body(), 65536).await.unwrap();
@@ -3182,22 +3190,33 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(body["error"]["code"], code, "{body}");
             };
-            for link in ["mounted-foreign-incident-link", "missing"] {
-                let response = router.clone().oneshot(request(link, "original", true, false)).await.unwrap();
-                assert_eq!(response.status(), StatusCode::NO_CONTENT);
-            }
-            for (signed, public, expected) in [
-                (false, false, StatusCode::UNAUTHORIZED),
-                (true, true, StatusCode::NOT_FOUND),
-            ] {
-                let response = router.clone().oneshot(request("mounted-incident-link", "original", signed, public)).await.unwrap();
-                assert_eq!(response.status(), expected);
+            for route in [DIRECT, SHARED] {
+                for link in ["mounted-foreign-incident-link", "missing"] {
+                    let response = router.clone().oneshot(request(route, link, "original", true, false, false)).await.unwrap();
+                    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
+                for (signed, public, expected) in [
+                    (false, false, StatusCode::UNAUTHORIZED),
+                    (true, true, StatusCode::NOT_FOUND),
+                ] {
+                    let response = router.clone().oneshot(request(route, "mounted-incident-link", "original", signed, public, false)).await.unwrap();
+                    assert_eq!(response.status(), expected);
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
             }
 
+            let mut disabled = selected(SHARED, "original");
+            disabled.headers_mut().insert("x-erpx-incident-link-disabled",
+                axum::http::HeaderValue::from_static("1"));
+            let response = router.clone().oneshot(disabled).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-incident");
+            check_error(response, StatusCode::NOT_FOUND, "ATTACHMENTS_DISABLED").await;
             let enforced = std::env::var("ERPX_SUPPORT_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
             if enforced {
-                check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                    StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+                let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+                assert_eq!(response.headers()[OWNER_HEADER], "support-incident");
+                check_error(response, StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
             }
             sqlx::raw_sql(
                 r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
@@ -3211,7 +3230,7 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
                    FROM company_package_grants WHERE company_id='company' AND package_id='support';"#,
             ).execute(db).await.unwrap();
 
-            let mut drift = selected("original");
+            let mut drift = selected(DIRECT, "original");
             drift.headers_mut().insert("x-erpx-incident-attachment-id",
                 axum::http::HeaderValue::from_static("different-source"));
             check_error(router.clone().oneshot(drift).await.unwrap(), StatusCode::CONFLICT,
@@ -3220,35 +3239,41 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
                 ("original", "image/png", "attachment; filename*=UTF-8''incident%20proof.png", ORIGINAL),
                 ("preview", "image/webp", "inline; filename*=UTF-8''preview-incident%20proof.png", PREVIEW),
             ] {
-                let mut read = selected(variant);
-                read.headers_mut().insert("x-erpx-incident-attachment-id",
-                    axum::http::HeaderValue::from_static("mounted-incident-source"));
-                let response = router.clone().oneshot(read).await.unwrap();
-                let status = response.status();
-                let headers = response.headers().clone();
-                let body = to_bytes(response.into_body(), 65536).await.unwrap();
-                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-                assert_eq!(body.as_ref(), expected);
-                assert_eq!(headers["content-type"], media);
-                assert_eq!(headers["content-disposition"], disposition);
-                assert_eq!(headers["cache-control"], "private, no-store");
-                assert_eq!(headers["x-content-type-options"], "nosniff");
-                assert_eq!(headers["accept-ranges"], "none");
-                assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+                for route in [DIRECT, SHARED] {
+                    let mut read = selected(route, variant);
+                    read.headers_mut().insert("x-erpx-incident-attachment-id",
+                        axum::http::HeaderValue::from_static(if route == DIRECT { "mounted-incident-source" } else { "forged-source" }));
+                    let response = router.clone().oneshot(read).await.unwrap();
+                    let status = response.status();
+                    let headers = response.headers().clone();
+                    let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                    assert_eq!(body.as_ref(), expected);
+                    assert_eq!(headers.get(OWNER_HEADER).map(|value| value.to_str().unwrap()),
+                        (route == SHARED).then_some("support-incident"));
+                    assert_eq!(headers["content-type"], media);
+                    assert_eq!(headers["content-disposition"], disposition);
+                    assert_eq!(headers["cache-control"], "private, no-store");
+                    assert_eq!(headers["x-content-type-options"], "nosniff");
+                    assert_eq!(headers["accept-ranges"], "none");
+                    assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+                }
             }
             let audit_count = || sqlx::query_scalar::<_, i64>(
                 "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-incident-link'"
             ).fetch_one(db);
-            assert_eq!(audit_count().await.unwrap(), 2 + i64::from(enforced));
+            assert_eq!(audit_count().await.unwrap(), 4 + i64::from(enforced));
             sqlx::query("UPDATE support_incidents SET owner_id='fixture-b' WHERE id='mounted-incident'")
                 .execute(db).await.unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                StatusCode::FORBIDDEN, "INCIDENT_ATTACHMENT_FORBIDDEN").await;
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-incident");
+            check_error(response, StatusCode::FORBIDDEN, "INCIDENT_ATTACHMENT_FORBIDDEN").await;
             sqlx::query("UPDATE support_incidents SET owner_id='fixture-a' WHERE id='mounted-incident'")
                 .execute(db).await.unwrap();
             std::fs::remove_file(&original_path).unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-incident");
+            check_error(response, StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
             std::fs::write(&original_path, ORIGINAL).unwrap();
             let denials: Vec<String> = sqlx::query_scalar(
                 "SELECT reason FROM attachment_access_events WHERE link_id='mounted-incident-link'
@@ -3259,7 +3284,7 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
                 expected_denials.push("PACKAGE_REQUIRED");
             }
             assert_eq!(denials, expected_denials);
-            let before_fault = 4 + i64::from(enforced);
+            let before_fault = 6 + i64::from(enforced);
             assert_eq!(audit_count().await.unwrap(), before_fault);
 
             sqlx::raw_sql(
@@ -3270,15 +3295,36 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
                  FOR EACH ROW WHEN (NEW.link_id='mounted-incident-link')
                  EXECUTE FUNCTION mutate_mounted_incident_order();"
             ).execute(db).await.unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                StatusCode::CONFLICT, "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-incident");
+            check_error(response, StatusCode::CONFLICT, "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
             std::fs::remove_file(&original_path).unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                StatusCode::CONFLICT, "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "support-incident");
+            check_error(response, StatusCode::CONFLICT, "SUPPORT_INCIDENT_FILE_READ_CHANGED").await;
             assert_eq!(audit_count().await.unwrap(), before_fault);
             let due: String = sqlx::query_scalar("SELECT due_date FROM commerce_orders WHERE id='mounted-incident-order'")
                 .fetch_one(db).await.unwrap();
             assert_eq!(due, "2026-01-09");
+            sqlx::raw_sql(
+                "DROP TRIGGER mutate_mounted_incident_order ON attachment_access_events;
+                 DROP FUNCTION mutate_mounted_incident_order();"
+            ).execute(db).await.unwrap();
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+            let manager = request(SHARED, "mounted-incident-link", "original", true, false, true);
+            let response = router.clone().oneshot(manager).await.unwrap();
+            let status = response.status();
+            let headers = response.headers().clone();
+            let body = to_bytes(response.into_body(), 65536).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            assert_eq!(headers[OWNER_HEADER], "support-incident");
+            assert_eq!(body.as_ref(), ORIGINAL);
+            let manager_allowed: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-incident-link'
+                 AND outcome='allowed' AND actor_id='fixture-b'"
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(manager_allowed, 1);
+
         }).await;
     }).await;
 }

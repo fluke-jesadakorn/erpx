@@ -6058,8 +6058,6 @@
 @source "../../../../modules/support/server/src/adapters/flow-settings-facts.ts";
 @source "../../../../modules/support/server/src/adapters/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/support/server/src/adapters/identity-snapshot-sources.ts";
-@source "../../../../modules/support/server/src/adapters/incident-attachment-read-sources.ts";
-@source "../../../../modules/support/server/src/adapters/incident-attachment-read.ts";
 @source "../../../../modules/support/server/src/adapters/native-support-read.ts";
 @source "../../../../modules/support/server/src/adapters/portal-preview-sources.ts";
 @source "../../../../modules/support/server/src/adapters/read-runtime.ts";
@@ -6118,7 +6116,6 @@
 @source "../../../../modules/support/server/src/public/flow-settings-facts.ts";
 @source "../../../../modules/support/server/src/public/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/support/server/src/public/identity-snapshot-sources.ts";
-@source "../../../../modules/support/server/src/public/incident-attachment-read.ts";
 @source "../../../../modules/support/server/src/public/portal-preview-sources.ts";
 @source "../../../../modules/support/server/src/public/records-employee-requests-owned-facts.ts";
 @source "../../../../modules/support/server/src/public/rules/ticket-portal-entry.ts";

@@ -1563,8 +1563,6 @@
 @source "../../../../modules/support/server/src/adapters/eligibility-projection-sources.ts";
 @source "../../../../modules/support/server/src/adapters/final-root-owner-projection-sources.ts";
 @source "../../../../modules/support/server/src/adapters/hospitality-owner-projection-sources.ts";
-@source "../../../../modules/support/server/src/adapters/incident-attachment-read-sources.ts";
-@source "../../../../modules/support/server/src/adapters/incident-attachment-read.ts";
 @source "../../../../modules/support/server/src/adapters/native-support-read.ts";
 @source "../../../../modules/support/server/src/adapters/portal-preview-sources.ts";
 @source "../../../../modules/support/server/src/adapters/read-runtime.ts";
@@ -1604,7 +1602,6 @@
 @source "../../../../modules/support/server/src/public/attachment-read.ts";
 @source "../../../../modules/support/server/src/public/attachments-portal-facts.ts";
 @source "../../../../modules/support/server/src/public/hospitality-owner-projection-sources.ts";
-@source "../../../../modules/support/server/src/public/incident-attachment-read.ts";
 @source "../../../../modules/support/server/src/public/portal-preview-sources.ts";
 @source "../../../../modules/support/server/src/public/records-employee-requests-owned-facts.ts";
 @source "../../../../modules/support/server/src/public/rules/ticket-portal-entry.ts";

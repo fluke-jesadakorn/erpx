@@ -128,6 +128,7 @@ export class NativeAttachmentReadError extends Error {
 export class NativeProjectLinkContentError extends NativeAttachmentReadError {}
 export class NativeSupplierBillLinkContentError extends NativeAttachmentReadError {}
 export class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
+export class NativeIncidentLinkContentError extends NativeAttachmentReadError {}
 
 const failure = (code: string, status?: number, message?: string): never => {
   throw new NativeAttachmentReadError(code, status, message);
@@ -513,7 +514,7 @@ async function boundedJson(response: Response, preserveFreeze = false): Promise<
 }
 
 type DirectLinkContent = {
-  owner: 'supplier-bill' | 'messaging';
+  owner: 'supplier-bill' | 'messaging' | 'incident';
   expectedAttachmentId: string;
 };
 type LinkContentRoute = { owner: 'shared' } | DirectLinkContent;
@@ -549,6 +550,7 @@ function outgoing(
     if (!attachmentsV2Readable()) {
       headers.set('x-erpx-supplier-bill-link-disabled', '1');
       headers.set('x-erpx-messaging-link-disabled', '1');
+      headers.set('x-erpx-incident-link-disabled', '1');
     }
     if (Object.entries(captured).some(([name, value]) => incoming.get(name) !== value))
       headers.set('x-erpx-project-context-missing', '1');
@@ -792,6 +794,7 @@ export function createNativeAttachmentReadClient(
       }
       if (owner === 'supplier-bill') return verifiedOwnerLinkContent(response, NativeSupplierBillLinkContentError);
       if (owner === 'messaging') return verifiedOwnerLinkContent(response, NativeMessagingLinkContentError);
+      if (owner === 'support-incident') return verifiedOwnerLinkContent(response, NativeIncidentLinkContentError);
       if (!oneOf(owner, ['field', 'financeJournal', 'financePayment'] as const))
         return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       return specializedContent(response, variant);
@@ -817,6 +820,17 @@ export function createNativeAttachmentReadClient(
     ) => directLinkContent(
       incoming, actor, holdingSlug, linkId, variant,
       { owner: 'messaging', expectedAttachmentId }, NativeMessagingLinkContentError,
+    ),
+    incidentLinkContent: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      linkId: string,
+      variant: NativeAttachmentContentVariant,
+      expectedAttachmentId: string,
+    ) => directLinkContent(
+      incoming, actor, holdingSlug, linkId, variant,
+      { owner: 'incident', expectedAttachmentId }, NativeIncidentLinkContentError,
     ),
     status: (
       incoming: Pick<Headers, 'get'>,

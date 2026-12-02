@@ -644,17 +644,17 @@ describe('support service-team coverage native read', () => {
     }
   });
 
-  it('plans the incident-attachment and Sales read tails in Rust with no local SELECT', async () => {
-    const incident = await source('modules/support/server/src/adapters/incident-attachment-read-sources.ts');
+  it('retains Sales plan reads and removes the Incident plan transport', async () => {
     const sales = await source('modules/support/server/src/adapters/sales-projection.ts');
     const registry = await source('modules/support/server/src/adapters/native_support_read_sql.rs');
     const transport = await source('modules/support/server/src/adapters/native-support-read.ts');
-    for (const text of [incident, sales]) expect(text).not.toContain('SELECT');
-    expect(incident).toContain('LOCK TABLE support_incidents');
-    expect(incident).toContain('supportOrderAttachmentSourceImage');
+    expect(sales).not.toContain('SELECT');
+    for (const kind of ['support_rd_incident_attachment_source_image', 'support_rd_incident_attachment_source_links']) {
+      expect(registry).not.toContain(kind);
+      expect(transport).not.toContain(kind);
+    }
+    expect(registry).toContain('pub async fn read_incident_attachment_source');
     for (const kind of [
-      'support_rd_incident_attachment_source_image',
-      'support_rd_incident_attachment_source_links',
       'support_rd_sales_support_counts',
       'support_rd_sales_open_support_cases',
       'support_rd_sales_customer_source_cases',
@@ -716,36 +716,6 @@ describe('support service-team coverage native read', () => {
         'support_rd_sales_open_support_cases',
         'support_rd_sales_customer_source_cases',
       ]);
-    } finally {
-      fetchMock.mockRestore();
-      delete process.env.ERPX_NATIVE_SUPPORT_PLAN_CONFIG;
-    }
-  });
-
-  it('plans the incident witness image and links without moving the Commerce source image', async () => {
-    process.env.ERPX_NATIVE_SUPPORT_PLAN_CONFIG = config;
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok('SELECT 1', []));
-    const batch = vi.fn()
-      .mockResolvedValueOnce([{ results: [{ image: '{}', events: null, recipients: null }], success: true, meta: { changes: 0, duration: 0 } }])
-      .mockResolvedValueOnce([{ results: [{ image: '{}', ticket: '{}', order_id: 'order-1' }], success: true, meta: { changes: 0, duration: 0 } }]);
-    const db = { prepare: vi.fn(() => ({ bind: vi.fn() })), batch } as unknown as SqlDatabase;
-    const actor = { userId: 'user', companyId: 'company' } as never;
-    try {
-      const { supportIncidentAttachmentReadSourceImage } = await import(
-        '@erpx/support-server/adapters/incident-attachment-read-sources'
-      );
-      const witness = await supportIncidentAttachmentReadSourceImage(db, actor, 'incident-1');
-      expect(JSON.parse(String(witness))).toEqual([
-        { image: '{}', events: null, recipients: null },
-        [{ image: '{}', ticket: '{}', order_id: 'order-1', order: { id: 'order-1' } }],
-      ]);
-      expect(fetchMock.mock.calls.map(call => JSON.parse(String(call[1]!.body)).kind)).toEqual([
-        'support_rd_incident_attachment_source_image',
-        'support_rd_incident_attachment_source_links',
-      ]);
-      expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body)).values).toEqual(['user', 'incident-1', 'company']);
-      expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body)).values).toEqual(['incident-1', 'company']);
-      expect(batch).toHaveBeenCalledTimes(2);
     } finally {
       fetchMock.mockRestore();
       delete process.env.ERPX_NATIVE_SUPPORT_PLAN_CONFIG;

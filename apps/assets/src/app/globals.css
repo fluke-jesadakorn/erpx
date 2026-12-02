@@ -3486,8 +3486,6 @@
 @source "../../../../modules/support/server/src/adapters/executive-metric-projections.ts";
 @source "../../../../modules/support/server/src/adapters/final-root-owner-projection-sources.ts";
 @source "../../../../modules/support/server/src/adapters/identity-snapshot-sources.ts";
-@source "../../../../modules/support/server/src/adapters/incident-attachment-read-sources.ts";
-@source "../../../../modules/support/server/src/adapters/incident-attachment-read.ts";
 @source "../../../../modules/support/server/src/adapters/native-support-read.ts";
 @source "../../../../modules/support/server/src/adapters/read-runtime.ts";
 @source "../../../../modules/support/server/src/adapters/read-tail-r43-sql.ts";
@@ -3532,7 +3530,6 @@
 @source "../../../../modules/support/server/src/public/executive-metric-projections.ts";
 @source "../../../../modules/support/server/src/public/final-root-owner-projection-sources.ts";
 @source "../../../../modules/support/server/src/public/identity-snapshot-sources.ts";
-@source "../../../../modules/support/server/src/public/incident-attachment-read.ts";
 @source "../../../../modules/support/server/src/public/records-employee-requests-owned-facts.ts";
 @source "../../../../modules/support/server/src/public/rules/ticket-portal-entry.ts";
 @source "../../../../modules/support/server/src/public/sales-projection.ts";

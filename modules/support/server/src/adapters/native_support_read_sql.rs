@@ -25,10 +25,9 @@
 //! It also plans the Support Calendar family: the scoped open-ticket and
 //! open-incident calendar feeds on `support_tickets` and `support_incidents`,
 //! carrying the owner-name/team projection and the actor-scoped read predicate
-//! as fixed native SQL with only scalar values crossing the wire. It plans the
-//! incident-attachment witness family: the incident image/events/recipients
-//! projection and the incident-ticket link projection used for the private-file
-//! before/after consistency witness. It plans the Sales projection family:
+//! as fixed native SQL with only scalar values crossing the wire. The
+//! incident-attachment witness reads run directly on the leased connection.
+//! It plans the Sales projection family:
 //! support-case counts, open cases and CRM source cases, where order scope,
 //! ticket-actor policy and source-id-set predicates stay fixed native SQL and
 //! variable id lists cross only as scalar JSON binds. It also plans the SLA
@@ -476,51 +475,11 @@ const SQL_TICKET_READ_POLICY_T: &str = "EXISTS(SELECT 1 FROM (SELECT \"id\",\"us
 #[cfg(test)]
 const SQL_SOURCE_READ_POLICY_T: &str = "(t.source_record_json IS NULL OR (t.source_record_json::jsonb->>'kind'='pos_sale' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='asset' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))) OR (t.source_record_json::jsonb->>'kind'='pms_record' AND t.source_record_json::jsonb->>'id' IN (SELECT jsonb_array_elements_text(?::jsonb))))";
 
-/// Native successor of the TypeScript incident-attachment image projection.
-/// The caller binds `[user_id, incident_id, company_id]` and receives the
-/// incident snapshot, its events and its recipient/engagement witnesses.
-pub const RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE: &str = "support_rd_incident_attachment_source_image";
-macro_rules! incident_attachment_source_image_sql {
-    ($user:literal, $incident:literal, $company:literal) => {
-        concat!(
-            "SELECT to_jsonb(t)::text image,(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_incident_events event WHERE event.incident_id=t.id)::text events,(SELECT jsonb_agg(jsonb_build_object('person',to_jsonb(person),'engagements',(SELECT jsonb_agg(to_jsonb(engagement) ORDER BY engagement.id) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) engagement WHERE engagement.person_id=person.id AND engagement.company_id=t.company_id)) ORDER BY person.id) FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) person WHERE person.company_id=t.company_id AND person.user_id IN (",
-            $user,
-            ",t.owner_id,t.mitigated_by))::text recipients FROM support_incidents t WHERE t.id=",
-            $incident,
-            " AND t.company_id=",
-            $company
-        )
-    };
-}
-const SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE: &str = incident_attachment_source_image_sql!("?", "?", "?");
-const READ_INCIDENT_ATTACHMENT_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
-    sql: SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
-    bind_count: 3,
-};
+/// Exact Incident/event/recipient image, scoped to the selected Company.
+const SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE: &str = "SELECT to_jsonb(t)::text image,(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_incident_events event WHERE event.incident_id=t.id)::text events,(SELECT jsonb_agg(jsonb_build_object('person',to_jsonb(person),'engagements',(SELECT jsonb_agg(to_jsonb(engagement) ORDER BY engagement.id) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) engagement WHERE engagement.person_id=person.id AND engagement.company_id=t.company_id)) ORDER BY person.id) FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) person WHERE person.company_id=t.company_id AND person.user_id IN ($1,t.owner_id,t.mitigated_by))::text recipients FROM support_incidents t WHERE t.id=$2 AND t.company_id=$3";
 
-/// Native successor of the TypeScript incident-attachment link projection.
-/// The caller binds `[incident_id, company_id]` and receives the same-Company
-/// ticket links with their order references. The Commerce source image and the
-/// lock fence stay with their owners on the caller's unit.
-pub const RD_INCIDENT_ATTACHMENT_SOURCE_LINKS: &str = "support_rd_incident_attachment_source_links";
-macro_rules! incident_attachment_source_links_sql {
-    ($incident:literal, $company:literal) => {
-        concat!(
-            "SELECT to_jsonb(link)::text image,to_jsonb(ticket)::text ticket,ticket.order_id FROM support_incident_tickets link JOIN support_incidents incident ON incident.id=link.incident_id LEFT JOIN support_tickets ticket ON ticket.id=link.ticket_id AND ticket.company_id=incident.company_id WHERE incident.id=",
-            $incident,
-            " AND incident.company_id=",
-            $company,
-            " ORDER BY link.ticket_id"
-        )
-    };
-}
-const SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS: &str = incident_attachment_source_links_sql!("?", "?");
-const READ_INCIDENT_ATTACHMENT_SOURCE_LINKS: NativeSupportReadStatement = NativeSupportReadStatement {
-    kind: RD_INCIDENT_ATTACHMENT_SOURCE_LINKS,
-    sql: SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS,
-    bind_count: 2,
-};
+/// Ordered Incident links retaining nullable same-Company tickets.
+const SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS: &str = "SELECT to_jsonb(link)::text image,to_jsonb(ticket)::text ticket,ticket.order_id FROM support_incident_tickets link JOIN support_incidents incident ON incident.id=link.incident_id LEFT JOIN support_tickets ticket ON ticket.id=link.ticket_id AND ticket.company_id=incident.company_id WHERE incident.id=$1 AND incident.company_id=$2 ORDER BY link.ticket_id";
 
 /// Opaque incident, events, and projected recipient/engagement images.
 #[derive(Eq, PartialEq)]
@@ -571,7 +530,7 @@ pub async fn read_incident_attachment_source(
     user: &UserId,
 ) -> Result<Option<IncidentAttachmentSource>, sqlx::Error> {
     let row: Option<(String, Option<String>, Option<String>)> =
-        sqlx::query_as(incident_attachment_source_image_sql!("$1", "$2", "$3"))
+        sqlx::query_as(SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE)
             .bind(user.as_str())
             .bind(incident.as_str())
             .bind(company.as_str())
@@ -592,7 +551,7 @@ pub async fn read_incident_attachment_source_links(
     incident: &RecordId,
 ) -> Result<Vec<IncidentAttachmentSourceLink>, sqlx::Error> {
     let rows: Vec<(String, Option<String>, Option<String>)> =
-        sqlx::query_as(incident_attachment_source_links_sql!("$1", "$2"))
+        sqlx::query_as(SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS)
             .bind(incident.as_str())
             .bind(company.as_str())
             .fetch_all(connection)
@@ -901,8 +860,6 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_CALENDAR_SUPPORT_INCIDENTS,
     READ_EXEC_TICKET_METRIC,
     READ_EXEC_INCIDENT_METRIC,
-    READ_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
-    READ_INCIDENT_ATTACHMENT_SOURCE_LINKS,
     READ_ATTACHMENT_PMS_SOURCE_IMAGE,
     READ_SALES_SUPPORT_COUNTS,
     READ_SALES_OPEN_SUPPORT_CASES,
@@ -1136,16 +1093,6 @@ mod tests {
             ),
             (RD_EXEC_TICKET_METRIC, SQL_EXEC_TICKET_METRIC, 16usize),
             (RD_EXEC_INCIDENT_METRIC, SQL_EXEC_INCIDENT_METRIC, 12usize),
-            (
-                RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
-                SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
-                3usize,
-            ),
-            (
-                RD_INCIDENT_ATTACHMENT_SOURCE_LINKS,
-                SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS,
-                2usize,
-            ),
             (RD_ATTACHMENT_PMS_SOURCE_IMAGE, SQL_ATTACHMENT_PMS_SOURCE_IMAGE, 2usize),
             (RD_SALES_SUPPORT_COUNTS, SQL_SALES_SUPPORT_COUNTS, 14usize),
             (
@@ -1196,7 +1143,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 55);
+        assert_eq!(STATEMENTS.len(), 53);
     }
 
     #[test]
@@ -1261,10 +1208,6 @@ mod tests {
         assert_eq!(calendar_tickets.bind_count, 20);
         let calendar_incidents = read_statement(RD_CALENDAR_SUPPORT_INCIDENTS).expect("calendar incident feed");
         assert_eq!(calendar_incidents.bind_count, 19);
-        let image = read_statement(RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE).expect("incident attachment image");
-        assert_eq!(image.bind_count, 3);
-        let links = read_statement(RD_INCIDENT_ATTACHMENT_SOURCE_LINKS).expect("incident attachment links");
-        assert_eq!(links.bind_count, 2);
         let pms_image = read_statement(RD_ATTACHMENT_PMS_SOURCE_IMAGE).expect("pms attachment source image");
         assert_eq!(pms_image.bind_count, 2);
         let counts = read_statement(RD_SALES_SUPPORT_COUNTS).expect("sales support counts");
@@ -1323,14 +1266,16 @@ mod tests {
 
     #[test]
     fn incident_attachment_and_sales_reads_keep_fixed_owner_predicates() {
-        let image = read_statement(RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE).expect("image read");
-        assert!(image.sql.contains("support_incident_events"));
-        assert!(image.sql.contains("support_incidents t WHERE t.id=? AND t.company_id=?"));
-        assert!(image.sql.contains(SQL_HR_ENGAGEMENTS));
-        assert!(image.sql.contains(SQL_HR_PEOPLE));
-        let links = read_statement(RD_INCIDENT_ATTACHMENT_SOURCE_LINKS).expect("links read");
-        assert!(links.sql.contains("support_incident_tickets link JOIN support_incidents"));
-        assert!(links.sql.contains("LEFT JOIN support_tickets ticket"));
+        let image = SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE;
+        assert!(image.contains("support_incident_events"));
+        assert!(image.contains("support_incidents t WHERE t.id=$2 AND t.company_id=$3"));
+        assert!(image.contains(SQL_HR_ENGAGEMENTS));
+        assert!(image.contains(SQL_HR_PEOPLE));
+        let links = SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS;
+        assert!(links.contains("support_incident_tickets link JOIN support_incidents"));
+        assert!(links.contains("LEFT JOIN support_tickets ticket"));
+        assert!(image.contains("person.user_id IN ($1,t.owner_id,t.mitigated_by)"));
+        assert!(links.ends_with("incident.id=$1 AND incident.company_id=$2 ORDER BY link.ticket_id"));
         let counts = read_statement(RD_SALES_SUPPORT_COUNTS).expect("counts read");
         assert!(counts.sql.contains(SQL_COMMERCE_ORDERS));
         assert!(counts.sql.contains(SQL_ORDER_SCOPE_T));
@@ -1347,8 +1292,6 @@ mod tests {
         assert!(source.sql.contains(SQL_TICKET_READ_POLICY_T));
         assert!(source.sql.contains(SQL_SOURCE_READ_POLICY_T));
         for kind in [
-            RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
-            RD_INCIDENT_ATTACHMENT_SOURCE_LINKS,
             RD_SALES_SUPPORT_COUNTS,
             RD_SALES_OPEN_SUPPORT_CASES,
             RD_SALES_CUSTOMER_SOURCE_CASES,

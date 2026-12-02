@@ -726,16 +726,6 @@ mod tests {
                 200,
             ),
             (
-                "support_rd_incident_attachment_source_image",
-                json!(["user-1", "incident-1", "company"]),
-                200,
-            ),
-            (
-                "support_rd_incident_attachment_source_links",
-                json!(["incident-1", "company"]),
-                200,
-            ),
-            (
                 "support_rd_sales_support_counts",
                 json!([
                     "company", "branch", "branch", "dept", "dept", "company", "branch",
@@ -832,12 +822,12 @@ mod tests {
             ),
             (
                 "support_rd_incident_attachment_source_image",
-                json!(["user-1", "incident-1"]),
+                json!(["user-1", "incident-1", "company"]),
                 422,
             ),
             (
                 "support_rd_incident_attachment_source_links",
-                json!(["incident-1"]),
+                json!(["incident-1", "company"]),
                 422,
             ),
             (

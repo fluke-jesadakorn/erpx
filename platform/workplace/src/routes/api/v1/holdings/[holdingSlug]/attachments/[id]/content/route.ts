@@ -7,9 +7,28 @@ import { attachmentContent } from "@erpx/files-server/public/attachments/service
 import {
   createNativeAttachmentReadClient,
   nativeAttachmentReadConfiguration,
+  NativeIncidentLinkContentError,
   NativeMessagingLinkContentError,
   NativeSupplierBillLinkContentError,
 } from "@erpx/files-server/public/native-attachments";
+
+const nativeAttachmentOwners = {
+  messaging_room: {
+    read: "messagingLinkContent",
+    changedCode: "MESSAGING_FILE_READ_CHANGED",
+    changedMessage: "The original private conversation file route changed.",
+  },
+  supplier_bill: {
+    read: "supplierBillLinkContent",
+    changedCode: "SUPPLIER_BILL_FILE_READ_CHANGED",
+    changedMessage: "The private file routing changed while it was being read.",
+  },
+  support_incident: {
+    read: "incidentLinkContent",
+    changedCode: "SUPPORT_INCIDENT_FILE_READ_CHANGED",
+    changedMessage: "The original incident, eligible owner/reviewer, linked source or current account changed during its private read.",
+  },
+} as const;
 
 function ownerUnavailable() {
   return new ApiError(503, "ATTACHMENT_OWNER_UNAVAILABLE", "File evidence ownership is unavailable.");
@@ -30,8 +49,8 @@ export async function GET(
       const variant = preview ? "preview" : "original";
       let denial:unknown;
       for(const link of canonicalLinks)try{
-        const messaging = link.target_type === "messaging_room";
-        if (messaging || link.target_type === "supplier_bill") {
+        if (Object.hasOwn(nativeAttachmentOwners, link.target_type)) {
+          const owner = nativeAttachmentOwners[link.target_type as keyof typeof nativeAttachmentOwners];
           const raw = process.env.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG ?? process.env.ERPX_NATIVE_FILES_CONFIG;
           if (!raw) throw ownerUnavailable();
           if (!actor.authority || !actor.iam)
@@ -40,18 +59,15 @@ export async function GET(
           let native: Response | null;
           try {
             const client = createNativeAttachmentReadClient(nativeAttachmentReadConfiguration(raw));
-            const readNative = messaging ? client.messagingLinkContent : client.supplierBillLinkContent;
-            native = await readNative(request.headers, rendered, holdingSlug, link.id, variant, id);
+            native = await client[owner.read](request.headers, rendered, holdingSlug, link.id, variant, id);
           } catch (error) {
             if ((error instanceof NativeSupplierBillLinkContentError ||
+                 error instanceof NativeIncidentLinkContentError ||
                  error instanceof NativeMessagingLinkContentError) && error.status !== undefined)
               throw new ApiError(error.status, error.code, error.message);
             throw ownerUnavailable();
           }
-          if (!native)
-            throw messaging
-              ? new ApiError(409, "MESSAGING_FILE_READ_CHANGED", "The original private conversation file route changed.")
-              : new ApiError(409, "SUPPLIER_BILL_FILE_READ_CHANGED", "The private file routing changed while it was being read.");
+          if (!native) throw new ApiError(409, owner.changedCode, owner.changedMessage);
           const headers = new Headers(native.headers);
           if (preview) {
             const disposition = headers.get("Content-Disposition");

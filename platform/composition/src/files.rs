@@ -1779,6 +1779,7 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                                 match target_type.as_deref() {
                                     Some("supplier_bill") => "supplier-bill",
                                     Some("messaging_room") => "messaging",
+                                    Some("support_incident") => "support-incident",
                                     _ => "generic",
                                 }
                             }
