@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25429,
+    "revision": 25434,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T17:58:13.731Z",
-      "expiresAt": "2026-12-02T18:28:13.732Z",
+      "heartbeatAt": "2026-12-02T18:19:18.525Z",
+      "expiresAt": "2026-12-02T18:49:18.525Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -271104,7 +271104,8 @@
         "dependsOn": [
           "migrate.files.bind-generic-owner",
           "migrate.files.bind-project-in-unit",
-          "migrate.files.bind-set-routing"
+          "migrate.files.bind-set-routing",
+          "coordination.g4.files-bind-compatibility-witness"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271142,7 +271143,7 @@
         "resources": [
           "cutover.files.attachment-set-bind"
         ],
-        "nextAction": "Port the sole compatibilitySet SQL fallback into the typed selected bind classifier witness, then compose Journal > Payment refusal > Field > Project > Generic transaction and wire supported native owners. Retain each uncovered owner route until its native transaction passes parity."
+        "nextAction": "Use lock_bind_set_routing_sources and inspect_bind_set_routing inside signed selected ingress. Dispatch Journal, Payment refusal, Field, Project and Generic from the verified witness and use compatibility mode only for Generic. Remove the TS compatibilitySet SQL caller only after real Rust runtime switches. Keep remaining owner cases until their native transactions pass parity."
       },
       {
         "id": "migrate.files.bind-set-routing",
@@ -272783,6 +272784,43 @@
         "nextAction": "Continue cutover.files.ordinary-attachment-content. Browser wire is verified; real native target authority and storage still required.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "coordination.g4.files-bind-compatibility-witness",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Carry compatibility mode in the scoped Rust bind routing witness",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.files.bind-set-routing"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/field_attachment_link_routing.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-bind-compatibility-witness"
+        ],
+        "claim": null,
+        "baseSha": "d9aefb679b2d19cacd7af7c89fc90ae9219f9a10",
+        "implementedCommit": "1b57ae3c0858eb28215aabb696b5abbd7d160ffb",
+        "lastPushedSha": "1b57ae3c0858eb28215aabb696b5abbd7d160ffb",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact shared_files_bind_witness_rechecks_scoped_compatibility_event",
+            "result": "passed",
+            "sourceSha": "1b57ae3c0858eb28215aabb696b5abbd7d160ffb",
+            "note": "Leased PostgreSQL validated scoped target, foreign compatibility marker ignored, later in-unit append rejected by retained witness recheck, and matching new scoped marker."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Compose signed dispatcher in cutover.files.attachment-set-bind; the old TS selector remains active.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -272805,7 +272843,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:17:17.230Z",
+    "updatedAt": "2026-12-02T18:21:17.894Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
