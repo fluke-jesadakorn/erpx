@@ -1,16 +1,16 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
- "generatedAt": "2026-12-02T14:59:27.288Z",
- "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register.",
+ "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+ "generatedAt": "2026-12-02T15:27:59.935698Z",
+ "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 53,
-  "remaining": 197,
+  "retired": 54,
+  "remaining": 196,
   "deleteReady": 0,
   "catchAlls": 47,
-  "R3-ts-read": 163,
+  "R3-ts-read": 162,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 1,
@@ -19,10 +19,10 @@
  "lanes": [
   {
    "lane": "L01",
-   "handlers": 3,
+   "handlers": 2,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 3
+    "R3-ts-read": 2
    }
   },
   {
@@ -407,25 +407,10 @@
    "deleteReady": false,
    "rust": [
     {
-     "path": "/api/v1/holdings/{holding_slug}/finance/journals",
+     "path": "/api/v1/holdings/{holding_slug}/finance",
      "methods": [
-      "GET"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/finance/native-lane-6/chart-list",
-     "methods": [
-      "GET"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/finance/native-lane-7/invoice-list",
-     "methods": [
-      "GET"
+      "GET",
+      "HEAD"
      ],
      "executesSql": true,
      "planOnly": false
@@ -435,25 +420,14 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
     "apps/finance/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts"
    ],
-   "blockers": [
-    "No exact Rust route for /api/v1/holdings/{holding_slug}/finance (GET); the Rust surface only has subpaths (journals, native-lane-6/chart-list, native-lane-7/invoice-list) and no aggregate envelope route returning charts+journals+invoices+payments+report.",
-    "R3: listPayments and statements still execute TS SQL via purchasedFinanceRead/financeReadService; no native payments-list GET or statements route is wired into this handler.",
-    "nativeJournalList is gated on ERPX_NATIVE_FINANCE_JOURNAL_CONFIG and returns undefined on unconfigured, causing a 503 rather than a native payload; chart/invoice native readers are unconditional.",
-    "Gateway entry for the exact /finance root has not been established, and no test proves the Next route is gone while a native route returns the identical canonical destination-link envelope.",
-    "Ledger task retire.finance.journal-list-read (allowedPaths include both finance routes) is recorded as blocked, so the shared queue does not treat this cutover as ready."
-   ],
+   "blockers": [],
    "gatewayEntries": [
-    "acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/finance/journals",
-    "acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/finance/native-lane-6/chart-list",
-    "acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/finance/native-lane-7/invoice-list"
+    "acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/finance",
+    "acme.jesadakorn.com|HEAD|/api/v1/holdings/{holdingSlug}/finance"
    ],
-   "deletionPlan": [
-    "Add a native owner aggregate route for the /finance root envelope (charts, journals, invoices, payments, statements) that executes SQL itself.",
-    "Port listPayments and statements reads to native SQL-executing routes and remove the TS purchasedFinanceRead/financeReadService dependencies from this path.",
-    "Establish the gateway entry for GET /finance, add a test asserting Next 404 plus native payload parity, delete the two app re-exports, then delete this handler file."
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L02",
@@ -12955,16 +12929,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1258,
-  "app": 1071,
-  "handlers": 187,
+  "current": 1092,
+  "app": 927,
+  "handlers": 165,
   "baseline": {
-   "app": 1146,
-   "handlers": 218,
-   "total": 1364
+   "app": 1044,
+   "handlers": 181,
+   "total": 1225
   },
-  "retired": 106,
-  "retiredApp": 75,
-  "retiredHandlers": 31
+  "retired": 133,
+  "retiredApp": 117,
+  "retiredHandlers": 16
  }
 }

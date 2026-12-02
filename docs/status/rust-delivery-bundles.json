@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25079,
+    "revision": 25109,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-g5-axum",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T11:04:26.476Z",
-      "heartbeatAt": "2026-12-02T15:01:09.301Z",
-      "expiresAt": "2026-12-02T15:31:09.301Z",
+      "heartbeatAt": "2026-12-02T15:15:01.826Z",
+      "expiresAt": "2026-12-02T15:45:01.826Z",
       "generation": 264,
       "tokenHash": "d091fb1f763f0c764f3d8423623d8aaab2925c63594fa8c3f4a5b52e4917b978"
     },
@@ -258905,7 +258905,9 @@
         "goalId": "G4",
         "kind": "integration",
         "workflowIds": [],
-        "dependsOn": [],
+        "dependsOn": [
+          "cutover.finance.finance-root-get"
+        ],
         "requiredPorts": [],
         "allowedPaths": [
           "modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts",
@@ -258918,7 +258920,7 @@
         "resources": [
           "route:finance-root"
         ],
-        "status": "blocked",
+        "status": "done",
         "claim": null,
         "baseSha": null,
         "implementedCommit": null,
@@ -258941,8 +258943,9 @@
           "reason": "released with work preserved",
           "nextAction": "DO NOT CUT. Native finance root lacks finance.read and finance.banking/finance.accounting purchased checks and mishandles empty chart. Follow-up task authority.finance-root-read must add composition authority/purchase gates + empty-chart parity and real-session proof before deletion."
         },
-        "nextAction": "Retirement priority 1 after exact authority proof. Verify the Finance gateway path and SSR callers, then delete both tracked app route files plus the shared Finance UI route module in the same commit. Official Next API file delta is 2; physical TypeScript capability route file delta is 3.",
-        "scopeRefinementRequired": true
+        "nextAction": "Historical Finance root scope completed with exact route, signed runtime and gateway evidence in cutover.finance.finance-root-get. Nested reads remain tracked separately.",
+        "scopeRefinementRequired": true,
+        "aggregate": true
       },
       {
         "id": "retire.r3.leave-calendar-route",
@@ -259043,7 +259046,9 @@
         "goalId": "G4",
         "kind": "integration",
         "workflowIds": [],
-        "dependsOn": [],
+        "dependsOn": [
+          "cutover.finance.finance-root-get"
+        ],
         "requiredPorts": [],
         "allowedPaths": [
           "modules/finance/server/src/adapters/finance_root_aggregate/**",
@@ -259054,7 +259059,7 @@
         "resources": [
           "owner:finance"
         ],
-        "status": "blocked",
+        "status": "done",
         "claim": null,
         "baseSha": null,
         "implementedCommit": null,
@@ -259083,7 +259088,8 @@
           "reason": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
           "nextAction": "Transaction-bound seam required. Legacy no-chart returns CHART_REQUIRED (not empty), journal default is independent of the report chart, and authority + reads must share one transaction to avoid TOCTOU. Gateway finance entry is removed for fail-closed TS authority. Hand off the exact composition interface; do not mount/cut."
         },
-        "nextAction": "Priority next. The exact registered signed direct Axum PostgreSQL proof passed 3/3. Add exact GET/HEAD Holding finance-root admission to the outer private boundary; prove the fully assembled Finance root and gateway preserve original signed Company, journal/chart selection and purchase admission. Then retire the three existing route modules together."
+        "nextAction": "Historical Finance root scope completed with exact route, signed runtime and gateway evidence in cutover.finance.finance-root-get. Nested reads remain tracked separately.",
+        "aggregate": true
       },
       {
         "id": "authority.leave-calendar-read",
@@ -269209,6 +269215,376 @@
           "lane:sales-review-pushed-inventory"
         ],
         "nextAction": "Next G4 retirement is Finance root private admission and gateway parity."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Signed composed and Finance root PostgreSQL",
+            "result": "passed",
+            "note": "4/4 on leased PostgreSQL. Exact Company and role, cache control, empty/missing/alternate chart, chart/journal independence, posted trial balance envelope and decimal money."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.finance-root-composed",
+        "title": "verify.finance.finance-root-composed",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.finance.finance-root-composed"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Finance route retirement and dev/release gateway unit suites",
+            "result": "passed",
+            "note": "148/148 across the registered groups (131 Finance, 17 gateway)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.finance-root-gateway",
+        "title": "verify.finance.finance-root-gateway",
+        "kind": "coordination",
+        "allowedPaths": [
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts"
+        ],
+        "resources": [
+          "verify.finance.finance-root-gateway"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Official Git inventory 1064 to 1062; two app files plus one shared module deleted. Static TypeScript SQL unchanged at 4407 because independent nested consumers remain.",
+            "before": 1064,
+            "after": 1062,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
+              "apps/finance/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
+              "modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Signed composed and Finance root PostgreSQL",
+            "result": "passed",
+            "note": "4/4 on leased PostgreSQL. Exact Company and role, cache control, empty/missing/alternate chart, chart/journal independence, posted trial balance envelope and decimal money."
+          },
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Finance route retirement and dev/release gateway unit suites",
+            "result": "passed",
+            "note": "148/148 across the registered groups (131 Finance, 17 gateway)."
+          },
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Scoped workspace graph and generated inputs",
+            "result": "passed",
+            "note": "21 apps and 35427 sources. Updated exact CSS and Turbo inputs only."
+          },
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Public development Finance and required health checks",
+            "result": "passed",
+            "note": "Finance page 307 sign-in; exact API unsigned 401, wrong Holding 404, OPTIONS 204 with exact Allow. Dev/public Console/private production health 200 and retired Console 404."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts",
+            "removalTaskId": "retire.finance.root-downstream-reads",
+            "removalCondition": "Migrate the independent nested Finance payments and statements API branches to signed Axum. Preserve their query and purchase distinction, remove the corresponding TypeScript consumers and then measure exclusive retired SQL."
+          }
+        ],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.finance.finance-root-get",
+        "title": "cutover.finance.finance-root-get",
+        "kind": "migration",
+        "allowedPaths": [
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
+          "apps/finance/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
+          "modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts",
+          "modules/finance/ui/package.json"
+        ],
+        "resources": [
+          "cutover.finance.finance-root-get"
+        ],
+        "nextAction": "Finance root GET migrated; continue independent nested finance readers.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Signed composed and Finance root PostgreSQL",
+            "result": "passed",
+            "note": "4/4 on leased PostgreSQL. Exact Company and role, cache control, empty/missing/alternate chart, chart/journal independence, posted trial balance envelope and decimal money."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.finance-root-wire-parity",
+        "title": "verify.finance.finance-root-wire-parity",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance_root_aggregate/postgres.rs",
+          "platform/composition/src/finance_root_r3.rs",
+          "tests/integration/finance/rust-finance-root-r3-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.finance.finance-root-wire-parity"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Scoped workspace graph and generated inputs",
+            "result": "passed",
+            "note": "21 apps and 35427 sources. Updated exact CSS and Turbo inputs only."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.finance-root-build-inputs",
+        "title": "verify.integration.finance-root-build-inputs",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/finance/src/app/globals.css",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/turbo.json"
+        ],
+        "resources": [
+          "verify.integration.finance-root-build-inputs"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Finance route retirement and dev/release gateway unit suites",
+            "result": "passed",
+            "note": "148/148 across the registered groups (131 Finance, 17 gateway)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.finance-root-retirement-units",
+        "title": "verify.finance.finance-root-retirement-units",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/unit/finance/native-journal-detail.test.ts",
+          "tests/unit/finance/native-lane-6-chart-list.test.ts",
+          "tests/unit/finance/native-lane-7-invoice-list.test.ts"
+        ],
+        "resources": [
+          "verify.finance.finance-root-retirement-units"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Signed composed and Finance root PostgreSQL",
+            "result": "passed",
+            "note": "4/4 on leased PostgreSQL. Exact Company and role, cache control, empty/missing/alternate chart, chart/journal independence, posted trial balance envelope and decimal money."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.finance-root-chart-result",
+        "title": "verify.finance.finance-root-chart-result",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance_root_aggregate/domain.rs"
+        ],
+        "resources": [
+          "verify.finance.finance-root-chart-result"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "2e07bcac2a1c5b22d2bbd4ccb4be9bea29631144",
+        "implementedCommit": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "lastPushedSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+        "checks": [
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Official Git inventory 1064 to 1062; two app files plus one shared module deleted. Static TypeScript SQL unchanged at 4407 because independent nested consumers remain.",
+            "before": 1064,
+            "after": 1062,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
+              "apps/finance/src/app/api/v1/holdings/[holdingSlug]/finance/route.ts",
+              "modules/finance/ui/src/routes/api/v1/holdings/[holdingSlug]/finance/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "00eeb0468c7e6a44ce64e1249fc0fcbd93fc398a",
+            "command": "Public development Finance and required health checks",
+            "result": "passed",
+            "note": "Finance page 307 sign-in; exact API unsigned 401, wrong Holding 404, OPTIONS 204 with exact Allow. Dev/public Console/private production health 200 and retired Console 404."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.finance-root-pushed-inventory",
+        "title": "verify.integration.finance-root-pushed-inventory",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/status/next-api-route-retirement.json",
+          "docs/status/ts-backend-cutover-evidence.md"
+        ],
+        "resources": [
+          "verify.integration.finance-root-pushed-inventory"
+        ],
+        "nextAction": "Verified in exact pushed Finance root milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "pending",
+        "dependsOn": [
+          "cutover.finance.finance-root-get"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "id": "retire.finance.root-downstream-reads",
+        "title": "Retire nested Finance payments and statements reads",
+        "kind": "migration",
+        "allowedPaths": [
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts",
+          "modules/finance/server/src/application/finance-reads.ts"
+        ],
+        "resources": [
+          "retire.finance.root-downstream-reads"
+        ],
+        "nextAction": "Migrate the independent nested Finance payments and statements API branches to signed Axum. Preserve their query and purchase distinction, remove the corresponding TypeScript consumers and then measure exclusive retired SQL."
       }
     ],
     "migrationProgress": {
@@ -269217,21 +269593,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2563,
-      "migratedPackets": 1891,
+      "totalPackets": 2565,
+      "migratedPackets": 1892,
       "statusCounts": {
-        "pending": 11,
+        "pending": 12,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1891,
+        "migrated": 1892,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T15:14:05.274Z",
+    "updatedAt": "2026-12-02T15:28:03.450Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
