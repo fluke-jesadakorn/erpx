@@ -49044,6 +49044,97 @@
       }
     },
     {
+      "id": "finance.rust-finance-root-r3-postgres.integration",
+      "lane": "integration",
+      "owner": "finance",
+      "modules": [
+        "finance",
+        "identity_access",
+        "commercial"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "A signed Account session, current Company and assignment, purchased Accounting access and independent journal/report chart selection protect the native Finance root read."
+      },
+      "files": [
+        "tests/integration/finance/rust-finance-root-r3-postgres.test.rs"
+      ],
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-platform-composition",
+        "targets": [
+          "finance_root_r3_postgres"
+        ],
+        "features": [
+          "private-field-api"
+        ]
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "platform/composition/Cargo.toml",
+        "tests/support/finance/review-composition.rs"
+      ],
+      "apps": [
+        "finance",
+        "account",
+        "admin"
+      ],
+      "packages": [
+        "@erpx/collaboration-server",
+        "@erpx/commerce-server",
+        "@erpx/commercial-server",
+        "@erpx/field-service-ui",
+        "@erpx/files-server",
+        "@erpx/finance-server",
+        "@erpx/identity-access-server",
+        "@erpx/identity-access-ui",
+        "@erpx/inventory-server",
+        "@erpx/legal-server",
+        "@erpx/manage-erpx-server",
+        "@erpx/organization-server",
+        "@erpx/organization-ui",
+        "@erpx/people-payroll-server",
+        "@erpx/platform-administration-server",
+        "@erpx/platform-catalogue",
+        "@erpx/platform-contracts",
+        "@erpx/platform-native-sdk",
+        "@erpx/platform-runtime-server",
+        "@erpx/platform-runtime-ui",
+        "@erpx/platform-shared-server",
+        "@erpx/platform-shared-ui",
+        "@erpx/platform-ui",
+        "@erpx/pms-server",
+        "@erpx/pos-server",
+        "@erpx/records-ui",
+        "@erpx/support-server",
+        "@erpx/talent-server",
+        "@erpx/work-projection-server",
+        "@erpx/work-projection-ui",
+        "@erpx/workflow-server"
+      ],
+      "postgres": {
+        "mode": "raw",
+        "slots": [
+          "CONTROL_DB",
+          "CONTROL_READ_DB",
+          "H001_DB",
+          "H001_READ_DB",
+          "H002_DB",
+          "H002_READ_DB",
+          "H003_DB",
+          "H003_READ_DB"
+        ],
+        "migratedSlots": []
+      }
+    },
+    {
       "id": "finance.rust-journal-review-composition.integration",
       "lane": "integration",
       "owner": "finance",

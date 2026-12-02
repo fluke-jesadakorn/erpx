@@ -242,6 +242,11 @@ path = "../../tests/integration/support/rust-support-ticket-read-postgres.test.r
 required-features = ["existing-business"]
 
 [[test]]
+name = "finance_root_r3_postgres"
+path = "../../tests/integration/finance/rust-finance-root-r3-postgres.test.rs"
+required-features = ["private-field-api"]
+
+[[test]]
 name = "finance_journal_review"
 path = "../../tests/integration/finance/rust-journal-review-composition.test.rs"
 required-features = ["existing-business"]
