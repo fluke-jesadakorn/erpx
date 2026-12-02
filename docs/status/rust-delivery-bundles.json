@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25593,
+    "revision": 25600,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274311,7 +274311,7 @@
         "owner": "customer_authority",
         "title": "Compose selected Customer Access detail, purchase and invitation history in Rust",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [
           "cut.customer_authority.access-sources"
         ],
@@ -274325,21 +274325,29 @@
         "resources": [
           "lane:customer-authority-public-detail"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "codex-customer-detail",
-          "claimedAt": "2026-12-02T20:08:51.848Z",
-          "heartbeatAt": "2026-12-02T20:09:54.638Z",
-          "expiresAt": "2026-12-02T20:39:54.638Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "006a31e8019d4103b4516e7acb830eb219c04cbe",
+        "implementedCommit": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "lastPushedSha": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "checks": [
+          {
+            "command": "cargo check --locked -p erpx-platform-composition --features private-field-api --lib",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --locked -p erpx-customer-authority-server --test customer_access_http",
+            "result": "passed",
+            "note": "8/8. Existing private workspace and native HTTP wire retain prior behavior. No public ingress."
+          },
+          {
+            "command": "ERPX_COMMERCE_PACKAGE_ENFORCEMENT=enforced|disabled python3 .scratch/dev/g5-learning/run-shared-project-bind-pg.py authority customer_access_public_detail_owns_history_and_purchase_in_one_unit",
+            "result": "passed",
+            "note": "One real leased PostgreSQL test per mode. Native one-unit detail, scoped source + wrong party, package denial and grant, invite history, no token digest, cross-company and permission denial. Tests call service; no gateway proof."
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Add the public detail owner command and in-unit entitlement/output. Leave ingress unchanged until POST and gateway parity.",
+        "nextAction": "Mount the signed native detail for SSR separately from approved sources GET. Add composed decoder and preserve exact release semantics using trusted engineering attestation and identity for enabled production-like verification. Public route files and SSR purchase preflight are retained pending parity.",
         "blocker": null,
         "handoff": null
       },
@@ -274454,7 +274462,7 @@
         "owner": "customer_authority",
         "title": "Prove selected Customer Access public detail over PostgreSQL",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [
           "cut.customer_authority.access-sources"
         ],
@@ -274466,21 +274474,29 @@
         "resources": [
           "lane:customer-authority-public-detail-postgres"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "codex-customer-detail-pg",
-          "claimedAt": "2026-12-02T20:10:22.166Z",
-          "heartbeatAt": "2026-12-02T20:10:22.166Z",
-          "expiresAt": "2026-12-02T20:40:22.166Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "006a31e8019d4103b4516e7acb830eb219c04cbe",
+        "implementedCommit": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "lastPushedSha": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "checks": [
+          {
+            "command": "cargo check --locked -p erpx-platform-composition --features private-field-api --lib",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --locked -p erpx-customer-authority-server --test customer_access_http",
+            "result": "passed",
+            "note": "8/8. Existing private workspace and native HTTP wire retain prior behavior. No public ingress."
+          },
+          {
+            "command": "ERPX_COMMERCE_PACKAGE_ENFORCEMENT=enforced|disabled python3 .scratch/dev/g5-learning/run-shared-project-bind-pg.py authority customer_access_public_detail_owns_history_and_purchase_in_one_unit",
+            "result": "passed",
+            "note": "One real leased PostgreSQL test per mode. Native one-unit detail, scoped source + wrong party, package denial and grant, invite history, no token digest, cross-company and permission denial. Tests call service; no gateway proof."
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Exercise the independently claimed public detail service with real scoped binding, permission denial, and package mode. Confirm no public cutover and no foreign invitation history.",
+        "nextAction": "Mount the signed native detail for SSR separately from approved sources GET. Add composed decoder and preserve exact release semantics using trusted engineering attestation and identity for enabled production-like verification. Public route files and SSR purchase preflight are retained pending parity.",
         "blocker": null,
         "handoff": null
       },
@@ -274490,7 +274506,7 @@
         "owner": "customer_authority",
         "title": "Verify the exact selected Customer Access purchase source in native PostgreSQL",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [
           "cut.customer_authority.access-sources"
         ],
@@ -274502,21 +274518,29 @@
         "resources": [
           "lane:customer-authority-purchase-binding-source"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "codex-customer-detail",
-          "claimedAt": "2026-12-02T20:12:39.456Z",
-          "heartbeatAt": "2026-12-02T20:12:39.456Z",
-          "expiresAt": "2026-12-02T20:42:39.456Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "006a31e8019d4103b4516e7acb830eb219c04cbe",
+        "implementedCommit": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "lastPushedSha": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "checks": [
+          {
+            "command": "cargo check --locked -p erpx-platform-composition --features private-field-api --lib",
+            "result": "passed"
+          },
+          {
+            "command": "cargo test --locked -p erpx-customer-authority-server --test customer_access_http",
+            "result": "passed",
+            "note": "8/8. Existing private workspace and native HTTP wire retain prior behavior. No public ingress."
+          },
+          {
+            "command": "ERPX_COMMERCE_PACKAGE_ENFORCEMENT=enforced|disabled python3 .scratch/dev/g5-learning/run-shared-project-bind-pg.py authority customer_access_public_detail_owns_history_and_purchase_in_one_unit",
+            "result": "passed",
+            "note": "One real leased PostgreSQL test per mode. Native one-unit detail, scoped source + wrong party, package denial and grant, invite history, no token digest, cross-company and permission denial. Tests call service; no gateway proof."
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Add bounded purchase_source_visible with the legacy Company, order party and kinds, Branch and Department predicates. Leave private owner binding untouched.",
+        "nextAction": "Mount the signed native detail for SSR separately from approved sources GET. Add composed decoder and preserve exact release semantics using trusted engineering attestation and identity for enabled production-like verification. Public route files and SSR purchase preflight are retained pending parity.",
         "blocker": null,
         "handoff": null
       },
@@ -274569,7 +274593,7 @@
         "owner": "customer_authority",
         "title": "Remove unreachable Customer Access SSR TypeScript history and two SQL callers",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [
           "cut.customer_authority.access-sources"
         ],
@@ -274586,23 +274610,55 @@
         "resources": [
           "lane:customer-authority-ssr-history"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "codex-customer-ssr",
-          "claimedAt": "2026-12-02T20:14:13.238Z",
-          "heartbeatAt": "2026-12-02T20:14:13.238Z",
-          "expiresAt": "2026-12-02T20:44:13.238Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "claim": null,
+        "baseSha": "07a8c4e4af38e5398fa7598a191a0305232aae24",
+        "implementedCommit": "5a09b65ee1b3daba1a61b347119ff37cbbae9c0f",
+        "lastPushedSha": "5a09b65ee1b3daba1a61b347119ff37cbbae9c0f",
+        "checks": [
+          {
+            "command": "retirement:ssr-entrypoints",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/customer-authority/server/src/adapters/access.ts#customerAccessHistory",
+              "modules/customer-authority/server/src/application/access.ts#customerAccessHistory"
+            ],
+            "note": "Only SSR fallback had an apparent runtime edge. The concurrent native invitation reader rejects when shared configuration is missing, making that edge unreachable.",
+            "sourceSha": "5a09b65ee1b3daba1a61b347119ff37cbbae9c0f",
+            "result": "passed"
+          },
+          {
+            "command": "retirement:ts-statements:customer_authority.ssr-history-calls",
+            "before": 2,
+            "after": 0,
+            "note": "Repository events and reads executed Rust-planned SQL in TS through nativeOwnerReadAll. Both closures removed; strict total remains 4389 (38 owner findings) because indirect calls were outside that audit.",
+            "sourceSha": "5a09b65ee1b3daba1a61b347119ff37cbbae9c0f",
+            "result": "passed"
+          },
+          {
+            "command": "Customer Authority application and native transport; pinned full typecheck; git diff --check",
+            "note": "24 tests passed and production/test types passed. Existing native wire still supplies decision and read audit, two signed calls retained.",
+            "sourceSha": "5a09b65ee1b3daba1a61b347119ff37cbbae9c0f",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/sales/ui/src/public/native-customer-access-page.ts",
+            "symbol": "nativeCustomerAccessDetail/nativeCustomerAccessInvitationHistory purchasePreflight",
+            "removalTaskId": "cutover.customer_authority.ssr-merged-detail",
+            "removalCondition": "Signed composed SSR ingress and decoder prove exact detail and native purchase parity and callers switch to one native request."
+          }
+        ],
         "scopeRefinementRequired": false,
-        "nextAction": "Use the existing signed parallel native detail/invitation reads. Remove physically unreachable TS history fallback, two native SQL-plan execution callsites, and adjust the test oracle.",
+        "nextAction": "Continue cutover.customer_authority.ssr-merged-detail. The two-step signed read and its purchase preflight remain only until selected same-unit mount and decoder pass parity.",
         "blocker": null,
-        "handoff": null
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "goalId": "G4",
@@ -274644,6 +274700,44 @@
           "lane:customer-access-route-contract"
         ],
         "nextAction": "Finish signed approved-sources GET and mixed POST gateway and retirement. Continue native merged SSR detail independently."
+      },
+      {
+        "id": "cutover.customer_authority.ssr-merged-detail",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Wire scoped native Customer Access detail into SSR and remove two-step purchase preflight",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "ports.customer_authority.public-detail",
+          "ports.customer_authority.purchase-binding-source",
+          "verify.customer_authority.public-detail-postgres",
+          "cutover.customer_authority.ssr-unreachable-history"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/customer_authority.rs",
+          "modules/customer-authority/server/src/adapters/access_http.rs",
+          "modules/sales/ui/src/public/native-customer-access.ts",
+          "modules/sales/ui/src/public/native-customer-access-page.ts",
+          "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/customer-access/[id]/screen.tsx",
+          "tests/unit/customer_authority/native-customer-access-transport.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-ssr-merged-detail"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": true,
+        "nextAction": "Refine trusted engineering release port scope if needed. Mount signed Customer Access merged detail as a dedicated private route, test exact data/context decoder and real mount, switch SSR to one native call, and remove two detail-only wrappers plus their TS purchase preflight call sites. Keep bare public approved-sources route contract.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -274652,21 +274746,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2597,
-      "migratedPackets": 1917,
+      "totalPackets": 2598,
+      "migratedPackets": 1918,
       "statusCounts": {
-        "pending": 18,
-        "in_progress": 1,
+        "pending": 19,
+        "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1917,
+        "migrated": 1918,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:14:58.946Z",
+    "updatedAt": "2026-12-02T20:17:24.997Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
