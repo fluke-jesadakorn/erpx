@@ -102,6 +102,8 @@ Generic bind now has an in-unit Rust Workflow receipt, owner CAS port and explic
 
 Brand publication bind now calls the live selected Identity and Brand owner in the same Files transaction at `091c37bc9`. Leased PostgreSQL confirmed owner version 1, one audit and command receipt, and an identical replay result. The shared Next route remains active while the remaining target owners and PMS Front are migrated.
 
+PMS Front record binds now have a scoped owner version port (`61d6c20d8`) and a signed, selected Files transaction (`8ec2b166b`). Leased PostgreSQL proved Company and Branch denial, stale-version refusal, purchased-capability denial, a single version increment and identical receipt replay. Task `cutover.pms.front-record-attachment-bind` tracks the retained TypeScript Front caller and the signed HTTP transport. PMS action evidence still binds through its owner command.
+
 The active Agent private-session scenario was restored as pending at `9aa6d73fb`, with an existing native owner assertion and no acceptance review change. Catalogue generation and `docs:check` now pass.
 
 Agent governance (`ee71880ba`) and Organization's legacy GPO sources (`42c66e5fb`) removed four TypeScript files and seven strict SQL call sites (4,407 → 4,400). Signed Agents and Position GPO native parity passed. The wider Identity read-tail hash test and Agent delegate-pool fixture still have unrelated failures; narrowed absence/owner tests passed.

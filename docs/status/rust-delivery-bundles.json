@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25374,
+    "revision": 25382,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -271071,7 +271071,8 @@
           "migrate.files.bind-generic-workflow",
           "migrate.files.brand-attachment-authority",
           "verify.files.bind-replay-owner-authority",
-          "migrate.files.brand-publication-bind-owner"
+          "migrate.files.brand-publication-bind-owner",
+          "cutover.pms.front-record-attachment-bind"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271091,7 +271092,7 @@
         "resources": [
           "migrate.files.bind-generic-owner"
         ],
-        "nextAction": "Mount the owner dispatcher only after concrete Rust authorization and CAS match every retained generic target. Brand publication runs in one signed unit; Finance whole-command uses its own receipt. Migrate PMS Front and preserve exact count/purpose errors before removing the Next route."
+        "nextAction": "Compose remaining target authorization and per-owner CAS on selected Rust Files units. The native Brand and PMS units are ready; PMS Front requires signed transport and caller cutover. Keep action evidence inside its owner command and preserve exact error fields."
       },
       {
         "id": "cutover.files.attachment-set-bind",
@@ -272256,6 +272257,120 @@
           "verify.integration.agent-private-sessions-catalogue"
         ],
         "nextAction": "Docs gate passes; continue active private session parity work before reviewing this scenario."
+      },
+      {
+        "id": "migrate.pms.front-record-bind-owner",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "Implement native PMS Front attachment target and compare-and-set version port",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "0dfbdb9b3419ece0a8ef36a3f956f64bed387b78",
+        "implementedCommit": "61d6c20d8e623c19a7ab5f9d9d1d45413c58c421",
+        "lastPushedSha": "61d6c20d8e623c19a7ab5f9d9d1d45413c58c421",
+        "checks": [
+          {
+            "command": "leased PostgreSQL pms_stay_room_postgres",
+            "result": "passed",
+            "sourceSha": "61d6c20d8e623c19a7ab5f9d9d1d45413c58c421",
+            "note": "7 passed; exact record bind version steps in all four supported kinds and denies cross-Company, foreign Branch and stale version."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/attachment_record.rs",
+          "modules/pms/server/src/adapters/mod.rs",
+          "modules/pms/server/src/public/mod.rs",
+          "tests/integration/pms/rust-pms-stay-room-postgres.test.rs"
+        ],
+        "resources": [
+          "migrate.pms.front-record-bind-owner"
+        ],
+        "nextAction": "Compose live identity, purchased capability and Files receipt on the selected write transaction."
+      },
+      {
+        "id": "migrate.pms.front-record-bind-unit",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "Compose signed PMS Front record binds on the Rust Files transaction",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.pms.front-record-bind-owner",
+          "verify.files.bind-replay-owner-authority"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "61d6c20d8e623c19a7ab5f9d9d1d45413c58c421",
+        "implementedCommit": "8ec2b166b21e43789dccfc3199be42da951fbf82",
+        "lastPushedSha": "8ec2b166b21e43789dccfc3199be42da951fbf82",
+        "checks": [
+          {
+            "command": "leased PostgreSQL selected_pms_record_bind_checks_purchase_and_retains_one_version_step",
+            "result": "passed",
+            "sourceSha": "8ec2b166b21e43789dccfc3199be42da951fbf82",
+            "note": "Signed selected unit checks purchase denial before writes, then one version step, one receipt and one set audit; exact repeated request returns the same manifest."
+          },
+          {
+            "command": "leased PostgreSQL selected_brand_publication_binds_and_replays_without_bumping_owner",
+            "result": "passed",
+            "sourceSha": "8ec2b166b21e43789dccfc3199be42da951fbf82",
+            "note": "Brand publication still commits with version 1 and exact replay through shared selected authority."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "platform/composition/src/generic_attachment_bind.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "migrate.pms.front-record-bind-unit"
+        ],
+        "nextAction": "Expose the signed native unit to the existing Front attachment bind dispatch and remove its TS binder call after transport proof."
+      },
+      {
+        "id": "cutover.pms.front-record-attachment-bind",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "Migrate the PMS Front bind call to the selected Rust Files unit",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "migrate.pms.front-record-bind-unit"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "allowedPaths": [
+          "modules/pms/server/src/application/front-attachments.ts",
+          "modules/pms/server/src/adapters/pms/front-attachments.ts",
+          "platform/composition/src/files.rs",
+          "platform/composition/src/private_development_api.rs",
+          "tests/integration/pms/pms-front-attachments.test.ts"
+        ],
+        "resources": [
+          "cutover.pms.front-record-attachment-bind"
+        ],
+        "nextAction": "Mount signed PMS Front binding for /api/v1/front/{holdingSlug}/{companySlug}/pms/attachment-sets/{setId}/bind, preserve Front company/Origin/attachments mode/permission/key and action refusal semantics, switch the existing caller and remove its TypeScript binder reference after HTTP parity."
       }
     ],
     "migrationProgress": {
@@ -272264,10 +272379,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2577,
+      "totalPackets": 2578,
       "migratedPackets": 1900,
       "statusCounts": {
-        "pending": 16,
+        "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
@@ -272278,7 +272393,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:31:26.702Z",
+    "updatedAt": "2026-12-02T17:40:56.245Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
