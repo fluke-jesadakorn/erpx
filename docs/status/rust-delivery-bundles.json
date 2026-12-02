@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25078,
+    "revision": 25079,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -269179,22 +269179,22 @@
       {
         "goalId": "G4",
         "owner": "integration",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "codex-lead",
-          "claimedAt": "2026-12-02T15:13:49.015Z",
-          "heartbeatAt": "2026-12-02T15:13:49.015Z",
-          "expiresAt": "2026-12-02T15:43:49.015Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "implementedCommit": "335bed477e9f8e6af54cf9bdcc7fc2fdf9ba228e",
+        "lastPushedSha": "335bed477e9f8e6af54cf9bdcc7fc2fdf9ba228e",
+        "checks": [
+          {
+            "sourceSha": "335bed477e9f8e6af54cf9bdcc7fc2fdf9ba228e",
+            "command": "Verified Git trees and current strict SQL audit",
+            "result": "passed",
+            "note": "Baseline 1194 tracked Next routes; exact Sales cut 1065 to 1064. Strict SQL 4407; both TypeScript command call counters zero."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -269208,7 +269208,7 @@
         "resources": [
           "lane:sales-review-pushed-inventory"
         ],
-        "nextAction": "Update the shared inventory from the verified Sales route deletion."
+        "nextAction": "Next G4 retirement is Finance root private admission and gateway parity."
       }
     ],
     "migrationProgress": {
@@ -269231,7 +269231,7 @@
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T15:13:49.021Z",
+    "updatedAt": "2026-12-02T15:14:05.274Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
