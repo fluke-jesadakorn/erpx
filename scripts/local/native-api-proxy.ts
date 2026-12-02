@@ -77,6 +77,10 @@ export function nativeQualityUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_QUALITY_UNAVAILABLE", "The native Quality service is unavailable.");
 }
 
+export function nativeSupplierBillPolicyUnavailable(res: ServerResponse): void {
+  nativeApiError(res, 503, "NATIVE_PROCUREMENT_UNAVAILABLE", "The native Procurement service is unavailable.");
+}
+
 export function nativeRequestPreviewUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "RECORDS_NATIVE_REQUEST_UNAVAILABLE", "The native employee-request service is unavailable.");
 }
@@ -153,7 +157,7 @@ const commandContextAssertions = [
 ] as const;
 const recordRequestHeaders = ["origin", "content-type", "idempotency-key", ...commandContextAssertions];
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack"; shellPreference?: ShellPreference }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy"; shellPreference?: ShellPreference }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -163,6 +167,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (contextGuard === "social") return nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
     if (contextGuard === "request-preview") return nativeRequestPreviewUnavailable(res);
     if (contextGuard === "handover-ack") return nativeHandoverAckUnavailable(res);
+    if (contextGuard === "supplier-bill-policy") return nativeSupplierBillPolicyUnavailable(res);
     if (contextGuard === "quotation-summary") return nativeApiError(res, 503, "SALES_UNAVAILABLE", "The quotation count is unavailable.");
     if (contextGuard === "navigation-command") return nativeApiError(res, 503, "NATIVE_WORK_NAVIGATION_UNAVAILABLE", "The native Work navigation is unavailable.");
     return nativeApiError(res, 503, "PLUGINS_UNAVAILABLE", "The native plugin catalogue is unavailable.");
@@ -178,6 +183,12 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const target = recordAction && queryStart !== -1 && req.method !== "DELETE" ? url.slice(0, queryStart) : url;
   if (qualityCommand && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
+  }
+  if (contextGuard === "supplier-bill-policy") {
+    if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
+      return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
+    if (!req.headers["idempotency-key"])
+      return nativeApiError(res, 422, "COMMAND_KEY_REQUIRED", "Idempotency-Key is required.");
   }
   if ((requiresSession || routineCommand || workspace) && !req.headers.cookie) return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
   let context: Record<string, string> = {};
@@ -218,7 +229,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: options.shellPreference ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: options.shellPreference || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),

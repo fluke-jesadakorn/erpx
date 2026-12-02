@@ -68,6 +68,8 @@ pub struct SupplierBillPolicyHttpRequest<'a> {
     pub key: &'a CommandKey,
     pub input: &'a serde_json::Value,
     pub headers: &'a HeaderMap,
+    /// Set by the matched route, independently of caller-controlled headers.
+    pub public: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -314,6 +316,10 @@ pub fn supplier_bill_command_http_router(
             "/api/v1/holdings/{holding_slug}/supplier-bill-policy",
             erpx_platform_runtime_server::public::http_support::routing::post(save_policy),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/supplier-bills/policy",
+            erpx_platform_runtime_server::public::http_support::routing::post(save_public_policy),
+        )
         .with_state(Arc::new(SupplierBillCommandHttpState {
             targets: configured,
         })))
@@ -456,22 +462,139 @@ async fn save_policy(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
+    save_policy_request(state, slug, request, false).await
+}
+
+async fn save_public_policy(
+    State(state): State<Arc<SupplierBillCommandHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    save_policy_request(state, slug, request, true).await
+}
+
+macro_rules! policy_expected_type {
+    ($expected:literal, $value:expr) => {
+        match $value {
+            None => concat!(
+                "Invalid input: expected ",
+                $expected,
+                ", received undefined"
+            ),
+            Some(serde_json::Value::Null) => {
+                concat!("Invalid input: expected ", $expected, ", received null")
+            }
+            Some(serde_json::Value::Bool(_)) => {
+                concat!("Invalid input: expected ", $expected, ", received boolean")
+            }
+            Some(serde_json::Value::Number(_)) => {
+                concat!("Invalid input: expected ", $expected, ", received number")
+            }
+            Some(serde_json::Value::String(_)) => {
+                concat!("Invalid input: expected ", $expected, ", received string")
+            }
+            Some(serde_json::Value::Array(_)) => {
+                concat!("Invalid input: expected ", $expected, ", received array")
+            }
+            Some(serde_json::Value::Object(_)) => {
+                concat!("Invalid input: expected ", $expected, ", received object")
+            }
+        }
+    };
+}
+
+fn public_policy_input(input: serde_json::Value) -> Result<serde_json::Value, BusinessError> {
+    let invalid = |message| BusinessError::invalid("VALIDATION_FAILED", message);
+    let object = input
+        .as_object()
+        .ok_or_else(|| invalid(policy_expected_type!("object", Some(&input))))?;
+    let mode = object
+        .get("matchingMode")
+        .and_then(serde_json::Value::as_str)
+        .filter(|mode| matches!(*mode, "optional" | "required"))
+        .ok_or_else(|| invalid("Invalid option: expected one of \"optional\"|\"required\""))?;
+    let version_value = object.get("expectedVersion");
+    let version = version_value
+        .and_then(serde_json::Value::as_f64)
+        .ok_or_else(|| invalid(policy_expected_type!("number", version_value)))?;
+    if version.fract() != 0.0 {
+        return Err(invalid("Invalid input: expected int, received number"));
+    }
+    if version.abs() > 9_007_199_254_740_991.0 {
+        let message = if version < 0.0 {
+            "Too small: expected int to be >=-9007199254740991"
+        } else {
+            "Too big: expected int to be <=9007199254740991"
+        };
+        return Err(invalid(message));
+    }
+    if version < 0.0 {
+        return Err(invalid("Too small: expected number to be >=0"));
+    }
+    let reason_value = object.get("reason");
+    let reason = reason_value
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| invalid(policy_expected_type!("string", reason_value)))?
+        .trim_matches(|character: char| {
+            character == '\u{feff}' || (character.is_whitespace() && character != '\u{85}')
+        });
+    match reason.encode_utf16().count() {
+        0..=2 => return Err(invalid("Too small: expected string to have >=3 characters")),
+        2001.. => {
+            return Err(invalid(
+                "Too big: expected string to have <=2000 characters",
+            ));
+        }
+        _ => {}
+    }
+    // Next stripped unknown fields and trimmed reason before the private owner
+    // call. Preserve that command fingerprint for retries across cutover.
+    Ok(
+        serde_json::json!({"matchingMode": mode, "expectedVersion": version as i64, "reason": reason}),
+    )
+}
+
+async fn save_policy_request(
+    state: Arc<SupplierBillCommandHttpState>,
+    slug: String,
+    request: Request,
+    public: bool,
+) -> Response {
     let result = async move {
-        if request.uri().query().is_some() {
+        if !public && request.uri().query().is_some() {
             return Err(malformed());
         }
         let target = target(&state, request.headers(), &slug)?;
         require_origin(request.headers(), target)?;
-        require_json_content_type(request.headers())?;
+        if !public {
+            require_json_content_type(request.headers())?;
+        }
         let key = unique_header(request.headers(), "idempotency-key")?
             .filter(|value| !value.is_empty())
-            .ok_or_else(key_required)?;
+            .ok_or_else(|| {
+                if public {
+                    BusinessError::invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")
+                } else {
+                    key_required()
+                }
+            })?;
         let key = CommandKey::new(key)?;
         let headers = request.headers().clone();
         let body = to_bytes(request.into_body(), BODY_LIMIT)
             .await
             .map_err(|_| malformed())?;
-        let input: serde_json::Value = serde_json::from_slice(&body).map_err(|_| malformed())?;
+        let input: serde_json::Value = serde_json::from_slice(&body).map_err(|_| {
+            if public {
+                BusinessError::invalid("INVALID_JSON", "Use valid JSON.")
+            } else {
+                malformed()
+            }
+        })?;
+        let input = if public {
+            public_policy_input(input)?
+        } else {
+            input
+        };
         if !input.is_object() {
             return Err(malformed());
         }
@@ -483,11 +606,26 @@ async fn save_policy(
                 key: &key,
                 input: &input,
                 headers: &headers,
+                public,
             })
             .await?;
         require_policy_receipt(&response.data)?;
         if !response.context.is_object() {
             return Err(receipt_invalid());
+        }
+        if public {
+            let data = &response.data;
+            let version = input["expectedVersion"]
+                .as_i64()
+                .and_then(|version| version.checked_add(1));
+            if data["version"].as_i64() != version || data["matchingMode"] != input["matchingMode"]
+            {
+                return Err(receipt_invalid());
+            }
+            return Ok(serde_json::json!({"data": {
+                "id": data["id"], "version": data["version"], "receiptCount": data["receiptCount"],
+                "status": data["status"], "matchingMode": data["matchingMode"],
+            }}));
         }
         Ok(response.value())
     }

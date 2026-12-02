@@ -912,6 +912,7 @@ impl<C: Clock + Send + Sync + 'static> ProcurementService<C> {
         mut selection: HoldingWorkspaceRequest,
         key: CommandKey,
         input: Value,
+        public: bool,
     ) -> Result<SupplierBillCommandHttpResponse, Error> {
         if selection.company_id != self.configuration.company {
             return Err(scope().into());
@@ -945,6 +946,13 @@ impl<C: Clock + Send + Sync + 'static> ProcurementService<C> {
                             return Err(scope().into());
                         }
                         current.require_permission("finance.approve")?;
+                        // The retired browser wrapper required Purchased Procurement
+                        // history access with commerce.read. BILL_FOUNDATIONS
+                        // includes supply.purchasing; the same unit checks it at
+                        // NewWork for a fresh change and History for a replay.
+                        if public {
+                            current.require_permission("commerce.read")?;
+                        }
                         let actor = bill_command_actor(current)?;
                         let now = clock.now();
                         let catalogue = current_package_catalogue()?;
@@ -1271,7 +1279,7 @@ impl<C: Clock + Send + Sync + 'static> SupplierBillCommandHttpBackend for Procur
             let key = request.key.clone();
             let input = request.input.clone();
             self.service
-                .save_policy_bill(request.host, proof, selection, key, input)
+                .save_policy_bill(request.host, proof, selection, key, input, request.public)
                 .await
                 .map_err(business)
         })

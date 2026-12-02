@@ -1231,7 +1231,6 @@
         "src/app/api/v1/holdings/[holdingSlug]/records/search/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/supplier-bills/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/supplier-bills/[id]/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/supplier-bills/policy/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/calendar/[...path]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/calendar/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/media-publications/order/route.ts",

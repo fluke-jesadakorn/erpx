@@ -340,21 +340,6 @@ function decideReceipt(
   return value as NativeSupplierBillReceipt;
 }
 
-function policyReceipt(value: unknown, body: unknown): NativeSupplierBillReceipt {
-  if (!record(value)) return failure('NATIVE_PROCUREMENT_RESPONSE_INVALID');
-  const expectedVersion =
-    record(body) && typeof body.expectedVersion === 'number' ? body.expectedVersion + 1 : -1;
-  if (
-    value.version !== expectedVersion ||
-    (value.matchingMode !== 'optional' && value.matchingMode !== 'required') ||
-    (record(body) &&
-      typeof body.matchingMode === 'string' &&
-      value.matchingMode !== body.matchingMode)
-  )
-    return failure('NATIVE_PROCUREMENT_RESPONSE_INVALID');
-  return value as NativeSupplierBillReceipt;
-}
-
 export function createNativeSupplierBillCommandClient(
   raw: NativeProcurementConfiguration,
   transport: NativeProcurementTransport = directHttp,
@@ -432,18 +417,7 @@ export function createNativeSupplierBillCommandClient(
       input, key, body, (data) => decideReceipt(data, id, body),
     );
   };
-  const savePolicy = (
-    incoming: Pick<Headers, 'get'>,
-    actor: NativeProcurementPageContext,
-    input: NativeSupplierBillCommandInput,
-    key: string,
-    body: unknown,
-  ): Promise<NativeSupplierBillReceipt> =>
-    unpack(
-      incoming, actor, '', `/api/v1/holdings/${encodeURIComponent(input.holdingSlug)}/supplier-bill-policy`,
-      input, key, body, (data) => policyReceipt(data, body),
-    );
-  return { capture, decide, savePolicy };
+  return { capture, decide };
 }
 
 function expected(actor: NativeProcurementPageContext) {
@@ -502,20 +476,6 @@ export async function decideNativeSupplierBill(
   if (context.holdingSlug !== holdingSlug)
     throw new NativeProcurementError('NATIVE_PROCUREMENT_CONTEXT_CHANGED');
   return native.decide(await headers(), context, id, { holdingSlug, ...scope(context), expected: expected(context) }, key, body);
-}
-
-export async function saveNativeSupplierBillPolicy(
-  actor: WorkContext,
-  holdingSlug: string,
-  key: string,
-  body: unknown,
-): Promise<NativeSupplierBillReceipt | undefined> {
-  const native = client();
-  if (!native) return undefined;
-  const context = pageContext(actor);
-  if (context.holdingSlug !== holdingSlug)
-    throw new NativeProcurementError('NATIVE_PROCUREMENT_CONTEXT_CHANGED');
-  return native.savePolicy(await headers(), context, { holdingSlug, ...scope(context), expected: expected(context) }, key, body);
 }
 
 export { nativeProcurementAvailable };

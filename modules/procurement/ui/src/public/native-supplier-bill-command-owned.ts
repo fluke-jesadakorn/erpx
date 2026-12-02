@@ -7,7 +7,6 @@ import { NativeProcurementError } from './native-supplier-promise-history';
 import {
   captureNativeSupplierBill,
   decideNativeSupplierBill,
-  saveNativeSupplierBillPolicy,
   nativeProcurementAvailable,
   type NativeSupplierBillReceipt,
 } from './native-supplier-bill-command';
@@ -86,30 +85,6 @@ export async function ownedDecideSupplierBill(
   await admission(actor);
   try {
     const receipt = await decideNativeSupplierBill(actor, holdingSlug, id, key, body);
-    if (!receipt)
-      throw new ApiError(
-        503,
-        'NATIVE_PROCUREMENT_UNAVAILABLE',
-        'The native Procurement service is unavailable.',
-      );
-    return receipt;
-  } catch (error) {
-    ownedFailure(error);
-  }
-}
-
-/** Native supplier-invoice policy save with the same preflight. Once
- * configured, a failure never falls back to the retained writer. */
-export async function ownedSaveSupplierBillPolicy(
-  actor: WorkContext,
-  holdingSlug: string,
-  body: unknown,
-  key: string,
-): Promise<NativeSupplierBillReceipt | undefined> {
-  if (!nativeProcurementAvailable()) return undefined;
-  await admission(actor);
-  try {
-    const receipt = await saveNativeSupplierBillPolicy(actor, holdingSlug, key, body);
     if (!receipt)
       throw new ApiError(
         503,

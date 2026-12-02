@@ -16,8 +16,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, bro
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { nativeApiBase, nativeApiError, nativeApiPath, nativeHandoverAckUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
+import { nativeApiBase, nativeApiError, nativeApiPath, nativeHandoverAckUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -339,6 +339,15 @@ const server = createServer(async (req, res) => {
     } catch (error) { failed(res, error); return; }
   }
   const cutover = holding && scoped && holdingNativeCutoverPath(scoped.url, holding.holdingSlug, req.method);
+  if (holding && scoped && isHoldingSupplierBillPolicyPath(scoped.url, holding.holdingSlug)) {
+    const nativeRead = !!nativeBase && nativeApiPath(environment, appUrl, req.headers.host, req.method);
+    const useLegacyMethods = supplierBillPolicyUsesLegacyMethods(req.method, nativeRead);
+    if ((cutover === "supplier-bill-policy" || useLegacyMethods) && transport && transport[1] !== "supply") {
+      nativeApiError(res, 404, "NOT_FOUND", "Not found.");
+      return;
+    }
+    if (useLegacyMethods) return respondToSupplierBillPolicyMethod(res, req.method);
+  }
   if (cutover === "native-private-read") {
     nativeApiError(res, 404, "NOT_FOUND", "Not found.");
     return;
@@ -354,6 +363,7 @@ const server = createServer(async (req, res) => {
         else if (cutover === "assignment-selection") nativeApiError(res, 503, "NATIVE_ASSIGNMENTS_UNAVAILABLE", "The native assignment selection service is unavailable.");
         else if (cutover === "request-preview") nativeRequestPreviewUnavailable(res);
         else if (cutover === "handover-ack") nativeHandoverAckUnavailable(res);
+        else if (cutover === "supplier-bill-policy") nativeSupplierBillPolicyUnavailable(res);
         else if (cutover === "company-selection") nativeApiError(res, 503, "NATIVE_COMPANY_SELECTION_UNAVAILABLE", "The native Company selection service is unavailable.");
         else if (cutover === "plugins") nativeApiError(res, 503, "PLUGINS_UNAVAILABLE", "The native plugin catalogue is unavailable.");
         else if (cutover === "social") nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
@@ -363,7 +373,7 @@ const server = createServer(async (req, res) => {
         else nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry is unavailable.");
       } else {
         await proxyNativeApi({ base: nativeBase, environment, req, res, url: nativeUrl, workspace: cutover && scoped ? scoped.workspace : undefined,
-          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "request-preview" || cutover === "handover-ack" ? cutover : undefined,
+          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "request-preview" || cutover === "handover-ack" || cutover === "supplier-bill-policy" ? cutover : undefined,
           requiresSession: (cutover === "routine-templates" || cutover === "routine-schedules") && ["GET", "HEAD"].includes(req.method ?? ""),
           recordAction: cutover === "record-action", routineCommand: cutover === "routine-command", qualityRead: cutover === "quality-read", qualityCommand: cutover === "quality-command", qualityMissing: cutover === "quality-missing" });
       }

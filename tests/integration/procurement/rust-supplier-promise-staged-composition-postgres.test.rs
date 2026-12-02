@@ -254,3 +254,136 @@ INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at
         assert!(conflict.is_err());
     }).await;
 }
+
+#[tokio::test]
+async fn public_supplier_bill_policy_uses_signed_work_and_legacy_receipts() {
+    use axum::body::{Body, to_bytes};
+    use axum::http::{Request, StatusCode};
+    use erpx_platform_composition::{
+        finance_journal_detail_http::FinanceJournalReadScopeHeaders,
+        procurement::{ProcurementBackend, ProcurementConfiguration, ProcurementService},
+    };
+    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+    use erpx_procurement_server::public::{
+        supplier_bill_command_http::{
+            SupplierBillCommandHttpTarget, supplier_bill_command_http_router,
+        },
+        supplier_bill_policy_read::{
+            SupplierBillPolicyHttpTarget, supplier_bill_policy_http_router,
+        },
+    };
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, true).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(r#"
+            INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+            VALUES('*','custom_finance_review',2,'["finance.read","finance.approve","commerce.read","module.procurement.read"]','[]','["holding"]','fixture',0);
+            UPDATE iam_roles SET published_revision=2 WHERE company_id='*' AND id='custom_finance_review';
+            INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+            VALUES('*','custom_no_commerce','Finance without purchasing visibility',false,1,'active');
+            INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+            VALUES('*','custom_no_commerce',1,'["finance.approve","module.procurement.read"]','[]','["holding"]','fixture',0);
+            UPDATE assignments SET modules_json='["procurement"]' WHERE id IN ('finance-fixture-a','finance-fixture-b');
+            UPDATE assignments SET role='custom_no_commerce' WHERE id='finance-fixture-b';
+        "#).execute(pool.raw()).await.unwrap();
+        let host = "acme.example.test";
+        let origin = "https://acme.example.test";
+        let backend = Arc::new(ProcurementBackend::new(
+            Arc::new(review::account::fixture::account::policy()),
+            Arc::new(FinanceJournalReadScopeHeaders),
+            Arc::new(ProcurementService::new(
+                p.authorizer.clone(),
+                ProcurementConfiguration::new(HoldingId::new("h001").unwrap(), CompanyId::new("company").unwrap()),
+                p.system.scenario.clock.clone(),
+            )),
+        ));
+        let router = supplier_bill_command_http_router(vec![SupplierBillCommandHttpTarget {
+            host: host.into(), holding_slug: "acme".into(), origin: origin.into(), backend: backend.clone(),
+        }]).unwrap().merge(supplier_bill_policy_http_router(vec![SupplierBillPolicyHttpTarget {
+            host: host.into(), holding_slug: "acme".into(), origin: origin.into(), backend,
+        }]).unwrap());
+
+        let public_path = "/api/v1/holdings/acme/supplier-bills/policy";
+        let private_path = "/api/v1/holdings/acme/supplier-bill-policy";
+        let make = |uri: &str, token: Option<&str>, assignment: &str, key: Option<&str>, body: &str| {
+            let mut request = Request::post(uri)
+                .header("host", host)
+                .header("content-type", "application/json")
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", assignment)
+                .header("x-erpx-context-revision", "7")
+                .header("x-erpx-context-assignment-version", "3");
+            if let Some(token) = token {
+                request = request.header("cookie", format!("__Host-erpx-product={token}"));
+            }
+            if let Some(key) = key {
+                request = request.header("idempotency-key", key);
+            }
+            request.body(Body::from(body.to_owned())).unwrap()
+        };
+        let dispatch = |request: Request<Body>| {
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+                (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+            }
+        };
+        let maker = Some(p.maker_token.expose());
+        let input = r#"{"matchingMode":"required","expectedVersion":0,"reason":"Matching policy is required"}"#;
+        let noisy = r#"{"matchingMode":"required","expectedVersion":0.0,"reason":" Matching policy is required ","ignored":"would alter replay"}"#;
+
+        let (status, _) = dispatch(make(public_path, None, "finance-fixture-a", Some("supplier-policy-anon"), input)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = dispatch(make(public_path, maker, "finance-fixture-a", Some("supplier-policy-unpurchased"), input)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, error) = dispatch(make(public_path, maker, "finance-fixture-a", Some("supplier-policy-invalid-json"), "{")).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error, json!({"error":{"code":"INVALID_JSON","message":"Use valid JSON."}}));
+        let (status, error) = dispatch(make(public_path, maker, "finance-fixture-a", None, input)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error["error"]["code"], "COMMAND_KEY_REQUIRED");
+
+        let now = p.system.scenario.clock.now().get();
+        let mut purchase = pool.raw().begin().await.unwrap();
+        sqlx::query("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at) VALUES('company','supply',1,'active',0,$1,1,'Fixture purchase','Fixture evidence',$2)")
+            .bind(now + 3_600_000).bind(now).execute(&mut *purchase).await.unwrap();
+        sqlx::query("INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at) SELECT 'grant-supply','company',package_id,'fixture-b','fixture-hash',NULL,jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),$1 FROM company_package_grants WHERE company_id='company' AND package_id='supply'")
+            .bind(now).execute(&mut *purchase).await.unwrap();
+        purchase.commit().await.unwrap();
+
+        let (status, _) = dispatch(make(public_path, Some(p.reviewer_token.expose()), "finance-fixture-b", Some("supplier-policy-no-commerce"), input)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let key = Some("supplier-policy-signed");
+        let (status, private) = dispatch(make(private_path, maker, "finance-fixture-a", key, input)).await;
+        assert_eq!(status, StatusCode::OK, "{private}");
+        assert!(private["context"].is_object());
+        let (status, public) = dispatch(make(public_path, maker, "finance-fixture-a", key, noisy)).await;
+        assert_eq!(status, StatusCode::OK, "{public}");
+        assert_eq!(public, json!({"data": {"id": "company", "version": 1, "receiptCount": null, "status": null, "matchingMode": "required"}}));
+        assert_eq!(private["data"], public["data"]);
+
+        let fresh = r#"{"matchingMode":"optional","expectedVersion":1,"reason":"Matching policy is optional"}"#;
+        let (status, public) = dispatch(make(public_path, maker, "finance-fixture-a", Some("supplier-policy-public-fresh"), fresh)).await;
+        assert_eq!(status, StatusCode::OK, "{public}");
+        assert_eq!(public, json!({"data": {"id": "company", "version": 2, "receiptCount": null, "status": null, "matchingMode": "optional"}}));
+
+        let get = Request::get(public_path)
+            .header("host", host)
+            .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+            .header("x-erpx-context-company", "company")
+            .body(Body::empty()).unwrap();
+        let (status, policy) = dispatch(get).await;
+        assert_eq!(status, StatusCode::OK, "{policy}");
+        assert_eq!(policy["data"]["matchingMode"], "optional");
+
+        let receipt_count: i64 = sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE operation='procurement.invoice-policy.update'")
+            .fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(receipt_count, 2);
+    }).await;
+}

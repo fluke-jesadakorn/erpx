@@ -171,6 +171,20 @@ export function isHoldingRequestPreviewPath(url: string, holdingSlug: string): b
   return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/requests/preview`;
 }
 
+export function isHoldingSupplierBillPolicyPath(url: string, holdingSlug: string): boolean {
+  return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/supplier-bills/policy`;
+}
+
+export function supplierBillPolicyUsesLegacyMethods(method: string | undefined, nativeRead: boolean): boolean {
+  return method !== 'POST' && !(nativeRead && (method === 'GET' || method === 'HEAD'));
+}
+
+export function respondToSupplierBillPolicyMethod(response: ServerResponse, method: string | undefined): void {
+  if (method === 'OPTIONS') response.writeHead(204, { Allow: 'OPTIONS, POST' });
+  else response.writeHead(405);
+  response.end();
+}
+
 export function isHoldingSocialActionPath(url: string, holdingSlug: string): boolean {
   const path = url.split('?', 1)[0];
   const prefix = `/api/v1/holdings/${holdingSlug}/posts/`;
@@ -196,11 +210,12 @@ export function respondToPostOnlyMethod(response: ServerResponse, method?: strin
   return true;
 }
 
-export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | "request-preview" | "handover-ack" | undefined {
+export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | "request-preview" | "handover-ack" | "supplier-bill-policy" | undefined {
   const [path] = url.split("?", 1);
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
   if (!path?.startsWith(prefix)) return;
   const [owner, segment, ...tail] = path.slice(prefix.length).split("/");
+  if (method === "POST" && isHoldingSupplierBillPolicyPath(url, holdingSlug)) return "supplier-bill-policy";
   if (method === "POST" && isHoldingRequestPreviewPath(url, holdingSlug)) return "request-preview";
   if (isHoldingHandoverAckPath(url, holdingSlug) && readWrite.includes(method ?? "")) return "handover-ack";
   if (method === "POST" && isHoldingCompanySelectionPath(url, holdingSlug)) return "company-selection";

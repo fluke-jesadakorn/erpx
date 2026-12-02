@@ -422,7 +422,7 @@ it('routes /api to the native service, strips browser context and resolves sessi
  }finally{await gateway.close();await new Promise<void>(done=>api.close(()=>done()));await new Promise<void>(done=>app.close(()=>done()));}
 },20000);
 
-it('proxies Handover and Social commands with selected session authority', async () => {
+it('proxies Handover, Social and supplier bill policy commands with selected session authority', async () => {
   await free(3104);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-handover-')));
   const host = 'acme.jesadakorn.com';
@@ -433,6 +433,9 @@ it('proxies Handover and Social commands with selected session authority', async
   const socialBodies: string[] = [];
   const socialRoutes = ['follow', 'reaction'].map(action => `/api/v1/holdings/acme/posts/post-1/${action}`);
   const socialResponse = '{"data":{"active":true}}';
+  const policyPath = '/api/v1/holdings/acme/supplier-bills/policy';
+  const policyBodies: string[] = [];
+  const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
   const upstream = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/internal/session-context?holding=acme') {
@@ -442,7 +445,7 @@ it('proxies Handover and Social commands with selected session authority', async
         return;
       }
       res.end(JSON.stringify({data: {companyId:'company', userId:'reader', assignmentId:'assignment',
-        revision:3, assignmentVersion:2, modules:['operations']}}));
+        revision:3, assignmentVersion:2, modules:['operations','procurement']}}));
       return;
     }
     seen.push({method: req.method, url: req.url, headers: req.headers});
@@ -453,6 +456,16 @@ it('proxies Handover and Social commands with selected session authority', async
       req.on('end', () => {
         socialBodies.push(body);
         res.end(socialResponse);
+      });
+      return;
+    }
+    if (req.method === 'POST' && req.url === policyPath) {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => {
+        policyBodies.push(body);
+        res.end(policyResponse);
       });
       return;
     }
@@ -471,7 +484,7 @@ it('proxies Handover and Social commands with selected session authority', async
       req.on('error', reject);
       req.end(body);
     });
-  const verify = async () => {
+  const verify = async (nativePolicyRead: boolean) => {
     seen.length = 0;
     expect((await call('GET', path)).status).toBe(401);
     expect((await call('GET', path, {Cookie:cookie, 'x-erpx-context-user':'forged'})).status).toBe(200);
@@ -524,6 +537,45 @@ it('proxies Handover and Social commands with selected session authority', async
       expect(headers).toMatchObject({origin, 'idempotency-key':'social-key-001',
         'x-erpx-context-company':'company', 'x-erpx-context-user':'reader', 'x-erpx-api-transport':'public'});
     }
+
+    seen.length = 0;
+    policyBodies.length = 0;
+    const policyBody = '{"expectedVersion":1,"matchingMode":"required","reason":"Require receipt matching"}';
+    const policyHeaders = {Cookie:cookie, Origin:origin, 'Idempotency-Key':'supplier-policy-001',
+      'Content-Type':'application/json', 'x-erpx-context-user':'forged'};
+    expect(await call('OPTIONS', policyPath)).toEqual({status:204, allow:'OPTIONS, POST'});
+    expect((await call('PUT', policyPath, policyHeaders, policyBody)).status).toBe(405);
+    for (const method of ['GET', 'HEAD']) {
+      expect((await call(method, policyPath)).status).toBe(nativePolicyRead ? 200 : 405);
+    }
+    expect(seen.map(({method,url}) => ({method,url}))).toEqual(nativePolicyRead
+      ? ['GET', 'HEAD'].map(method => ({method,url:policyPath}))
+      : []);
+    seen.length = 0;
+    expect((await call('POST', policyPath, {}, policyBody)).status).toBe(422);
+    expect((await call('POST', policyPath, {...policyHeaders, Origin:'https://foreign.example.test'}, policyBody)).status).toBe(403);
+    expect((await call('POST', policyPath, {...policyHeaders, Cookie:''}, policyBody)).status).toBe(401);
+    expect((await call('POST', policyPath, {...policyHeaders, 'x-erpx-context-company':'stale'}, policyBody)).status).toBe(409);
+    expect((await call('POST', '/__erpx/apps' + policyPath, policyHeaders, policyBody)).status).toBe(404);
+    expect((await call('POST', policyPath.replace('/acme/', '/northstar/'), policyHeaders, policyBody)).status).toBe(404);
+    const scopedPolicy = policyPath.replace('/acme/', '/acme/branches/bangkok/departments/ops/');
+    for (const url of [policyPath, '/__erpx/supply' + policyPath, '/__erpx/supply' + scopedPolicy]) {
+      expect(await call('POST', url, policyHeaders, policyBody))
+        .toEqual({status:200, allow:undefined, body:policyResponse});
+    }
+    expect(policyBodies).toEqual([policyBody, policyBody, policyBody]);
+    expect(seen.map(({method,url}) => ({method,url}))).toEqual(
+      Array.from({length:3}, () => ({method:'POST',url:policyPath})),
+    );
+    for (const {headers} of seen) {
+      expect(headers).toMatchObject({origin, 'idempotency-key':'supplier-policy-001',
+        'x-erpx-context-company':'company', 'x-erpx-context-user':'reader', 'x-erpx-context-assignment':'assignment',
+        'x-erpx-context-revision':'3', 'x-erpx-context-assignment-version':'2',
+        'x-erpx-context-modules':'operations,procurement', 'x-erpx-api-transport':'public'});
+    }
+    expect(seen[2]?.headers).toMatchObject({
+      'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'ops',
+    });
   };
 
   try {
@@ -534,20 +586,30 @@ it('proxies Handover and Social commands with selected session authority', async
     });
     const address = upstream.address();
     if (!address || typeof address === 'string') throw new Error('FIXTURE_LISTENER_MISSING');
-    const development = await startWorkspaceGateway({
+    const developmentOptions = {
       root, node:process.execPath, port:3104, preview:false, fallback:null,
       environment:{NODE_ENV:'development', ERPX_ENVIRONMENT:'local', ERPX_PRODUCT_ENVIRONMENT:'development',
         ERPX_HOLDING_ROUTING:'enabled', ERPX_DEV_NATIVE_API:`http://127.0.0.1:${address.port}`},
-      settings:() => ({version:1, activeApps:['apps','sales'], maxApps:1, idleMinutes:10,
+      settings:() => ({version:1, activeApps:['apps','sales','supply'], maxApps:1, idleMinutes:10,
         bundlers:{}, defaultBundler:'webpack'}),
+    } satisfies Parameters<typeof startWorkspaceGateway>[0];
+    const development = await startWorkspaceGateway(developmentOptions);
+    try { await verify(false); } finally { await development.close(); }
+    const readRoot = join(root, 'native-policy-read');
+    await mkdir(readRoot);
+    await writeFile(join(readRoot, 'package.json'), JSON.stringify({name:'erpx'}));
+    const developmentWithRead = await startWorkspaceGateway({
+      ...developmentOptions, root:readRoot,
+      environment:{...developmentOptions.environment, ERPX_DEV_NATIVE_PATHS:
+        ['GET', 'HEAD'].map(method => `${host}|${method}|${policyPath}`).join(',')},
     });
-    try { await verify(); } finally { await development.close(); }
+    try { await verify(true); } finally { await developmentWithRead.close(); }
     const { startCompiledWorkspaceGateway } = await import('../../../scripts/local/compiled-workspace-gateway');
     const config = compiledRouting();
     const release = await startCompiledWorkspaceGateway({
       ...config, hosts:{...config.hosts, [host]:'apps'}, api:address.port,
     }, 3104);
-    try { await verify(); } finally { await release.close(); }
+    try { await verify(true); } finally { await release.close(); }
   } finally {
     await new Promise<void>(resolve => upstream.close(() => resolve()));
     await rm(root, {recursive:true, force:true});
@@ -686,6 +748,11 @@ it('routes retired Holding entries and their transport aliases directly to Axum'
     const schedules = '/api/v1/holdings/acme/routine-schedules/schedule-1';
     expect((await get(3104, host, schedules)).status).toBe(401);
     const {holdingNativeCutoverPath, normalizeHoldingNativePath} = await import('../../../scripts/local/native-cutover-routes');
+    const policy = '/api/v1/holdings/acme/supplier-bills/policy';
+    expect(holdingNativeCutoverPath(policy, 'acme', 'POST')).toBe('supplier-bill-policy');
+    for (const method of ['GET', 'HEAD', 'OPTIONS', 'PATCH'])
+      expect(holdingNativeCutoverPath(policy, 'acme', method)).toBeUndefined();
+    expect(holdingNativeCutoverPath(policy + '/next', 'acme', 'POST')).toBeUndefined();
     for (const action of ['follow', 'reaction']) {
       const path = `/api/v1/holdings/acme/posts/post-1/${action}`;
       expect(holdingNativeCutoverPath(path + '?ignored=1', 'acme', 'PUT')).toBe('social');
