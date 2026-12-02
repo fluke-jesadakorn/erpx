@@ -102,7 +102,7 @@ describe('Sales read-tail r34 pointRead folded onto tableRead', () => {
 describe('Sales read-tail r34 retirement check', () => {
   test('locks, cross-owner sources and native reads stay untouched', () => {
     expect(pointReadSource).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(purchases).toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
     expect(followupSource).not.toContain('@erpx/people-payroll-server/public/commercial-owner-projection-sources');
     expect(followupSource).not.toContain('export const clockNowMs=');

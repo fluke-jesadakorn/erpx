@@ -74,7 +74,7 @@ describe('native Sales notification source reads', () => {
       'const ecommerceOrderScope=',
     ]) expect(obligations).toContain(literal);
     expect(read('followup-purchases.ts')).toContain('const followupExists=');
-    expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(1);
+    expect(read('followup-purchases.ts').match(/LOCK TABLE/g) ?? []).toHaveLength(0);
     expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
   });
 });

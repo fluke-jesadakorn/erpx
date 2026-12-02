@@ -7,8 +7,6 @@ import type {FollowupPurchaseControls} from '@erpx/sales-ui/lib/followup-purchas
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
-import {crmFinanceSourceReadLocks} from '@erpx/finance-server/public/crm-purchase-sources';
-import {crmCommerceSourceReadLocks} from '@erpx/commerce-server/public/crm-purchase-sources';
 import type {WorkItem} from '@erpx/work-projection-ui/lib/work-item';
 import {salesRecipientEligibility} from '@erpx/sales-server/adapters/recipient';
 import {actorScopeTuple,authorityScopeRead} from './followup-source-sql';
@@ -23,7 +21,6 @@ export const followupPurchaseRows=async()=>`${(await nativeSalesPlan(SALES_RD_FO
  * byte-identical to the pre-dedupe literals. */
 const followupExists=(predicate:string,alias='')=>`SELECT 1 FROM customer_followups${alias?` ${alias}`:''} WHERE ${predicate}`;
 const capability=(kind:Source['order_kind'])=>kind==='quote'?'sales.quotes':'sales.orders';
-export function followupPurchaseSourceReadLocks(database:SqlDatabase){return [...crmFinanceSourceReadLocks(database),...crmCommerceSourceReadLocks(database),database.prepare('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE')];}
 async function source(database:SqlDatabase,actor:WorkContext,target:FollowupPurchaseTarget){
  /** Owner-local source read: the command-plan registry owns both rendered
   * statements; only bounded target/scope identities cross the wire. */

@@ -124,8 +124,8 @@ describe('Sales read-tail r18 duplicate-family ruling', () => {
       'const ecommerceOrderScope=', // r7, collapsed in r27
     ]) expect(obligations).toContain(literal);
     expect(purchases).toContain('const followupExists='); // r17
-    expect(purchases.match(/LOCK TABLE/g) ?? []).toHaveLength(1);
-    expect(purchases).toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
+    expect(purchases.match(/LOCK TABLE/g) ?? []).toHaveLength(0);
+    expect(purchases).not.toContain('LOCK TABLE customer_followups,customer_followup_events IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('LOCK TABLE sales_price_lists,sales_price_list_items,customer_followups,customer_followup_events,customer_contact_notes,customer_contact_note_history,commerce_customer_notifications,commerce_customer_notification_settings,sales_notification_execution_authorizations,sales_notification_execution_attempts,sales_notification_reconciliations,command_receipts,audit_events IN SHARE MODE');
   });
 });
