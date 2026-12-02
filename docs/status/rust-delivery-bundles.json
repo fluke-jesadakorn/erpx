@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25536,
+    "revision": 25543,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T19:12:22.728Z",
-      "expiresAt": "2026-12-02T19:42:22.728Z",
+      "heartbeatAt": "2026-12-02T19:21:16.788Z",
+      "expiresAt": "2026-12-02T19:51:16.788Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -273572,7 +273572,8 @@
           "exec.maintenance.routes",
           "cutover.assets.public-post",
           "cutover.maintenance.transition-purchase-preflight",
-          "cutover.maintenance.plans-post"
+          "cutover.maintenance.plans-post",
+          "cutover.maintenance.native-read-presentation"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -273595,7 +273596,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Plans POST is signed Axum and its three Next POST entries are retired. Before deleting all six files, compose the TS History gate for assets.preventive and assets.maintenance, assetPurchaseControls and reusable native OwnerOption read into the existing selected MaintenanceService workspace/detail/plan_detail transaction. GET list needs History only. Compare exact public data and scoped filters; finish gateway GET/HEAD and Maintenance root POST, then remove bridge/export/fixtures.",
+        "nextAction": "Rust owned-read projection now returns purchases plus Company owner choices and all four private GETs use it. Make public signed GET/HEAD use this projection while retaining private envelopes; canonicalize query id with first-value URLSearchParams semantics, preserve statuses and aliases. Move remaining root POST to signed gateway, delete all six Next files and the old root TS command transport, reconcile package/CSS/route and catalogue manifests, and verify browser-contract parity.",
         "blocker": null,
         "handoff": null
       },
@@ -273790,6 +273791,92 @@
         "nextAction": "No Next Plans POST remains. Continue cutover.maintenance.public-root-plans for signed native GET projections and remaining root POST gateway.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "cutover.maintenance.native-read-presentation",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Retire four Next Maintenance purchase-read preflights and owner-option overlays",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.maintenance.plans-post"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/maintenance.rs",
+          "modules/maintenance/server/src/adapters/native_owner_options/mod.rs",
+          "modules/maintenance/server/src/adapters/native_owner_options/postgres.rs",
+          "modules/assets/ui/src/adapters/server/native-maintenance.ts",
+          "modules/assets/ui/src/adapters/server/native-maintenance-owned.ts",
+          "tests/unit/maintenance/native-maintenance-transport.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:maintenance-native-read-presentation"
+        ],
+        "claim": null,
+        "baseSha": "38ca25474a50872095323782b83417908758ca23",
+        "implementedCommit": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+        "lastPushedSha": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:maintenance.read-purchase-preflights",
+            "result": "passed",
+            "sourceSha": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+            "before": 4,
+            "after": 0,
+            "note": "Four reachable calls to the TS Commercial History preflight removed from API/presenter reads."
+          },
+          {
+            "command": "retirement:ts-statements:maintenance.read-presentation-overlays",
+            "result": "passed",
+            "sourceSha": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+            "before": 6,
+            "after": 0,
+            "note": "Three owner-option transport overlays and three TS purchase-control overlays retired across workspace, work detail and plan detail. Gateway route files remain. Runtime TS net -21."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_maintenance_owned_reads_compose_purchase_and_owner_options --nocapture",
+            "result": "passed",
+            "sourceSha": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+            "note": "Passed in separate processes with ERPX_ASSETS_PACKAGE_ENFORCEMENT=enforced, disabled, shadow. Four signed GET branches, base/preventive grants, Draining, owner-company isolation, exact controls and disabled omission."
+          },
+          {
+            "command": "Vitest native-maintenance-transport; pinned Node 26.11.1",
+            "result": "passed",
+            "sourceSha": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+            "note": "57 passed; verifies owned marker, controls shape and exact config errors."
+          },
+          {
+            "command": "bun run typecheck; bun run structure:check; bun run docs:check; git diff --cached --check",
+            "result": "passed",
+            "sourceSha": "cc85b408254cdf1b4828b3c336426b96b7b69789"
+          },
+          {
+            "command": "registered Holding development service smoke",
+            "result": "passed",
+            "sourceSha": "cc85b408254cdf1b4828b3c336426b96b7b69789",
+            "note": "Three health HTTP 200, Maintenance and Plans 307 to SSO, retired Console root 404. Authenticated aggregates verified on leased PostgreSQL."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Switch the public method projection and exact query/response/auth semantics to the native gateway, then delete the file and both Next app re-exports."
+          },
+          {
+            "path": "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Switch the public method projection and exact query/response/auth semantics to the native gateway, then delete the file and both Next app re-exports."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Native selected reads now own History and presentation. Continue cutover.maintenance.public-root-plans for all six Next route-file deletions.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -273798,21 +273885,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2592,
-      "migratedPackets": 1914,
+      "totalPackets": 2593,
+      "migratedPackets": 1915,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1914,
+        "migrated": 1915,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T19:20:01.404Z",
+    "updatedAt": "2026-12-02T19:26:40.727Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
