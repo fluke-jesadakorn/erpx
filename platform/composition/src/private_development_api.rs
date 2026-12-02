@@ -3724,6 +3724,12 @@ async fn assemble_checked(
                 .map(|store| (holding.clone(), Arc::new(store)))
         })
         .collect();
+    #[cfg(feature = "existing-business")]
+    let attachment_storage_environment = if config.environment == "development" {
+        std::env::var("ERPX_ENVIRONMENT").unwrap_or_else(|_| "local".to_owned())
+    } else {
+        config.environment.clone()
+    };
     let mut staff_work_targets = Vec::new();
     #[cfg(feature = "existing-business")]
     let mut pms_record_bind_targets = Vec::new();
@@ -3767,6 +3773,33 @@ async fn assemble_checked(
             {
                 files_service = files_service.with_project_content_store(
                     project_files_stores.get(holding_id).cloned(),
+                );
+            }
+            if let Some(catalogue) = business_catalogue.as_ref() {
+                #[cfg(feature = "files-scan-worker")]
+                let local = project_files_stores.get(holding_id).cloned();
+                #[cfg(not(feature = "files-scan-worker"))]
+                let local = None;
+                let store = crate::files_object_store::HoldingOriginalStore::from_runtime(
+                    holding_id,
+                    &attachment_storage_environment,
+                    local,
+                    config.profile != Profile::Test,
+                )
+                .ok()
+                .flatten();
+                let mode = crate::finance_root_r3::finance_purchase_mode(config.environment())
+                    .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
+                let read_only = std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true")
+                    && std::env::var("ERPX_ATTACHMENTS_READ_ONLY").as_deref() == Ok("true");
+                files_service = files_service.with_supplier_bill_content(
+                    crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration {
+                        store,
+                        catalogue: catalogue.clone(),
+                        mode,
+                        scheduled_release: config.environment != "development",
+                        read_only,
+                    },
                 );
             }
             pms_record_bind_targets.push(

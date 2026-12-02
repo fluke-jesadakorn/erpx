@@ -21,7 +21,7 @@ use erpx_files_server::public::attachment_http::{
 };
 #[cfg(feature = "existing-business")]
 use erpx_files_server::public::{
-    attachment_http::{AttachmentContentHttpByLinkRequest, PmsRecordBindHttpError, PmsRecordBindHttpRequest},
+    attachment_http::{AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, PmsRecordBindHttpError, PmsRecordBindHttpRequest},
     canonical_original::LocalOriginalStore,
     project_attachment::{ProjectAttachmentContentVariant, project_attachment_link_target_id},
 };
@@ -123,6 +123,24 @@ struct LinkContentOwnerSources;
 impl HoldingWorkSourcePreparation for LinkContentOwnerSources {
     fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
         Box::pin(crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection))
+    }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct SupplierBillContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for SupplierBillContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::supplier_bill_attachment_leases::lock_supplier_bill_attachment_sources(
+                connection, self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
     }
 }
 
@@ -539,6 +557,8 @@ pub struct FilesService<C> {
     project_bind: Option<(CompanyId, Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>)>,
     #[cfg(feature = "existing-business")]
     project_content_store: Option<Arc<LocalOriginalStore>>,
+    #[cfg(feature = "existing-business")]
+    supplier_bill_content: Option<crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesService<C> {
@@ -556,6 +576,8 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             project_bind: None,
             #[cfg(feature = "existing-business")]
             project_content_store: None,
+            #[cfg(feature = "existing-business")]
+            supplier_bill_content: None,
         }
     }
 
@@ -572,6 +594,15 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
     #[cfg(all(feature = "existing-business", feature = "files-scan-worker"))]
     pub(crate) fn with_project_content_store(mut self, store: Option<Arc<LocalOriginalStore>>) -> Self {
         self.project_content_store = store;
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_supplier_bill_content(
+        mut self,
+        configuration: crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration,
+    ) -> Self {
+        self.supplier_bill_content = Some(configuration);
         self
     }
 
@@ -1760,6 +1791,58 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                     })
                 },
             ).await.map_err(business)
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_supplier_bill_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.supplier_bill_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                SupplierBillContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::supplier_bill_attachment_content::read_supplier_bill_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id, variant,
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
         })
     }
 

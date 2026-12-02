@@ -3016,6 +3016,238 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
 
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
+async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() {
+    use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::{os::unix::fs::DirBuilderExt, path::PathBuf, time::Duration};
+
+    const ORIGINAL: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.input");
+    const PREVIEW: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.webp");
+    const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+    const ORIGINAL_KEY: &str = "mounted-bill-original";
+    const PREVIEW_KEY: &str = "mounted-bill-preview";
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let db = prepared.system.holdings[0].raw();
+        let clock = &prepared.system.scenario.clock;
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        let socket = required("ERPX_CLAMD_SOCKET");
+        let definitions = required("ERPX_CLAMAV_DATABASE_DIR");
+        let scanner = ClamAvScanner::new(ClamAvConfig {
+            socket: PathBuf::from(&socket),
+            database_directory: PathBuf::from(&definitions),
+            maximum_definition_age: Duration::from_secs(7 * 86400),
+            command_timeout: Duration::from_secs(5),
+            scan_timeout: Duration::from_secs(30),
+            concurrent_scans: 1,
+        }).unwrap();
+        let put = |key: &str, bytes: &[u8]| {
+            let directory = objects.join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+            let path = directory.join(VERSION);
+            std::fs::write(&path, bytes).unwrap();
+            std::fs::write(
+                directory.join("current.json"),
+                serde_json::to_vec(&json!({
+                    "key":key, "version":VERSION, "size":bytes.len(),
+                    "etag":hex::encode(Sha256::digest(bytes)),
+                })).unwrap(),
+            ).unwrap();
+            path
+        };
+        let original_scan = scanner.scan(ORIGINAL, clock.as_ref()).await.unwrap();
+        let preview_scan = scanner.scan(PREVIEW, clock.as_ref()).await.unwrap();
+        assert_eq!(original_scan.verdict, MalwareVerdict::Clean);
+        assert_eq!(preview_scan.verdict, MalwareVerdict::Clean);
+        let original_path = put(ORIGINAL_KEY, ORIGINAL);
+        put(PREVIEW_KEY, PREVIEW);
+
+        sqlx::raw_sql(
+            r#"INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)
+                 VALUES('mounted-bill-supplier','company','supplier','BILL-SUP','Fixture supplier','THB',0,0);
+               INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,
+                 due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,
+                 debit_account_id,credit_account_id,source_type,created_by,created_at,updated_at)
+                 VALUES('mounted-bill','company','mounted-bill-supplier','payable','MOUNTED-BILL',
+                   '2026-01-02','2026-02-01','THB',100,0,100,100,'cash','sales','manual','fixture-a',0,0);
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,
+                 expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                 VALUES('mounted-bill-set','company','supplier_bill','mounted-bill','record','invoice_document',
+                   1,1,'confidential','{}','draft','fixture-a',0,0),
+                   ('mounted-foreign-bill-set','foreign','supplier_bill','mounted-bill','record','invoice_document',
+                   1,1,'confidential','{}','draft','fixture-a',0,0),
+                   ('mounted-generic-file-set','company','asset','mounted-asset','record','manual',
+                   1,1,'internal','{}','draft','fixture-a',0,0);
+               INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at)
+                 VALUES('mounted-foreign-bill-link','mounted-foreign-bill-set','draft','fixture-a',0,4102444800000),
+                       ('mounted-generic-file-link','mounted-generic-file-set','draft','fixture-a',0,4102444800000);"#,
+        ).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+              declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+             VALUES('mounted-bill-upload','company','supplier_bill','mounted-bill','invoice_document',
+               'supplier proof.png','image/png',$1,'mounted-bill-staging','ready','fixture-a',4102444800000,0,0)",
+        ).bind(ORIGINAL.len() as i64).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+              original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+              source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+             VALUES('mounted-bill-source','mounted-bill-upload','supplier_bill','mounted-bill','invoice_document',
+               $1,1,'supplier proof.png','image/png',$2,$3,'fixture-a',0,'company','image/png',
+               'available',$4,$5,$6,$7,$8,'image/webp')",
+        )
+        .bind(ORIGINAL_KEY).bind(ORIGINAL.len() as i64).bind(hex::encode(Sha256::digest(ORIGINAL)))
+        .bind(clock.now().get()).bind(original_scan.readiness.definition_updated_at.get())
+        .bind(PREVIEW_KEY).bind(PREVIEW.len() as i64).bind(hex::encode(Sha256::digest(PREVIEW)))
+        .execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+             VALUES('mounted-bill-link','mounted-bill-set','mounted-bill-source','draft','fixture-a',0,4102444800000)",
+        ).execute(db).await.unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects, "temporaryRoot":compute, "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":required("ERPX_HEIF_CONVERT"), "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":socket, "clamavDatabaseDirectory":definitions,
+            "maximumDefinitionAgeMs":604800000, "commandTimeoutMs":5000, "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let get = |link: &str, variant: &str, revision: &str, authenticated: bool, public: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-supplier-bill-content?variant={variant}"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if authenticated {
+                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()));
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                router.clone().oneshot(request.body(Body::empty()).unwrap())
+            };
+            async fn read_error(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                (status, serde_json::from_slice(&bytes).unwrap())
+            }
+            for (link, status) in [("mounted-foreign-bill-link", StatusCode::NO_CONTENT),
+                ("mounted-generic-file-link", StatusCode::NO_CONTENT)] {
+                assert_eq!(get(link, "original", "7", true, false).await.unwrap().status(), status);
+            }
+            for (revision, signed, public, status) in [
+                ("6", true, false, StatusCode::CONFLICT),
+                ("7", false, false, StatusCode::UNAUTHORIZED),
+                ("7", true, true, StatusCode::NOT_FOUND),
+            ] {
+                assert_eq!(get("mounted-bill-link", "original", revision, signed, public).await.unwrap().status(), status);
+            }
+            let enforced = std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforced {
+                let (status, body) = read_error(get("mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
+
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','finance',1,'active',0,1,'File history fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'mounted-bill-finance-grant',company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id='finance';"#,
+            ).execute(db).await.unwrap();
+            for (variant, media, disposition, expected) in [
+                ("original", "image/png", "attachment; filename*=UTF-8''supplier%20proof.png", ORIGINAL),
+                ("preview", "image/webp", "inline; filename*=UTF-8''preview-supplier%20proof.png", PREVIEW),
+            ] {
+                let response = get("mounted-bill-link", variant, "7", true, false).await.unwrap();
+                let status = response.status();
+                let headers = response.headers().clone();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{variant}: {}", String::from_utf8_lossy(&body));
+                assert_eq!(headers["content-type"], media);
+                assert_eq!(headers["content-disposition"], disposition);
+                assert_eq!(headers["cache-control"], "private, no-store");
+                assert_eq!(headers["accept-ranges"], "none");
+                assert_eq!(headers["x-content-type-options"], "nosniff");
+                assert!(headers.get("x-erpx-checksum-sha256").is_none());
+                assert_eq!(body.as_ref(), expected);
+            }
+
+            std::fs::write(&original_path, vec![0; ORIGINAL.len()]).unwrap();
+            let (status, body) = read_error(get("mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+            assert_eq!(body["error"]["code"], "FILE_UNAVAILABLE");
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+
+            let audit = || sqlx::query_as::<_, (String, String, Option<String>)>(
+                "SELECT variant,outcome,reason FROM attachment_access_events
+                 WHERE link_id='mounted-bill-link' AND actor_id='fixture-a' ORDER BY variant,outcome,reason",
+            ).fetch_all(db);
+            let before = audit().await.unwrap();
+            let mut expected = vec![
+                ("original".into(), "allowed".into(), None),
+                ("original".into(), "denied".into(), Some("FILE_UNAVAILABLE".into())),
+                ("preview".into(), "allowed".into(), None),
+            ];
+            if enforced {
+                expected.push(("original".into(), "denied".into(), Some("PACKAGE_REQUIRED".into())));
+            }
+            expected.sort();
+            assert_eq!(before, expected);
+            sqlx::raw_sql(
+                r#"CREATE FUNCTION mounted_bill_file_source_change() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                      UPDATE finance_invoices SET version=version+1 WHERE id='mounted-bill';
+                      RETURN NEW;
+                    END $$;
+                   CREATE CONSTRAINT TRIGGER mounted_bill_file_source_change
+                    AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                    WHEN (NEW.link_id='mounted-bill-link' AND NEW.outcome='allowed')
+                    EXECUTE FUNCTION mounted_bill_file_source_change();"#,
+            ).execute(db).await.unwrap();
+            let (status, body) = read_error(get("mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "SUPPLIER_BILL_FILE_READ_CHANGED");
+            assert_eq!(audit().await.unwrap(), before);
+            let version: i64 = sqlx::query_scalar("SELECT version FROM finance_invoices WHERE id='mounted-bill'")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(version, 1);
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
 async fn mounted_shared_project_attachment_reads_verified_local_bytes_and_audit() {
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};

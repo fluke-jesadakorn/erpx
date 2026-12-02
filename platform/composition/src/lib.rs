@@ -475,6 +475,8 @@ pub mod supplier_bill_attachment_history;
 pub mod supplier_bill_attachment_leases;
 #[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_sources;
+#[cfg(feature = "existing-business")]
+mod supplier_bill_attachment_content;
 #[cfg(feature = "field-service")]
 mod finance_service_invoice_history;
 

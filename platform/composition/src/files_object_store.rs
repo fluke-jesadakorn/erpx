@@ -390,3 +390,72 @@ mod tests {
         }
     }
 }
+
+/// The registered Holding's selected read provider. A configured remote reader
+/// owns its own local fallback and only consults it after S3 reports no object.
+pub(crate) enum HoldingOriginalStore {
+    Local(Arc<LocalOriginalStore>),
+    Minio(Box<MinioOriginalStore>),
+}
+
+impl HoldingOriginalStore {
+    pub(crate) fn from_runtime(
+        holding_id: &HoldingId,
+        environment: &str,
+        local: Option<Arc<LocalOriginalStore>>,
+        allow_minio: bool,
+    ) -> Result<Option<Arc<Self>>, BusinessError> {
+        let local = local.or_else(|| {
+            let data = std::env::var_os("ERPX_DATA_DIR")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from(".runtime/local"));
+            if !path_segment(holding_id.as_str()) {
+                return None;
+            }
+            let root = std::env::current_dir()
+                .ok()?
+                .join(data)
+                .join("files")
+                .join(holding_id.as_str());
+            LocalOriginalStore::open(&root, 8).ok().map(Arc::new)
+        });
+        let configured = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+        if !allow_minio {
+            return Ok(local.map(|store| Arc::new(Self::Local(store))));
+        }
+        let Some(endpoint) = configured("ERPX_MINIO_ENDPOINT") else {
+            if configured("ERPX_MINIO_BUCKET").is_some() {
+                return Err(storage_failure());
+            }
+            return Ok(local.map(|store| Arc::new(Self::Local(store))));
+        };
+        let store = MinioOriginalStore::for_holding(
+            MinioOriginalConfig {
+                endpoint: Url::parse(&endpoint).map_err(|_| storage_failure())?,
+                bucket: configured("ERPX_MINIO_BUCKET").ok_or_else(storage_failure)?,
+                access: configured("ERPX_MINIO_ACCESS_KEY").ok_or_else(storage_failure)?,
+                secret: configured("ERPX_MINIO_SECRET_KEY").ok_or_else(storage_failure)?,
+                region: configured("ERPX_MINIO_REGION").unwrap_or_else(|| "us-east-1".to_owned()),
+            },
+            environment,
+            holding_id,
+            local,
+        )?;
+        Ok(Some(Arc::new(Self::Minio(Box::new(store)))))
+    }
+}
+
+impl OriginalByteStore for HoldingOriginalStore {
+    async fn read_verified(
+        &self,
+        key: &str,
+        size: usize,
+        checksum: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, BusinessError> {
+        match self {
+            Self::Local(store) => store.read_verified(key, size, checksum, limit).await,
+            Self::Minio(store) => store.read_verified(key, size, checksum, limit).await,
+        }
+    }
+}

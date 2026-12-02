@@ -160,6 +160,14 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
     ) -> AttachmentReadHttpFuture<'a, Option<ProjectAttachmentContentHttpResponse>> {
         Box::pin(async { Err(content_unavailable()) })
     }
+    /// Return `None` only when this link is outside the Supplier Bill owner.
+    /// Use the original filename for both variants; the wire adds the preview prefix.
+    fn shared_supplier_bill_content<'a>(
+        &'a self,
+        _: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
     fn withdraw<'a>(
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
@@ -516,17 +524,6 @@ fn content_response(
     reply: AttachmentContentHttpReply,
     variant: &str,
 ) -> Result<Response, BusinessError> {
-    if reply.body.is_empty()
-        || reply.body.len() > CONTENT_BODY_LIMIT
-        || reply.checksum_sha256.len() != 64
-        || !reply
-            .checksum_sha256
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        || hex::encode(Sha256::digest(&reply.body)) != reply.checksum_sha256
-    {
-        return Err(content_unavailable());
-    }
     const PREVIEW_TYPES: &[&str] = &["image/jpeg", "image/webp"];
     const ORIGINAL_TYPES: &[&str] = &[
         "image/jpeg",
@@ -541,7 +538,24 @@ fn content_response(
     } else {
         ORIGINAL_TYPES
     };
-    if !allowed.contains(&reply.media_type.as_str()) || reply.filename.is_empty() {
+    if !allowed.contains(&reply.media_type.as_str()) {
+        return Err(content_unavailable());
+    }
+    verified_content_response(reply)
+}
+
+fn verified_content_response(reply: AttachmentContentHttpReply) -> Result<Response, BusinessError> {
+    if reply.body.is_empty()
+        || reply.body.len() > CONTENT_BODY_LIMIT
+        || reply.checksum_sha256.len() != 64
+        || !reply
+            .checksum_sha256
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || hex::encode(Sha256::digest(&reply.body)) != reply.checksum_sha256
+        || reply.media_type.is_empty()
+        || reply.filename.is_empty()
+    {
         return Err(content_unavailable());
     }
     let Ok(media) = HeaderValue::from_str(&reply.media_type) else {
@@ -558,9 +572,9 @@ fn content_response(
     let Ok(checksum) = HeaderValue::from_str(&reply.checksum_sha256) else {
         return Err(content_unavailable());
     };
-    let mut response = Response::new(erpx_platform_runtime_server::public::http_support::body::Body::from(
-        reply.body,
-    ));
+    let mut response = Response::new(
+        erpx_platform_runtime_server::public::http_support::body::Body::from(reply.body),
+    );
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, media);
     headers.insert(header::CONTENT_DISPOSITION, disposition);
@@ -584,6 +598,25 @@ fn content_response(
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    Ok(response)
+}
+
+fn supplier_bill_content_response(
+    mut reply: AttachmentContentHttpReply,
+    variant: &str,
+) -> Result<Response, BusinessError> {
+    if reply.inline != (variant == "preview") || reply.filename.is_empty() {
+        return Err(content_unavailable());
+    }
+    if reply.inline {
+        reply.filename.insert_str(0, "preview-");
+    }
+    let mut response = verified_content_response(reply)?;
+    // Supplier Bill used the generic link response with its stored media type.
+    // Integrity remains checked internally and no private header reaches the client.
+    let headers = response.headers_mut();
+    headers.remove("x-erpx-checksum-sha256");
+    headers.remove(header::REFERRER_POLICY);
     Ok(response)
 }
 
@@ -673,6 +706,9 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-project-content",
             get(shared_project_content),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-supplier-bill-content",
+            get(shared_supplier_bill_content),
         );
     }
     if reads {
@@ -1091,6 +1127,64 @@ async fn shared_project_content(
     }
 }
 
+async fn shared_supplier_bill_content(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    if request.headers().contains_key("x-erpx-api-transport") {
+        return error_response(missing());
+    }
+    if request.method().as_str() != "GET" {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let result = async move {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        let variant = match request.uri().query() {
+            None | Some("") | Some("variant=original") => "original",
+            Some("variant=preview") => "preview",
+            _ => return Err(malformed()),
+        };
+        if link_id.is_empty() || link_id.contains('\0') {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "ATTACHMENT_NOT_FOUND",
+                "File evidence not found.",
+            ));
+        }
+        ensure_empty_body(request).await?;
+        target
+            .backend
+            .shared_supplier_bill_content(AttachmentContentHttpByLinkRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                link_id: &link_id,
+                variant,
+                page: None,
+            })
+            .await?
+            .map(|reply| supplier_bill_content_response(reply, variant))
+            .transpose()
+    }
+    .await;
+    match result {
+        Ok(Some(response)) => response,
+        Ok(None) => (
+            StatusCode::NO_CONTENT,
+            [(header::CACHE_CONTROL, "private, no-store")],
+        )
+            .into_response(),
+        Err(error) if error.code == "ATTACHMENT_NOT_AVAILABLE" => (
+            StatusCode::LOCKED,
+            Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+        )
+            .into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
 async fn content_by_attachment(
     State(state): State<Arc<AttachmentReadHttpState>>,
     Path((slug, attachment_id)): Path<(String, String)>,
@@ -1180,6 +1274,52 @@ mod tests {
             _: AttachmentCommandHttpWithdrawRequest<'a>,
         ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
             Box::pin(async { Err(denied()) })
+        }
+        fn shared_supplier_bill_content<'a>(
+            &'a self,
+            request: AttachmentContentHttpByLinkRequest<'a>,
+        ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+            self.seen.lock().unwrap().push(format!(
+                "supplier|{}|{}|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                request.link_id,
+                request.variant,
+                request.headers["x-erpx-context-assignment"]
+                    .to_str()
+                    .unwrap(),
+                request.headers[header::COOKIE].to_str().unwrap(),
+            ));
+            assert_eq!(request.page, None);
+            Box::pin(async move {
+                if request.link_id == "other-owner" {
+                    return Ok(None);
+                }
+                if request.link_id == "quarantined" {
+                    return Err(BusinessError::new(
+                        FailureKind::NotFound,
+                        "ATTACHMENT_NOT_AVAILABLE",
+                        "The file is still quarantined or was rejected.",
+                    ));
+                }
+                let preview = request.variant == "preview";
+                let bytes = if preview {
+                    PREVIEW
+                } else {
+                    b"name,amount\nfee,100\n"
+                };
+                Ok(Some(AttachmentContentHttpReply {
+                    media_type: if preview { "image/webp" } else { "text/csv" }.into(),
+                    filename: "préview (2).csv".into(),
+                    inline: preview,
+                    body: bytes.to_vec(),
+                    checksum_sha256: if request.link_id == "corrupt" {
+                        "0".repeat(64)
+                    } else {
+                        hex::encode(Sha256::digest(bytes))
+                    },
+                }))
+            })
         }
         fn content_by_link<'a>(
             &'a self,
@@ -1304,6 +1444,105 @@ mod tests {
         format!(
             "GET {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nConnection: close\r\n\r\n"
         )
+    }
+
+    #[tokio::test]
+    async fn supplier_bill_ingress_keeps_private_routing_and_legacy_link_response() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = pms_record_bind_router(vec![target(
+            "acme.example.test",
+            Arc::new(Probe {
+                seen: seen.clone(),
+                broken: false,
+            }),
+        )])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { serve(listener, router).await.unwrap() });
+        let path = |id: &str, query: &str| {
+            format!(
+                "/api/v1/holdings/acme/attachment-links/{id}/shared-supplier-bill-content{query}"
+            )
+        };
+        let request = |method, path: String, host, extra: &str| {
+            format!(
+                "{method} {path} HTTP/1.1\r\nHost: {host}\r\nCookie: erpx=session\r\nX-ERPX-Context-Assignment: finance-role\r\nRange: bytes=1-2\r\n{extra}Connection: close\r\n\r\n"
+            )
+        };
+        for (id, query, variant, media_type, body, disposition) in [
+            (
+                "link%2Fopaque",
+                "?variant=original",
+                "original",
+                "text/csv",
+                b"name,amount\nfee,100\n".as_slice(),
+                "attachment; filename*=utf-8''pr%c3%a9view%20(2).csv",
+            ),
+            (
+                "link%2Fopaque",
+                "?variant=preview",
+                "preview",
+                "image/webp",
+                PREVIEW,
+                "inline; filename*=utf-8''preview-pr%c3%a9view%20(2).csv",
+            ),
+        ] {
+            let (status, headers, bytes) = http(
+                addr,
+                request("GET", path(id, query), "acme.example.test", ""),
+            )
+            .await;
+            assert_eq!(status, 200);
+            assert_eq!(bytes, body);
+            assert!(headers.contains(&format!("content-type: {media_type}")));
+            assert!(headers.contains(&format!("content-disposition: {disposition}")));
+            assert!(headers.contains("cache-control: private, no-store"));
+            assert!(headers.contains("x-content-type-options: nosniff"));
+            assert!(headers.contains("accept-ranges: none"));
+            assert_eq!(
+                headers.contains("content-security-policy: sandbox; default-src 'none'"),
+                variant == "preview",
+            );
+            assert!(!headers.contains("x-erpx-checksum-sha256"));
+            assert!(!headers.contains("referrer-policy"));
+        }
+
+        for (method, id, query, host, extra, expected) in [
+            ("GET", "quarantined", "", "acme.example.test", "", 423),
+            ("GET", "other-owner", "", "acme.example.test", "", 204),
+            ("GET", "corrupt", "", "acme.example.test", "", 503),
+            (
+                "GET",
+                "link",
+                "?variant=original&variant=preview",
+                "acme.example.test",
+                "",
+                422,
+            ),
+            ("GET", "link", "", "foreign.example.test", "", 404),
+            (
+                "GET",
+                "link",
+                "",
+                "acme.example.test",
+                "X-ERPX-API-Transport: public\r\n",
+                404,
+            ),
+            ("HEAD", "link", "", "acme.example.test", "", 405),
+        ] {
+            let (status, _, _) = http(addr, request(method, path(id, query), host, extra)).await;
+            assert_eq!(status, expected);
+        }
+        assert_eq!(
+            seen.lock().unwrap()[..2],
+            [
+                "supplier|acme.example.test|acme|link/opaque|original|finance-role|erpx=session",
+                "supplier|acme.example.test|acme|link/opaque|preview|finance-role|erpx=session",
+            ],
+        );
+        assert_eq!(seen.lock().unwrap().len(), 5);
+        server.abort();
     }
 
     #[test]
