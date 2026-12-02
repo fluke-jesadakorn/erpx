@@ -94,12 +94,18 @@ impl HoldingWorkSourcePreparation for FilesSources {
 
 #[cfg(feature = "existing-business")]
 #[derive(Clone, Copy)]
-struct PmsBindSources;
+struct RecordBindSources { shared: bool }
 
 #[cfg(feature = "existing-business")]
-impl HoldingWorkSourcePreparation for PmsBindSources {
+impl HoldingWorkSourcePreparation for RecordBindSources {
     fn prepare<'a>(&'a self, c: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
-        Box::pin(erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c))
+        Box::pin(async move {
+            erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c).await?;
+            if self.shared {
+                crate::field_attachment_link_routing::lock_bind_set_routing_sources(c).await?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -764,7 +770,12 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         selection: erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation,
         request: PmsRecordBindHttpRequest<'_>,
     ) -> Result<AttachmentReadHttpReply, PmsRecordBindHttpError> {
-        use crate::generic_attachment_bind::{PmsAttachmentPurchases, bind_pms_record_in_unit};
+        use crate::field_attachment_link_routing::{BindSetRoute, NativeGenericBindOwner, inspect_bind_set_routing};
+        use crate::generic_attachment_bind::{
+            PmsAttachmentPurchases, SharedGenericBindOutcome, bind_pms_record_in_unit,
+            bind_ready_shared_generic_in_unit,
+        };
+        use erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement;
         use erpx_commercial_server::public::purchases::current_package_catalogue;
         use erpx_files_server::public::field_visit_bind::read_generic_bind_set;
 
@@ -773,6 +784,7 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         let id = request.set_id.to_owned();
         let key = request.command_key.to_owned();
         let expected = request.expected_version;
+        let shared = request.shared;
         // Keep the authorized set's dynamic wire detail outside the business
         // error so returning the error still rolls back the entire owner unit.
         let required_message = Arc::new(std::sync::Mutex::new(None));
@@ -782,12 +794,16 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             proof,
             move || selection.resolve(),
             WorkAuthorizationRequest {
-                permission: "pms.read".into(),
+                permission: if shared {
+                    WorkPermissionRequirement::SelectedAssignment
+                } else {
+                    "pms.read".into()
+                },
                 module: None,
-                destination: "pms".into(),
+                destination: if shared { "files".into() } else { "pms".into() },
                 api: true,
             },
-            PmsBindSources,
+            RecordBindSources { shared },
             move |c, current| {
                 let (clock, holding, id, key) = (clock.clone(), holding.clone(), id.clone(), key.clone());
                 let action_message = action_message.clone();
@@ -795,30 +811,70 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                     if current.holding_id() != &holding {
                         return Err(scope().into());
                     }
+                    let company = &current.selection().workspace().company_id;
+                    let mut native_owner = None;
+                    if shared {
+                        let route = inspect_bind_set_routing(c, company, &id).await?;
+                        native_owner = route.native_generic_owner();
+                        if native_owner.is_none() {
+                            let name = match route.route() {
+                                BindSetRoute::FinanceJournal => "financeJournal",
+                                BindSetRoute::FinancePayment => "financePayment",
+                                BindSetRoute::Field => "field",
+                                BindSetRoute::Project => "project",
+                                BindSetRoute::Generic => "generic",
+                            };
+                            return Ok(AttachmentReadHttpReply {
+                                data: serde_json::json!({
+                                    "kind": "retained",
+                                    "route": name,
+                                    "compatibilityAdapter": route.uses_compatibility_adapter(),
+                                }),
+                                context: context(current),
+                            });
+                        }
+                    }
                     if std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true") {
                         return Err(BusinessError::new(
                             FailureKind::NotFound, "ATTACHMENTS_DISABLED", "The attachment platform is not enabled for this release.",
                         ).into());
                     }
-                    let company = &current.selection().workspace().company_id;
                     let missing = || BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Hotel file set not found.");
                     let set = read_generic_bind_set(c, company, &id).await.map_err(|error| match error {
-                        PgTransactionError::Business(error) if error.code == "ATTACHMENT_SET_NOT_FOUND" => missing().into(),
+                        PgTransactionError::Business(error) if !shared && error.code == "ATTACHMENT_SET_NOT_FOUND" => missing().into(),
                         other => other,
                     })?;
-                    if !matches!(
+                    if !shared && !matches!(
                         set.data().target_type.as_str(),
                         "pms_task" | "pms_guest" | "pms_reservation" | "pms_stay" | "pms_lost_property"
                     ) {
                         return Err(missing().into());
                     }
-                    let mode = pms_bind_purchase_mode()?;
+                    let mode = if native_owner == Some(NativeGenericBindOwner::BrandPublication) {
+                        erpx_commercial_server::public::purchases::PackageEnforcementMode::Disabled
+                    } else {
+                        pms_bind_purchase_mode()?
+                    };
                     let catalogue = current_package_catalogue().map_err(|_| unavailable())?;
-                    let result = bind_pms_record_in_unit(
-                        c, current, clock.as_ref(), &mut PmsBindIdentifiers,
-                        PmsAttachmentPurchases { catalogue: &catalogue, mode },
-                        &id, &key, expected,
-                    ).await.map_err(|error| {
+                    let purchases = PmsAttachmentPurchases { catalogue: &catalogue, mode };
+                    let bind = if shared {
+                        match bind_ready_shared_generic_in_unit(
+                            c, current, clock.as_ref(), &mut PmsBindIdentifiers,
+                            purchases, &id, &key, expected,
+                        ).await {
+                            Ok(SharedGenericBindOutcome::Applied(result)) => Ok(result),
+                            Ok(SharedGenericBindOutcome::Retained { .. }) => Err(BusinessError::new(
+                                FailureKind::Conflict, "FILES_BIND_SET_ROUTE_CHANGED", "The attachment set routing source changed.",
+                            ).into()),
+                            Err(error) => Err(error),
+                        }
+                    } else {
+                        bind_pms_record_in_unit(
+                            c, current, clock.as_ref(), &mut PmsBindIdentifiers,
+                            purchases, &id, &key, expected,
+                        ).await
+                    };
+                    let result = bind.map_err(|error| {
                         if matches!(&error, PgTransactionError::Business(failure) if failure.code == "ATTACHMENT_REQUIRED") {
                             let set = set.data();
                             *action_message.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!(
@@ -828,7 +884,11 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                         error
                     })?;
                     Ok(AttachmentReadHttpReply {
-                        data: serde_json::to_value(result).map_err(|_| unavailable())?,
+                        data: if shared {
+                            serde_json::json!({"kind": "applied", "result": result})
+                        } else {
+                            serde_json::to_value(result).map_err(|_| unavailable())?
+                        },
                         context: context(current),
                     })
                 })

@@ -10,10 +10,14 @@ use std::collections::BTreeSet;
 pub enum WorkPermissionRequirement {
     Exact(String),
     AnyOf(Vec<String>),
+    /// Requires a current selected assignment. A resource dispatcher using
+    /// this variant must authorize the selected resource in its owner unit.
+    SelectedAssignment,
 }
 impl WorkPermissionRequirement {
     pub fn is_satisfied_by(&self, permissions: &BTreeSet<String>) -> bool {
         match self {
+            Self::SelectedAssignment => true,
             Self::Exact(permission) => permissions.contains(permission),
             Self::AnyOf(required) => required
                 .iter()

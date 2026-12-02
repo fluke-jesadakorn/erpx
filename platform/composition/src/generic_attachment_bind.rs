@@ -427,11 +427,21 @@ mod brand_publication {
             expected: i64,
         ) -> PgWorkFuture<'a, i64, BusinessError> {
             Box::pin(async move {
-                if actor != &self.actor.command {
+                let mut receipt_actor = actor.clone();
+                receipt_actor.branch_id = self.actor.command.branch_id.clone();
+                receipt_actor.department_id = self.actor.command.department_id.clone();
+                if receipt_actor != self.actor.command {
                     return Err(changed());
                 }
                 self.require_target(c, set, expected, BrandAttachmentAccess::Bind)
                     .await?;
+                if std::env::var("ERPX_ATTACHMENT_UPLOAD_FREEZE").as_deref() == Ok("true") {
+                    return Err(BusinessError::new(
+                        FailureKind::Unavailable,
+                        "ATTACHMENT_UPLOAD_FREEZE",
+                        "File binding is briefly paused for storage reconciliation.",
+                    ).into());
+                }
                 Ok(1)
             })
         }
@@ -495,6 +505,12 @@ mod brand_publication {
             receipt_scope: None,
         };
         authority.require_current(c).await?;
+        let company = &current.selection().workspace().company_id;
+        let source = read_generic_bind_set(c, company, set_id).await?;
+        authority.receipt_scope = Some((
+            source.data().branch_id.clone(),
+            source.data().department_id.clone(),
+        ));
         let mut owner = Owner {
             actor: crate::brand_identity::brand_actor(current)?,
             clock,

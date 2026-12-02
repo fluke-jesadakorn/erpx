@@ -342,6 +342,39 @@ describe('native Files attachment command transport', () => {
       cookie: '__Host-erpx-product=session',
     });
 
+  it('forwards shared bind, preserves the configured origin and decodes only typed decisions', async () => {
+    const retained = { kind: 'retained', route: 'generic', compatibilityAdapter: true };
+    const result = {
+      setId: 'set-1',
+      version: 3,
+      manifest: [{
+        linkId: 'link-1', sourceId: 'source-1', purposeKey: 'logo',
+        checksumSha256: 'a'.repeat(64), mediaType: 'image/png', bytes: 10,
+      }],
+    };
+    const applied = { kind: 'applied', result };
+    const transport = vi.fn()
+      .mockResolvedValueOnce(ok({ data: retained, context }))
+      .mockResolvedValueOnce(ok({ data: applied, context }))
+      .mockResolvedValueOnce(ok({ data: { ...retained, route: 'unknown' }, context }));
+    const client = createNativeAttachmentCommandClient(parsed(), transport);
+    const headers = commandIncoming();
+    headers.delete('origin');
+    const command = { expectedTargetVersion: 3, key: 'shared-bind-key' };
+    expect(await client.bindShared(headers, actor, 'acme', 'set-1', command)).toEqual(retained);
+    expect(await client.bindShared(headers, actor, 'acme', 'set-1', command)).toEqual(applied);
+    await expect(client.bindShared(headers, actor, 'acme', 'set-1', command))
+      .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID' });
+
+    const [url, sent, body] = transport.mock.calls[0]!;
+    expect(url.pathname).toBe('/api/v1/holdings/acme/attachment-sets/set-1/shared-bind');
+    expect(sent.get('origin')).toBe('https://acme.example.com');
+    expect(sent.get('idempotency-key')).toBe('shared-bind-key');
+    expect(sent.get('x-erpx-context-company')).toBe('company');
+    expect(sent.get('cookie')).toBe('__Host-erpx-product=session');
+    expect(JSON.parse(body)).toEqual({ expectedTargetVersion: 3 });
+  });
+
   it('forwards the exact reason, key, origin and selected context', async () => {
     const transport = vi.fn().mockResolvedValue(ok({ data: withdrawnRow, context }));
     const client = createNativeAttachmentCommandClient(parsed(), transport);

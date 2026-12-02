@@ -2432,6 +2432,9 @@ async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
                    created_by,created_at,updated_at)
                VALUES ('brand-files-set','company','holding_brand','h001','publication','primary',
                    1,1,'internal','[]',1,1,'draft','fixture-a',1000,1000);
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+               VALUES ('brand-bind-branch','branch','brand-bind-branch','Brand bind branch','company','company','active');
+               UPDATE attachment_sets SET branch_id='brand-bind-branch' WHERE id='brand-files-set';
                INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
                VALUES ('brand-files-link','brand-files-set','brand-files-source','draft','fixture-a',1000,10000);"#,
         )
@@ -2469,6 +2472,20 @@ async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
             outputs.push(output);
         }
         assert_eq!(outputs[0], outputs[1]);
+        let session_id: String = sqlx::query_scalar(
+            "SELECT session_id FROM active_work_contexts WHERE user_id='fixture-a' AND company_id='company'",
+        ).fetch_one(pool.raw()).await.unwrap();
+        let legacy_input = format!(
+            concat!(
+                r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"custom_brand_files","authority":{{"sessionId":{},"revision":7,"assignmentVersion":3}},"#,
+                r#""company":"company","branch":"brand-bind-branch","department":null,"operation":"attachment.publication-source.bind","recordId":"h001","input":{{"setId":"brand-files-set","expectedTargetVersion":1}}}}"#,
+            ),
+            serde_json::to_string(&session_id).unwrap(),
+        );
+        let hash_matches: bool = sqlx::query_scalar(
+            "SELECT request_hash=encode(sha256(convert_to($1,'UTF8')),'hex') FROM command_receipts WHERE command_id='bind-brand-files-fixture'",
+        ).bind(legacy_input).fetch_one(pool.raw()).await.unwrap();
+        assert!(hash_matches);
         let version_and_writes: (String, i64, i64) = sqlx::query_as(
             "SELECT (SELECT operation FROM command_receipts WHERE command_id='bind-brand-files-fixture'),
                     (SELECT count(*) FROM attachment_events WHERE set_id='brand-files-set' AND action='set.bound'),
@@ -2616,10 +2633,14 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
         let router = runtime.router();
         check_and_close(runtime, async {
             let token = format!("__Host-erpx-product={}", prepared.maker_token.expose());
-            let send = |set_id: &str, key: &str, expected: i64, origin: &str, signed: bool, public: bool| {
+            let send_request = |set_id: &str, key: &str, expected: i64, origin: &str, signed: bool, public: bool, shared: bool| {
                 let mut request = Request::builder()
                     .method("POST")
-                    .uri(format!("/api/v1/holdings/acme/pms/front/attachment-sets/{set_id}/bind"))
+                    .uri(if shared {
+                        format!("/api/v1/holdings/acme/attachment-sets/{set_id}/shared-bind")
+                    } else {
+                        format!("/api/v1/holdings/acme/pms/front/attachment-sets/{set_id}/bind")
+                    })
                     .header("host", "acme.example.test")
                     .header("origin", origin)
                     .header("content-type", "application/json")
@@ -2634,8 +2655,32 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                     serde_json::json!({"expectedTargetVersion":expected}).to_string(),
                 )).unwrap())
             };
+            let send = |id: &str, key: &str, expected: i64, origin: &str, signed: bool, public: bool| {
+                send_request(id, key, expected, origin, signed, public, false)
+            };
             let origin = "https://acme.example.test";
             let replay_key = "pms-files-reservation-bind";
+            let expected_retained = serde_json::json!({
+                "kind": "retained", "route": "generic", "compatibilityAdapter": false,
+            });
+            let retained = send_request("absent", replay_key, 1, origin, true, false, true).await.unwrap();
+            assert_eq!(retained.status(), StatusCode::OK);
+            let value: serde_json::Value = serde_json::from_slice(&to_bytes(retained.into_body(), 32768).await.unwrap()).unwrap();
+            assert_eq!(value["data"], expected_retained);
+            sqlx::raw_sql(
+                r#"INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
+                   VALUES('shared-compat-http','company','pms_reservation','files-reservation','record','voucher',4,1,'internal','[]',0,2,'draft','fixture-a',1,1);
+                   INSERT INTO attachment_events(id,company_id,set_id,actor_id,action,details_json,created_at)
+                   VALUES('shared-compat-http-event','company','shared-compat-http','fixture-a','set.created','{"compatibilityAdapter":true}',1);"#,
+            ).execute(pool.raw()).await.unwrap();
+            let compatibility = send_request("shared-compat-http", "shared-compat-http-key", 4, origin, true, false, true).await.unwrap();
+            assert_eq!(compatibility.status(), StatusCode::OK);
+            let value: serde_json::Value = serde_json::from_slice(&to_bytes(compatibility.into_body(), 32768).await.unwrap()).unwrap();
+            assert_eq!(value["data"], serde_json::json!({
+                "kind": "retained", "route": "generic", "compatibilityAdapter": true,
+            }));
+            let not_public = send_request("pms-files-set", replay_key, 1, origin, true, true, true).await.unwrap();
+            assert_eq!(not_public.status(), StatusCode::NOT_FOUND);
             assert_eq!(send("pms-files-set", replay_key, 1, origin, false, false).await.unwrap().status(), StatusCode::UNAUTHORIZED);
             assert_eq!(send("pms-files-set", replay_key, 1, origin, true, true).await.unwrap().status(), StatusCode::NOT_FOUND);
             assert_eq!(send("pms-files-set", replay_key, 1, "https://northstar.example.test", true, false).await.unwrap().status(), StatusCode::FORBIDDEN);
@@ -2648,6 +2693,13 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                 assert_eq!(value["data"], serde_json::to_value(&outputs[0]).unwrap());
                 assert_eq!(value["context"]["companyId"], "company");
                 assert_eq!(value["context"]["branchId"], serde_json::Value::Null);
+                let routed = send_request("pms-files-set", replay_key, 1, origin, true, false, true).await.unwrap();
+                let status = routed.status();
+                let value: serde_json::Value = serde_json::from_slice(&to_bytes(routed.into_body(), 32768).await.unwrap()).unwrap();
+                assert_eq!(status, StatusCode::OK, "{value}");
+                assert_eq!(value["data"], serde_json::json!({"kind":"applied","result":outputs[0]}));
+                let rejected = send_request("pms-files-set", replay_key, 2, origin, true, false, true).await.unwrap();
+                assert_eq!(rejected.status(), StatusCode::CONFLICT);
                 sqlx::query(
                     "INSERT INTO attachment_sets(id,company_id,branch_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
                      SELECT 'pms-fresh-set',company_id,branch_id,target_type,target_id,component_kind,purpose_key,2,policy_version,classification,audience_json,1,max_files,'draft',created_by,created_at,updated_at

@@ -65,6 +65,7 @@ impl From<BusinessError> for PmsRecordBindHttpError {
 }
 
 pub struct PmsRecordBindHttpRequest<'a> {
+    pub shared: bool,
     pub host: &'a str,
     pub headers: &'a HeaderMap,
     pub set_id: &'a str,
@@ -648,6 +649,9 @@ fn routes(
         router = router.route(
             "/api/v1/holdings/{holding_slug}/pms/front/attachment-sets/{set_id}/bind",
             post(bind_pms_record),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-sets/{set_id}/shared-bind",
+            post(bind_shared_record),
         );
     }
     if reads {
@@ -785,6 +789,24 @@ async fn bind_pms_record(
     Path((slug, set_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    attachment_bind_response(state, slug, set_id, request, false).await
+}
+
+async fn bind_shared_record(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, set_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    attachment_bind_response(state, slug, set_id, request, true).await
+}
+
+async fn attachment_bind_response(
+    state: Arc<AttachmentReadHttpState>,
+    slug: String,
+    set_id: String,
+    request: Request,
+    shared: bool,
+) -> Response {
     let result = async move {
         let headers = request.headers().clone();
         let target = target(&state, &headers, &slug)?;
@@ -797,7 +819,7 @@ async fn bind_pms_record(
         if unique_header(&headers, header::ORIGIN)? != Some(target.origin.as_str()) {
             return Err(BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.").into());
         }
-        if !valid_link_id(&set_id) {
+        if if shared { set_id.is_empty() || set_id.len() > 2 * 1024 * 1024 || set_id.contains('\0') } else { !valid_link_id(&set_id) } {
             return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Hotel file set not found.").into());
         }
         json_content_type(&headers)?;
@@ -808,6 +830,7 @@ async fn bind_pms_record(
             return Err(malformed().into());
         }
         target.backend.bind_pms_record(PmsRecordBindHttpRequest {
+            shared,
             host: &target.host,
             headers: &headers,
             set_id: &set_id,

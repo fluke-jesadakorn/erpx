@@ -860,6 +860,7 @@ function commandRequest(
   body: { reason: string } | { expectedTargetVersion: number },
   key: string,
   signal?: AbortSignal,
+  allowMissingOrigin = false,
 ): Promise<Response> {
   if (!actor.authority || !actor.iam)
     return Promise.reject(new NativeAttachmentReadError('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED'));
@@ -869,7 +870,7 @@ function commandRequest(
     return Promise.reject(
       new NativeAttachmentReadError('NATIVE_ATTACHMENT_COMMAND_AUTHORITY_INVALID', 403),
     );
-  const origin = incoming.get('origin');
+  const origin = incoming.get('origin') ?? (allowMissingOrigin ? `https://${host}` : null);
   if (!origin)
     return Promise.reject(new NativeAttachmentReadError('ORIGIN_FORBIDDEN', 403));
   const headers = new Headers({
@@ -905,6 +906,20 @@ function commandRequest(
   return transport(url, headers, JSON.stringify(body), combined).finally(() =>
     clearTimeout(timer),
   );
+}
+
+function bindResult(data: unknown, setId: string, versions: readonly number[]) {
+  if (!exact(data, ['setId', 'version', 'manifest']) ||
+      data.setId !== setId || !integer(data.version, 1) ||
+      !versions.includes(data.version) || !Array.isArray(data.manifest) ||
+      !data.manifest.every((item: unknown) =>
+        exact(item, ['linkId', 'sourceId', 'purposeKey', 'checksumSha256', 'mediaType', 'bytes']) &&
+        identifier(item.linkId) && identifier(item.sourceId) && text(item.purposeKey, 80) &&
+        typeof item.checksumSha256 === 'string' && /^[0-9a-f]{64}$/.test(item.checksumSha256) &&
+        text(item.mediaType, 100) && integer(item.bytes, 1),
+      ))
+    return failure('NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID', 503);
+  return data;
 }
 
 /** POST the exact reason/key/context and validate the canonical withdrawn
@@ -948,18 +963,48 @@ export function createNativeAttachmentCommandClient(
       if (!exact(value, ['data', 'context']))
         return failure('NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID', 503);
       context(value.context, actor, holdingSlug);
-      const data = value.data;
-      if (!exact(data, ['setId', 'version', 'manifest']) ||
-          data.setId !== setId || !integer(data.version, 1) ||
-          data.version !== input.expectedTargetVersion + 1 || !Array.isArray(data.manifest) ||
-          !data.manifest.every((item: unknown) =>
-            exact(item, ['linkId', 'sourceId', 'purposeKey', 'checksumSha256', 'mediaType', 'bytes']) &&
-            identifier(item.linkId) && identifier(item.sourceId) && text(item.purposeKey, 80) &&
-            typeof item.checksumSha256 === 'string' && /^[0-9a-f]{64}$/.test(item.checksumSha256) &&
-            text(item.mediaType, 100) && integer(item.bytes, 1),
-          ))
+      return bindResult(value.data, setId, [input.expectedTargetVersion + 1]);
+    },
+    bindShared: async (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      setId: string,
+      input: { expectedTargetVersion: number; key: string },
+      signal?: AbortSignal,
+    ) => {
+      if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
+        return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
+      if (!identifier(setId) || setId.includes('/') || setId.includes('\\') ||
+          !integer(input.expectedTargetVersion, 1))
+        return failure('NATIVE_ATTACHMENT_COMMAND_REQUEST_INVALID', 422);
+      if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(input.key))
+        return failure('COMMAND_KEY_REQUIRED', 422);
+      const response = await commandRequest(
+        transport, config, incoming, actor, holdingSlug,
+        `/attachment-sets/${encodeURIComponent(setId)}/shared-bind`,
+        { expectedTargetVersion: input.expectedTargetVersion }, input.key, signal, true,
+      ).catch((error: unknown) => {
+        if (error instanceof NativeAttachmentReadError) throw error;
+        return failure('NATIVE_ATTACHMENT_COMMAND_UNAVAILABLE', 503);
+      });
+      const value = await boundedJson(response, true);
+      if (!exact(value, ['data', 'context']))
         return failure('NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID', 503);
-      return data;
+      context(value.context, actor, holdingSlug);
+      const data = value.data;
+      if (exact(data, ['kind', 'result']) && data.kind === 'applied') {
+        return {
+          kind: 'applied' as const,
+          result: bindResult(data.result, setId, [input.expectedTargetVersion, input.expectedTargetVersion + 1]),
+        };
+      }
+      if (exact(data, ['kind', 'route', 'compatibilityAdapter']) && data.kind === 'retained' &&
+          typeof data.route === 'string' && ['generic', 'financeJournal', 'financePayment', 'field', 'project'].includes(data.route) &&
+          typeof data.compatibilityAdapter === 'boolean') {
+        return { kind: 'retained' as const, route: data.route, compatibilityAdapter: data.compatibilityAdapter };
+      }
+      return failure('NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID', 503);
     },
     withdraw: async (
       incoming: Pick<Headers, 'get'>,

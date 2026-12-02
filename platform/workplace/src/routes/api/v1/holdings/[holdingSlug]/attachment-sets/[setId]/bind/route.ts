@@ -3,7 +3,7 @@ import {nativeFieldFamilyCommand,nativeFinanceJournalFiles} from '../../../../..
 import {fieldFileWriterOwner,servicePaymentFileOwner,fieldJournalFileOwner} from '@erpx/files-server/public/field-file-writer-owner';
 import type { RouteContext } from "@erpx/platform-contracts/next-routes";
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
-import {appAttachmentSources} from "@erpx/files-server/public/app-attachment-sources";
+import {createNativeAttachmentCommandClient,nativeAttachmentCommandConfiguration,nativeAttachmentCommandFailure} from "@erpx/files-server/public/native-attachments";
 import { z } from "zod";
 import { bindRecordAttachmentSet } from "@erpx/files-server/public/attachments/service";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -59,7 +59,30 @@ export async function POST(
         throw error;
       }
     }
-    const compatibilityAdapter = await appAttachmentSources(write).compatibilitySet(setId,actor.companyId);
+    const config = process.env.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG;
+    if (!config)
+      throw new ApiError(503, "NATIVE_ATTACHMENT_WRITER_UNAVAILABLE", "The native file writer is unavailable.");
+    if (!actor.authority || !actor.iam)
+      throw new ApiError(409, "WORK_CONTEXT_CHANGED", "Your work role changed. Reload and review before retrying.");
+
+    let decision;
+    try {
+      decision = await createNativeAttachmentCommandClient(nativeAttachmentCommandConfiguration(config)).bindShared(
+        request.headers,
+        { ...actor, holdingId: String(actor.holdingId), authority: actor.authority, iam: actor.iam },
+        holdingSlug,
+        setId,
+        { key, expectedTargetVersion: parsed.data.expectedTargetVersion },
+      );
+    } catch (error) {
+      const failure = nativeAttachmentCommandFailure(error);
+      if (failure) throw new ApiError(failure.status, failure.code, failure.message);
+      throw error;
+    }
+    if (decision.kind === "applied")
+      return Response.json(canonicalDestinationLinks({ data: decision.result }));
+    if (decision.route !== "generic")
+      throw new ApiError(409, "ATTACHMENT_SET_CHANGED", "The attachment set routing source changed.");
     return Response.json(canonicalDestinationLinks({
       data: await bindRecordAttachmentSet(
         write,
@@ -67,7 +90,7 @@ export async function POST(
         setId,
         parsed.data.expectedTargetVersion,
         key,
-        { compatibilityAdapter },
+        { compatibilityAdapter: decision.compatibilityAdapter },
       ),
     }));
   } catch (error) {
