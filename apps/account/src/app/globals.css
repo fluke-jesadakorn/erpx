@@ -122,11 +122,9 @@
 @source "../../../../modules/collaboration/server/src/adapters/native-expense-drafts.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-expense-effects.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-field-inbox.ts";
-@source "../../../../modules/collaboration/server/src/adapters/native-finance-accounting-profiles.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-assets.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-bank-ignore.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-commerce-facts.ts";
-@source "../../../../modules/collaboration/server/src/adapters/native-finance-company-tools.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-expansion-evidence.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-intercompany.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-invoice-lines.ts";
@@ -136,7 +134,6 @@
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-refunds.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-starter.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-supplier-bill.ts";
-@source "../../../../modules/collaboration/server/src/adapters/native-finance-tax-identities.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-tax-register.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-thai-documents.ts";
 @source "../../../../modules/collaboration/server/src/adapters/native-finance-withholding.ts";
