@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25066,
+    "revision": 25078,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -259083,7 +259083,7 @@
           "reason": "Recovery: Recovered after verifying pushed milestones 06d763a5a, cd6239516 and 921e4f5a3; expired generation 231 lease, WIP preserved",
           "nextAction": "Transaction-bound seam required. Legacy no-chart returns CHART_REQUIRED (not empty), journal default is independent of the report chart, and authority + reads must share one transaction to avoid TOCTOU. Gateway finance entry is removed for fail-closed TS authority. Hand off the exact composition interface; do not mount/cut."
         },
-        "nextAction": "Retirement priority 1. The native owner service is mounted in private_development_api. Register the existing rust-finance-root-r3-postgres suite and run it on disposable PostgreSQL to verify signed company/assignment, purchased modules, CHART_REQUIRED and report/journal chart authority. Preserve current gateway behavior until parity is proven. Then execute retire.r3.finance-root-route."
+        "nextAction": "Priority next. The exact registered signed direct Axum PostgreSQL proof passed 3/3. Add exact GET/HEAD Holding finance-root admission to the outer private boundary; prove the fully assembled Finance root and gateway preserve original signed Company, journal/chart selection and purchase admission. Then retire the three existing route modules together."
       },
       {
         "id": "authority.leave-calendar-read",
@@ -268571,7 +268571,7 @@
         "resources": [
           "prepare:stock-transit-legacy-reads"
         ],
-        "nextAction": "After the Finance root route, bind Stock Transit GET/SSR against native purchase and IAM-derived scope and preserve stock-loss metadata. Remove three scoped Inventory reads. The retained catch-all also serves POST; verify all methods and scope before any route-file delta. Coordinate the two Finance lookup sites using retire.finance.stock-transit-read-sql."
+        "nextAction": "After mounted Finance and Sales retirements, implement native Stock Transit list first. Match transfer number, due-date ordering and uncapped list query in the real schema, with transaction-bound purchase history and IAM candidate counts. Move Supply GET and SSR plus Work items before removing the list prepare site. Follow with scoped header and lines; keep mixed-method catch-alls until GET and POST parity."
       },
       {
         "goalId": "G4",
@@ -268919,24 +268919,53 @@
       {
         "goalId": "G4",
         "owner": "sales",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [
           "cut.customer_authority.sales-review-counts"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "sales_review",
-          "claimedAt": "2026-12-02T15:01:09.858Z",
-          "heartbeatAt": "2026-12-02T15:01:09.858Z",
-          "expiresAt": "2026-12-02T15:31:09.858Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "implementedCommit": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "lastPushedSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "checks": [
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Exact Git trees 1065 to 1064; delete app-owned GET route and former named Next handler. Strict SQL inventory unchanged at 4407 for the Sales cut.",
+            "before": 1065,
+            "after": 1064,
+            "removedPaths": [
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-reviews/counts/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Registered Sales review-count transport and gateway tests",
+            "result": "passed",
+            "note": "38/38 including real HTTP forwarding, scopes, method and query parity."
+          },
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Mounted signed Sales review counts PostgreSQL",
+            "result": "passed",
+            "note": "1/1 through full private Axum runtime, including alternate selected Company data, anonymous and wrong Holding denials, stale assignment rejection."
+          },
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Exact workspace graph and staged diff",
+            "result": "passed",
+            "note": "21 apps, 35430 sources; no style source delta."
+          },
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Public Sales gateway and endpoint",
+            "result": "passed",
+            "note": "Acme unsigned 401, other Holding 404, OPTIONS 204 with exact Allow, Sales page 307 to sign-in. Required health checks 200; retired Console 404."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -268956,27 +268985,32 @@
         "resources": [
           "lane:sales-customer-review-counts"
         ],
-        "nextAction": "Retirement priority 2. Refine exact gateway and test files before claiming. Prove signed selected Company and tenant/path parity, reject legacy query keys, forward original session and branch/department authority for Sales SSR, and delete the one tracked Next GET file in the same milestone."
+        "nextAction": "Complete; reuse direct native path for Sales review counts.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "goalId": "G4",
         "owner": "sales",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "codex-lead",
-          "claimedAt": "2026-12-02T15:01:48.387Z",
-          "heartbeatAt": "2026-12-02T15:01:48.387Z",
-          "expiresAt": "2026-12-02T15:31:48.387Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "implementedCommit": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "lastPushedSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "checks": [
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Mounted signed Sales review counts PostgreSQL",
+            "result": "passed",
+            "note": "1/1 through full private Axum runtime, including alternate selected Company data, anonymous and wrong Holding denials, stale assignment rejection."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -268990,27 +269024,27 @@
         "resources": [
           "lane:sales-review-counts-signed"
         ],
-        "nextAction": "Add targeted tests for signed Company selection, response envelope, and fail closed tenant and session boundaries."
+        "nextAction": "Verified in the exact pushed Sales review-count route retirement."
       },
       {
         "goalId": "G4",
         "owner": "sales",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "sales_review",
-          "claimedAt": "2026-12-02T15:02:01.561Z",
-          "heartbeatAt": "2026-12-02T15:02:01.561Z",
-          "expiresAt": "2026-12-02T15:32:01.561Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "implementedCommit": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "lastPushedSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "checks": [
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Mounted signed Sales review counts PostgreSQL",
+            "result": "passed",
+            "note": "1/1 through full private Axum runtime, including alternate selected Company data, anonymous and wrong Holding denials, stale assignment rejection."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -269024,27 +269058,33 @@
         "resources": [
           "lane:sales-review-counts-rust-scope"
         ],
-        "nextAction": "Use current signed selected Company and scope within the same unit of work."
+        "nextAction": "Verified in the exact pushed Sales review-count route retirement."
       },
       {
         "goalId": "G4",
         "owner": "finance",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "finance_check",
-          "claimedAt": "2026-12-02T15:04:04.922Z",
-          "heartbeatAt": "2026-12-02T15:04:04.922Z",
-          "expiresAt": "2026-12-02T15:34:04.922Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "643db4cb5f13071d320ae97d96b551f2f8db5482",
+        "implementedCommit": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "lastPushedSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "checks": [
+          {
+            "sourceSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+            "command": "bun run test:integration --suite=finance.rust-finance-root-r3-postgres.integration",
+            "result": "passed",
+            "note": "3/3 on leased PostgreSQL; directly mounted root-router tests for real signed session, exact chart query contract, journal chart independence, and purchase enforcement. Gateway/outer admission is separate."
+          },
+          {
+            "sourceSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+            "command": "bun run test:catalogue",
+            "result": "passed",
+            "note": "33 modules, 2474 suites. Original fixture bytes unchanged from historical WIP."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -269060,27 +269100,27 @@
         "resources": [
           "lane:finance-root-signed-target"
         ],
-        "nextAction": "Review and preserve preexisting Finance fixture bytes, register the Cargo target and suite, then run on disposable PostgreSQL after Sales clears the slot."
+        "nextAction": "Proceed to the outer Holding API and exact gateway parity in authority.finance-root-read."
       },
       {
         "goalId": "G4",
         "owner": "integration",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "codex-lead",
-          "claimedAt": "2026-12-02T15:04:53.800Z",
-          "heartbeatAt": "2026-12-02T15:04:53.800Z",
-          "expiresAt": "2026-12-02T15:34:53.800Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "implementedCommit": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "lastPushedSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "checks": [
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Exact workspace graph and staged diff",
+            "result": "passed",
+            "note": "21 apps, 35430 sources; no style source delta."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -269094,27 +269134,33 @@
         "resources": [
           "lane:sales-review-counts-build-inputs"
         ],
-        "nextAction": "Remove the retired Sales route from generated inputs without staging inherited unrelated changes."
+        "nextAction": "Verified in the exact pushed Sales review-count route retirement."
       },
       {
         "goalId": "G4",
         "owner": "sales",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "codex-lead",
-          "claimedAt": "2026-12-02T15:07:29.246Z",
-          "heartbeatAt": "2026-12-02T15:07:29.246Z",
-          "expiresAt": "2026-12-02T15:37:29.246Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "37832fdc43296bd7f2a2a830ea64a6c12a077f82",
+        "implementedCommit": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "lastPushedSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+        "checks": [
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Mounted signed Sales review counts PostgreSQL",
+            "result": "passed",
+            "note": "1/1 through full private Axum runtime, including alternate selected Company data, anonymous and wrong Holding denials, stale assignment rejection."
+          },
+          {
+            "sourceSha": "e080a0c2f72aa776324b4b4acb799aebcedffe4b",
+            "command": "Public Sales gateway and endpoint",
+            "result": "passed",
+            "note": "Acme unsigned 401, other Holding 404, OPTIONS 204 with exact Allow, Sales page 307 to sign-in. Required health checks 200; retired Console 404."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -269128,7 +269174,41 @@
         "resources": [
           "lane:sales-review-counts-private-boundary"
         ],
-        "nextAction": "Allow exact Holding GET/HEAD route and avoid duplicate router registration across configured Companies."
+        "nextAction": "Verified in the exact pushed Sales review-count route retirement."
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "claimedAt": "2026-12-02T15:13:49.015Z",
+          "heartbeatAt": "2026-12-02T15:13:49.015Z",
+          "expiresAt": "2026-12-02T15:43:49.015Z",
+          "generation": 264
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.sales-review-counts-pushed-inventory",
+        "title": "Record exact pushed Sales route inventory and runtime totals",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/status/ts-backend-cutover-evidence.md"
+        ],
+        "resources": [
+          "lane:sales-review-pushed-inventory"
+        ],
+        "nextAction": "Update the shared inventory from the verified Sales route deletion."
       }
     ],
     "migrationProgress": {
@@ -269138,20 +269218,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2563,
-      "migratedPackets": 1890,
+      "migratedPackets": 1891,
       "statusCounts": {
         "pending": 11,
-        "in_progress": 1,
+        "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1890,
+        "migrated": 1891,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T15:09:14.151Z",
+    "updatedAt": "2026-12-02T15:13:49.021Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
