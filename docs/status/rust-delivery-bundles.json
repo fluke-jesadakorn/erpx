@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25987,
+    "revision": 25995,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T23:10:12.232Z",
-      "expiresAt": "2026-12-02T23:40:12.232Z",
+      "heartbeatAt": "2026-12-02T23:21:16.828Z",
+      "expiresAt": "2026-12-02T23:51:16.828Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -111992,8 +111992,8 @@
           "runId": "run-20261202-withdraw-verified",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-02T23:10:22.405Z",
-          "heartbeatAt": "2026-12-02T23:10:22.405Z",
-          "expiresAt": "2026-12-02T23:40:22.405Z",
+          "heartbeatAt": "2026-12-02T23:21:16.828Z",
+          "expiresAt": "2026-12-02T23:51:16.828Z",
           "generation": 265
         },
         "dependsOn": [],
@@ -279418,8 +279418,8 @@
           "runId": "run-20261202-withdraw-verified",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-02T23:11:22.979Z",
-          "heartbeatAt": "2026-12-02T23:11:22.979Z",
-          "expiresAt": "2026-12-02T23:41:22.979Z",
+          "heartbeatAt": "2026-12-02T23:21:16.828Z",
+          "expiresAt": "2026-12-02T23:51:16.828Z",
           "generation": 265
         },
         "baseSha": null,
@@ -279497,8 +279497,8 @@
           "runId": "run-20261202-withdraw-verified",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-02T23:12:06.462Z",
-          "heartbeatAt": "2026-12-02T23:12:06.462Z",
-          "expiresAt": "2026-12-02T23:42:06.462Z",
+          "heartbeatAt": "2026-12-02T23:21:16.828Z",
+          "expiresAt": "2026-12-02T23:51:16.828Z",
           "generation": 265
         },
         "baseSha": null,
@@ -279636,8 +279636,8 @@
           "runId": "run-20261202-withdraw-verified",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-02T23:13:57.659Z",
-          "heartbeatAt": "2026-12-02T23:13:57.659Z",
-          "expiresAt": "2026-12-02T23:43:57.659Z",
+          "heartbeatAt": "2026-12-02T23:21:16.828Z",
+          "expiresAt": "2026-12-02T23:51:16.828Z",
           "generation": 265
         },
         "baseSha": null,
@@ -279779,8 +279779,8 @@
           "runId": "run-20261202-withdraw-verified",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-02T23:20:18.240Z",
-          "heartbeatAt": "2026-12-02T23:20:18.240Z",
-          "expiresAt": "2026-12-02T23:50:18.240Z",
+          "heartbeatAt": "2026-12-02T23:21:16.828Z",
+          "expiresAt": "2026-12-02T23:51:16.828Z",
           "generation": 265
         },
         "baseSha": null,
@@ -279850,8 +279850,8 @@
           "runId": "run-20261202-withdraw-verified",
           "agentId": "asset_gateway_audit",
           "claimedAt": "2026-12-02T23:20:19.084Z",
-          "heartbeatAt": "2026-12-02T23:20:19.084Z",
-          "expiresAt": "2026-12-02T23:50:19.084Z",
+          "heartbeatAt": "2026-12-02T23:21:16.828Z",
+          "expiresAt": "2026-12-02T23:51:16.828Z",
           "generation": 265
         },
         "baseSha": null,
@@ -279861,6 +279861,128 @@
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
         "nextAction": "Update exact aggregate SQL counts and remove obsolete static assertions matching deleted code. Preserve unrelated SQL fingerprints and shared helper tests.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.billing.seat-forecast-typescript-oracle",
+        "goalId": "G4",
+        "owner": "billing",
+        "title": "Remove the retired Billing seat-forecast TypeScript application oracle",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [
+          "retire.billing.legacy-seat-forecast-adapter",
+          "cutover.platform_administration.customer-billing-forecast"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/billing/server/package.json",
+          "modules/billing/server/src/application/forecast.ts",
+          "modules/billing/server/src/domain/forecast.ts",
+          "tests/unit/billing/billing-owner-services.test.ts",
+          "tests/unit/billing/rust-billing-workspace.test.rs",
+          "tests/integration/billing/rust-billing-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:retire.billing.seat-forecast-typescript-oracle"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "agent_audit",
+          "claimedAt": "2026-12-02T23:21:35.426Z",
+          "heartbeatAt": "2026-12-02T23:21:35.426Z",
+          "expiresAt": "2026-12-02T23:51:35.426Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Preserve the native fixed wire assertions for four forecast cases and remove the now-test-only production TS/export. Use already-proven mounted estimate parity and leave presenters and Billing target unmodified.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "audit.runtime.brand-retirement-delta",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Verify strict TypeScript inventory delta on pushed Brand candidate",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [],
+        "resources": [
+          "lane:audit.runtime.brand-retirement-delta"
+        ],
+        "claim": null,
+        "baseSha": "8a9a285e48c50d584d05a6cba949f061b5966637",
+        "implementedCommit": "754842e8f0ff1889067d453daf6fe94eb27c0f69",
+        "lastPushedSha": "f18ba99afa1c2eddfcc8356af0755302f087ebbf",
+        "checks": [
+          {
+            "command": "ts-execution-kpi.ts on git archive",
+            "result": "passed",
+            "sourceSha": "f18ba99afa1c2eddfcc8356af0755302f087ebbf",
+            "before": 5601,
+            "after": 5594,
+            "executeCommand": 0,
+            "nativeExecuteCommand": 0,
+            "note": "Tracked production TS files decreased by seven. Both command call-site counts remain zero."
+          },
+          {
+            "command": "ts-sql-execution-audit.ts --check on git archive",
+            "result": "failed",
+            "sourceSha": "f18ba99afa1c2eddfcc8356af0755302f087ebbf",
+            "before": 4384,
+            "after": 4381,
+            "note": "Static inventory remains nonzero. The exact removals were Brand profile/storefront lease, Brand assignment scope SELECT renderer and Organization node lease. Affected owner/files scope 187→184. Global reachability remains open under audit.runtime."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue audit.runtime with remaining reachable runtime SQL. Static Brand retirement result is recorded here.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.messaging-overview-count-overrides",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Reconcile remaining Messaging Overview-specific static inventories",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/native-lane-15.test.ts",
+          "tests/unit/collaboration/native-lane-16.test.ts",
+          "tests/unit/collaboration/read-tail-r31-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.messaging-overview-count-overrides"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:22:02.983Z",
+          "heartbeatAt": "2026-12-02T23:22:02.983Z",
+          "expiresAt": "2026-12-02T23:52:02.983Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Adjust just the exact old Overview counters and call-site oracles identified by the Collaboration sweep.",
         "blocker": null,
         "handoff": null
       }
@@ -279885,7 +280007,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:20:19.090Z",
+    "updatedAt": "2026-12-02T23:22:02.990Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
