@@ -252,8 +252,6 @@
 @source "../../../../modules/brand/server/src/public/workspace-choice-brand.ts";
 @source "../../../../modules/brand/ui/src/adapters/server/native-brand-identity-page.ts";
 @source "../../../../modules/brand/ui/src/adapters/server/native-brand-identity.ts";
-@source "../../../../modules/brand/ui/src/adapters/server/native-branding-page.ts";
-@source "../../../../modules/brand/ui/src/adapters/server/native-branding.ts";
 @source "../../../../modules/brand/ui/src/adapters/server/next-native-brand-identity.ts";
 @source "../../../../modules/brand/ui/src/components/appearance-switcher.tsx";
 @source "../../../../modules/brand/ui/src/components/brand-administration.tsx";
@@ -263,7 +261,6 @@
 @source "../../../../modules/brand/ui/src/components/product-brand.tsx";
 @source "../../../../modules/brand/ui/src/components/workspace-brand.tsx";
 @source "../../../../modules/brand/ui/src/lib/native-brand-identity.ts";
-@source "../../../../modules/brand/ui/src/lib/native-branding.ts";
 @source "../../../../modules/collaboration/server/src/adapters/agent-ai-usage-projection.ts";
 @source "../../../../modules/collaboration/server/src/adapters/attachment-current.ts";
 @source "../../../../modules/collaboration/server/src/adapters/attachments-portal-facts.ts";
@@ -7605,7 +7602,6 @@
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/beta/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/target/route.ts";
-@source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/business-readiness/releases/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/business-readiness/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/feature-catalogue/route.ts";

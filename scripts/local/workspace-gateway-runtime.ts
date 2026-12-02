@@ -17,7 +17,7 @@ import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
 import { isPlatformBillingForecastPath, nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
+import { holdingBrandingBrowserRoute, respondToBrandingBrowserMethod, holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -341,6 +341,18 @@ const server = createServer(async (req, res) => {
     if (!nativeBase) return nativePortalTicketUnavailable(res);
     await proxyNativeApi({ base: nativeBase, environment, req, res, url: portalUrl,
       portalTicketAcknowledgement: true }).catch(error => failed(res, error));
+    return;
+  }
+  const branding = holdingBrandingBrowserRoute(transport?.[2] ?? requestUrl);
+  if (branding) {
+    if (branding.privateAlias || holding?.holdingSlug !== branding.holdingSlug ||
+        (transport && transport[1] !== "admin")) {
+      return nativeApiError(res, 404, "NOT_FOUND", "Not found.");
+    }
+    if (respondToBrandingBrowserMethod(res, req.method)) return;
+    if (!nativeBase) return nativeBrandingBrowserUnavailable(res, req.method);
+    await proxyNativeApi({base: nativeBase, environment, req, res, url: branding.url,
+      workspace: branding.workspace, brandingBrowser: true}).catch(error => failed(res, error));
     return;
   }
   const read = directHoldingResourceRoute(transport?.[2] ?? requestUrl);

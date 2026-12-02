@@ -12,19 +12,23 @@ use erpx_brand_server::public::branding::{
     update_storefront,
 };
 use erpx_brand_server::public::branding_http::{
-    BrandingHttpBackend, BrandingHttpCommandRequest, BrandingHttpFuture, BrandingHttpReadRequest,
-    BrandingHttpTarget, BrandingPresentationHttpRequest, BrandingPresentationReadKind,
-    branding_http_router,
+    BrandingBrowserRequest, BrandingHttpBackend, BrandingHttpCommandRequest, BrandingHttpFuture,
+    BrandingHttpReadRequest, BrandingHttpTarget, BrandingPresentationHttpRequest,
+    BrandingPresentationReadKind, branding_http_router, internal_error,
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::{holding_mutation_request, parse_inbound_account_request},
+    account_inbound_http::{
+        CapturedHoldingMutation, holding_mutation_request, parse_inbound_account_request,
+    },
     effective_authority::{AuthorizedWorkContext, HoldingWorkAuthorizer, WorkAuthorizationRequest},
     work_context::HoldingWorkspaceRequest,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -163,6 +167,15 @@ impl<C: Clock + Send + Sync + 'static> BrandingService<C> {
         proof: DeviceProof,
         input: HoldingWorkspaceRequest,
     ) -> Result<Value, Error> {
+        self.read_selected(host, proof, move || Ok(input)).await
+    }
+
+    async fn read_selected(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: impl FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    ) -> Result<Value, Error> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
@@ -170,7 +183,7 @@ impl<C: Clock + Send + Sync + 'static> BrandingService<C> {
             .execute_with_sources_deferred(
                 host,
                 proof,
-                move || Ok(input),
+                input,
                 Self::access(false),
                 BrandSources,
                 move |connection, current| {
@@ -305,6 +318,26 @@ impl<C: Clock + Send + Sync + 'static> BrandingService<C> {
         body: Value,
     ) -> Result<Value, Error> {
         input.mutation = true;
+        self.command_selected(
+            host,
+            proof,
+            move || Ok(input),
+            move |_| Ok((key.clone(), body.clone())),
+        )
+        .await
+    }
+
+    async fn command_selected(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: impl FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+        command: impl Fn(&HoldingId) -> Result<(String, Value), BusinessError>
+        + Clone
+        + Send
+        + Sync
+        + 'static,
+    ) -> Result<Value, Error> {
         let holding = self.configuration.holding.clone();
         let company = self.configuration.company.clone();
         let clock = self.clock.clone();
@@ -312,21 +345,21 @@ impl<C: Clock + Send + Sync + 'static> BrandingService<C> {
             .execute_with_sources_deferred(
                 host,
                 proof,
-                move || Ok(input),
+                input,
                 Self::access(true),
                 BrandSources,
                 move |connection, current| {
                     let holding = holding.clone();
                     let company = company.clone();
                     let clock = clock.clone();
-                    let key = key.clone();
-                    let body = body.clone();
+                    let command = command.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
                             || current.selection().workspace().company_id != company
                         {
                             return Err(scope_required().into());
                         }
+                        let (key, body) = command(current.holding_id())?;
                         let actor = brand_actor(current)?;
                         let mut ports = PgBranding::new(connection, &actor, clock.now().get());
                         if body.get("shortName").is_some()
@@ -417,6 +450,40 @@ impl<C: Clock + Send + Sync + 'static> BrandingBackend<C> {
 }
 
 impl<C: Clock + Send + Sync + 'static> BrandingHttpBackend for BrandingBackend<C> {
+    fn browser<'a>(&'a self, request: BrandingBrowserRequest<'a>) -> BrandingHttpFuture<'a, Value> {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "NOT_FOUND",
+                    "Not found.",
+                ));
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let input = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let proof = inbound.into_proof();
+            let company = self.service.configuration.company.clone();
+            match request.patch {
+                Some(patch) => self
+                    .service
+                    .command_selected(
+                        request.host,
+                        proof,
+                        move || input.resolve(),
+                        move |holding| patch.command(holding.as_str()),
+                    )
+                    .await
+                    .map_err(browser_failure),
+                None => self
+                    .service
+                    .read_selected(request.host, proof, move || input.resolve_read(company))
+                    .await
+                    .map_err(browser_failure),
+            }
+        })
+    }
+
     fn read<'a>(&'a self, request: BrandingHttpReadRequest<'a>) -> BrandingHttpFuture<'a, Value> {
         Box::pin(async move {
             let (proof, selection) = self.read_context(request.headers)?;
@@ -466,6 +533,32 @@ impl<C: Clock + Send + Sync + 'static> BrandingHttpBackend for BrandingBackend<C
                 .await
                 .map_err(business)
         })
+    }
+}
+
+fn browser_failure(error: Error) -> BusinessError {
+    let error = business(error);
+    match (error.code, error.kind) {
+        ("NOT_FOUND" | "INTERNAL_ERROR" | "WORK_CONTEXT_CHANGED" | "VALIDATION_FAILED", _) => error,
+        (_, FailureKind::Unauthenticated) => BusinessError::new(
+            FailureKind::Unauthenticated,
+            "UNAUTHENTICATED",
+            "Sign in to continue.",
+        ),
+        (_, FailureKind::NotFound) => {
+            BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Branding not found.")
+        }
+        (_, FailureKind::Forbidden) => BusinessError::new(
+            FailureKind::Forbidden,
+            "FORBIDDEN",
+            "This action is unavailable in your current role.",
+        ),
+        (_, FailureKind::Conflict) => BusinessError::new(
+            FailureKind::Conflict,
+            "NATIVE_BRANDING_CONFLICT",
+            "Branding changed. Refresh and review again.",
+        ),
+        _ => internal_error(),
     }
 }
 

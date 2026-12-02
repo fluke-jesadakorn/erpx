@@ -169,6 +169,11 @@ const commandContextAssertions = [
 ] as const;
 const recordRequestHeaders = ["origin", "content-type", "idempotency-key", ...commandContextAssertions];
 
+export function nativeBrandingBrowserUnavailable(res: ServerResponse, method?: string): void {
+  nativeApiError(res, 503, "NATIVE_BRANDING_UNAVAILABLE",
+    method === "PATCH" ? "The native Branding writer is unavailable." : "The native Branding reader is unavailable.");
+}
+
 export function nativePortalTicketUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_CUSTOMER_TICKET_PORTAL_UNAVAILABLE", "The native customer ticket-portal service is unavailable.");
 }
@@ -206,7 +211,7 @@ function provisionPreconditions(headers: IncomingHttpHeaders): IncomingHttpHeade
   };
 }
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; brandingBrowser?: boolean; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -228,6 +233,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const apiPath = url.split("?", 1)[0];
   const platformProvision = apiPath === "/api/v1/platform/operations/provision";
   const platformForecast = isPlatformBillingForecastPath(url);
+  const brandingBrowser = options.brandingBrowser;
   const directHoldingResource = options.directHoldingResource;
   const withdrawal = directHoldingResource === "attachment-link-withdraw";
   const signedDirectRoute = withdrawal || directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
@@ -272,11 +278,11 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (Buffer.byteLength(req.headers.cookie ?? "") > 8192)
       return nativeApiError(res, 431, "NATIVE_GUIDED_INTAKE_COOKIE_LIMIT", "Use a smaller session cookie.");
   }
-  if ((signedDirectRoute || (!options.directHoldingResource && (requiresSession || routineCommand || workspace))) && !req.headers.cookie)
+  if ((signedDirectRoute || (!brandingBrowser && !options.directHoldingResource && (requiresSession || routineCommand || workspace))) && !req.headers.cookie)
     return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
   let context: Record<string, string> = {};
   try {
-    if (signedDirectRoute || (!options.shellPreference && !options.portalTicketAcknowledgement && !options.directHoldingResource))
+    if (signedDirectRoute || (!brandingBrowser && !options.shellPreference && !options.portalTicketAcknowledgement && !options.directHoldingResource))
       context = await nativeSessionContext(base, req, url, workspace);
   } catch (error) {
     if (signedDirectRoute || requiresSession || routineCommand || workspace) {
@@ -322,9 +328,14 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: platformForecast || options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: brandingBrowser || platformForecast || options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(platformProvision ? provisionPreconditions(req.headers) : {}),
+        ...(brandingBrowser ? {
+          ...workspacePreferencePreconditions(req.headers),
+          ...(workspace?.branch ? {"x-erpx-workspace-branch": workspace.branch} : {}),
+          ...(workspace?.department ? {"x-erpx-workspace-department": workspace.department} : {}),
+        } : {}),
         ...(platformForecast && req.headers["x-erpx-platform-assignment"] !== undefined
           ? {"x-erpx-platform-assignment": req.headers["x-erpx-platform-assignment"]} : {}),
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
@@ -341,6 +352,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     });
     upstream.once("error", () => {
       if (res.headersSent) res.destroy();
+      else if (brandingBrowser) nativeBrandingBrowserUnavailable(res, req.method);
       else if (platformForecast) nativeApiError(res, 503, "NATIVE_BILLING_UNAVAILABLE", "The native Billing projection is temporarily unavailable.");
       else if (options.portalTicketAcknowledgement) nativePortalTicketUnavailable(res);
       else if (options.directHoldingResource) nativeHoldingRouteUnavailable(res, options.directHoldingResource);

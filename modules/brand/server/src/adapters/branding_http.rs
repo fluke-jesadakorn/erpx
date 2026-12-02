@@ -7,7 +7,11 @@
 use crate::adapters::branding_use_cases::BrandRecordKind;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router,
-    State, StatusCode, body::to_bytes, header, routing::{get, post}, serde_json,
+    State, StatusCode,
+    body::to_bytes,
+    header,
+    routing::{get, post},
+    serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::collections::BTreeMap;
@@ -88,7 +92,199 @@ pub struct BrandingPresentationHttpRequest<'a> {
     pub record_id: Option<&'a str>,
 }
 
+pub struct BrandingBrowserRequest<'a> {
+    pub host: &'a str,
+    pub headers: &'a HeaderMap,
+    pub patch: Option<BrandingBrowserPatch>,
+}
+
+#[derive(Clone)]
+pub struct BrandingBrowserPatch {
+    path: Vec<String>,
+    key: String,
+    body: Option<Vec<u8>>,
+    same_origin: bool,
+}
+
+impl BrandingBrowserPatch {
+    pub fn command(&self, holding: &str) -> Result<(String, serde_json::Value), BusinessError> {
+        use serde_json::{Map, Value, json};
+        let body: Value = self
+            .body
+            .as_deref()
+            .and_then(|body| serde_json::from_slice(body).ok())
+            .ok_or_else(internal_error)?;
+        let body = body.as_object().ok_or_else(|| match body {
+            Value::Null => validation("Invalid input: expected object, received null"),
+            Value::Array(_) => validation("Invalid input: expected object, received array"),
+            Value::Bool(_) => validation("Invalid input: expected object, received boolean"),
+            Value::Number(_) => validation("Invalid input: expected object, received number"),
+            _ => validation("Invalid input: expected object, received string"),
+        })?;
+        let document_mode = body.get("documentMode");
+        if document_mode
+            .is_some_and(|value| !matches!(value.as_str(), Some("holding" | "branch" | "both")))
+        {
+            return Err(validation(
+                "Invalid option: expected one of \"holding\"|\"branch\"|\"both\"",
+            ));
+        }
+        let remove = body.get("remove");
+        if remove.is_some_and(|value| !matches!(value.as_str(), Some("primary" | "inverse"))) {
+            return Err(validation(
+                "Invalid option: expected one of \"primary\"|\"inverse\"",
+            ));
+        }
+        let short_name = body
+            .get("shortName")
+            .map(|value| {
+                let text = string_field(value)?.trim_matches(|c: char| {
+                    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+                });
+                let len = text.encode_utf16().count();
+                match len {
+                    0 => Err(validation(
+                        "Too small: expected string to have >=1 characters",
+                    )),
+                    1..=40 => Ok(text),
+                    _ => Err(validation(
+                        "Too big: expected string to have <=40 characters",
+                    )),
+                }
+            })
+            .transpose()?;
+        let accent = body
+            .get("accentColor")
+            .map(|value| {
+                let text = string_field(value)?;
+                if text.len() == 7
+                    && text.starts_with('#')
+                    && text[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                {
+                    Ok(text)
+                } else {
+                    Err(validation(
+                        "Invalid string: must match pattern /^#[0-9a-fA-F]{6}$/",
+                    ))
+                }
+            })
+            .transpose()?;
+        let remove_logo = body
+            .get("removeLogo")
+            .map(|value| {
+                value.as_bool().ok_or_else(|| match value {
+                    Value::Null => validation("Invalid input: expected boolean, received null"),
+                    Value::Array(_) => {
+                        validation("Invalid input: expected boolean, received array")
+                    }
+                    Value::Object(_) => {
+                        validation("Invalid input: expected boolean, received object")
+                    }
+                    Value::Number(_) => {
+                        validation("Invalid input: expected boolean, received number")
+                    }
+                    _ => validation("Invalid input: expected boolean, received string"),
+                })
+            })
+            .transpose()?;
+        if document_mode.is_none()
+            && remove.is_none()
+            && short_name.is_none()
+            && accent.is_none()
+            && remove_logo != Some(true)
+        {
+            return Err(validation("Choose a branding change."));
+        }
+        let mut command = Map::new();
+        match self.path.as_slice() {
+            [scope] if scope == "storefront" => {
+                command.insert("action".into(), json!("storefront"));
+                if let Some(name) = short_name {
+                    command.insert("shortName".into(), json!(name));
+                }
+                if let Some(color) = accent {
+                    command.insert("accentColor".into(), json!(color));
+                }
+                if let Some(remove) = remove_logo {
+                    command.insert("removeLogo".into(), json!(remove));
+                }
+            }
+            [scope] if scope == "holding" => {
+                command.insert("action".into(), json!("profile"));
+                command.insert("scopeKind".into(), json!("holding"));
+                command.insert("scopeId".into(), json!(holding));
+            }
+            [scope, branch] if scope == "branches" && !branch.is_empty() => {
+                command.insert("action".into(), json!("profile"));
+                command.insert("scopeKind".into(), json!("branch"));
+                command.insert("scopeId".into(), json!(branch));
+            }
+            _ => {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "NOT_FOUND",
+                    "Branding target not found.",
+                ));
+            }
+        }
+        if command.get("scopeKind").is_some() {
+            if let Some(mode) = document_mode {
+                command.insert("documentMode".into(), mode.clone());
+            }
+            if let Some(variant) = remove {
+                command.insert("remove".into(), variant.clone());
+            }
+        }
+        if !(8..=180).contains(&self.key.len())
+            || !self
+                .key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'.' | b'-'))
+        {
+            return Err(internal_error());
+        }
+        if !self.same_origin {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "FORBIDDEN",
+                "This action is unavailable in your current role.",
+            ));
+        }
+        Ok((self.key.clone(), Value::Object(command)))
+    }
+}
+
+fn string_field(value: &serde_json::Value) -> Result<&str, BusinessError> {
+    use serde_json::Value;
+    value.as_str().ok_or_else(|| match value {
+        Value::Null => validation("Invalid input: expected string, received null"),
+        Value::Array(_) => validation("Invalid input: expected string, received array"),
+        Value::Object(_) => validation("Invalid input: expected string, received object"),
+        Value::Number(_) => validation("Invalid input: expected string, received number"),
+        _ => validation("Invalid input: expected string, received boolean"),
+    })
+}
+
+fn validation(message: &'static str) -> BusinessError {
+    BusinessError::invalid("VALIDATION_FAILED", message)
+}
+
+pub fn internal_error() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "INTERNAL_ERROR",
+        "The request could not be completed.",
+    )
+}
+
 pub trait BrandingHttpBackend: Send + Sync {
+    fn browser<'a>(
+        &'a self,
+        _request: BrandingBrowserRequest<'a>,
+    ) -> BrandingHttpFuture<'a, serde_json::Value> {
+        Box::pin(async { Err(missing()) })
+    }
+
     fn read<'a>(
         &'a self,
         request: BrandingHttpReadRequest<'a>,
@@ -241,6 +437,74 @@ fn require_origin(
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+struct BrandingBrowserPath {
+    holding_slug: String,
+    path: Option<String>,
+}
+
+async fn browser(
+    State(state): State<Arc<BrandingHttpState>>,
+    Path(path): Path<BrandingBrowserPath>,
+    request: Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let headers = &parts.headers;
+    let result = async {
+        let target = target(&state, headers, &path.holding_slug)?;
+        if unique_header(headers, HeaderName::from_static("x-erpx-api-transport"))?
+            != Some("public")
+        {
+            return Err(missing());
+        }
+        let patch = if parts.method.as_str() == "PATCH" {
+            let key = unique_header(headers, HeaderName::from_static("idempotency-key"))?
+                .filter(|key| !key.is_empty())
+                .ok_or_else(|| {
+                    BusinessError::invalid(
+                        "COMMAND_KEY_REQUIRED",
+                        "Use an Idempotency-Key for branding changes.",
+                    )
+                })?;
+            Some(BrandingBrowserPatch {
+                path: path
+                    .path
+                    .map(|suffix| suffix.split('/').map(str::to_owned).collect::<Vec<_>>())
+                    .filter(|segments| {
+                        segments.len() == parts.uri.path().split('/').skip(6).count()
+                    })
+                    .unwrap_or_default(),
+                key: key.to_owned(),
+                body: to_bytes(body, BODY_LIMIT)
+                    .await
+                    .ok()
+                    .map(|bytes| bytes.to_vec()),
+                same_origin: unique_header(headers, header::ORIGIN)?
+                    == Some(target.origin.as_str()),
+            })
+        } else {
+            None
+        };
+        target
+            .backend
+            .browser(BrandingBrowserRequest {
+                host: &target.host,
+                headers,
+                patch,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Err(error) if error.code == "INTERNAL_ERROR" => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
+        )
+            .into_response(),
+        _ => respond(result),
+    }
+}
+
 async fn read(
     State(state): State<Arc<BrandingHttpState>>,
     Path(slug): Path<String>,
@@ -304,8 +568,9 @@ async fn presentation(
             .as_deref()
             .and_then(BrandingPresentationReadKind::parse)
             .ok_or_else(invalid)?;
-        let holding_name = unique_header(&headers, HeaderName::from_static(PRESENTATION_NAME_HEADER))?
-            .ok_or_else(invalid)?;
+        let holding_name =
+            unique_header(&headers, HeaderName::from_static(PRESENTATION_NAME_HEADER))?
+                .ok_or_else(invalid)?;
         if holding_name.trim().is_empty()
             || holding_name.trim().chars().count() > 200
             || holding_name.chars().any(char::is_control)
@@ -385,7 +650,8 @@ async fn command(
     State(state): State<Arc<BrandingHttpState>>,
     Path(slug): Path<String>,
     request: Request,
-) -> Response {    let headers = request.headers().clone();
+) -> Response {
+    let headers = request.headers().clone();
     let body = match to_bytes(request.into_body(), BODY_LIMIT).await {
         Ok(body) => body,
         Err(_) => return error_response(malformed()),
@@ -485,6 +751,14 @@ pub fn branding_http_router(targets: Vec<BrandingHttpTarget>) -> Result<Router, 
         }
     }
     Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/branding-browser",
+            get(browser).patch(browser),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/branding-browser/{*path}",
+            get(browser).patch(browser),
+        )
         .route(
             "/api/v1/holdings/{holding_slug}/branding",
             get(read).post(command),

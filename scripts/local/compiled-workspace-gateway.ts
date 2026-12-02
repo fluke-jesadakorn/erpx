@@ -5,8 +5,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, pro
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
-import { nativeApiError, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { nativeApiError, nativeBrandingBrowserUnavailable, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
+import { holdingBrandingBrowserRoute, respondToBrandingBrowserMethod, holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -270,6 +270,18 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
       if (!config!.api) return nativePortalTicketUnavailable(res);
       void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
         url: actionPath, portalTicketAcknowledgement: true }).catch(() => unavailable(res));
+      return;
+    }
+    const branding = holdingBrandingBrowserRoute(actionPath);
+    if (branding) {
+      if (branding.privateAlias || holdingHostForHost(req.headers.host)?.holdingSlug !== branding.holdingSlug ||
+          (appTransport && appTransport[1] !== 'admin')) {
+        return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+      }
+      if (respondToBrandingBrowserMethod(res, req.method)) return;
+      if (!config!.api) return nativeBrandingBrowserUnavailable(res, req.method);
+      void proxyNativeApi({base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
+        url: branding.url, workspace: branding.workspace, brandingBrowser: true}).catch(() => unavailable(res));
       return;
     }
     const read = directHoldingResourceRoute(actionPath);

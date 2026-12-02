@@ -2251,3 +2251,126 @@ async fn mounted_platform_provision_requires_the_current_holding_and_platform_as
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_admin_branding_browser_preserves_signed_reads_and_patch_targets() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let pool = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+               VALUES ('brand-fixture-branch','branch','brand-fixture-branch','Brand fixture branch','company','company','active');
+               INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES ('*','custom_brand_fixture','Brand fixture role',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+               VALUES ('*','custom_brand_fixture',1,'["company.owner","organization.manage","records.read","module.brand.read"]','[]','["holding"]','fixture',0);
+               UPDATE assignments SET role='custom_brand_fixture', modules_json='["brand"]'
+               WHERE id='finance-fixture-a';"#,
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let send = |method: &str, suffix: &str, token: Option<&str>, key: Option<&str>,
+                        revision: &str, marker: Option<&str>, body: &'static str| {
+                let mut request = Request::builder()
+                    .method(method)
+                    .uri(format!("/api/v1/holdings/acme/branding-browser{suffix}"))
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if let Some(token) = token {
+                    request = request.header("cookie", format!("__Host-erpx-product={token}"));
+                }
+                if let Some(key) = key {
+                    request = request.header("idempotency-key", key);
+                }
+                if let Some(marker) = marker {
+                    request = request.header("x-erpx-api-transport", marker);
+                }
+                let request = request.body(Body::from(body)).unwrap();
+                let router = router.clone();
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let (parts, body) = response.into_parts();
+                    let bytes = to_bytes(body, 128 * 1024).await.unwrap();
+                    let value: Value = if bytes.is_empty() {
+                        Value::Null
+                    } else {
+                        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+                    };
+                    (parts.status, parts.headers, value)
+                }
+            };
+            let token = Some(prepared.maker_token.expose());
+            let public = Some("public");
+            let (status, headers, workspace) = send("GET", "", token, None, "7", public, "").await;
+            assert_eq!(status, StatusCode::OK, "{workspace}");
+            assert_eq!(headers["cache-control"], "private, no-store");
+            assert_eq!(workspace.as_object().unwrap().len(), 1);
+            assert_eq!(workspace["data"]["holdingId"], "h001");
+            assert_eq!(workspace["data"]["companyId"], "company");
+            let (status, _, suffix) = send("GET", "/presentation/unrelated", token, None, "7", public, "").await;
+            assert_eq!((status, suffix), (StatusCode::OK, workspace));
+            let (status, headers, body) = send("HEAD", "/storefront", token, None, "7", public, "").await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(headers["cache-control"], "private, no-store");
+            assert_eq!(body, Value::Null);
+            let (status, _, _) = send("GET", "", token, None, "7", None, "").await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            let (status, _, body) = send("PATCH", "/storefront", None, None, "7", public, "{}").await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+            assert_eq!(body["error"]["code"], "COMMAND_KEY_REQUIRED");
+            let (status, _, body) = send("PATCH", "/storefront", None, Some("branding-absent-auth"), "6", public, "bad").await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+            let (status, _, body) = send("PATCH", "/storefront", token, Some("branding-stale"), "6", public, r#"{"shortName":"Bad"}"#).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "WORK_CONTEXT_CHANGED");
+            let (status, _, body) = send("PATCH", "/unknown", token, Some("branding-unknown"), "7", public, r#"{"shortName":"Other"}"#).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+            assert_eq!(body["error"]["message"], "Branding target not found.");
+            let (status, _, body) = send("PATCH", "/branches%2Fbrand-fixture-branch", token, Some("branding-encoded-segment"), "7", public, r#"{"documentMode":"both"}"#).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+            let (status, _, body) = send("PATCH", "/storefront", token, Some("branding-invalid"), "7", public, r#"{"removeLogo":false}"#).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+            assert_eq!(body["error"]["message"], "Choose a branding change.");
+            let (status, _, body) = send("PATCH", "/storefront", token, Some("branding-malformed"), "7", public, "malformed").await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+            assert_eq!(body["error"]["code"], "INTERNAL_ERROR");
+
+            let storefront = r##"{"shortName":"  Fixture Store  ","accentColor":"#114488","scopeId":"forged"}"##;
+            let (status, _, first) = send("PATCH", "/storefront", token, Some("branding-storefront"), "7", public, storefront).await;
+            assert_eq!(status, StatusCode::OK, "{first}");
+            assert_eq!(first["data"]["shortName"], "Fixture Store");
+            let (status, _, replay) = send("PATCH", "/storefront", token, Some("branding-storefront"), "7", public, storefront).await;
+            assert_eq!((status, replay), (StatusCode::OK, first));
+            let (status, _, body) = send("PATCH", "/holding", token, Some("branding-holding-invalid"), "7", public, r#"{"documentMode":"both"}"#).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+            let (status, _, body) = send("PATCH", "/holding", token, Some("branding-holding"), "7", public, r#"{"documentMode":"holding","scopeId":"forged"}"#).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["data"]["scopeId"], "h001");
+            assert_eq!(body["data"]["documentMode"], "holding");
+            let (status, _, body) = send("PATCH", "/branches/brand-fixture-branch", token, Some("branding-branch"), "7", public, r#"{"documentMode":"holding"}"#).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["data"]["documentMode"], "holding");
+            let audit: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE command_id='branding-storefront'")
+                .fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(audit, 1);
+        }).await;
+    }).await;
+}

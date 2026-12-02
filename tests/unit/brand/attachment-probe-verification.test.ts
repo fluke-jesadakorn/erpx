@@ -1,6 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { describe, expect, test, vi } from "vitest";
+import { holdingBrandingBrowserRoute } from "../../../scripts/local/native-cutover-routes";
+import { proxyNativeApi } from "../../../scripts/local/native-api-proxy";
 
 /**
  * G4 / retire.brand.attachment-facts — hermetic verification of the Brand
@@ -139,8 +143,6 @@ describe("Brand attachment probe / Files consumer verification", () => {
     expect(brand).toContain("nativeBrandManagementBranch(db,actor,id)");
     expect(brand).toContain("nativeBrandManagementCompanyExists(db,actor,id)");
     for (const path of [
-      "modules/brand/ui/src/lib/native-branding.ts",
-      "modules/brand/ui/src/adapters/server/native-branding.ts",
       "modules/brand/server/src/adapters/attachment-read-sources.ts",
       "modules/brand/server/src/public/attachment-read.ts",
     ])
@@ -162,5 +164,103 @@ describe("Brand attachment probe / Files consumer verification", () => {
     expect(read("modules/brand/server/src/adapters/attachment-scope-head.ts").match(/SELECT /g) ?? []).toHaveLength(0);
     const writers = read("modules/files/server/src/adapters/attachments/service.ts").match(/attachmentServiceBrandFacts/g) ?? [];
     expect(writers).toHaveLength(0);
+  });
+});
+
+
+describe("Admin Branding browser cutover", () => {
+  test("keeps the three retired Next routes and their unused browser bridges unresolvable", () => {
+    for (const file of [
+      "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+      "apps/admin/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+      "apps/compat/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+      "modules/brand/ui/src/lib/native-branding.ts",
+      "modules/brand/ui/src/adapters/server/native-branding-page.ts",
+      "modules/brand/ui/src/adapters/server/native-branding.ts",
+    ]) expect(existsSync(resolve(root, file)), file).toBe(false);
+  });
+
+  test("routes the public catch-all through the private browser adapter", () => {
+    expect(holdingBrandingBrowserRoute("/api/v1/holdings/acme/branding/presentation?kind=private"))
+      .toMatchObject({holdingSlug: "acme", privateAlias: false, url: "/api/v1/holdings/acme/branding-browser/presentation"});
+    expect(holdingBrandingBrowserRoute("/api/v1/holdings/acme/branches/north/departments/ops/branding/branches/branch-1"))
+      .toMatchObject({holdingSlug: "acme", privateAlias: false, url: "/api/v1/holdings/acme/branding-browser/branches/branch-1",
+        workspace: {branch: "north", department: "ops"}});
+    expect(holdingBrandingBrowserRoute("/api/v1/holdings/acme/branding-browser/storefront"))
+      .toEqual({holdingSlug: "acme", privateAlias: true});
+    expect(holdingBrandingBrowserRoute("/api/v1/holdings/acme/brand")).toBeUndefined();
+  });
+
+  test("forwards the PATCH body and rendered preconditions without trusting actor or workspace headers", async () => {
+    const payload = {shortName: "Fixture Store", accentColor: "#114488"};
+    const observed: {method?: string; url?: string; headers: IncomingHttpHeaders; body: string}[] = [];
+    const upstream = createServer(async (req, res) => {
+      let body = "";
+      req.setEncoding("utf8");
+      for await (const chunk of req) body += chunk;
+      observed.push({method: req.method, url: req.url, headers: req.headers, body});
+      res.writeHead(200, {"content-type": "application/json", "cache-control": "private, no-store"});
+      res.end(JSON.stringify({data: payload}));
+    });
+    const listen = (server: ReturnType<typeof createServer>) => new Promise<URL>(resolve => {
+      server.listen(0, "127.0.0.1", () =>
+        resolve(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+    });
+    const base = await listen(upstream);
+    const gateway = createServer((req, res) => {
+      const route = holdingBrandingBrowserRoute(req.url ?? "/");
+      if (!route || route.privateAlias) return res.writeHead(404).end();
+      void proxyNativeApi({base, req, res, url: route.url, workspace: route.workspace, brandingBrowser: true})
+        .catch(() => res.writeHead(500).end());
+    });
+    try {
+      const ingress = await listen(gateway);
+      const url = new URL("/api/v1/holdings/acme/branches/north/branding/storefront", ingress);
+      const result = await fetch(url, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+        headers: {
+          origin: "https://acme.jesadakorn.com",
+          cookie: "__Host-erpx-product=fixture-session",
+          "idempotency-key": "branding-fixture",
+          "x-erpx-context-revision": "7",
+          "x-erpx-context-assignment-version": "3",
+          "x-erpx-context-company": "company",
+          "x-erpx-context-assignment": "rendered-assignment",
+          "x-erpx-context-user": "forged-user",
+          "x-erpx-api-transport": "forged",
+          "x-erpx-workspace-branch": "forged-branch",
+        },
+      });
+      expect(result.status).toBe(200);
+      expect(result.headers.get("cache-control")).toBe("private, no-store");
+      expect(await result.json()).toEqual({data: payload});
+      expect(observed).toHaveLength(1);
+      expect(observed[0]).toMatchObject({
+        method: "PATCH", url: "/api/v1/holdings/acme/branding-browser/storefront",
+        body: JSON.stringify(payload),
+        headers: {
+          origin: "https://acme.jesadakorn.com",
+          cookie: "__Host-erpx-product=fixture-session",
+          "idempotency-key": "branding-fixture",
+          "x-erpx-context-revision": "7",
+          "x-erpx-context-assignment-version": "3",
+          "x-erpx-context-company": "company",
+          "x-erpx-context-assignment": "rendered-assignment",
+          "x-erpx-workspace-branch": "north",
+          "x-erpx-api-transport": "public",
+        },
+      });
+      expect(observed[0]?.headers["x-erpx-context-user"]).toBeUndefined();
+      expect((await fetch(new URL("/api/v1/holdings/acme/branding-browser/storefront", ingress))).status).toBe(404);
+      await new Promise<void>(resolve => upstream.close(() => resolve()));
+      const unavailable = await fetch(url);
+      expect(unavailable.status).toBe(503);
+      expect((await unavailable.json()).error.code).toBe("NATIVE_BRANDING_UNAVAILABLE");
+    } finally {
+      await Promise.all([gateway, upstream].filter(server => server.listening).map(server =>
+        new Promise<void>(resolve => server.close(() => resolve())),
+      ));
+    }
   });
 });

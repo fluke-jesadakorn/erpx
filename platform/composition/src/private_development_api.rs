@@ -3643,6 +3643,53 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_CUSTOMER_REVIEW_COUNTS_CONFIGURATION_INVALID")?);
         }
     }
+    // Branding has its own explicit Operations Company target. It must mount
+    // independently of Finance, POS, CRM and Commerce configuration.
+    #[cfg(feature = "existing-business")]
+    if !config.operations_companies.is_empty() {
+        let mut branding_targets = Vec::new();
+        for (index, holding) in config.holdings.iter().enumerate() {
+            let Some(companies) = config.operations_companies.get(&holding.registration.holding_id) else {
+                continue;
+            };
+            for company in companies {
+                let authorizer = Arc::new(
+                    HoldingWorkAuthorizer::new(
+                        pools[0].clone(),
+                        pools[index + 1].clone(),
+                        holding.registration.holding_id.clone(),
+                        (*config.policy).clone(),
+                        clock.clone(),
+                        config.holdings_registry.clone(),
+                    )
+                    .map_err(|_| "PRIVATE_API_BRANDING_CONFIGURATION_INVALID")?,
+                );
+                branding_targets.push(
+                    erpx_brand_server::public::branding_http::BrandingHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(crate::branding::BrandingBackend::new(
+                            config.policy.clone(),
+                            Arc::new(FinanceJournalReadScopeHeaders),
+                            Arc::new(crate::branding::BrandingService::new(
+                                authorizer,
+                                crate::branding::BrandingConfiguration::new(
+                                    holding.registration.holding_id.clone(),
+                                    company.clone(),
+                                ),
+                                Arc::new(SharedClock(clock.clone())),
+                            )),
+                        )),
+                    },
+                );
+            }
+        }
+        router = router.merge(
+            erpx_brand_server::public::branding_http::branding_http_router(branding_targets)
+                .map_err(|_| "PRIVATE_API_BRANDING_CONFIGURATION_INVALID")?,
+        );
+    }
     if !config.finance_journal_reads.is_empty()
         || !config.pos_companies.is_empty()
         || !config.crm_companies.is_empty()
@@ -3688,7 +3735,6 @@ async fn assemble_checked(
         let mut revenue_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut brand_targets = Vec::new();
-        let mut branding_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut organization_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -5928,25 +5974,6 @@ async fn assemble_checked(
                         backend: customer_360_backend,
                     },
                 );
-                branding_targets.push(
-                    erpx_brand_server::public::branding_http::BrandingHttpTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                        origin: format!("https://{}", holding.host),
-                        backend: Arc::new(crate::branding::BrandingBackend::new(
-                            config.policy.clone(),
-                            Arc::new(FinanceJournalReadScopeHeaders),
-                            Arc::new(crate::branding::BrandingService::new(
-                                authorizer.clone(),
-                                crate::branding::BrandingConfiguration::new(
-                                    holding.registration.holding_id.clone(),
-                                    company.clone(),
-                                ),
-                                Arc::new(SharedClock(clock.clone())),
-                            )),
-                        )),
-                    },
-                );
                 quality_targets.push(
                     erpx_quality_server::public::quality_http::QualityHttpTarget {
                         host: holding.host.clone(),
@@ -7376,13 +7403,6 @@ async fn assemble_checked(
                     brand_targets,
                 )
                 .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
-            );
-        }
-        #[cfg(feature = "existing-business")]
-        if !branding_targets.is_empty() {
-            router = router.merge(
-                erpx_brand_server::public::branding_http::branding_http_router(branding_targets)
-                    .map_err(|_| "PRIVATE_API_BRANDING_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -12971,6 +12991,11 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         ) => state
             .branding_targets
             .contains(&(host.to_owned(), (*slug).to_owned())),
+        (_, ["", "api", "v1", "holdings", slug, "branding-browser", ..])
+            if request.headers().get("x-erpx-api-transport").is_some_and(|value| value == "public") =>
+        {
+            state.branding_targets.contains(&(host.to_owned(), (*slug).to_owned()))
+        }
         _ => false,
     };
     let generic_payment = match (

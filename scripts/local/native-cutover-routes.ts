@@ -135,6 +135,31 @@ export function normalizeHoldingNativePath(url: string, holdingSlug: string): { 
   return { url: canonicalQualityAction(prefix + path, prefix), workspace: { branch, department: nestedDepartment ?? department } };
 }
 
+export function holdingBrandingBrowserRoute(url: string) {
+  const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
+  if (!holdingSlug) return;
+  const scoped = normalizeHoldingNativePath(url, holdingSlug);
+  const prefix = `/api/v1/holdings/${holdingSlug}/`;
+  const path = scoped.url.split("?", 1)[0]!.slice(prefix.length);
+  if (path === "branding-browser" || path.startsWith("branding-browser/"))
+    return {holdingSlug, privateAlias: true as const};
+  if (path === "branding" || path.startsWith("branding/"))
+    return {
+      holdingSlug,
+      privateAlias: false as const,
+      url: prefix + path.replace(/^branding/, "branding-browser").replace(/\/$/, ""),
+      workspace: scoped.workspace,
+    };
+}
+
+export function respondToBrandingBrowserMethod(response: ServerResponse, method: string | undefined): boolean {
+  if (method === "GET" || method === "HEAD" || method === "PATCH") return false;
+  if (method === "OPTIONS") response.writeHead(204, {Allow: "GET, HEAD, OPTIONS, PATCH"});
+  else response.writeHead(405);
+  response.end();
+  return true;
+}
+
 const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents'] as const;
 export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw';
 
