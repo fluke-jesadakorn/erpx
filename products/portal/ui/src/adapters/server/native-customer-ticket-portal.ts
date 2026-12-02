@@ -1,11 +1,10 @@
 import 'server-only';
 import {Agent,request} from 'node:http';
-import {Readable} from 'node:stream';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import type {SupportTicketPortalAcknowledgementResult, SupportTicketPortalProjection} from '@erpx/support-server/public/ticket-portal';
+import type {SupportTicketPortalProjection} from '@erpx/support-server/public/ticket-portal';
 
 type Settings={privateBaseUrl:string;timeoutMs:number;holdings:{origin:string;holdingSlug:string;holdingId:string}[];production?:boolean};
-type Transport=(url:URL,method:'GET'|'POST',headers:Headers,body:string|undefined,signal:AbortSignal)=>Promise<Response>;
+type Transport=(url:URL,headers:Headers,signal:AbortSignal)=>Promise<Response>;
 const reserved=new Set([3000,3001,3100,3103,5432,5433,5435,8080]);
 const allowed=(port:number,production:boolean)=>Number.isInteger(port)&&port>=1&&port<=65535&&!(port>=3200&&port<=3299)&&!reserved.has(port)&&(production||port!==3101);
 const fail=(code:string,status=503):never=>{throw new ApiError(status,code,'The native customer ticket-portal service is unavailable.');};
@@ -25,33 +24,31 @@ function configuration(raw:string):Settings{
  }
  return value as Settings;
 }
-function direct(url:URL,method:'GET'|'POST',headers:Headers,body:string|undefined,signal:AbortSignal):Promise<Response>{
+function direct(url:URL,headers:Headers,signal:AbortSignal):Promise<Response>{
  return new Promise((resolve,reject)=>{
   const agent=new Agent({keepAlive:false,maxSockets:1,maxTotalSockets:1,proxyEnv:{} as import('node:http').ProxyEnv});
-  const req=request(url,{method,agent,headers:Object.fromEntries(headers),signal,maxHeaderSize:8192},incoming=>{
+  const req=request(url,{method:"GET",agent,headers:Object.fromEntries(headers),signal,maxHeaderSize:8192},incoming=>{
    const chunks:Uint8Array[]=[];let total=0;
    incoming.on('data',(chunk:Uint8Array)=>{total+=chunk.byteLength;if(total>1024*1024){incoming.destroy();reject(new Error('NATIVE_CUSTOMER_TICKET_PORTAL_RESPONSE_LIMIT'));return;}chunks.push(chunk);});
    incoming.on('end',()=>{const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}resolve(new Response(bytes,{status:incoming.statusCode??0,headers:new Headers(Object.entries(incoming.headers).flatMap(([key,value])=>value===undefined?[]:[[key,Array.isArray(value)?value.join(', '):value]]))}));});
    incoming.on('error',reject);
   });
   req.on('error',reject);
-  if(body===undefined)req.end();else Readable.from([body]).pipe(req);
+  req.end();
  });
 }
 export function createNativeCustomerTicketPortal(raw:string,transport:Transport=direct){
  const settings=configuration(raw);
- const call=async(incoming:Pick<Headers,'get'>,slug:string,path:string,method:'GET'|'POST',body?:string,key?:string):Promise<unknown>=>{
-  if(body!==undefined&&body.length>50000)return fail('NATIVE_CUSTOMER_TICKET_PORTAL_BODY_LIMIT',413);
+ const call=async(incoming:Pick<Headers,'get'>,slug:string):Promise<unknown>=>{
   const host=incoming.get('host');
   const target=settings.holdings.find(h=>new URL(h.origin).host===host&&h.holdingSlug===slug);
   if(!target)return fail('NATIVE_CUSTOMER_TICKET_PORTAL_AUTHORITY_INVALID');
   const out=new Headers({host:host!,accept:'application/json'});
-  if(method==='POST'){out.set('content-type','application/json');if(key)out.set('idempotency-key',key);}
   for(const name of ['cookie','x-erpx-context-company','x-erpx-context-assignment','x-erpx-context-revision','x-erpx-context-assignment-version','x-erpx-workspace-branch','x-erpx-workspace-department','origin']){const value=incoming.get(name);if(value)out.set(name,value);}
-  const url=new URL(`/api/customer-portal/${encodeURIComponent(slug)}/tickets${path}`,settings.privateBaseUrl);
+  const url=new URL(`/api/customer-portal/${encodeURIComponent(slug)}/tickets`,settings.privateBaseUrl);
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),Number(settings.timeoutMs));
   try{
-   const response=await transport(url,method,out,body,controller.signal);
+   const response=await transport(url,out,controller.signal);
    if(response.status!==200&&response.status!==201){
     const payload=await response.json().catch(()=>null);
     const detail=object(payload)&&object(payload.error)?payload.error:null;
@@ -64,7 +61,6 @@ export function createNativeCustomerTicketPortal(raw:string,transport:Transport=
   }catch(error){if(error instanceof ApiError)throw error;return fail(controller.signal.aborted?'NATIVE_CUSTOMER_TICKET_PORTAL_ABORTED':'NATIVE_CUSTOMER_TICKET_PORTAL_UNAVAILABLE');}finally{clearTimeout(timer);}
  };
  return {
-  projection:async(incoming:Pick<Headers,'get'>,slug:string)=>call(incoming,slug,'','GET') as Promise<SupportTicketPortalProjection>,
-  acknowledge:async(incoming:Pick<Headers,'get'>,slug:string,bindingId:string,input:unknown,key:string)=>call(incoming,slug,`/${encodeURIComponent(bindingId)}/acknowledgements`,'POST',JSON.stringify(input),key) as Promise<SupportTicketPortalAcknowledgementResult>,
+  projection:async(incoming:Pick<Headers,'get'>,slug:string)=>call(incoming,slug) as Promise<SupportTicketPortalProjection>,
  };
 }

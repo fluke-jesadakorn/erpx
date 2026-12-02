@@ -16,8 +16,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, bro
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeMemberProfileUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingSharedWriteAppAllowed, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
+import { nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { holdingSharedWriteAppAllowed, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -315,6 +315,22 @@ const server = createServer(async (req, res) => {
     return;
   }
   const appUrl = transport && holding ? transport[2]! : requestUrl;
+  const portalUrl = transport?.[2] ?? requestUrl;
+  const portalSlug = portalTicketAcknowledgementSlug(portalUrl);
+  if (portalSlug) {
+    if (holding?.holdingSlug !== portalSlug || (transport && transport[1] !== 'portal')) {
+      return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+    if (!nativeBase) return nativePortalTicketUnavailable(res);
+    await proxyNativeApi({ base: nativeBase, environment, req, res, url: portalUrl,
+      portalTicketAcknowledgement: true }).catch(error => failed(res, error));
+    return;
+  }
   const scoped = holding && normalizeHoldingNativePath(appUrl, holding.holdingSlug);
   const handover = holding && scoped && isHoldingHandoverAckPath(scoped.url, holding.holdingSlug);
   const socialAction = holding && scoped && isHoldingSocialActionPath(scoped.url, holding.holdingSlug);

@@ -6,14 +6,14 @@
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register.",
  "counts": {
   "handlers": 250,
-  "retired": 37,
-  "remaining": 213,
+  "retired": 38,
+  "remaining": 212,
   "deleteReady": 0,
   "catchAlls": 56,
-  "R1-native": 10,
+  "R1-native": 11,
   "R2-native-exec": 7,
   "R3-ts-read": 173,
-  "R4-transport": 6,
+  "R4-transport": 5,
   "R5-provider": 23
  },
  "lanes": [
@@ -8333,7 +8333,7 @@
    "methods": [
     "POST"
    ],
-   "class": "R4-transport",
+   "class": "R1-native",
    "catchAll": false,
    "deleteReady": false,
    "rust": [
@@ -8350,19 +8350,13 @@
     "apps/compat/src/app/api/customer-portal/[holdingSlug]/tickets/[bindingId]/acknowledgements/route.ts",
     "apps/portal/src/app/api/customer-portal/[holdingSlug]/tickets/[bindingId]/acknowledgements/route.ts"
    ],
-   "blockers": [
-    "No gateway entry for the public acknowledgement path on registered hosts; the Next route is still served",
-    "ERPX_NATIVE_SUPPORT_TICKET_PORTAL_CONFIG must be bound in every runtime before deletion",
-    "Tests still import and exercise the Next route with a mocked transport, not a native-only payload"
+   "blockers": [],
+   "gatewayEntries": [
+    "Registered Holding POST /api/customer-portal/{holdingSlug}/tickets/{bindingId}/acknowledgements"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Add a gateway entry for the Portal host POST /api/customer-portal/{holding_slug}/tickets/{binding_id}/acknowledgements",
-    "Bind the native support ticket-portal config in dev startup",
-    "Delete the handler and app re-exports, then add a native-route payload test"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L12",

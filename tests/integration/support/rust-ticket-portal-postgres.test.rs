@@ -9,7 +9,7 @@ mod review;
 
 use erpx_platform_shared_server::public::Clock;
 use erpx_support_server::public::ticket_portal::{
-    PgTicketPortal, PortalActor, PortalCustomer, acknowledge, decide, prepare, respond,
+    PgTicketPortal, PortalActor, PortalCustomer, decide, prepare, respond,
 };
 use serde_json::json;
 
@@ -204,26 +204,6 @@ async fn ticket_portal_prepare_decide_respond_project_and_acknowledge() {
                     .map(|response| response.message.as_str()),
                 Some("The reviewed customer response is published.")
             );
-            let acknowledged = acknowledge(
-                &mut portal,
-                &customer,
-                "support-portal-portal-prepare-1",
-                &acknowledgement_body,
-                "portal-ack-1",
-            )
-            .await
-            .unwrap();
-            assert_eq!(
-                acknowledged,
-                json!({
-                    "id":"support-portal-ack-portal-ack-1",
-                    "bindingId":"support-portal-portal-prepare-1",
-                    "responseId":"support-portal-response-portal-respond-1",
-                    "responseVersion":1,
-                    "status":"acknowledged",
-                    "createdAt":now
-                })
-            );
             let replayed = prepare(
                 &mut portal,
                 &preparer,
@@ -235,6 +215,7 @@ async fn ticket_portal_prepare_decide_respond_project_and_acknowledge() {
             assert_eq!(replayed, prepared);
         }
         tx.commit().await.unwrap();
+        acknowledge_as_enrolled_customer(&p, now, expires, &acknowledgement_body).await;
 
         let binding: (String, i64) = sqlx::query_as(
             "SELECT status,version FROM support_ticket_portal_bindings WHERE id='support-portal-portal-prepare-1'",
@@ -266,4 +247,163 @@ async fn ticket_portal_prepare_decide_respond_project_and_acknowledge() {
         assert_eq!(receipts, 3);
     })
     .await;
+}
+
+async fn acknowledge_as_enrolled_customer(
+    p: &review::Prepared,
+    now: i64,
+    expires: i64,
+    payload: &serde_json::Value,
+) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use erpx_platform_composition::{
+        finance_journal_detail_http::FinanceJournalReadScopeHeaders,
+        support_workspace::{
+            SupportWorkspaceBackend, SupportWorkspaceConfiguration, SupportWorkspaceService,
+        },
+    };
+    use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+    use erpx_support_server::public::ticket_portal_http::{
+        TicketPortalHttpTarget, ticket_portal_http_router,
+    };
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    // Existing installed Portal child credential format: raw session token,
+    // exact audience host and an active device's linked Account parent.
+    let control = p.system.control.raw();
+    let pool = p.system.holdings[0].raw();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(r#"
+        INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES
+            ('portal-customer-1','Fixture Customer','portal-customer@example.test',1,0,0);
+        INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","userId") VALUES
+            ('portal-parent',to_char(to_timestamp({expires}::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'fixture-parent-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','portal-customer-1'),
+            ('portal-child',to_char(to_timestamp({expires}::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'fixture-customer-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','portal-customer-1');
+        INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES
+            ('portal-parent','account','development',NULL,{now},{expires}),
+            ('portal-child','acme.example.test','development','portal-parent',{now},{expires});
+        INSERT INTO account_device_browsers(id,active_session_id,revision,updated_at) VALUES('portal-browser','portal-parent',1,{now});
+        INSERT INTO account_device_accounts(session_id,browser_id,handle) VALUES('portal-parent','portal-browser','portal-handle');
+    "#))).execute(control).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(r#"
+        INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at)
+            VALUES('portal-party','company','customer','PORTAL-TEST','Fixture Customer','THB','active',1,0,0);
+        INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,created_by,created_at,updated_at)
+            VALUES('portal-order','company','quote','PORTAL-TEST','portal-party','THB','2026-11-01','2026-11-02','confirmed',0,0,'fixture-a',0,0);
+        INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,approved_by,reviewed_at,version,created_at,updated_at)
+            VALUES('installed-portal-binding','company','portal-order','portal-party','portal-customer@example.test',{expires},'approved','Fixture purchase holder','fixture-a','fixture-b',{now},2,{now},{now});
+        INSERT INTO customer_access_identities(binding_id,user_id,email,bound_at)
+            VALUES('installed-portal-binding','portal-customer-1','portal-customer@example.test',{now});
+        INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at)
+            VALUES('installed-portal-invite','customer.portal.invite','fixture-a',repeat('a',64),'installed-portal-binding','{{}}',{now});
+        INSERT INTO customer_portal_invitations(id,binding_id,holding_slug,generation,email,token_hash,token_key_version,token_expires_at,state,attempts,next_attempt_at,created_by,created_at,accepted_at,accepted_user_id,command_id)
+            VALUES('installed-portal-invitation','installed-portal-binding','acme',1,'portal-customer@example.test',repeat('1',64),1,{expires},'accepted',1,{now},'fixture-a',{now},{now},'portal-customer-1','installed-portal-invite');
+    "#))).execute(pool).await.unwrap();
+
+    let service = SupportWorkspaceService::new(
+        Arc::new(review::account::fixture::account::policy()),
+        Arc::new(FinanceJournalReadScopeHeaders),
+        p.authorizer.clone(),
+        SupportWorkspaceConfiguration::new(
+            HoldingId::new("h001").unwrap(),
+            "acme".into(),
+            CompanyId::new("company").unwrap(),
+        ),
+        p.system.control.clone(),
+        p.system.holdings[0].clone(),
+        p.system.scenario.clock.clone(),
+    );
+    let router = ticket_portal_http_router(vec![TicketPortalHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(SupportWorkspaceBackend::new(Arc::new(service))),
+    }])
+    .unwrap();
+    let call = |query: &str,
+                origin: Option<&str>,
+                key: Option<&str>,
+                cookie: Option<&str>,
+                body: String| {
+        let mut request = Request::post(format!("/api/customer-portal/acme/tickets/support-portal-portal-prepare-1/acknowledgements{query}"))
+            .header("host", "acme.example.test")
+            .header("content-type", "text/plain;charset=UTF-8");
+        if let Some(origin) = origin {
+            request = request.header("origin", origin);
+        }
+        if let Some(key) = key {
+            request = request.header("idempotency-key", key);
+        }
+        if let Some(cookie) = cookie {
+            request = request.header("cookie", cookie);
+        }
+        let router = router.clone();
+        async move {
+            let response = router
+                .oneshot(request.body(Body::from(body)).unwrap())
+                .await
+                .unwrap();
+            let (parts, body) = response.into_parts();
+            assert_eq!(parts.headers["cache-control"], "private, no-store");
+            let bytes = to_bytes(body, 64 * 1024).await.unwrap();
+            (
+                parts.status,
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            )
+        }
+    };
+    let origin = Some("https://acme.example.test");
+    let key = Some("portal-ack-1");
+    let cookie = Some("__Host-erpx-product=fixture-customer-token");
+    let (status, body) = call("?extra=1", None, None, None, "".into()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        body["error"]["message"],
+        "Use the exact shared ticket response."
+    );
+    let (status, body) = call("", None, key, cookie, payload.to_string()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+    let (status, body) = call("", origin, None, cookie, payload.to_string()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["message"], "Idempotency-Key is required.");
+    let (status, body) = call("", origin, key, cookie, "{".into()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "INVALID_JSON");
+    let (status, body) = call("", origin, key, cookie, " ".repeat(50_001)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(body["error"]["message"], "Request exceeds 49 KB.");
+    let (status, body) = call("", origin, key, None, payload.to_string()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+    let mut full = payload.to_string();
+    full.push_str(&" ".repeat(50_000 - full.len()));
+    let (status, body) = call("", origin, key, cookie, full).await;
+    let expected = json!({"data": {
+        "id":"support-portal-ack-portal-ack-1",
+        "bindingId":"support-portal-portal-prepare-1",
+        "responseId":"support-portal-response-portal-respond-1",
+        "responseVersion":1, "status":"acknowledged", "createdAt":now
+    }});
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, expected);
+    let noisy = format!(
+        r#"{{"expectedBindingVersion":2.0,"responseId":" support-portal-response-portal-respond-1 ","responseVersion":1e0,"note":{}}}"#,
+        serde_json::to_string(&format!("  {}  ", payload["note"].as_str().unwrap())).unwrap(),
+    );
+    let (status, replay) = call("", origin, key, cookie, noisy).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay, expected);
+    sqlx::query(
+        "UPDATE customer_access_bindings SET status='revoked' WHERE id='installed-portal-binding'",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let (status, body) = call("", origin, key, cookie, payload.to_string()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(body.get("data").is_none());
 }

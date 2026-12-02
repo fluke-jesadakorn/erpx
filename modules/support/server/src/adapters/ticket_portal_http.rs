@@ -9,7 +9,7 @@
 use crate::adapters::support_http::{
     OriginPolicy, SupportHttpFuture, SupportHttpTargetSpec, configure_targets, created,
     error_response, missing, no_query, ok, parse_command, selected_target, ticket_selection_query,
-    validation_failed,
+    unique_header, validation_failed,
 };
 use crate::domain::ticket_portal::{
     AcknowledgementInput, AcknowledgementResult, DecisionInput, DecisionResult, PortalProjection,
@@ -17,11 +17,12 @@ use crate::domain::ticket_portal::{
     parse_acknowledgement, parse_decision, parse_prepare, parse_response,
 };
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, Path, Request, Response, Router, State,
+    HeaderMap, HeaderName, HeaderValue, Path, Request, Response, Router, State, body::to_bytes,
+    header,
     routing::{get, post},
     serde_json::Value,
 };
-use erpx_platform_shared_server::public::{BusinessError, CommandKey};
+use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::{collections::BTreeMap, sync::Arc};
 
 const PORTAL_BODY_LIMIT: usize = 50_000;
@@ -412,47 +413,118 @@ async fn acknowledge(
     Path((slug, binding_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    let target = match selected_target(&state.targets, request.headers(), &slug) {
-        Ok(target) => target,
-        Err(error) => return error_response(error),
-    };
-    if let Err(error) = no_query(request.uri().query()) {
-        return error_response(error);
-    }
-    if !valid_path_id(&binding_id) {
-        return error_response(validation_failed());
-    }
-    let parsed = match parse_command(
-        request,
-        &target.origin,
-        OriginPolicy::Required,
-        PORTAL_BODY_LIMIT,
-    )
-    .await
-    {
-        Ok(parsed) => parsed,
-        Err(error) => return error_response(error),
-    };
-    let input = match parse_acknowledgement(&parsed.body) {
-        Ok(input) => input,
-        Err(error) => return error_response(error),
-    };
-    let result = target
-        .backend
-        .acknowledge(TicketPortalAcknowledgementHttpRequest {
-            host: &target.host,
-            holding_slug: &target.holding_slug,
-            headers: &parsed.headers,
-            binding_id: &binding_id,
-            input: &input,
-            body: &parsed.body,
-            key: &parsed.key,
+    let result = async {
+        let target = selected_target(&state.targets, request.headers(), &slug)?;
+        if request.uri().query().is_some_and(|query| !query.is_empty()) {
+            return Err(BusinessError::invalid(
+                "VALIDATION_FAILED",
+                "Use the exact shared ticket response.",
+            ));
+        }
+        if !valid_path_id(&binding_id) {
+            return Err(validation_failed());
+        }
+        if unique_header(request.headers(), header::ORIGIN)? != Some(target.origin.as_str()) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "ORIGIN_FORBIDDEN",
+                "Use the application origin.",
+            ));
+        }
+        let key = unique_header(
+            request.headers(),
+            HeaderName::from_static("idempotency-key"),
+        )?
+        .filter(|key| !key.is_empty())
+        .ok_or_else(|| {
+            BusinessError::invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")
         })
-        .await;
-    match result.and_then(response_value) {
+        .and_then(CommandKey::new)?;
+        let headers = request.headers().clone();
+        let (body, input) = acknowledgement_body(request).await?;
+        target
+            .backend
+            .acknowledge(TicketPortalAcknowledgementHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                binding_id: &binding_id,
+                input: &input,
+                body: &body,
+                key: &key,
+            })
+            .await
+    }
+    .await;
+    let mut response = match result.and_then(response_value) {
         Ok(value) => ok(value),
         Err(error) => error_response(error),
+    };
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    response
+}
+
+async fn acknowledgement_body(
+    request: Request,
+) -> Result<(Value, AcknowledgementInput), BusinessError> {
+    let too_large = || BusinessError::invalid("BODY_TOO_LARGE", "Request exceeds 49 KB.");
+    if let Some(length) = unique_header(request.headers(), header::CONTENT_LENGTH)?
+        && !length.is_empty()
+        && length.bytes().all(|byte| byte.is_ascii_digit())
+        && length
+            .parse::<usize>()
+            .map_or(true, |length| length > PORTAL_BODY_LIMIT)
+    {
+        return Err(too_large());
     }
+    // The browser wrapper read bytes independently of Content-Type and decoded
+    // with TextDecoder before running the strict public acknowledgement schema.
+    let bytes = to_bytes(request.into_body(), PORTAL_BODY_LIMIT)
+        .await
+        .map_err(|_| too_large())?;
+    let text = String::from_utf8_lossy(&bytes);
+    let value: Value = serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(&text))
+        .map_err(|_| BusinessError::invalid("INVALID_JSON", "Use valid JSON."))?;
+    let object = value.as_object().ok_or_else(validation_failed)?;
+    if object.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "expectedBindingVersion" | "responseId" | "responseVersion" | "note"
+        )
+    }) {
+        return Err(validation_failed());
+    }
+    let trim = |value: &str| {
+        value
+            .trim_matches(|character: char| {
+                character == '\u{feff}' || (character.is_whitespace() && character != '\u{85}')
+            })
+            .to_owned()
+    };
+    let version = |key| {
+        value[key]
+            .as_f64()
+            .filter(|version| {
+                version.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(version)
+            })
+            .map(|version| version as i64)
+            .ok_or_else(validation_failed)
+    };
+    let note = match object.get("note") {
+        Some(note) => trim(note.as_str().ok_or_else(validation_failed)?),
+        None => String::new(),
+    };
+    let normalized = serde_json::json!({
+        "expectedBindingVersion": version("expectedBindingVersion")?,
+        "responseId": trim(value["responseId"].as_str().ok_or_else(validation_failed)?),
+        "responseVersion": version("responseVersion")?,
+        "note": note,
+    });
+    let input = parse_acknowledgement(&normalized)?;
+    Ok((normalized, input))
 }
 
 #[cfg(test)]

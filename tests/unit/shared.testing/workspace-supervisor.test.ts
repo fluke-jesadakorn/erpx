@@ -422,7 +422,7 @@ it('routes /api to the native service, strips browser context and resolves sessi
  }finally{await gateway.close();await new Promise<void>(done=>api.close(()=>done()));await new Promise<void>(done=>app.close(()=>done()));}
 },20000);
 
-it('proxies Handover, Social, supplier bill policy and Guided Intake with selected session authority', async () => {
+it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal with their native authority', async () => {
   await free(3104);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-handover-')));
   const host = 'acme.jesadakorn.com';
@@ -436,6 +436,10 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
   const policyPath = '/api/v1/holdings/acme/supplier-bills/policy';
   const policyBodies: string[] = [];
   const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
+  const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
+  const portalBody = '{"responseId":"response-123","expectedBindingVersion":2,"responseVersion":1}';
+  const portalResponse = '{"data":{"status":"acknowledged"}}';
+  let portalContextRequests = 0;
   const profilePath = '/api/v1/holdings/acme/profiles/me';
   const profileBody = '{"bio":"Fixture","links":[],"version":0}';
   const intakePath = '/api/v1/holdings/acme/assistant/intake';
@@ -445,6 +449,7 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
   const upstream = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/internal/session-context?holding=acme') {
+      if (req.headers.cookie === 'erpx_session=portal-fixture') portalContextRequests++;
       if (req.headers.host !== host || req.headers.cookie !== cookie) {
         res.writeHead(401);
         res.end('{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}');
@@ -472,6 +477,16 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
       req.on('end', () => {
         policyBodies.push(body);
         res.end(policyResponse);
+      });
+      return;
+    }
+    if (req.method === 'POST' && req.url?.split('?', 1)[0] === portalPath) {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => {
+        if (body !== portalBody) res.writeHead(422);
+        res.end(portalResponse);
       });
       return;
     }
@@ -599,6 +614,23 @@ it('proxies Handover, Social, supplier bill policy and Guided Intake with select
     expect(seen[2]?.headers).toMatchObject({
       'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'ops',
     });
+
+    seen.length = 0;
+    const portalCookie = 'erpx_session=portal-fixture';
+    const portalHeaders = { Cookie:portalCookie, Origin:origin, 'Idempotency-Key':'portal-ack-0001',
+      'Content-Type':'application/json', 'x-erpx-context-user':'forged' };
+    expect(await call('OPTIONS', portalPath)).toEqual({status:404, allow:undefined});
+    expect((await call('GET', portalPath)).status).toBe(404);
+    expect((await call('POST', '/__erpx/sales' + portalPath, portalHeaders, portalBody)).status).toBe(404);
+    expect((await call('POST', portalPath.replace('/acme/', '/northstar/'), portalHeaders, portalBody)).status).toBe(404);
+    expect(await call('POST', '/__erpx/portal' + portalPath + '?preserve=1', portalHeaders, portalBody))
+      .toEqual({status:200, allow:undefined, body:portalResponse});
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({url:portalPath + '?preserve=1', method:'POST', headers:{
+      host, origin, cookie:portalCookie, 'idempotency-key':'portal-ack-0001', 'x-erpx-api-transport':'public',
+    }});
+    expect(seen[0]?.headers['x-erpx-context-user']).toBeUndefined();
+    expect(portalContextRequests).toBe(0);
 
     seen.length = 0;
     const profileHeaders = { Cookie: cookie, 'Idempotency-Key': 'profile-change-01', 'Content-Type': 'application/json',
