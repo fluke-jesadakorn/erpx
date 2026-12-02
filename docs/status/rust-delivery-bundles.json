@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25496,
+    "revision": 25506,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -12404,7 +12404,7 @@
         ],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Binding integrated; mount is lead item",
+        "nextAction": "Highest-priority independent Next retirement after Project bind. The Assets Axum POST is already mounted; first move the TS Commercial purchase/capability preflight into the selected Rust write unit, preserving IAM, receipt replay, public data envelope and POST-only gateway admission. Then remove the 3 Next Assets route files and the exclusive ownedAssetCommand TS adapter. Next audits: 6 Maintenance root/plans routes after read/writer parity, then 18 Files link-content routes after signed owner/byte/preview/audit parity. PMS import is a separate owner-orchestration migration because live Next still owns preview, approval, apply, and Finance interactions.",
         "handoff": {
           "runId": "run-20261123-f",
           "agentId": "wG03",
@@ -271147,7 +271147,7 @@
         "resources": [
           "cutover.files.attachment-set-bind"
         ],
-        "nextAction": "Replace retained generic/compatibility TS writers and compose the existing Journal, Field and Project native mutation handlers in the shared Axum ingress. Rust already owns all owner routing and Payment refusal. Verify exact command replay and browser gateway before retiring all 18 Next route files."
+        "nextAction": "Project bind now mutates in the shared Axum transaction and its Next handoff is deleted. Finish same-transaction Finance Journal and Field handoffs and the remaining generic/compatibility TS writers. Prove exact replay, owner denial and signed gateway parity, then delete all 18 Next route files."
       },
       {
         "id": "migrate.files.bind-set-routing",
@@ -273333,6 +273333,88 @@
           "reason": "handoff",
           "nextAction": "The app compiles. Include the People Move fixture literal typing error revealed by the second TypeScript project."
         }
+      },
+      {
+        "id": "cutover.files.shared-bind-project-in-unit",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Retire the Next Project attachment bind handoff",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.files.shared-bind-specialized-routing",
+          "migrate.files.bind-project-in-unit"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "platform/composition/src/files.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "tests/unit/shared.attachments/attachment-withdraw-route.test.ts",
+          "platform/composition/src/private_development_api.rs",
+          "modules/projects/ui/src/public/native-project-attachment.ts",
+          "tests/unit/projects/native-project-wbs-transport.test.ts",
+          "modules/files/server/src/public/native-attachments.ts"
+        ],
+        "resources": [
+          "lane:files-shared-bind-project-in-unit"
+        ],
+        "claim": null,
+        "baseSha": "18a0d5f4d61cf4226533d5beff685739938e260e",
+        "implementedCommit": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00",
+        "lastPushedSha": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00",
+        "checks": [
+          {
+            "command": "retirement:ts-writes:files.shared-bind-project-dispatch",
+            "result": "passed",
+            "sourceSha": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00",
+            "before": 1,
+            "after": 0,
+            "note": "Retired the dedicated Next Projects bind call and transport. Removed 204 lines of former TS runtime code and reduced runtime TS by 191 net lines across the three changed TS runtime files. Shared route and runtime SQL inventory do not decrease in this slice."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_shared_files_bind_applies_project_and_replays_once --nocapture",
+            "result": "passed",
+            "sourceSha": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00",
+            "note": "Leased PostgreSQL, exact manifest, original capture/Origin failure checks, identical retry response, one project version step and one owner receipt."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_files_withdraw_dispatches_signed_generic_and_protects_specialized_links --nocapture",
+            "result": "passed",
+            "sourceSha": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00",
+            "note": "Leased PostgreSQL; Project fails closed when the Projects owner has no mount, and other shared routes still dispatch."
+          },
+          {
+            "command": "Vitest shared attachment routes, native Projects transport and native Files transport",
+            "result": "passed",
+            "sourceSha": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00",
+            "note": "38 passed under Node 26.11.1."
+          },
+          {
+            "command": "bun run typecheck; bun run structure:check; bun run docs:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "fff2d39a900ff1ba58c7d879ce00d299f0d9db00"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+            "removalTaskId": "cutover.files.attachment-set-bind",
+            "removalCondition": "Move the current Journal and Field native handoffs plus all remaining generic and compatibility TS writes into the signed Axum route. Verify gateway takeover and delete all 18 Next route files."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Project is native with zero old TS callers. Prioritize exact mounted Rust replacements that remove whole Next files. Next independent target is Assets POST (three route files plus an exclusive TS purchase wrapper), then Maintenance root and plans (six route files pending wire parity) and PMS imports (three route files pending command parity). Files family remains under cutover.files.attachment-set-bind.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T18:50:58.726Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Bind Project attachments in the shared Rust transaction, preserve authorization and receipts, remove the Next handoff and measure the decrease."
+        }
       }
     ],
     "migrationProgress": {
@@ -273341,21 +273423,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2587,
-      "migratedPackets": 1910,
+      "totalPackets": 2588,
+      "migratedPackets": 1911,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1910,
+        "migrated": 1911,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:47:59.018Z",
+    "updatedAt": "2026-12-02T18:56:22.344Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
