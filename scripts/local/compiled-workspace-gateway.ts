@@ -284,7 +284,7 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
         url: branding.url, workspace: branding.workspace, brandingBrowser: true}).catch(() => unavailable(res));
       return;
     }
-    const read = directHoldingResourceRoute(actionPath);
+    const read = directHoldingResourceRoute(actionPath, req.method);
     if (read) {
       if (holdingHostForHost(req.headers.host)?.holdingSlug !== read.holdingSlug ||
           (appTransport && !directHoldingResourceAppAllowed(read.resource, appTransport[1]!))) {

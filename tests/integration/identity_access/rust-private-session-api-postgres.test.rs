@@ -2723,6 +2723,112 @@ async fn mounted_public_assets_post_enforces_purchase_and_replays_once() {
 }
 
 #[tokio::test]
+async fn mounted_finance_project_cost_sources_alias_preserves_authority_and_data() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let p = finance_facts::setup(system).await;
+        let db = &p.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','project-cost-reader','Project cost reader',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','project-cost-reader',1,'["finance.read","module.finance.read","records.read","module.projects.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='project-cost-reader',modules_json='["finance","projects"]'
+                 WHERE id='finance-fixture-a';
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                 VALUES('project-cost-person','fixture-a','company','Fixture owner','TH','active','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,updated_at,created_at)
+                 VALUES('project-cost-engagement','project-cost-person','company','employee','salaried','active','2020-01-01','Project owner','THB','fixture-a',0,0);
+               INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                 VALUES('company','projects',1,'active',0,1,'Projects fixture','synthetic evidence',0),
+                       ('company','projects-costs',1,'active',0,1,'Project Costs fixture','synthetic evidence',0);
+               INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                 SELECT 'project-cost-fixture-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                   jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                     'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                 FROM company_package_grants WHERE company_id='company' AND package_id IN ('projects','projects-costs');
+               INSERT INTO staff_projects(id,company_id,title,description,owner_user_id,version,created_at,updated_at,lifecycle_status)
+                 VALUES('cost-source-project','company','Project','Fixture project','fixture-a',3,0,0,'active'),
+                       ('cost-source-foreign','foreign','Foreign project','Fixture project','fixture-a',3,0,0,'active');
+               INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,created_at,updated_at)
+                 VALUES('project-cost-expense','company','chart','5290','Project expense','expense',0,0);
+               INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,memo,status,version,created_by,posted_by,posted_at,created_at,updated_at)
+                 VALUES('project-cost-journal','company','chart','period','PROJECT-COST-1','2026-01-02','THB','manual','Project expense','draft',1,'fixture-a','fixture-b',0,0,0);
+               INSERT INTO finance_journal_lines(id,journal_id,account_id,description,debit_minor,credit_minor,base_debit_minor,base_credit_minor,dimension_json,ordinal)
+                 VALUES('project-cost-debit','project-cost-journal','project-cost-expense','Project expense',12345,0,12345,0,'{}',1),
+                       ('project-cost-credit','project-cost-journal','cash','Project expense',0,12345,0,12345,'{}',2);
+               UPDATE finance_journals SET status='posted' WHERE id='project-cost-journal';"#,
+        ).execute(db.raw()).await.unwrap();
+
+        let mut config = document(&p.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            p.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let request = |path: &str, public: bool, signed: bool, revision: &str| {
+                let mut request = Request::builder().uri(path)
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                if signed {
+                    request = request.header(
+                        "cookie",
+                        format!("__Host-erpx-product={}; erpx_company_h001=company", p.maker_token.expose()),
+                    );
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let invoke = |request: Request<Body>| {
+                let router = router.clone();
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let status = response.status();
+                    let bytes = to_bytes(response.into_body(), 131072).await.unwrap();
+                    (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+                }
+            };
+            const ALIAS: &str = "/api/v1/holdings/acme/finance/project-cost-sources/browser-ingress";
+            const NATIVE: &str = "/api/v1/holdings/acme/projects/cost-source-project/cost-sources";
+            let alias = format!("{ALIAS}?projectId=cost-source-project&projectId=cost-source-foreign");
+            let (status, native) = invoke(request(NATIVE, false, true, "7")).await;
+            assert_eq!(status, StatusCode::OK, "{native}");
+            let (status, public) = invoke(request(&alias, true, true, "7")).await;
+            assert_eq!(status, StatusCode::OK, "{public}");
+            assert_eq!(public, json!({"data":native["data"]}));
+            assert_eq!(public["data"].as_array().unwrap().len(), 1);
+            assert_eq!(public["data"][0]["source_line_id"], "project-cost-debit");
+            assert_eq!(public["data"][0]["debit"], "123.45");
+            assert_eq!(public["data"][0]["remaining"], "123.45");
+
+            let (status, missing) = invoke(request(ALIAS, true, true, "7")).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{missing}");
+            assert_eq!(missing["error"]["code"], "PROJECT_ID_REQUIRED");
+            let (status, anonymous) = invoke(request(ALIAS, true, false, "7")).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{anonymous}");
+            let (status, stale) = invoke(request(&alias, true, true, "6")).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+            assert_eq!(stale["error"]["code"], "WORK_CONTEXT_CHANGED");
+            let foreign = format!("{ALIAS}?projectId=cost-source-foreign");
+            let (status, hidden) = invoke(request(&foreign, true, true, "7")).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+            assert!(hidden.get("data").is_none());
+        }).await;
+    }).await;
+}
+
+#[tokio::test]
 async fn mounted_shared_files_bind_applies_project_and_replays_once() {
     use serde_json::{Value, json};
 

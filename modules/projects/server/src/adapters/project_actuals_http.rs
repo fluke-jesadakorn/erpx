@@ -83,6 +83,14 @@ pub trait ProjectActualsHttpBackend: Send + Sync {
         headers: &'a HeaderMap,
     ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse>;
 
+    fn list_finance_cost_sources<'a>(
+        &'a self,
+        host: &'a str,
+        origin: &'a str,
+        query: Option<&'a str>,
+        headers: &'a HeaderMap,
+    ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse>;
+
     fn save_work_log<'a>(
         &'a self,
         request: ProjectWorkLogHttpRequest<'a>,
@@ -202,6 +210,10 @@ pub fn project_actuals_router(
             get(list_cost_sources),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/finance/project-cost-sources/browser-ingress",
+            get(list_finance_cost_sources),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/cost-allocations/{allocation_id}/decision",
             post(decide_cost),
         )
@@ -314,6 +326,30 @@ async fn list_cost_sources(
     .await;
     match result {
         Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn list_finance_cost_sources(
+    State(state): State<Arc<ProjectActualsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let (parts, _) = request.into_parts();
+    let result = async {
+        let headers = &parts.headers;
+        if unique_header(headers, "x-erpx-api-transport")? != Some("public") {
+            return Err(missing());
+        }
+        let target = target(&state, headers, &slug)?;
+        target
+            .backend
+            .list_finance_cost_sources(&target.host, &target.origin, parts.uri.query(), headers)
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(serde_json::json!({ "data": reply.data })),
         Err(error) => error_response(error),
     }
 }

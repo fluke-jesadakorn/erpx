@@ -355,7 +355,7 @@ const server = createServer(async (req, res) => {
       workspace: branding.workspace, brandingBrowser: true}).catch(error => failed(res, error));
     return;
   }
-  const read = directHoldingResourceRoute(transport?.[2] ?? requestUrl);
+  const read = directHoldingResourceRoute(transport?.[2] ?? requestUrl, req.method);
   if (read) {
     if (holding?.holdingSlug !== read.holdingSlug ||
         (transport && !directHoldingResourceAppAllowed(read.resource, transport[1]!))) {

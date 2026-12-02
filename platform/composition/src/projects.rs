@@ -23,7 +23,9 @@ use erpx_files_server::public::project_attachment_intake::{
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::{parse_inbound_account_request, unique_request_header},
+    account_inbound_http::{
+        CapturedHoldingMutation, parse_inbound_account_request, unique_request_header,
+    },
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
@@ -32,7 +34,7 @@ use erpx_identity_access_server::public::{
 };
 use erpx_people_payroll_server::public::staff_facts as people_staff_facts;
 use erpx_projects_server::public::project_actuals::{
-    CreateCostAllocationCommand, DecideCostAllocationCommand, DecideWorkLogCommand,
+    CostSourceRow, CreateCostAllocationCommand, DecideCostAllocationCommand, DecideWorkLogCommand,
     PgProjectActualsCommands, ProjectActualsActor, SaveWorkLogCommand, create_cost_allocation,
     decide_cost_allocation, decide_work_log, list_cost_sources, save_work_log,
 };
@@ -135,6 +137,78 @@ fn unavailable() -> BusinessError {
         "PROJECTS_UNAVAILABLE",
         "The Projects workspace is unavailable.",
     )
+}
+
+fn finance_cost_sources_unavailable(code: &'static str) -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        code,
+        "The native Projects actuals service is unavailable.",
+    )
+}
+
+fn finance_cost_source_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 200
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(&byte))
+}
+
+fn finance_cost_sources_project_id(
+    query: Option<&str>,
+    origin: Result<Option<&str>, BusinessError>,
+    registered_origin: &str,
+) -> Result<String, BusinessError> {
+    let project_id = url::form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+        .find_map(|(key, value)| (key == "projectId").then(|| value.into_owned()))
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            BusinessError::invalid(
+                "PROJECT_ID_REQUIRED",
+                "Select a project for posted cost sources.",
+            )
+        })?;
+    let invalid = || finance_cost_sources_unavailable("PROJECT_ACTUALS_LANE27_REQUEST_INVALID");
+    if !finance_cost_source_identifier(&project_id) {
+        return Err(invalid());
+    }
+    if let Some(origin) = origin.map_err(|_| invalid())? {
+        let supplied = url::Url::parse(origin).map_err(|_| invalid())?;
+        let registered = url::Url::parse(registered_origin).map_err(|_| invalid())?;
+        if (supplied.host_str(), supplied.port()) != (registered.host_str(), registered.port()) {
+            return Err(finance_cost_sources_unavailable("WORK_CONTEXT_CHANGED"));
+        }
+    }
+    Ok(project_id)
+}
+
+fn validate_finance_cost_source(row: &CostSourceRow) -> Result<(), BusinessError> {
+    let date = row.entry_date.as_bytes();
+    if [&row.source_line_id, &row.journal_id, &row.account_id]
+        .into_iter()
+        .any(|id| !finance_cost_source_identifier(id))
+        || date.len() != 10
+        || date.iter().enumerate().any(|(index, byte)| {
+            if matches!(index, 4 | 7) {
+                *byte != b'-'
+            } else {
+                !byte.is_ascii_digit()
+            }
+        })
+        || row.currency.len() > 16
+        || [&row.journal_number, &row.account_code, &row.account_name]
+            .into_iter()
+            .any(|value| value.len() > 4096)
+        || [&row.debit_minor, &row.remaining_minor]
+            .into_iter()
+            .any(|value| value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return Err(finance_cost_sources_unavailable(
+            "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID",
+        ));
+    }
+    Ok(())
 }
 
 struct ProjectContentStore<'a>(Option<&'a LocalOriginalStore>);
@@ -2006,6 +2080,21 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
+        self.list_cost_sources_selected(host, proof, input, Ok(project_id), false)
+            .await
+    }
+
+    async fn list_cost_sources_selected<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        project_id: Result<String, BusinessError>,
+        finance_alias: bool,
+    ) -> Result<ProjectActualsHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
         let catalogue = self.catalogue.clone();
         self.actuals_operation(
             host,
@@ -2016,6 +2105,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                 let project_id = project_id.clone();
                 let catalogue = catalogue.clone();
                 Box::pin(async move {
+                    let project_id = project_id?;
                     current.require_permission("records.read")?;
                     if !purchase_allowed(
                         connection,
@@ -2049,6 +2139,9 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                         )
                     };
                     for row in &mut rows {
+                        if finance_alias {
+                            validate_finance_cost_source(row)?;
+                        }
                         row.debit = wire_amount(&row.debit_minor)?;
                         row.remaining = wire_amount(&row.remaining_minor)?;
                     }
@@ -2775,6 +2868,53 @@ impl<C: Clock + Send + Sync + 'static> ProjectActualsHttpBackend for ProjectsBac
                 .list_cost_sources(host, proof, move || Ok(selection), project_id.to_owned())
                 .await
                 .map_err(business)
+        })
+    }
+
+    fn list_finance_cost_sources<'a>(
+        &'a self,
+        host: &'a str,
+        origin: &'a str,
+        query: Option<&'a str>,
+        headers: &'a HeaderMap,
+    ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(headers)?;
+            let captured = CapturedHoldingMutation::capture(headers, branch, department);
+            let company = self.service.company().clone();
+            let project_id = finance_cost_sources_project_id(
+                query,
+                unique_request_header(headers, "origin"),
+                origin,
+            );
+            self.service
+                .list_cost_sources_selected(
+                    host,
+                    inbound.into_proof(),
+                    move || captured.resolve_read(company),
+                    project_id,
+                    true,
+                )
+                .await
+                .map_err(|error| {
+                    let failure = business(error);
+                    match (failure.kind, failure.code) {
+                        (
+                            FailureKind::Unavailable,
+                            "PROJECT_ACTUALS_LANE27_REQUEST_INVALID"
+                            | "PROJECT_ACTUALS_LANE27_RESPONSE_INVALID"
+                            | "WORK_CONTEXT_CHANGED",
+                        ) => failure,
+                        (FailureKind::Unavailable, _) => {
+                            finance_cost_sources_unavailable("PROJECT_ACTUALS_LANE27_UNAVAILABLE")
+                        }
+                        _ => failure,
+                    }
+                })
         })
     }
 

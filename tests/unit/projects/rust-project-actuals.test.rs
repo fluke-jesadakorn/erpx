@@ -754,6 +754,31 @@ async fn allocation_decision_paths_use_the_native_allocation_project() {
             unreachable!()
         }
 
+        fn list_finance_cost_sources<'a>(
+            &'a self,
+            host: &'a str,
+            origin: &'a str,
+            query: Option<&'a str>,
+            headers: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            Box::pin(async move {
+                assert_eq!(host, "acme.example.test");
+                assert_eq!(origin, "https://acme.example.test");
+                assert_eq!(headers["x-erpx-context-assignment"], "assignment");
+                if query.is_none() {
+                    return Err(BusinessError::invalid(
+                        "PROJECT_ID_REQUIRED",
+                        "Select a project for posted cost sources.",
+                    ));
+                }
+                assert_eq!(query, Some("projectId=project&projectId=other"));
+                Ok(ProjectActualsHttpResponse {
+                    data: serde_json::json!([{"debit_minor": "9223372036854775807"}]),
+                    context: serde_json::json!({"private": "selection"}),
+                })
+            })
+        }
+
         fn save_work_log<'a>(
             &'a self,
             _: ProjectWorkLogHttpRequest<'a>,
@@ -840,6 +865,40 @@ async fn allocation_decision_paths_use_the_native_allocation_project() {
         let (_, body) = reply.split_once("\r\n\r\n").unwrap();
         let response: serde_json::Value = serde_json::from_str(body).unwrap();
         assert_eq!(response["data"], expected);
+    }
+    let alias = "/api/v1/holdings/acme/finance/project-cost-sources/browser-ingress";
+    for (query, marker, status, expected) in [
+        (
+            "?projectId=project&projectId=other",
+            "public",
+            200,
+            serde_json::json!({"data": [{"debit_minor": "9223372036854775807"}]}),
+        ),
+        (
+            "",
+            "public",
+            422,
+            serde_json::json!({"error": {"code": "PROJECT_ID_REQUIRED",
+                "message": "Select a project for posted cost sources."}}),
+        ),
+        (
+            "?projectId=project",
+            "private",
+            404,
+            serde_json::json!({"error": {"code": "NOT_FOUND", "message": "Not found."}}),
+        ),
+    ] {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "GET {alias}{query} HTTP/1.1\r\nHost: acme.example.test\r\nx-erpx-api-transport: {marker}\r\nx-erpx-context-assignment: assignment\r\nConnection: close\r\n\r\n",
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).await.unwrap();
+        assert!(reply.starts_with(&format!("HTTP/1.1 {status}")), "{reply}");
+        let (_, body) = reply.split_once("\r\n\r\n").unwrap();
+        let response: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(response, expected);
     }
     server.abort();
 }

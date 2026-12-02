@@ -161,7 +161,7 @@ export function respondToBrandingBrowserMethod(response: ServerResponse, method:
 }
 
 const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents', 'assets', 'maintenance', 'maintenance/plans', 'customer-access'] as const;
-export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work' | 'customer-access-private';
+export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work' | 'customer-access-private' | 'finance-project-cost-sources' | 'finance-project-cost-sources-private';
 
 function staffWorkPath(path: string): string | null | undefined {
   const [root, ...segments] = path.replace(/\/$/, '').split('/');
@@ -184,12 +184,28 @@ function staffWorkPath(path: string): string | null | undefined {
   }
 }
 
-export function directHoldingResourceRoute(url: string) {
+export function directHoldingResourceRoute(url: string, method?: string) {
   const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
   if (!holdingSlug) return;
   const route = normalizeHoldingNativePath(url, holdingSlug);
   const path = route.url.split('?', 1)[0]!;
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
+  const financePrefix = prefix + 'finance/';
+  if (path.startsWith(financePrefix)) {
+    let parts: string[] = [];
+    try {
+      parts = path.slice(financePrefix.length).split('/').filter(Boolean).map(decodeURIComponent);
+    } catch {
+      // The existing catch-all handles malformed path segments.
+    }
+    if (parts[0] === 'project-cost-sources') {
+      if (parts[1] === 'browser-ingress')
+        return { ...route, holdingSlug, resource: 'finance-project-cost-sources-private' as const };
+      if (method !== 'POST')
+        return { ...route, holdingSlug, resource: 'finance-project-cost-sources' as const,
+          url: financePrefix + 'project-cost-sources/browser-ingress' + route.url.slice(path.length) };
+    }
+  }
   const staffWork = staffWorkPath(path.slice(prefix.length));
   if (staffWork !== undefined)
     return { ...route, url: staffWork ? prefix + staffWork + route.url.slice(path.length) : path,
@@ -210,6 +226,8 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
   if (resource === 'leave/calendar') return app === 'people' || app === 'apps';
   if (resource === 'customer-reviews/counts') return app === 'sales';
   if (resource === 'customer-access' || resource === 'customer-access-private') return app === 'sales' || app === 'compat';
+  if (resource === 'finance-project-cost-sources' || resource === 'finance-project-cost-sources-private')
+    return app === 'finance' || app === 'sales' || app === 'compat';
   if (resource === 'finance') return app === 'finance' || app === 'compat';
   if (resource === 'agents') return app === 'admin' || app === 'compat';
   if (resource === 'assets' || resource === 'maintenance' || resource === 'maintenance/plans')
@@ -220,7 +238,7 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
 }
 
 export function respondToDirectHoldingResourceMethod(res: ServerResponse, method: string | undefined, resource: DirectHoldingResource): boolean {
-  if (resource === 'customer-access-private') {
+  if (resource === 'customer-access-private' || resource === 'finance-project-cost-sources-private') {
     res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not found');
     return true;
@@ -229,6 +247,11 @@ export function respondToDirectHoldingResourceMethod(res: ServerResponse, method
     if (method === 'POST') return false;
     if (method === 'OPTIONS') res.writeHead(204, { Allow: 'OPTIONS, POST' });
     else res.writeHead(405);
+    res.end();
+    return true;
+  }
+  if (resource === 'finance-project-cost-sources' && method === 'OPTIONS') {
+    res.writeHead(204, { Allow: 'GET, HEAD, OPTIONS, POST' });
     res.end();
     return true;
   }

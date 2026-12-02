@@ -45,7 +45,7 @@ import { calculationDecisionSchema, calculationRunDetail, calculationRunSchema, 
 import { consolidationDecisionSchema, consolidationEliminationDecisionSchema, consolidationEliminationSchema, consolidationRunSchema, consolidationRunWorkspace, createConsolidationElimination, createConsolidationRun, decideConsolidationElimination, decideConsolidationRun } from "@erpx/finance-server/public/finance-consolidation";
 import { accrualRunPostSchema, accrualScheduleDecisionSchema, accrualSchedulePage, accrualScheduleSchema, createAccrualSchedule, decideAccrualSchedule, postAccrualRun, prepareAccrualRun } from "@erpx/finance-server/public/finance-accruals";
 import { createGroupEntity, createIntercompany, decideIntercompany, groupEntitySchema, intercompanyDecisionSchema, intercompanyTransactionSchema, intercompanyWorkspace } from "@erpx/finance-server/public/finance-intercompany";
-import { listProjectCostAllocations, listProjectCostSources, projectCostAllocationDecisionSchema, projectCostAllocationSchema } from "@erpx/projects-server/public/project-actuals";
+import { listProjectCostAllocations, projectCostAllocationDecisionSchema, projectCostAllocationSchema } from "@erpx/projects-server/public/project-actuals";
 import { nativeProjectCommand } from "@erpx/projects-server/public/native-project-commands";
 import { decideStatementPackage, decideYearClosing, prepareStatementPackage, prepareYearClosing, reportingDecisionSchema, reportingWorkspace, statementPackageDetail, statementPackageExport, statementPackageSchema, yearClosingSchema } from "@erpx/finance-server/public/finance-reporting";
 import {decideTaxIdentity,prepareTaxIdentity,taxIdentityDecisionSchema,taxIdentitySchema,taxIdentityWorkspace} from "@erpx/finance-server/public/finance-tax-identities";
@@ -190,11 +190,6 @@ export async function GET(request: Request, context: FinanceRouteContext) {
       const projectId = search.get("projectId");
       if (!projectId) throw new ApiError(422, "PROJECT_ID_REQUIRED", "Select a project for project cost allocations.");
       return Response.json(canonicalDestinationLinks({ data: await listProjectCostAllocations(actor, projectId) }));
-    }
-    if (parts[0] === "project-cost-sources") {
-      const projectId = search.get("projectId");
-      if (!projectId) throw new ApiError(422, "PROJECT_ID_REQUIRED", "Select a project for posted cost sources.");
-      return Response.json(canonicalDestinationLinks({ data: await listProjectCostSources(actor, projectId) }));
     }
     if (parts[0] === "invoices") {
       if(parts[1]){const native=await nativeServiceInvoiceReadback(request,actor,holdingSlug,parts[1]);if(native)return native;return Response.json(canonicalDestinationLinks({data:await getInvoice(actor,parts[1])}));}

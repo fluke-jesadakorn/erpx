@@ -185,6 +185,8 @@ export function nativeHoldingRouteUnavailable(res: ServerResponse, resource: Dir
     return nativeApiError(res, 503, "CUSTOMER_SALES_REVIEW_COUNTS_UNAVAILABLE", "The native sales customer review counts read is unavailable.");
   if (resource === 'customer-access')
     return nativeApiError(res, 503, "NATIVE_CUSTOMER_ACCESS_UNAVAILABLE", "The native Customer Authority service is unavailable.");
+  if (resource === 'finance-project-cost-sources')
+    return nativeApiError(res, 503, "PROJECT_ACTUALS_LANE27_UNAVAILABLE", "The native Projects actuals service is unavailable.");
   if (resource === 'finance')
     return nativeApiError(res, 503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance workspace is unavailable.");
   if (resource === 'attachment-link-withdraw')
@@ -251,7 +253,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const customerAccess = directHoldingResource === "customer-access";
   const customerAccessCommand = customerAccess && req.method === "POST";
   const signedDirectRoute = withdrawal || staffWork || assetCommand || maintenance || customerAccess ||
-    directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
+    directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" ||
+    directHoldingResource === "finance-project-cost-sources" || directHoldingResource === "agents";
   if (withdrawal) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
       return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");

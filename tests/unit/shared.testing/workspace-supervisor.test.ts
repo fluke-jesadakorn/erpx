@@ -8,6 +8,7 @@ import { connect } from 'node:net';
 import { expect, it } from 'vitest';
 import { appDefinition, appIds } from '@erpx/platform-contracts/apps';
 import { consoleWorkspaceCutoverBlockers } from '../../../scripts/local/console-workspace-cutover';
+import { directHoldingResourceRoute } from '../../../scripts/local/native-cutover-routes';
 import { startWorkspaceGateway, developmentApplicationBudget, developmentApplicationBundler } from '../../../scripts/local/workspace-gateway-runtime';
 
 it('bounds the qualified contributor compiler without changing public or other application settings',()=>{
@@ -451,6 +452,9 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const agentBodies: string[] = [];
   const agentEvidence = '{"data":{"now":1764648000000,"invocations":[],"sessions":[]}}';
   const financeRootPath = '/api/v1/holdings/acme/finance';
+  const financeCostSourcesPath = financeRootPath + '/project-cost-sources';
+  const financeCostSourcesAlias = financeCostSourcesPath + '/browser-ingress';
+  const financeCostSourcesResponse = '{"data":[{"id":"journal-line-1"}]}';
   const financeRootResponse = '{"data":{"charts":[],"journals":[],"invoices":[],"payments":[],"report":{}}}';
   const assetsPath = '/api/v1/holdings/acme/assets';
   const customerAccessPath = '/api/v1/holdings/acme/customer-access';
@@ -549,6 +553,15 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
           res.end('{"data":{"id":"agent-1","state":"retired"}}');
         });
       } else res.end(agentEvidence);
+      return;
+    }
+    if (req.method === 'POST' && req.url?.split('?', 1)[0] === financeCostSourcesPath) {
+      res.statusCode = 404;
+      res.end('{"error":{"code":"NOT_FOUND","message":"Finance resource not found."}}');
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === financeCostSourcesAlias) {
+      res.end(financeCostSourcesResponse);
       return;
     }
     if (req.url?.split('?', 1)[0] === financeRootPath) {
@@ -652,7 +665,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       req.on('error', reject);
       req.end(body);
     });
-  const verify = async (nativePolicyRead: boolean) => {
+  const verify = async (nativePolicyRead: boolean, compiled = false) => {
     seen.length = 0;
     staffBodies.length = 0;
     expect((await call('GET', path)).status).toBe(401);
@@ -840,6 +853,47 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
     expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
     seen.length = 0;
+
+    const costSourcesQuery = '?%70rojectId=project%2Fone+two&projectId=ignored&future=keep';
+    const scopedCostSources = financeCostSourcesPath.replace('/acme/', '/acme/branches/bangkok/departments/finance-ops/');
+    expect(await call('OPTIONS', financeCostSourcesPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+    expect((await call('PATCH', financeCostSourcesPath, financeHeaders)).status).toBe(405);
+    expect(directHoldingResourceRoute(financeCostSourcesPath + costSourcesQuery, 'POST')).toBeUndefined();
+    expect((await call('GET', financeCostSourcesPath + costSourcesQuery)).status).toBe(401);
+    expect((await call('GET', financeCostSourcesPath.replace('/acme/', '/northstar/'), financeHeaders)).status).toBe(404);
+    expect((await call('GET', '/__erpx/apps' + financeCostSourcesPath, financeHeaders)).status).toBe(404);
+    for (const method of ['GET', 'POST', 'OPTIONS']) {
+      expect((await call(method, financeCostSourcesAlias, financeHeaders)).status).toBe(404);
+      expect((await call(method, '/__erpx/sales' + financeCostSourcesPath + '/%62rowser-ingress', financeHeaders)).status).toBe(404);
+    }
+    const expectedCostSources = {status:200, allow:undefined, body:financeCostSourcesResponse};
+    expect((await call('GET', '/__erpx/finance' + scopedCostSources + costSourcesQuery,
+      {...financeHeaders, 'x-erpx-workspace-branch':'forged'})).status).toBe(409);
+    expect(await call('GET', '/__erpx/finance' + scopedCostSources + costSourcesQuery,
+      {...financeHeaders, 'x-erpx-api-transport':'forged'}, ''))
+      .toEqual(expectedCostSources);
+    expect(await call('GET', '/__erpx/sales' + financeCostSourcesPath + '/legacy-tail' + costSourcesQuery, financeHeaders, ''))
+      .toEqual(expectedCostSources);
+    expect(await call('HEAD', '/__erpx/compat' + financeCostSourcesPath + '/' + costSourcesQuery, financeHeaders, ''))
+      .toEqual({status:200, allow:undefined, body:''});
+    expect(await call('GET', financeCostSourcesPath, {Cookie:cookie}, '')).toEqual(expectedCostSources);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET', financeCostSourcesAlias + costSourcesQuery], ['GET', financeCostSourcesAlias + costSourcesQuery],
+      ['HEAD', financeCostSourcesAlias + costSourcesQuery], ['GET', financeCostSourcesAlias],
+    ]);
+    expect(seen[0]?.headers).toMatchObject({host, cookie,
+      'x-erpx-context-company':'alternate-company', 'x-erpx-context-user':'reader',
+      'x-erpx-context-assignment':'assignment', 'x-erpx-context-revision':'3',
+      'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
+      'x-erpx-workspace-department':'finance-ops', 'x-erpx-api-transport':'public'});
+    expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+    expect(seen[3]?.headers.origin).toBeUndefined();
+    seen.length = 0;
+    if (compiled) {
+      expect((await call('POST', financeCostSourcesPath + costSourcesQuery, financeHeaders, '{}')).status).toBe(404);
+      expect(seen.map(({method,url}) => [method,url])).toEqual([['POST', financeCostSourcesPath + costSourcesQuery]]);
+      seen.length = 0;
+    }
 
     customerAccessBodies.length = 0;
     const customerReadHeaders = {Cookie:cookie, 'x-erpx-requested-company':'alternate-company'};
@@ -1182,7 +1236,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     const release = await startCompiledWorkspaceGateway({
       ...config, hosts:{...config.hosts, [host]:'apps'}, api:address.port,
     }, 3104);
-    try { await verify(true); } finally { await release.close(); }
+    try { await verify(true, true); } finally { await release.close(); }
   } finally {
     await new Promise<void>(resolve => upstream.close(() => resolve()));
     await rm(root, {recursive:true, force:true});
