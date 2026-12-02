@@ -2586,7 +2586,12 @@ async fn mounted_staff_work_requires_signed_holding_session_and_serves_workspace
                INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
                VALUES ('*','custom_staff_work_mount',1,'["module.operations.read","records.read","records.write"]','[]','["holding"]','fixture',0);
                UPDATE assignments SET role='custom_staff_work_mount', modules_json='["operations"]'
-               WHERE id='finance-fixture-a';"#,
+               WHERE id='finance-fixture-a';
+               INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+               VALUES ('staff-secondary','company','staff-secondary','Staff Secondary','staff-secondary','active');
+               INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+               SELECT 'staff-secondary-a',user_id,role,modules_json,'staff-secondary',valid_from,valid_until,version,scope_kind
+               FROM assignments WHERE id='finance-fixture-a';"#,
         )
         .execute(pool.raw())
         .await
@@ -2621,6 +2626,38 @@ async fn mounted_staff_work_requires_signed_holding_session_and_serves_workspace
             let reply: Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(reply["data"], json!([]));
             assert_eq!(reply["context"]["companyId"], "company");
+
+            sqlx::query(
+                "UPDATE active_work_contexts SET company_id='staff-secondary', assignment_id='staff-secondary-a', revision=8 WHERE user_id='fixture-a'",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            let rendered = |company: &str, assignment: &str, revision: &str| {
+                let request = Request::builder()
+                    .uri(path)
+                    .header("host", "acme.example.test")
+                    .header("cookie", &token)
+                    .header("x-erpx-context-company", company)
+                    .header("x-erpx-context-assignment", assignment)
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("x-erpx-context-revision", revision)
+                    .body(Body::empty())
+                    .unwrap();
+                router.clone().oneshot(request)
+            };
+            let secondary = rendered("staff-secondary", "staff-secondary-a", "8")
+                .await.unwrap();
+            let status = secondary.status();
+            let bytes = to_bytes(secondary.into_body(), 32768).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+            let reply: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(reply["context"]["companyId"], "staff-secondary");
+            assert_eq!(reply["context"]["assignmentId"], "staff-secondary-a");
+            let stale = rendered("staff-secondary", "staff-secondary-a", "7").await.unwrap();
+            assert_eq!(stale.status(), StatusCode::CONFLICT);
+            let unrelated = rendered("outside", "staff-secondary-a", "8").await.unwrap();
+            assert!(unrelated.status().is_client_error());
         })
         .await;
     })

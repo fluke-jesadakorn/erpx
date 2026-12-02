@@ -18,7 +18,7 @@ use erpx_identity_access_server::public::routine_owner::company_owner;
 use erpx_identity_access_server::public::selected_command_authority::require_selected_actor_current;
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::{parse_inbound_account_request, unique_request_header},
+    account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request, unique_request_header},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
@@ -2075,16 +2075,12 @@ fn current_staff_actor(current: &AuthorizedWorkContext) -> StaffTaskActor {
 #[derive(Clone)]
 pub struct StaffWorkConfiguration {
     holding: HoldingId,
-    company: CompanyId,
+    default_company: CompanyId,
 }
 
 impl StaffWorkConfiguration {
-    pub fn new(holding: HoldingId, company: CompanyId) -> Self {
-        Self { holding, company }
-    }
-
-    pub fn company(&self) -> &CompanyId {
-        &self.company
+    pub fn new(holding: HoldingId, default_company: CompanyId) -> Self {
+        Self { holding, default_company }
     }
 }
 
@@ -2245,10 +2241,6 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkService<C> {
         }
     }
 
-    pub fn company(&self) -> &CompanyId {
-        self.configuration.company()
-    }
-
     fn access() -> WorkAuthorizationRequest {
         WorkAuthorizationRequest {
             permission: "module.operations.read".into(),
@@ -2267,24 +2259,6 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkService<C> {
         }
     }
 
-    fn input<Input>(
-        &self,
-        input: Input,
-    ) -> impl FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static
-    where
-        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
-    {
-        let company = self.configuration.company.clone();
-        move || {
-            let mut request = input()?;
-            if request.company_id != company {
-                return Err(scope());
-            }
-            request.mutation = false;
-            Ok(request)
-        }
-    }
-
     pub async fn read<Input>(
         &self,
         host: &str,
@@ -2296,24 +2270,20 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let holding = self.configuration.holding.clone();
-        let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
-                self.input(input),
+                input,
                 Self::access(),
                 StaffWorkSources,
                 move |connection, current| {
                     let holding = holding.clone();
-                    let company = company.clone();
                     let clock = clock.clone();
                     let kind = kind.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
-                        {
+                        if current.holding_id() != &holding {
                             return Err(scope().into());
                         }
                         current.require_permission("module.operations.read")?;
@@ -2368,35 +2338,25 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let holding = self.configuration.holding.clone();
-        let company = self.configuration.company.clone();
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
-                {
-                    let company = company.clone();
-                    move || {
-                        let mut request = input()?;
-                        if request.company_id != company {
-                            return Err(scope());
-                        }
-                        request.mutation = true;
-                        Ok(request)
-                    }
+                move || {
+                    let mut selection = input()?;
+                    selection.mutation = true;
+                    Ok(selection)
                 },
                 Self::command_access(),
                 StaffWorkSources,
                 move |connection, current| {
                     let holding = holding.clone();
-                    let company = company.clone();
                     let clock = clock.clone();
                     let command = command.clone();
                     let key = key.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
-                        {
+                        if current.holding_id() != &holding {
                             return Err(scope().into());
                         }
                         current.require_permission("records.write")?;
@@ -2482,7 +2442,7 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkService<C> {
                                 let mut eligibility = RerouteEligibility;
                                 let mut ids = RerouteIds;
                                 let outcome = execute_task_reroute(
-                                    company.clone(),
+                                    current.selection().workspace().company_id.clone(),
                                     connection,
                                     &mut authority,
                                     clock.as_ref(),
@@ -2525,10 +2485,10 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkBackend<C> {
         }
     }
 
-    fn context(
+    fn transport_context(
         &self,
         headers: &HeaderMap,
-    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
+    ) -> Result<(DeviceProof, CapturedHoldingMutation), BusinessError> {
         let inbound = parse_inbound_account_request(&self.policy, headers)?;
         if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
             return Err(not_found());
@@ -2536,66 +2496,10 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkBackend<C> {
         let (branch, department) = self.scopes.slugs(headers)?;
         Ok((
             inbound.into_proof(),
-            HoldingWorkspaceRequest {
-                company_id: self.service.company().clone(),
-                branch_slug: branch,
-                department_slug: department,
-                expected: None,
-                mutation: false,
-            },
+            CapturedHoldingMutation::capture(headers, branch, department),
         ))
     }
 
-    fn command_context(
-        &self,
-        headers: &HeaderMap,
-    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
-        let (proof, mut selection) = self.context(headers)?;
-        let revision = unique_request_header(headers, "x-erpx-context-revision")?
-            .ok_or_else(|| {
-                BusinessError::invalid(
-                    "STAFF_TASK_CONTEXT_REQUIRED",
-                    "Use the current work revision.",
-                )
-            })?
-            .parse()
-            .map_err(|_| {
-                BusinessError::invalid(
-                    "STAFF_TASK_CONTEXT_REQUIRED",
-                    "Use the current work revision.",
-                )
-            })?;
-        let assignment = unique_request_header(headers, "x-erpx-context-assignment")?
-            .ok_or_else(|| {
-                BusinessError::invalid(
-                    "STAFF_TASK_CONTEXT_REQUIRED",
-                    "Choose the current assignment.",
-                )
-            })?
-            .to_owned();
-        let assignment_version =
-            unique_request_header(headers, "x-erpx-context-assignment-version")?
-                .ok_or_else(|| {
-                    BusinessError::invalid(
-                        "STAFF_TASK_CONTEXT_REQUIRED",
-                        "Use the current assignment version.",
-                    )
-                })?
-                .parse()
-                .map_err(|_| {
-                    BusinessError::invalid(
-                        "STAFF_TASK_CONTEXT_REQUIRED",
-                        "Use the current assignment version.",
-                    )
-                })?;
-        selection.mutation = true;
-        selection.expected = Some(ExpectedWorkSelection {
-            revision,
-            assignment_id: AssignmentId::new(assignment)?,
-            assignment_version,
-        });
-        Ok((proof, selection))
-    }
 }
 
 impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend<C> {
@@ -2604,9 +2508,22 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend
         request: StaffWorkHttpReadRequest<'a>,
     ) -> StaffWorkHttpFuture<'a, StaffWorkHttpResponse> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            let (proof, captured) = self.transport_context(request.headers)?;
+            let default_company = self.service.configuration.default_company.clone();
+            let rendered = request.headers.contains_key("x-erpx-context-company");
             self.service
-                .read(request.host, proof, move || Ok(selection), request.kind)
+                .read(
+                    request.host,
+                    proof,
+                    move || {
+                        if rendered {
+                            captured.resolve_rendered_read()
+                        } else {
+                            captured.resolve_read(default_company)
+                        }
+                    },
+                    request.kind,
+                )
                 .await
                 .map_err(business)
         })
@@ -2617,12 +2534,12 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend
         request: StaffWorkHttpCommandRequest<'a>,
     ) -> StaffWorkHttpFuture<'a, StaffWorkHttpResponse> {
         Box::pin(async move {
-            let (proof, selection) = self.command_context(request.headers)?;
+            let (proof, captured) = self.transport_context(request.headers)?;
             self.service
                 .command(
                     request.host,
                     proof,
-                    move || Ok(selection),
+                    move || captured.resolve(),
                     request.command,
                     request.key,
                 )
