@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25480,
+    "revision": 25496,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T18:19:18.525Z",
-      "expiresAt": "2026-12-02T18:49:18.525Z",
+      "heartbeatAt": "2026-12-02T18:46:52.806Z",
+      "expiresAt": "2026-12-02T19:16:52.806Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -271108,7 +271108,8 @@
           "coordination.g4.files-bind-compatibility-witness",
           "coordination.g4.files-bind-owner-dispatch-plan",
           "coordination.g4.files-bind-native-generic-dispatch",
-          "cutover.files.shared-generic-bind-transport"
+          "cutover.files.shared-generic-bind-transport",
+          "cutover.files.shared-bind-specialized-routing"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271146,7 +271147,7 @@
         "resources": [
           "cutover.files.attachment-set-bind"
         ],
-        "nextAction": "Connect Journal and Payment routing to the selected shared transaction, then Field and Project. Brand/PMS and compatibility SQL retirement are already signed and composed; retire remaining generic owners, then remove the 18 Next route files."
+        "nextAction": "Replace retained generic/compatibility TS writers and compose the existing Journal, Field and Project native mutation handlers in the shared Axum ingress. Rust already owns all owner routing and Payment refusal. Verify exact command replay and browser gateway before retiring all 18 Next route files."
       },
       {
         "id": "migrate.files.bind-set-routing",
@@ -273199,6 +273200,139 @@
           "routeAuthority": true,
           "presenterParity": true
         }
+      },
+      {
+        "id": "cutover.files.shared-bind-specialized-routing",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Retire four Next Files bind owner probes using Rust routing",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.files.shared-generic-bind-transport"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/composition/src/files.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "tests/unit/shared.attachments/attachment-withdraw-route.test.ts",
+          "tests/unit/files/native-attachment-read-transport.test.ts",
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:files-shared-bind-specialized-routing"
+        ],
+        "claim": null,
+        "baseSha": "37b590a67bdf232dbca1153272c5bf72e61b571e",
+        "implementedCommit": "854607a6b6707e9235bd65871c039cd03e39f213",
+        "lastPushedSha": "854607a6b6707e9235bd65871c039cd03e39f213",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:files.shared-bind-owner-probes",
+            "result": "passed",
+            "sourceSha": "854607a6b6707e9235bd65871c039cd03e39f213",
+            "before": 4,
+            "after": 0,
+            "removedEntrypoints": [
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts#fieldJournalFileOwner",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts#servicePaymentFileOwner",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts#fieldFileWriterOwner",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts#projectAttachmentTarget"
+            ],
+            "note": "Four TS call sites that prepared or delegated owner probes disappeared from this shared route; still used on other surfaces, so no static adapter SQL or route-file deletion claimed."
+          },
+          {
+            "command": "leased PostgreSQL mounted_files_withdraw_dispatches_signed_generic_and_protects_specialized_links",
+            "result": "passed",
+            "sourceSha": "854607a6b6707e9235bd65871c039cd03e39f213",
+            "note": "Finance/Field configuration with no Operations Company: signed Rust routing returned Journal, Field, Project and generic branches, and exact Payment refusal."
+          },
+          {
+            "command": "Vitest native-attachment-read-transport and attachment-withdraw-route",
+            "result": "passed",
+            "sourceSha": "854607a6b6707e9235bd65871c039cd03e39f213",
+            "note": "20/20 with raw Journal/Field forwarding, Project handoff, retained generic fallback and long encoded identifiers."
+          },
+          {
+            "command": "bun run structure:check; bun run docs:check; git diff --check",
+            "result": "passed",
+            "sourceSha": "854607a6b6707e9235bd65871c039cd03e39f213"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+            "removalTaskId": "cutover.files.attachment-set-bind",
+            "removalCondition": "Keep dedicated native owner handoffs until same-transaction commands and remaining generic/compatibility writes move to Rust, then remove all 18 Next route files."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Four old owner probes removed. Finish same-unit specialized binding and uncovered generic writers.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T18:44:33.117Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Include the private Files mount so Finance and Field-only Holdings can reach the compiled Rust selector."
+        },
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "coordination.g4.gateway-native-imports",
+        "goalId": "G4",
+        "owner": "platform",
+        "title": "Restore workspace gateway native imports and repo typecheck",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "scripts/local/workspace-gateway-runtime.ts",
+          "tests/integration/people_payroll/people-move.test.ts"
+        ],
+        "resources": [
+          "lane:gateway-typecheck"
+        ],
+        "claim": null,
+        "baseSha": "854607a6b6707e9235bd65871c039cd03e39f213",
+        "implementedCommit": "58626057eeeca78b00b6a9c4414392d3eeea817c",
+        "lastPushedSha": "58626057eeeca78b00b6a9c4414392d3eeea817c",
+        "checks": [
+          {
+            "command": "bun run typecheck (Node 26.11.1)",
+            "result": "passed",
+            "sourceSha": "58626057eeeca78b00b6a9c4414392d3eeea817c",
+            "note": "Both app and test projects passed after fixing three gateway import/signature errors and the People Move fixture literal kind."
+          },
+          {
+            "command": "Vitest workspace-supervisor",
+            "result": "passed",
+            "sourceSha": "58626057eeeca78b00b6a9c4414392d3eeea817c",
+            "note": "17/17 including dev and compiled gateway native authorities."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Pinned app and test typecheck restored; keep it in the final integration receipt.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T18:46:44.366Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "The app compiles. Include the People Move fixture literal typing error revealed by the second TypeScript project."
+        }
       }
     ],
     "migrationProgress": {
@@ -273207,21 +273341,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2586,
-      "migratedPackets": 1909,
+      "totalPackets": 2587,
+      "migratedPackets": 1910,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1909,
+        "migrated": 1910,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:41:31.623Z",
+    "updatedAt": "2026-12-02T18:47:59.018Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
