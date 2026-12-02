@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25828,
+    "revision": 25847,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T22:07:13.168Z",
-      "expiresAt": "2026-12-02T22:37:13.168Z",
+      "heartbeatAt": "2026-12-02T22:27:06.922Z",
+      "expiresAt": "2026-12-02T22:57:06.922Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274058,7 +274058,8 @@
           "ports.files.supplier-bill-native-content",
           "cutover.files.supplier-bill-content-public",
           "cutover.files.supplier-bill-retire-reader",
-          "cutover.files.messaging-attachment-readers"
+          "cutover.files.messaging-attachment-readers",
+          "cutover.files.incident-attachment-readers"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274092,7 +274093,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Continue the prioritized Generic owner queue with cutover.files.messaging-attachment-readers. Supplier Bill has retired four owner TS files; retire the two Messaging files after the three reachable callers and their signed wire contracts move. Keep the shared route files while other Generic owners still use them.",
+        "nextAction": "Continue remaining Generic Files owners after Supplier Bill, Messaging and Support Incident. Next evaluate Support Ticket native source authority, and retain shared route files until all Generic owners pass.",
         "blocker": null,
         "handoff": null
       },
@@ -277732,22 +277733,22 @@
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_pg_audit",
-          "claimedAt": "2026-12-02T22:24:48.330Z",
-          "heartbeatAt": "2026-12-02T22:24:48.330Z",
-          "expiresAt": "2026-12-02T22:54:48.330Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "c03a13a219c1618dd719d6d8c395c1bbcbad0486",
+        "implementedCommit": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "lastPushedSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "checks": [
+          {
+            "sourceSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+            "command": "Signed Support Incident PostgreSQL ClamAV fixture",
+            "result": "passed",
+            "note": "Enforced 1/1 and Disabled 1/1. Real current owner, exact native PNG/WebP, scope and ID, purchase/owner/missing file denial and linked Commerce order rollback. Eligible reviewer, Shadow and shared route are separate cases."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -277761,15 +277762,256 @@
         "resources": [
           "lane:incident-signed-content"
         ],
-        "nextAction": "Cover owner or reviewer admission, original/preview bytes, one denied audit, rollback, expected attachment ID drift and support package history on private signed route."
+        "nextAction": "Prove shared dispatcher marker and switch both legacy callers under cutover.files.incident-attachment-readers, then retire the three TS files."
       },
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "ports.files.incident-attachment-http",
           "verify.files.incident-signed-content"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "implementedCommit": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "lastPushedSha": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 3,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/support/server/src/adapters/incident-attachment-read.ts#withSupportIncidentAttachmentContentRead",
+              "modules/support/server/src/adapters/incident-attachment-read-sources.ts#supportIncidentAttachmentReadSourceImage",
+              "modules/support/server/src/public/incident-attachment-read.ts#withSupportIncidentAttachmentContentRead"
+            ],
+            "note": "Deleted three TS files, 77 lines, and all three package exports. By-link and canonical attachment-ID now select the Rust owner. Shared files and Ticket Commerce consumers remain.",
+            "sourceSha": "e524df2c0311eb30b15d2127d0c25b6a94368004"
+          },
+          {
+            "command": "Signed shared Axum and Next transport checks",
+            "result": "passed",
+            "note": "Enforced and Disabled 2/2. Owner and eligible reviewer; signed shared and direct original/preview; expected attachment ID; exact feature rejects and rollback. Support TS unit 36/36, transport 23/23, typecheck and layout passed. Authenticated public browser and Shadow/read-only/MinIO were not exercised.",
+            "sourceSha": "e524df2c0311eb30b15d2127d0c25b6a94368004"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.incident-attachment-readers",
+        "title": "Switch signed Incident byte routes and remove Support TypeScript readers",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/files.rs",
+          "platform/composition/src/shared_link_content.rs",
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/support/server/src/adapters/incident-attachment-read.ts",
+          "modules/support/server/src/adapters/incident-attachment-read-sources.ts",
+          "modules/support/server/src/public/incident-attachment-read.ts",
+          "modules/support/server/package.json",
+          "tests/unit/support/service-team-native-read.test.ts",
+          "tests/integration/shared.workplace-journeys/engineering-workplace-platform-attachments.test.ts"
+        ],
+        "resources": [
+          "lane:incident-attachment-cutover"
+        ],
+        "nextAction": "Claim ports.files.support-ticket-attachment-source, then prove each legacy Ticket origin before switching its signed Files content and deleting the two exclusive TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "implementedCommit": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "lastPushedSha": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "checks": [
+          {
+            "command": "Next transport unit and typed response contract",
+            "result": "passed",
+            "note": "23/23 and Incident injected smoke; by-ID canonical branch scoped, exact preview behavior; full typecheck passed.",
+            "sourceSha": "e524df2c0311eb30b15d2127d0c25b6a94368004"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.incident-cutover-transport",
+        "title": "Prepare Support Incident by-link and canonical attachment-ID transport",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/public/native-attachments.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts"
+        ],
+        "resources": [
+          "lane:incident-cutover-transport"
+        ],
+        "nextAction": "Claim ports.files.support-ticket-attachment-source, then prove each legacy Ticket origin before switching its signed Files content and deleting the two exclusive TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "implementedCommit": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "lastPushedSha": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "checks": [
+          {
+            "command": "Signed shared Incident Axum PostgreSQL/ClamAV fixture",
+            "result": "passed",
+            "note": "Both modes 1/1 on e524df2c0, owner and real eligible reviewer, selected marker/error contracts, rollback of linked Commerce effects.",
+            "sourceSha": "e524df2c0311eb30b15d2127d0c25b6a94368004"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.incident-shared-cutover",
+        "title": "Verify shared Support Incident Files cutover",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:incident-shared-cutover"
+        ],
+        "nextAction": "Claim ports.files.support-ticket-attachment-source, then prove each legacy Ticket origin before switching its signed Files content and deleting the two exclusive TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "implementedCommit": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "lastPushedSha": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "checks": [
+          {
+            "command": "Support Cargo full library tests",
+            "result": "passed",
+            "note": "132/132, old HTTP plans rejected, exact native SQLx retained. Both old TS keys gone.",
+            "sourceSha": "e524df2c0311eb30b15d2127d0c25b6a94368004"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "retire.files.incident-sql-plans",
+        "title": "Retire Support Incident attachment SQL-plan kinds",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "modules/support/server/src/public/native_support_read_sql.rs",
+          "modules/support/server/src/adapters/native-support-read.ts",
+          "modules/support/server/src/adapters/service_teams_http.rs"
+        ],
+        "resources": [
+          "lane:incident-sql-plan-retirement"
+        ],
+        "nextAction": "Claim ports.files.support-ticket-attachment-source, then prove each legacy Ticket origin before switching its signed Files content and deleting the two exclusive TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "8cdf5bb4d4cda80df0e962b018ca7c6fe8304dc2",
+        "implementedCommit": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "lastPushedSha": "e524df2c0311eb30b15d2127d0c25b6a94368004",
+        "checks": [
+          {
+            "command": "Exact committed Git metadata deltas and structure check",
+            "result": "passed",
+            "note": "Removed only three exact reader paths from 44 generated build metadata files; unrelated local diffs preserved. Repository layout passed.",
+            "sourceSha": "e524df2c0311eb30b15d2127d0c25b6a94368004"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.incident-retire-build-inputs",
+        "title": "Remove retired Support Incident TS paths from build inputs",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/account/src/app/globals.css",
+          "apps/account/turbo.json",
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/assets/src/app/globals.css",
+          "apps/assets/turbo.json",
+          "apps/booking/src/app/globals.css",
+          "apps/booking/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/finance/turbo.json",
+          "apps/forms/src/app/globals.css",
+          "apps/forms/turbo.json",
+          "apps/launcher/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/learn/src/app/globals.css",
+          "apps/learn/turbo.json",
+          "apps/legal-portal/src/app/globals.css",
+          "apps/legal-portal/turbo.json",
+          "apps/legal/src/app/globals.css",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/manufacturing/turbo.json",
+          "apps/people/src/app/globals.css",
+          "apps/people/turbo.json",
+          "apps/pms/src/app/globals.css",
+          "apps/pms/turbo.json",
+          "apps/portal/src/app/globals.css",
+          "apps/portal/turbo.json",
+          "apps/pos/src/app/globals.css",
+          "apps/pos/turbo.json",
+          "apps/projects/src/app/globals.css",
+          "apps/projects/turbo.json",
+          "apps/recruit/src/app/globals.css",
+          "apps/recruit/turbo.json",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "apps/service/src/app/globals.css",
+          "apps/service/turbo.json",
+          "apps/supply/src/app/globals.css",
+          "apps/supply/turbo.json",
+          "apps/support/src/app/globals.css",
+          "apps/support/turbo.json",
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "lane:incident-retire-build-inputs"
+        ],
+        "nextAction": "Claim ports.files.support-ticket-attachment-source, then prove each legacy Ticket origin before switching its signed Files content and deleting the two exclusive TS files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "support",
+        "status": "pending",
+        "dependsOn": [
+          "cutover.files.incident-attachment-readers"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -277782,27 +278024,17 @@
         "blocker": null,
         "handoff": null,
         "scopeRefinementRequired": false,
-        "id": "cutover.files.incident-attachment-readers",
-        "title": "Switch signed Incident byte routes and remove Support TypeScript readers",
+        "id": "ports.files.support-ticket-attachment-source",
+        "title": "Read Support Ticket and PMS attachment source images directly in Rust",
         "kind": "coordination",
         "allowedPaths": [
-          "platform/composition/src/files.rs",
-          "platform/composition/src/shared_link_content.rs",
-          "modules/files/server/src/public/native-attachments.ts",
-          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
-          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachments/[id]/content/route.ts",
-          "modules/files/server/src/adapters/attachments/service.ts",
-          "modules/support/server/src/adapters/incident-attachment-read.ts",
-          "modules/support/server/src/adapters/incident-attachment-read-sources.ts",
-          "modules/support/server/src/public/incident-attachment-read.ts",
-          "modules/support/server/package.json",
-          "tests/unit/support/service-team-native-read.test.ts",
-          "tests/integration/shared.workplace-journeys/engineering-workplace-platform-attachments.test.ts"
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "modules/support/server/src/public/native_support_read_sql.rs"
         ],
         "resources": [
-          "lane:incident-attachment-cutover"
+          "lane:support-ticket-attachment-source"
         ],
-        "nextAction": "After signed direct parity, route link and canonical attachment-ID through Incident Rust owner; verify dispatcher, feature gate and response mapping, remove three exclusive Support TS files and exports, and preserve locked shared TS work. Remove stale plan-only Support incident image and links in the same milestone."
+        "nextAction": "Port exact Ticket and optional aggregate PMS image SQL to typed same-connection SQLx. Reuse Commerce order port; retain existing wire callers until each origin permission and browser byte contract is proved."
       }
     ],
     "migrationProgress": {
@@ -277825,7 +278057,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:26:28.034Z",
+    "updatedAt": "2026-12-02T22:34:05.589Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
