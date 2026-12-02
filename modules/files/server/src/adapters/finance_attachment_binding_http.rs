@@ -325,9 +325,9 @@ mod tests {
             .header("content-type", "application/json")
             .header("idempotency-key", "binding-key-0001")
             .header("x-erpx-context-company", "company-1")
-            .body(
+            .body(Body::from(
                 r#"{"targetType":"finance_journal","targetId":"journal-1","expectedVersion":1,"linkIds":["link-1"],"userId":"user-1","assignmentId":"grant-1","role":"finance_writer","scopeKind":"company","now":100}"#,
-            )
+            ))
             .unwrap()
     }
 

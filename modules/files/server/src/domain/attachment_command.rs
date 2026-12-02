@@ -20,6 +20,138 @@ pub fn has_native_owner_command(target_type: &str) -> bool {
     )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GenericRecordBindKind {
+    RecordDocument,
+    PublicationSource,
+}
+
+impl GenericRecordBindKind {
+    /// Classify the legacy operation after owner dispatch. The caller still
+    /// authorizes the selected actor against the current target policy.
+    pub fn for_target(target_type: &str, component_kind: &str) -> Result<Self, BusinessError> {
+        if target_type == "project" {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "NATIVE_PROJECT_FILES_REQUIRED",
+                "Project files are served by the native project file service.",
+            ));
+        }
+        if target_type == "support_ticket" {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "SUPPORT_FILES_NATIVE_REQUIRED",
+                "Support evidence is bound by the native Support command.",
+            ));
+        }
+        match component_kind {
+            "record" => Ok(Self::RecordDocument),
+            "publication"
+                if matches!(
+                    target_type,
+                    "holding_brand"
+                        | "branch_brand"
+                        | "company_storefront_brand"
+                        | "pms_property"
+                        | "pms_room_type"
+                ) =>
+            {
+                Ok(Self::PublicationSource)
+            }
+            _ => Err(BusinessError::invalid(
+                "ACTION_EVIDENCE_DOMAIN_BIND_REQUIRED",
+                "Action, line and event evidence must bind inside its domain command.",
+            )),
+        }
+    }
+
+    pub fn binding_type(self) -> &'static str {
+        match self {
+            Self::RecordDocument => "record_document",
+            Self::PublicationSource => "publication_source",
+        }
+    }
+
+    pub fn operation(self) -> &'static str {
+        match self {
+            Self::RecordDocument => "attachment.record.bind",
+            Self::PublicationSource => "attachment.publication-source.bind",
+        }
+    }
+
+    pub fn bind_version(
+        self,
+        set_version: i64,
+        expected_version: i64,
+    ) -> Result<i64, BusinessError> {
+        if set_version != expected_version {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "ATTACHMENT_SET_STALE",
+                "Create a record-document set for the current record version.",
+            ));
+        }
+        match self {
+            Self::PublicationSource => Ok(expected_version),
+            Self::RecordDocument => expected_version.checked_add(1).ok_or_else(|| {
+                BusinessError::invalid("VALIDATION_FAILED", "Invalid record document bind.")
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod generic_binding_tests {
+    use super::GenericRecordBindKind as Kind;
+
+    #[test]
+    fn keeps_publication_source_receipt_and_version_distinct_from_record_bind() {
+        for target in [
+            "holding_brand",
+            "branch_brand",
+            "company_storefront_brand",
+            "pms_property",
+            "pms_room_type",
+        ] {
+            let publication = Kind::for_target(target, "publication").unwrap();
+            assert_eq!(
+                publication.operation(),
+                "attachment.publication-source.bind"
+            );
+            assert_eq!(publication.binding_type(), "publication_source");
+            assert_eq!(publication.bind_version(7, 7).unwrap(), 7);
+        }
+        let record = Kind::for_target("legal_item", "record").unwrap();
+        assert_eq!(record.operation(), "attachment.record.bind");
+        assert_eq!(record.binding_type(), "record_document");
+        assert_eq!(record.bind_version(7, 7).unwrap(), 8);
+        assert_eq!(
+            record.bind_version(7, 6).unwrap_err().code,
+            "ATTACHMENT_SET_STALE"
+        );
+    }
+
+    #[test]
+    fn denies_support_and_requires_domain_binding_for_other_components() {
+        assert_eq!(
+            Kind::for_target("project", "record").unwrap_err().code,
+            "NATIVE_PROJECT_FILES_REQUIRED"
+        );
+        assert_eq!(
+            Kind::for_target("support_ticket", "record")
+                .unwrap_err()
+                .code,
+            "SUPPORT_FILES_NATIVE_REQUIRED"
+        );
+        for component in ["action", "event", "line", "message", "publication"] {
+            assert_eq!(
+                Kind::for_target("legal_item", component).unwrap_err().code,
+                "ACTION_EVIDENCE_DOMAIN_BIND_REQUIRED"
+            );
+        }
+    }
+}
+
 /// Read authority category of a non-native-command attachment target. The
 /// composition root maps each category to the owner's current read port; this
 /// is only the stable Files-side classification.
