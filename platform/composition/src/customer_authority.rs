@@ -44,7 +44,7 @@ use erpx_customer_authority_server::public::portal_invitations::{
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::parse_inbound_account_request,
+    account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
@@ -269,27 +269,23 @@ impl<C: Clock + Send + Sync + 'static> CustomerAuthorityService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let holding = self.configuration.holding.clone();
-        let company = self.configuration.company.clone();
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
-                self.input(input),
+                input,
                 Self::access(),
                 CustomerAuthoritySources,
                 move |connection, current| {
                     let holding = holding.clone();
-                    let company = company.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
-                        {
+                        if current.holding_id() != &holding {
                             return Err(scope().into());
                         }
                         current.require_permission("commerce.read")?;
                         let workspace = current.selection().workspace();
                         let query = SalesReviewCountsQuery {
-                            company_id: company.as_str().to_owned(),
+                            company_id: workspace.company_id.as_str().to_owned(),
                             branch_id: workspace
                                 .branch_id
                                 .as_ref()
@@ -1423,9 +1419,18 @@ impl<C: Clock + Send + Sync + 'static> SalesReviewCountsBackend for CustomerAuth
         request: SalesReviewCountsRequest<'a>,
     ) -> ReviewCountsFuture<'a, Vec<ReviewCount>> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let scopes = self.scopes.slugs(request.headers);
+            let (branch, department) = scopes.as_ref().cloned().unwrap_or_default();
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
             self.service
-                .sales_review_counts(request.host, proof, move || Ok(selection))
+                .sales_review_counts(request.host, inbound.into_proof(), move || {
+                    scopes?;
+                    selection.resolve_rendered_read()
+                })
                 .await
                 .map_err(business)
         })

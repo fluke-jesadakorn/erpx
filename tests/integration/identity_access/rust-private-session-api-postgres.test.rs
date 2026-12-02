@@ -1239,3 +1239,81 @@ async fn composed_public_directory_reads_only_current_holding_work_contacts() {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_sales_review_counts_use_the_signed_selected_company() {
+    use serde_json::json;
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+               VALUES('sales-secondary','company','sales-secondary','Sales Secondary','sales-secondary','active');
+             INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES('sales-secondary','review-counts-reader','Review Counts Reader',false,1,'active');
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,
+                 scopes_json,created_by,created_at)
+               VALUES('sales-secondary','review-counts-reader',1,'[\"commerce.read\"]','[]','[\"holding\"]','fixture-a',0);
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+               SELECT 'sales-count-reader',user_id,'review-counts-reader','[\"customer_authority\"]',
+                 'sales-secondary',valid_from,valid_until,version,scope_kind
+               FROM assignments WHERE id='finance-fixture-a';
+             UPDATE active_work_contexts SET company_id='sales-secondary',assignment_id='sales-count-reader'
+               WHERE user_id='fixture-a';
+             INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)
+               VALUES('sales-count-customer','sales-secondary','customer','SALES','Sales Customer','THB',0,0);
+             INSERT INTO customer_identity_changes(id,company_id,customer_id,expected_customer_version,
+                 previous_json,proposed_json,evidence,created_by,created_at,updated_at)
+               VALUES('sales-count-pending','sales-secondary','sales-count-customer',1,'{}','{}',
+                 'Synthetic review','fixture-a',0,0)",
+        )
+        .execute(system.holdings[0].raw()).await.unwrap();
+        let mut config = document(system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        let credential = format!(
+            "__Host-erpx-product={}; erpx_company_h001=sales-secondary",
+            prepared.maker_token.expose(),
+        );
+        let request = |host, slug, signed, version: &str| {
+            let mut request = Request::builder()
+                .uri(format!("/api/v1/holdings/{slug}/customer-reviews/counts"))
+                .header("host", host);
+            if signed {
+                request = request.header("cookie", &credential)
+                    .header("x-erpx-context-company", "sales-secondary")
+                    .header("x-erpx-context-assignment", "sales-count-reader")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", version);
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        check_and_close(runtime, async {
+            let response = router.clone().oneshot(request("acme.example.test", "acme", true, "3")).await.unwrap();
+            let status = response.status();
+            let cache = response.headers().get("cache-control").cloned();
+            let body = to_bytes(response.into_body(), 8192).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            assert_eq!(cache.unwrap(), "private, no-store");
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap(), json!({"data":{"reviews":[
+                {"kind":"identity","count":1},{"kind":"duplicates","count":0},{"kind":"access","count":0}
+            ]}}));
+            for (host, slug, signed, version, expected) in [
+                ("acme.example.test", "acme", false, "3", StatusCode::UNAUTHORIZED),
+                ("acme.example.test", "northstar", true, "3", StatusCode::NOT_FOUND),
+                ("acme.example.test", "acme", true, "2", StatusCode::CONFLICT),
+            ] {
+                let response = router.clone().oneshot(request(host, slug, signed, version)).await.unwrap();
+                let status = response.status();
+                let body = to_bytes(response.into_body(), 8192).await.unwrap();
+                assert_eq!(status, expected, "{}", String::from_utf8_lossy(&body));
+            }
+        }).await;
+    }).await;
+}

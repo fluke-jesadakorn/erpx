@@ -135,7 +135,7 @@ export function normalizeHoldingNativePath(url: string, holdingSlug: string): { 
   return { url: canonicalQualityAction(prefix + path, prefix), workspace: { branch, department: nestedDepartment ?? department } };
 }
 
-const directHoldingReads = ['leave/calendar', 'people-public-directory'] as const;
+const directHoldingReads = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts'] as const;
 export type DirectHoldingRead = (typeof directHoldingReads)[number];
 
 export function directHoldingReadRoute(url: string) {
@@ -152,12 +152,13 @@ export function directHoldingReadRoute(url: string) {
 
 export function directHoldingReadAppAllowed(resource: DirectHoldingRead, app: string) {
   if (resource === 'leave/calendar') return app === 'people' || app === 'apps';
+  if (resource === 'customer-reviews/counts') return app === 'sales';
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
 }
 
 export function respondToDirectHoldingReadMethod(res: ServerResponse, method: string | undefined, resource: DirectHoldingRead): boolean {
   if (method === 'GET' || method === 'HEAD') return false;
-  if (resource === 'people-public-directory') {
+  if (resource !== 'leave/calendar') {
     if (method === 'OPTIONS') res.writeHead(204, { Allow: 'GET, HEAD, OPTIONS' });
     else res.writeHead(405);
     res.end();

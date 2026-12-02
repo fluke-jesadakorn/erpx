@@ -3571,6 +3571,52 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_HOLDING_DIRECTORY_INVALID")?,
         );
     }
+    #[cfg(feature = "existing-business")]
+    {
+        use erpx_customer_authority_server::public::sales_review_counts::{
+            SalesReviewCountsTarget, sales_review_counts_router,
+        };
+        let mut targets = Vec::new();
+        for (holding, pool) in config.holdings.iter().zip(pools.iter().skip(1)) {
+            let Some(company) = config.operations_companies
+                .get(&holding.registration.holding_id)
+                .and_then(|companies| companies.first())
+            else {
+                continue;
+            };
+            let authorizer = Arc::new(HoldingWorkAuthorizer::new(
+                pools[0].clone(),
+                pool.clone(),
+                holding.registration.holding_id.clone(),
+                (*config.policy).clone(),
+                clock.clone(),
+                config.holdings_registry.clone(),
+            ).map_err(|_| "PRIVATE_API_CUSTOMER_REVIEW_COUNTS_CONFIGURATION_INVALID")?);
+            let service = crate::customer_authority::CustomerAuthorityService::new(
+                authorizer,
+                crate::customer_authority::CustomerAuthorityConfiguration::new(
+                    holding.registration.holding_id.clone(),
+                    company.clone(),
+                ),
+                Arc::new(SharedClock(clock.clone())),
+            );
+            targets.push(SalesReviewCountsTarget {
+                host: holding.host.clone(),
+                holding_slug: holding.registration.slug.clone(),
+                origin: format!("https://{}", holding.host),
+                company_id: company.as_str().to_owned(),
+                backend: Arc::new(crate::customer_authority::CustomerAuthorityBackend::new(
+                    config.policy.clone(),
+                    Arc::new(FinanceJournalReadScopeHeaders),
+                    Arc::new(service),
+                )),
+            });
+        }
+        if !targets.is_empty() {
+            router = router.merge(sales_review_counts_router(targets)
+                .map_err(|_| "PRIVATE_API_CUSTOMER_REVIEW_COUNTS_CONFIGURATION_INVALID")?);
+        }
+    }
     if !config.finance_journal_reads.is_empty()
         || !config.pos_companies.is_empty()
         || !config.crm_companies.is_empty()
@@ -3763,7 +3809,6 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut customer_authority_targets = Vec::new();
         let mut customer_sources_targets = Vec::new();
-        let mut customer_review_counts_targets = Vec::new();
         #[cfg(feature = "existing-business")]
         let mut customer_duplicate_targets = Vec::new();
         #[cfg(feature = "existing-business")]
@@ -6041,28 +6086,6 @@ async fn assemble_checked(
                         ),
                     },
                 );
-                customer_review_counts_targets.push(
-                    erpx_customer_authority_server::public::sales_review_counts::SalesReviewCountsTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                        origin: format!("https://{}", holding.host),
-                        company_id: company.as_str().to_owned(),
-                        backend: Arc::new(
-                            crate::customer_authority::CustomerAuthorityBackend::new(
-                                config.policy.clone(),
-                                Arc::new(FinanceJournalReadScopeHeaders),
-                                Arc::new(crate::customer_authority::CustomerAuthorityService::new(
-                                    authorizer.clone(),
-                                    crate::customer_authority::CustomerAuthorityConfiguration::new(
-                                        holding.registration.holding_id.clone(),
-                                        company.clone(),
-                                    ),
-                                    Arc::new(SharedClock(clock.clone())),
-                                )),
-                            ),
-                        ),
-                    },
-                );
                 customer_sources_targets.push(
                     erpx_customer_authority_server::public::access_sources::AccessSourcesTarget {
                         host: holding.host.clone(),
@@ -7810,15 +7833,6 @@ async fn assemble_checked(
                     customer_sources_targets,
                 )
                 .map_err(|_| "PRIVATE_API_CUSTOMER_ACCESS_SOURCES_CONFIGURATION_INVALID")?,
-            );
-        }
-        #[cfg(feature = "existing-business")]
-        if !customer_review_counts_targets.is_empty() {
-            router = router.merge(
-                erpx_customer_authority_server::public::sales_review_counts::sales_review_counts_router(
-                    customer_review_counts_targets,
-                )
-                .map_err(|_| "PRIVATE_API_CUSTOMER_REVIEW_COUNTS_CONFIGURATION_INVALID")?,
             );
         }
         #[cfg(feature = "existing-business")]
@@ -14116,6 +14130,13 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         }
         _ => false,
     };
+    let sales_review_counts =
+        matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+            && matches!(state.policy.audience(host), Some(erpx_identity_access_server::public::RequestAudience::Holding { .. }))
+            && matches!(
+                request.uri().path().split('/').collect::<Vec<_>>().as_slice(),
+                ["", "api", "v1", "holdings", slug, "customer-reviews", "counts"] if !slug.is_empty()
+            );
     let payroll = match request
         .uri()
         .path()
@@ -14281,6 +14302,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || organization_owner_write
         || pos_owner_write
         || customer_access
+        || sales_review_counts
         || service_packages
         || field_work_roles
         || work_card_preferences

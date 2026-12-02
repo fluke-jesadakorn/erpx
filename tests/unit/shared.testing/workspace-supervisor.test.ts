@@ -438,6 +438,8 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
   const calendarPath = '/api/v1/holdings/acme/leave/calendar';
   const directoryPath = '/api/v1/holdings/acme/people-public-directory';
+  const salesReviewsPath = '/api/v1/holdings/acme/customer-reviews/counts';
+  const salesReviewsResponse = '{"data":{"reviews":[{"kind":"identity","count":0},{"kind":"duplicates","count":3},{"kind":"access","count":2}]}}';
   let calendarContextRequests = 0;
   const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
   const portalBody = '{"responseId":"response-123","expectedBindingVersion":2,"responseVersion":1}';
@@ -459,7 +461,9 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         res.end('{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}');
         return;
       }
-      res.end(JSON.stringify({data: {companyId:'company', userId:'reader', assignmentId:'assignment',
+      const companyId = req.headers['x-erpx-requested-company'] === 'alternate-company'
+        ? 'alternate-company' : 'company';
+      res.end(JSON.stringify({data: {companyId, userId:'reader', assignmentId:'assignment',
         revision:3, assignmentVersion:2, modules:['operations','procurement']}}));
       return;
     }
@@ -482,6 +486,10 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.url === salesReviewsPath) {
+      res.end(salesReviewsResponse);
       return;
     }
     if (req.url?.split('?', 1)[0] === directoryPath) {
@@ -673,6 +681,28 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     expect(seen[0]?.headers['x-erpx-private']).toBeUndefined();
     expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
     expect(calendarContextRequests).toBe(0);
+    seen.length = 0;
+
+    const scopedSalesReviews = salesReviewsPath.replace('/acme/', '/acme/branches/bangkok/departments/sales-ops/');
+    const salesReviewsHeaders = { Cookie:cookie, Origin:origin, 'x-erpx-requested-company':'alternate-company' };
+    expect(await call('OPTIONS', salesReviewsPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS'});
+    expect((await call('POST', salesReviewsPath, salesReviewsHeaders)).status).toBe(405);
+    expect((await call('GET', '/__erpx/apps' + salesReviewsPath, salesReviewsHeaders)).status).toBe(404);
+    expect((await call('GET', salesReviewsPath.replace('/acme/', '/northstar/'), salesReviewsHeaders)).status).toBe(404);
+    expect((await call('GET', salesReviewsPath + '?branch=forged')).status).toBe(401);
+    expect((await call('GET', salesReviewsPath + '?branch=forged', salesReviewsHeaders)).status).toBe(422);
+    expect((await call('GET', salesReviewsPath, {...salesReviewsHeaders, 'x-erpx-context-company':'forged'})).status).toBe(409);
+    expect(await call('GET', '/__erpx/sales' + scopedSalesReviews, salesReviewsHeaders, '')).toEqual({
+      status:200, allow:undefined, body:salesReviewsResponse,
+    });
+    expect((await call('HEAD', salesReviewsPath, salesReviewsHeaders)).status).toBe(200);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([['GET', salesReviewsPath], ['HEAD', salesReviewsPath]]);
+    expect(seen[0]?.headers).toMatchObject({host, cookie, origin,
+      'x-erpx-context-company':'alternate-company', 'x-erpx-context-user':'reader',
+      'x-erpx-context-assignment':'assignment', 'x-erpx-context-revision':'3',
+      'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
+      'x-erpx-workspace-department':'sales-ops', 'x-erpx-api-transport':'public'});
+    expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
     seen.length = 0;
 
     const portalCookie = 'erpx_session=portal-fixture';
