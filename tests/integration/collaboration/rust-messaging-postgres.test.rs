@@ -32,6 +32,90 @@ async fn messaging_people_identity_sources_match_assignment_and_control_facts() 
     }).await;
 }
 
+#[tokio::test]
+async fn staff_task_post_audience_preserves_selected_pms_assignment() {
+    use erpx_collaboration_server::public::staff_facts::staff_task_post_audience_assignments;
+    use erpx_platform_shared_server::public::{AssignmentId, RecordId, TimestampMillis, UserId};
+
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut transaction = pool.raw().begin().await.unwrap();
+        sqlx::raw_sql(
+            r#"
+            INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+            VALUES ('company','company','company','Company',NULL,'company',NULL,'active'),
+                   ('east','branch','east','East','company','company',NULL,'active'),
+                   ('west','branch','west','West','company','company',NULL,'active'),
+                   ('other','company','other','Other Company',NULL,'other',NULL,'active'),
+                   ('east-dept','department','east-dept','East Department','east','company','east','active');
+            INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,revoked_at,scope_kind,scope_node_id)
+            VALUES ('east-branch','viewer','employee','{}','company',0,9999999999999,NULL,'branch','east'),
+                   ('east-department','viewer','employee','{}','company',0,9999999999999,NULL,'department','east-dept'),
+                   ('west-branch','viewer','employee','{}','company',0,9999999999999,NULL,'branch','west'),
+                   ('revoked-holding','viewer','employee','{}','company',0,9999999999999,1,'holding',NULL),
+                   ('expired-holding','viewer','employee','{}','company',0,1700000000000,NULL,'holding',NULL),
+                   ('other-holding','viewer','employee','{}','other',0,9999999999999,NULL,'holding',NULL);
+            INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at)
+            VALUES ('team-in','company','Direct Team','author',0), ('team-out','company','Other Team','author',0);
+            INSERT INTO messaging_team_members(team_id,user_id) VALUES ('team-in','viewer');
+            INSERT INTO staff_projects(id,company_id,title,owner_user_id,created_at,updated_at)
+            VALUES ('project-in','company','Project','author',0,0), ('project-out','other','Other Project','viewer',0,0);
+            INSERT INTO staff_project_members(project_id,user_id,added_by,created_at)
+            VALUES ('project-in','viewer','author',0);
+            INSERT INTO social_posts(id,author_id,author_name,company_id,branch_id,department_id,body,state,audience_kind,audience_id,created_at,updated_at)
+            VALUES ('company-post','author','Author','company',NULL,NULL,'Company','published','company',NULL,0,0),
+                   ('east-post','author','Author','company','east',NULL,'Branch','published','branch',NULL,0,0),
+                   ('department-post','author','Author','company','east','east-dept','Department','published','department',NULL,0,0),
+                   ('pms-east-post','author','Author','company','east',NULL,'PMS','published','branch',NULL,0,0),
+                   ('team-in-post','author','Author','company','east',NULL,'Team','published','team','team-in',0,0),
+                   ('team-out-post','author','Author','company','east',NULL,'Other Team','published','team','team-out',0,0),
+                   ('project-in-post','author','Author','company','east',NULL,'Project','published','project','project-in',0,0),
+                   ('project-out-post','author','Author','company','east',NULL,'Foreign Project','published','project','project-out',0,0),
+                   ('archived-post','author','Author','company','east',NULL,'Archived','archived','branch',NULL,0,0);
+            INSERT INTO social_post_sources(post_id,ordinal,source_kind,source_id)
+            VALUES ('pms-east-post',0,'pms_record','pms-source'), ('company-post',0,'staff_project','project-in');
+            "#,
+        )
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+
+        let user = UserId::new("viewer").unwrap();
+        let now = TimestampMillis::new(NOW);
+        for (company, post, selected, expected) in [
+            ("company", "company-post", "west-branch", &["east-branch", "east-department", "west-branch"][..]),
+            ("company", "east-post", "west-branch", &["east-branch", "east-department"][..]),
+            ("company", "department-post", "east-branch", &["east-department"][..]),
+            ("company", "pms-east-post", "east-branch", &["east-branch"][..]),
+            ("company", "pms-east-post", "east-department", &["east-department"][..]),
+            ("company", "pms-east-post", "west-branch", &[][..]),
+            ("company", "pms-east-post", "other-holding", &[][..]),
+            ("company", "pms-east-post", "revoked-holding", &[][..]),
+            ("company", "team-in-post", "west-branch", &["east-branch", "east-department"][..]),
+            ("company", "team-out-post", "east-branch", &[][..]),
+            ("company", "project-in-post", "west-branch", &["east-branch", "east-department"][..]),
+            ("company", "project-out-post", "east-branch", &[][..]),
+            ("company", "archived-post", "east-branch", &[][..]),
+            ("other", "east-post", "other-holding", &[][..]),
+        ] {
+            let company_id = CompanyId::new(company).unwrap();
+            let post_id = RecordId::new(post).unwrap();
+            let assignment = AssignmentId::new(selected).unwrap();
+            assert_eq!(
+                staff_task_post_audience_assignments(
+                    &mut transaction, &company_id, &user, &assignment, &post_id, now,
+                )
+                .await
+                .unwrap(),
+                expected,
+                "company {company}, post {post}, selected assignment {selected}"
+            );
+        }
+        transaction.rollback().await.unwrap();
+    })
+    .await;
+}
+
 fn operation(change: &Change) -> &'static str {
     match change {
         Change::CreateRoom { .. } => "messaging.room.create",

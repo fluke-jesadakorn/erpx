@@ -3156,7 +3156,7 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
 
         sqlx::raw_sql(
             "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','ticket_support_agent','Synthetic Support agent',false,1,'active'),('*','ticket_support_manager','Synthetic Support manager',false,1,'active') ON CONFLICT DO NOTHING;\
-             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_agent',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"commerce.read\",\"pos.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_agent',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"commerce.read\",\"pos.read\",\"pms.read\",\"pms.frontdesk\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
              INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','ticket_support_manager',1,'[\"records.read\",\"records.write\",\"support.read\",\"support.create\",\"support.work\",\"support.manage\",\"commerce.read\",\"module.support.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
              INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at)VALUES('person-a','fixture-a','company','Synthetic Agent','TH','active',1,'synthetic-fixture',0,0),('person-b','fixture-b','company','Synthetic Manager','TH','active',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
              INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at)VALUES('engagement-a','person-a','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0),('engagement-b','person-b','company','employee','salaried','active','2026-01-01',NULL,'Support','THB',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
@@ -3402,6 +3402,61 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
                 .execute(db).await.unwrap();
             check_error(router.clone().oneshot(request("ticket-link-pos", "original", "ticket-policy-b"))
                 .await.unwrap(), StatusCode::NOT_FOUND, "SUPPORT_TICKET_NOT_FOUND").await;
+
+            sqlx::raw_sql(
+                r#"INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,created_by,updated_at)
+                     VALUES('ticket-pms-property','company','ticket-pos-branch','Synthetic Hotel',
+                       '2026-01-02','open','{"currency":"THB"}','fixture-a',0),
+                       ('ticket-pms-foreign-property','ticket-pos-foreign','ticket-pos-foreign-branch','Foreign Hotel',
+                       '2026-01-02','open','{"currency":"THB"}','fixture-b',0);
+                   INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at)
+                     VALUES('ticket-pms-stay','ticket-pms-property','stay','{"number":"STAY-1","status":"checked_in"}',1,0),
+                       ('ticket-pms-room','ticket-pms-property','room','{"number":"101","status":"ready"}',1,0),
+                       ('ticket-pms-foreign-stay','ticket-pms-foreign-property','stay','{"number":"FOREIGN","status":"checked_in"}',1,0);
+                   INSERT INTO support_tickets(id,company_id,branch_id,title,issue,owner_id,due_date,status,
+                     created_by,created_at,updated_at,source_kind,source_record_json)
+                   SELECT 'ticket-policy-'||record.id,'company','ticket-pos-branch','PMS origin','Synthetic issue',
+                     'fixture-a','2026-01-10','open','fixture-b',0,0,'pms_record',
+                     jsonb_build_object('kind','pms_record','id',record.id,'version',record.version)::text
+                   FROM pms_records record
+                   WHERE record.id IN ('ticket-pms-stay','ticket-pms-room','ticket-pms-foreign-stay');
+                   INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,
+                     purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                   SELECT 'ticket-set-'||record.id,'company','support_ticket','ticket-policy-'||record.id,'action','pms',
+                     'support_evidence',1,1,'confidential','{}','draft','fixture-a',0,0
+                   FROM pms_records record
+                   WHERE record.id IN ('ticket-pms-stay','ticket-pms-room','ticket-pms-foreign-stay');
+                   INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,bound_at,binding_type,binding_id)
+                   SELECT 'ticket-link-'||record.id,'ticket-set-'||record.id,'ticket-policy-source','bound','fixture-a',
+                     0,4102444800000,1,'support_action','ticket-policy-'||record.id
+                   FROM pms_records record
+                   WHERE record.id IN ('ticket-pms-stay','ticket-pms-room','ticket-pms-foreign-stay');"#,
+            ).execute(db).await.unwrap();
+            if std::env::var("ERPX_PMS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                check_error(router.clone().oneshot(request("ticket-link-ticket-pms-stay", "original", "ticket-policy-a"))
+                    .await.unwrap(), StatusCode::NOT_FOUND, "SUPPORT_TICKET_NOT_FOUND").await;
+            }
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','pms',1,'active',0,1,'PMS origin fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'ticket-policy-pms-grant',company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id='pms';"#,
+            ).execute(db).await.unwrap();
+            check_bytes(router.clone().oneshot(request("ticket-link-ticket-pms-stay", "original", "ticket-policy-a"))
+                .await.unwrap(), ORIGINAL).await;
+            for (link, assignment) in [
+                ("ticket-link-ticket-pms-stay", "ticket-policy-b"),
+                ("ticket-link-ticket-pms-room", "ticket-policy-a"),
+                ("ticket-link-ticket-pms-foreign-stay", "ticket-policy-a"),
+            ] {
+                check_error(router.clone().oneshot(request(link, "original", assignment))
+                    .await.unwrap(), StatusCode::NOT_FOUND, "SUPPORT_TICKET_NOT_FOUND").await;
+            }
 
             let allowed: Vec<(String, String)> = sqlx::query_as(
                 "SELECT actor_id,variant FROM attachment_access_events WHERE link_id='ticket-link-internal'

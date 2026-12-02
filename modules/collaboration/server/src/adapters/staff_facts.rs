@@ -5,7 +5,9 @@
 //! and the user must hold a current assignment matching the post's branch or
 //! department placement. It opens no transaction and never writes a Social row.
 //! Commercial purchase and linked business-record gates stay with composition.
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId, UserId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CompanyId, FailureKind, RecordId, TimestampMillis, UserId,
+};
 use sqlx::PgConnection;
 
 /// The current published post identity and author.
@@ -62,6 +64,68 @@ fn social_visibility_sql(now: &str) -> String {
                AND (pr.owner_user_id=$2 OR EXISTS(SELECT 1 FROM staff_project_members pm \
                  WHERE pm.project_id=pr.id AND pm.user_id=$2)))))"
     )
+}
+
+/// Select published audience assignments for subsequent same-transaction
+/// source checks. This is only the audience/placement predicate. The caller
+/// must still check linked PMS and handover sources and purchased history.
+pub async fn staff_task_post_audience_assignments(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    user: &UserId,
+    selected: &AssignmentId,
+    post: &RecordId,
+    now: TimestampMillis,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        r#"
+SELECT a.id
+FROM social_posts p
+JOIN assignments a ON a.company_id = p.company_id AND a.user_id = $3
+WHERE p.id = $1 AND p.company_id = $2 AND p.state = 'published'
+  AND a.revoked_at IS NULL AND a.valid_from <= $5 AND a.valid_until > $5
+  AND (
+    (p.branch_id IS NULL AND p.department_id IS NULL)
+    OR (p.department_id IS NOT NULL AND a.scope_kind = 'department' AND a.scope_node_id = p.department_id)
+    OR (p.department_id IS NULL AND p.branch_id IS NOT NULL AND (
+      a.scope_kind = 'holding'
+      OR (a.scope_kind = 'branch' AND a.scope_node_id = p.branch_id)
+      OR (a.scope_kind = 'department' AND EXISTS (
+        SELECT 1 FROM organization_nodes n
+        WHERE n.id = a.scope_node_id AND n.company_id = a.company_id AND n.branch_id = p.branch_id
+      ))
+    ))
+  )
+  AND (
+    p.audience_kind IS NULL OR p.audience_kind IN ('company','branch','department')
+    OR (p.audience_kind = 'participants' AND EXISTS (
+      SELECT 1 FROM social_post_participants sp WHERE sp.post_id = p.id AND sp.user_id = a.user_id
+    ))
+    OR (p.audience_kind = 'team' AND EXISTS (
+      SELECT 1 FROM messaging_teams mt JOIN messaging_team_members mm ON mm.team_id = mt.id
+      WHERE mt.id = p.audience_id AND mt.company_id = p.company_id
+        AND NOT mt.organization_managed AND mm.user_id = a.user_id
+    ))
+    OR (p.audience_kind = 'project' AND EXISTS (
+      SELECT 1 FROM staff_projects pr WHERE pr.id = p.audience_id AND pr.company_id = p.company_id
+        AND (pr.owner_user_id = a.user_id OR EXISTS (
+          SELECT 1 FROM staff_project_members pm WHERE pm.project_id = pr.id AND pm.user_id = a.user_id
+        ))
+    ))
+  )
+  AND (a.id = $4 OR NOT EXISTS (
+    SELECT 1 FROM social_post_sources ps WHERE ps.post_id = p.id AND ps.source_kind = 'pms_record'
+  ))
+ORDER BY a.id
+"#,
+    )
+    .bind(post.as_str())
+    .bind(company.as_str())
+    .bind(user.as_str())
+    .bind(selected.as_str())
+    .bind(now.get())
+    .fetch_all(connection)
+    .await
 }
 
 /// Match the retained `readablePost`/`workSocialReadScope` visibility rule:
