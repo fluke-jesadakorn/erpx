@@ -6,7 +6,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use erpx_files_server::public::canonical_original::{
     LocalOriginalStore, ORIGINAL_LIMIT, OriginalByteStore,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, HoldingId};
 use reqwest::{
     Client, Method, Response, StatusCode,
     header::{AUTHORIZATION, CONTENT_LENGTH, ETAG, HOST, HeaderMap, HeaderValue, IF_MATCH},
@@ -20,6 +20,14 @@ use url::Url;
 const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 const AWS_DATE: &str = "x-amz-date";
 const AWS_PAYLOAD_SHA: &str = "x-amz-content-sha256";
+
+pub(crate) struct MinioOriginalConfig {
+    pub(crate) endpoint: Url,
+    pub(crate) bucket: String,
+    pub(crate) access: String,
+    pub(crate) secret: String,
+    pub(crate) region: String,
+}
 
 pub(crate) struct MinioOriginalStore {
     client: Client,
@@ -35,15 +43,22 @@ pub(crate) struct MinioOriginalStore {
 }
 
 impl MinioOriginalStore {
-    pub(crate) fn new(
-        endpoint: Url,
-        bucket: String,
-        prefix: String,
-        access: String,
-        secret: String,
-        region: String,
+    /// Creates a reader for the registered Holding and configured deployment.
+    pub(crate) fn for_holding(
+        config: MinioOriginalConfig,
+        environment: &str,
+        holding_id: &HoldingId,
         fallback: Option<Arc<LocalOriginalStore>>,
     ) -> Result<Self, BusinessError> {
+        let MinioOriginalConfig {
+            endpoint,
+            bucket,
+            access,
+            secret,
+            region,
+        } = config;
+        let holding_id = holding_id.as_str();
+        let prefix = format!("environments/{environment}/holdings/{holding_id}");
         if !matches!(endpoint.scheme(), "https" | "http")
             || !endpoint.username().is_empty()
             || endpoint.password().is_some()
@@ -52,7 +67,8 @@ impl MinioOriginalStore {
             || endpoint.fragment().is_some()
             || !path_segment(&bucket)
             || prefix.len() + 65 > 1024
-            || !valid_prefix(&prefix)
+            || !path_segment(environment)
+            || !path_segment(holding_id)
             || access.is_empty()
             || access.len() > 256
             || !access
@@ -245,15 +261,6 @@ impl OriginalByteStore for MinioOriginalStore {
     }
 }
 
-fn valid_prefix(prefix: &str) -> bool {
-    let mut segments = prefix.split('/');
-    matches!(
-        (segments.next(), segments.next(), segments.next(), segments.next(), segments.next()),
-        (Some("environments"), Some(environment), Some("holdings"), Some(holding), None)
-            if path_segment(environment) && path_segment(holding)
-    )
-}
-
 fn path_segment(segment: &str) -> bool {
     !segment.is_empty()
         && segment != "."
@@ -297,13 +304,16 @@ mod tests {
         let root = std::path::PathBuf::from(required("ERPX_MINIO_PROOF_LOCAL_ROOT"));
         let fallback = Arc::new(LocalOriginalStore::open(&root, 1).unwrap());
         let store = |endpoint: &Url, holding, fallback| {
-            MinioOriginalStore::new(
-                endpoint.clone(),
-                required("ERPX_MINIO_PROOF_BUCKET"),
-                format!("environments/local/holdings/{holding}"),
-                required("ERPX_MINIO_PROOF_ACCESS_KEY"),
-                required("ERPX_MINIO_PROOF_SECRET_KEY"),
-                "us-east-1".to_owned(),
+            MinioOriginalStore::for_holding(
+                MinioOriginalConfig {
+                    endpoint: endpoint.clone(),
+                    bucket: required("ERPX_MINIO_PROOF_BUCKET"),
+                    access: required("ERPX_MINIO_PROOF_ACCESS_KEY"),
+                    secret: required("ERPX_MINIO_PROOF_SECRET_KEY"),
+                    region: "us-east-1".to_owned(),
+                },
+                "local",
+                &HoldingId::new(holding).unwrap(),
                 fallback,
             )
             .unwrap()

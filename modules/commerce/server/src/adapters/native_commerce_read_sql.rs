@@ -10,6 +10,9 @@
 //! command. No SQL is ever accepted from the wire and no TypeScript SQL remains
 //! for these kinds.
 
+use erpx_platform_shared_server::public::{CompanyId, RecordId};
+use sqlx::PgConnection;
+
 /// A planned owner read. `kind` is the allow-listed discriminator, `sql` the
 /// exact statement the retired owner literal bound and `bind_count` the number
 /// of positional arguments the caller must send.
@@ -474,13 +477,36 @@ const READ_EXPENSE_PREREQUISITE_SETTINGS_SOURCE: NativeCommerceReadStatement =
 /// caller binds `[company_id, invoice_id]`; the Purchase predicate and id order
 /// stay in the retired statement.
 pub const RD_SUPPLIER_BILL_RECEIPT_IDS: &str = "commerce_rd_supplier_bill_receipt_ids";
-const SQL_SUPPLIER_BILL_RECEIPT_IDS: &str =
-    "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=? AND o.kind='purchase' WHERE f.invoice_id=? ORDER BY f.id";
+macro_rules! supplier_bill_receipt_ids_sql {
+    ($company:literal, $invoice:literal) => {
+        concat!(
+            "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=",
+            $company,
+            " AND o.kind='purchase' WHERE f.invoice_id=",
+            $invoice,
+            " ORDER BY f.id"
+        )
+    };
+}
+const SQL_SUPPLIER_BILL_RECEIPT_IDS: &str = supplier_bill_receipt_ids_sql!("?", "?");
 const READ_SUPPLIER_BILL_RECEIPT_IDS: NativeCommerceReadStatement = NativeCommerceReadStatement {
     kind: RD_SUPPLIER_BILL_RECEIPT_IDS,
     sql: SQL_SUPPLIER_BILL_RECEIPT_IDS,
     bind_count: 2,
 };
+
+/// Read original Purchase receipt IDs inside the caller's source-lease unit.
+pub async fn supplier_bill_receipt_ids(
+    connection: &mut PgConnection,
+    company_id: &CompanyId,
+    invoice_id: &RecordId,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(supplier_bill_receipt_ids_sql!("$1", "$2"))
+        .bind(company_id.as_str())
+        .bind(invoice_id.as_str())
+        .fetch_all(connection)
+        .await
+}
 
 /// Native successor of the POS private-image product version probe. The caller
 /// binds `[product_id, company_id]` in that order.

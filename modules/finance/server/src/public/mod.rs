@@ -128,6 +128,7 @@ pub mod sales_invoice_list;
 pub mod sales_invoice_create;
 
 pub mod supplier_bill;
+pub mod supplier_bill_attachment_source;
 
 pub mod sales_defaults;
 

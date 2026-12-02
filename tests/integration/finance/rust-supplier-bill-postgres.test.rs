@@ -1459,6 +1459,181 @@ async fn supplier_bill_post_binds_review_evidence_sets_in_the_posting_unit() {
     .await;
 }
 
+async fn supplier_bill_witness_transaction(
+    pool: &sqlx::PgPool,
+) -> sqlx::Transaction<'_, sqlx::Postgres> {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx
+}
+
+#[tokio::test]
+async fn supplier_bill_attachment_source_witness_reads_only_current_scoped_payables() {
+    use erpx_finance_server::public::supplier_bill_attachment_source::read_supplier_bill_attachment_source;
+
+    account::with_system(|system| async move {
+        let p = setup(system).await;
+        let pool = &p.system.holdings[0];
+        seed(pool).await;
+        let created = service(&p)
+            .create_supplier_bill(
+                "acme.example.test",
+                p.maker.clone(),
+                owned_maker(&p),
+                CommandKey::new("supplier-bill-witness-create").unwrap(),
+                create_input("BILL-SOURCE-WITNESS"),
+            )
+            .await
+            .unwrap();
+        let bill = created.data.id;
+        sqlx::query(
+            r#"INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,
+                 due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,
+                 debit_account_id,credit_account_id,source_type,source_id,created_by,created_at,updated_at)
+               VALUES('bill-witness-spoof','company','bill-customer','receivable','BILL-WITNESS-SPOOF',
+                 '2026-01-02','2026-02-01','THB',100,0,100,100,'bill-expense','bill-ap',
+                 'supplier_bill',$1,'fixture-a',0,0)"#,
+        )
+        .bind(&bill)
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("company-2").unwrap();
+        let mut snapshot = supplier_bill_witness_transaction(pool.raw()).await;
+        let before = read_supplier_bill_attachment_source(&mut snapshot, &company, &bill)
+            .await.unwrap().unwrap();
+        assert_eq!(before.party_id, "bill-supplier");
+        assert_eq!(before.journal_id, None);
+        let draft: serde_json::Value = serde_json::from_str(&before.image).unwrap();
+        assert_eq!(draft["id"], bill);
+        assert_eq!(draft["company_id"], company.as_str());
+        assert_eq!(draft["kind"], "payable");
+        assert_eq!(draft["status"], "draft");
+        for (scope, invoice) in [
+            (&foreign, bill.as_str()),
+            (&company, "bill-witness-spoof"),
+            (&company, "missing-payable"),
+        ] {
+            assert!(
+                read_supplier_bill_attachment_source(&mut snapshot, scope, invoice)
+                    .await.unwrap().is_none(),
+                "{scope:?}/{invoice}"
+            );
+        }
+        snapshot.rollback().await.unwrap();
+
+        let posted = service(&p)
+            .post_supplier_bill(
+                "acme.example.test", p.reviewer.clone(), owned_reviewer(&p),
+                CommandKey::new("supplier-bill-witness-post").unwrap(), bill.clone(),
+                SupplierBillPostInput {
+                    period_id: "period".into(), entry_date: "2026-01-10".into(),
+                    expected_version: Some(1), fx_rate: None, attachment_set_ids: Vec::new(),
+                    fx_gain_account_id: None, fx_loss_account_id: None,
+                },
+            )
+            .await
+            .unwrap();
+        let mut snapshot = supplier_bill_witness_transaction(pool.raw()).await;
+        let after = read_supplier_bill_attachment_source(&mut snapshot, &company, &bill)
+            .await.unwrap().unwrap();
+        assert_ne!(before.image, after.image);
+        assert_eq!(after.party_id, before.party_id);
+        assert_eq!(after.journal_id.as_deref(), Some(posted.data.journal_id.as_str()));
+        let image: serde_json::Value = serde_json::from_str(&after.image).unwrap();
+        assert_eq!(image["status"], "posted");
+        assert_eq!(image["journal_id"], posted.data.journal_id);
+        snapshot.rollback().await.unwrap();
+    }).await;
+}
+
+#[tokio::test]
+async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
+    use erpx_commerce_server::public::native_commerce_read_sql::supplier_bill_receipt_ids;
+    use erpx_finance_server::public::supplier_bill_attachment_source::read_supplier_bill_attachment_source;
+
+    account::with_system(|system| async move {
+        let p = setup(system).await;
+        let pool = &p.system.holdings[0];
+        seed(pool).await;
+        sqlx::raw_sql(
+            r#"INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,
+                 due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,
+                 debit_account_id,credit_account_id,source_type,source_id,created_by,created_at,updated_at)
+               VALUES('receipt-witness-bill','company','bill-supplier','payable','BILL-LINK-WITNESS',
+                   '2026-01-02','2026-02-01','THB',100,0,100,100,'bill-clearing','bill-ap',
+                   'commerce_fulfillment','receipt-label-only','fixture-a',0,0);
+               INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,version,created_by,created_at,updated_at)
+               VALUES('receipt-witness-purchase','company','purchase','PO-WITNESS','bill-supplier',
+                   'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0),
+                 ('receipt-witness-sales','company','sales','SO-WITNESS','bill-customer',
+                   'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0),
+                 ('receipt-witness-foreign','company-2','purchase','PO-WITNESS','bill-supplier-other',
+                   'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0);
+               INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,
+                 created_at,invoice_id,version,completion_kind,completion_note)
+               VALUES('receipt-z','receipt-witness-purchase','RECEIPT-Z','2026-01-05','fixture-a',0,
+                   'receipt-witness-bill',1,'goods',''),
+                 ('receipt-a','receipt-witness-purchase','RECEIPT-A','2026-01-06','fixture-a',0,
+                   'receipt-witness-bill',1,'goods',''),
+                 ('receipt-sales','receipt-witness-sales','SALES-R','2026-01-05','fixture-a',0,
+                   'receipt-witness-bill',1,'goods',''),
+                 ('receipt-foreign','receipt-witness-foreign','FOREIGN-R','2026-01-05','fixture-a',0,
+                   'receipt-witness-bill',1,'goods',''),
+                 ('receipt-label-only','receipt-witness-purchase','SPOOF-R','2026-01-05','fixture-a',0,
+                   NULL,1,'goods','');"#,
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("company-2").unwrap();
+        let invoice = erpx_platform_shared_server::public::RecordId::new("receipt-witness-bill").unwrap();
+        let mut snapshot = supplier_bill_witness_transaction(pool.raw()).await;
+        let payable = read_supplier_bill_attachment_source(&mut snapshot, &company, invoice.as_str())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(payable.party_id, "bill-supplier");
+        assert!(
+            read_supplier_bill_attachment_source(&mut snapshot, &foreign, invoice.as_str())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            supplier_bill_receipt_ids(&mut snapshot, &company, &invoice).await.unwrap(),
+            ["receipt-a", "receipt-z"]
+        );
+        // Commerce filters by the selected order's Company; the Finance port
+        // separately verifies that the payable belongs to that Company.
+        assert_eq!(
+            supplier_bill_receipt_ids(&mut snapshot, &foreign, &invoice).await.unwrap(),
+            ["receipt-foreign"]
+        );
+        sqlx::query("UPDATE commerce_fulfillments SET invoice_id=NULL WHERE id='receipt-a'")
+            .execute(&mut *snapshot).await.unwrap();
+        assert_eq!(
+            supplier_bill_receipt_ids(&mut snapshot, &company, &invoice).await.unwrap(),
+            ["receipt-z"]
+        );
+        assert_eq!(
+            read_supplier_bill_attachment_source(&mut snapshot, &company, invoice.as_str())
+                .await
+                .unwrap(),
+            Some(payable)
+        );
+        snapshot.rollback().await.unwrap();
+    }).await;
+}
+
 #[tokio::test]
 async fn supplier_bill_posts_a_commerce_fulfillment_source_with_its_owner_witness() {
     account::with_system(|system| async move {
