@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25681,
+    "revision": 25690,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T21:00:11.411Z",
-      "expiresAt": "2026-12-02T21:30:11.411Z",
+      "heartbeatAt": "2026-12-02T21:08:27.553Z",
+      "expiresAt": "2026-12-02T21:38:27.553Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -276205,6 +276205,89 @@
           "lane:axum-retirement-priority"
         ],
         "nextAction": "Claim the Finance Project Cost alias parity as an independent branch retirement while cutover.files.link-content remains blocked on Native Generic Supplier Bill authorization and holding MinIO/local provider. Keep the 18 shared content route files until the Generic owner coverage passes."
+      },
+      {
+        "goalId": "G4",
+        "owner": "projects",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "dd3b431738f61541e1a381667812bc53a9198691",
+        "implementedCommit": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
+        "lastPushedSha": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts#GET:project-cost-sources"
+            ],
+            "note": "Removed one Finance HTTP GET branch. Baseline Next route files stayed 1020 → 1020. The Projects SSR signed transport still has one active presenter consumer and contains no direct SQL.",
+            "sourceSha": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
+            "result": "passed"
+          },
+          {
+            "command": "project_actuals_commands and mounted_finance_project_cost_sources_alias_preserves_authority_and_data",
+            "note": "Axum 20/20 and real PostgreSQL 1/1. Posted 123.45 source equal to private Projects data with data-only envelope; first query selection, anonymous 401, signed missing 422, stale 409, foreign Company 404.",
+            "sourceSha": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
+            "result": "passed"
+          },
+          {
+            "command": "Projects Vitest, dev/compiled gateway supervisor, architecture, test catalogue and documentation",
+            "note": "141 Projects and 17 gateway tests passed. Architecture, structure, test catalogue and docs passed.",
+            "sourceSha": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
+            "result": "passed"
+          },
+          {
+            "command": "Native dev profile build and public smoke",
+            "note": "Native build passed with Homebrew libarchive pkg-config. Development 3100 and 3172 persistent; 5432 available; required health routes 200, retired Console 404, Finance page auth 307, public alias 401 and internal URL 404.",
+            "sourceSha": "887ccfa7e7ebdd7be8ea0e45f8589d8b102392d3",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:04:09.497Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Recount tracked Next routes on the verified migration branch and publish removal order by mounted owner parity and actual Git deletions."
+        },
+        "scopeRefinementRequired": false,
+        "id": "cutover.projects.finance-cost-sources-alias",
+        "title": "Move the Finance Project cost source alias to mounted Axum and retire its TS entrypoint",
+        "kind": "migration",
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/project_actuals_http.rs",
+          "platform/composition/src/projects.rs",
+          "tests/unit/projects/rust-project-actuals.test.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/finance/[...path]/route.ts",
+          "modules/projects/server/src/adapters/actuals.ts",
+          "modules/projects/server/src/public/project-actuals.ts",
+          "tests/unit/projects/project-services.test.ts",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/compiled-workspace-gateway.ts",
+          "modules/projects/server/src/adapters/native-lane-27/client.ts",
+          "tests/unit/projects/native-lane-27.test.ts"
+        ],
+        "resources": [
+          "lane:finance-project-cost-sources"
+        ],
+        "nextAction": "Continue cutover.files.link-content with confirmed MinIO/local original store and exact Supplier Bill read authority. The Finance catch-all still serves other unrelated Finance methods.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       }
     ],
     "migrationProgress": {
@@ -276213,21 +276296,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2601,
-      "migratedPackets": 1922,
+      "totalPackets": 2602,
+      "migratedPackets": 1923,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1922,
+        "migrated": 1923,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:02:22.396Z",
+    "updatedAt": "2026-12-02T21:10:18.233Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
