@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25572,
+    "revision": 25580,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T19:55:39.244Z",
-      "expiresAt": "2026-12-02T20:25:39.244Z",
+      "heartbeatAt": "2026-12-02T20:09:54.638Z",
+      "expiresAt": "2026-12-02T20:39:54.638Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274293,6 +274293,185 @@
         "nextAction": "Refine the exact gateway paths. Implement legacy GET id validation and signed detail/history envelope, plus exact POST origin and action dispatch. Exercise full native route and gateway parity; delete three Next files, recording two baseline route files and one owner handler.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.customer_authority.public-detail",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Compose selected Customer Access detail, purchase and invitation history in Rust",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/customer_authority.rs",
+          "modules/customer-authority/server/src/adapters/access_http.rs",
+          "tests/unit/customer_authority/rust-customer-access-http.test.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-public-detail"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-customer-detail",
+          "claimedAt": "2026-12-02T20:08:51.848Z",
+          "heartbeatAt": "2026-12-02T20:09:54.638Z",
+          "expiresAt": "2026-12-02T20:39:54.638Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Add the public detail owner command and in-unit entitlement/output. Leave ingress unchanged until POST and gateway parity.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "9cee192a49be3769f03354db4058b1906daedaf6",
+        "implementedCommit": "d8bd0882c1d3513f39b89739999e650420134552",
+        "lastPushedSha": "d8bd0882c1d3513f39b89739999e650420134552",
+        "checks": [
+          {
+            "command": "git diff and ts-execution-kpi.ts on git archive",
+            "result": "passed",
+            "before": 5620,
+            "after": 5612,
+            "removedPaths": [
+              "modules/collaboration/server/src/adapters/native-finance-accounting-profiles.ts",
+              "modules/collaboration/server/src/adapters/native-finance-company-tools.ts",
+              "modules/collaboration/server/src/adapters/native-finance-intercompany-pairs.ts",
+              "modules/collaboration/server/src/adapters/native-finance-tax-identities.ts",
+              "modules/collaboration/server/src/adapters/native-hospitality-tax-documents.ts",
+              "modules/collaboration/server/src/adapters/native-legal-approval-notification.ts",
+              "modules/collaboration/server/src/adapters/native-legal-approval.ts",
+              "modules/learning/server/src/adapters/native-learning-notification.ts"
+            ],
+            "note": "8 server sources, 202 lines, and 7 private package exports removed. executeCommand and nativeExecuteCommand each remain 0. Baseline Next routes remain 1022."
+          },
+          {
+            "command": "strict SQL execution audit on git archive",
+            "result": "passed",
+            "before": 4389,
+            "after": 4389,
+            "note": "Comparison succeeded. G5 zero gate remains open at 4389 static findings."
+          },
+          {
+            "command": "committed workspace graph, structure:check, docs:check and git diff --check",
+            "result": "passed",
+            "note": "No live imports. Narrow CSS/Turbo and ownership metadata cleanup preserved inherited WIP."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.retire-orphan-native-bridges",
+        "title": "Remove abandoned native statement TypeScript bridges and stale exports",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/account/src/app/globals.css",
+          "apps/account/turbo.json",
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/assets/src/app/globals.css",
+          "apps/assets/turbo.json",
+          "apps/booking/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/finance/turbo.json",
+          "apps/forms/turbo.json",
+          "apps/launcher/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/learn/src/app/globals.css",
+          "apps/learn/turbo.json",
+          "apps/legal-portal/turbo.json",
+          "apps/legal/src/app/globals.css",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/manufacturing/turbo.json",
+          "apps/people/src/app/globals.css",
+          "apps/people/turbo.json",
+          "apps/pms/src/app/globals.css",
+          "apps/pms/turbo.json",
+          "apps/portal/turbo.json",
+          "apps/pos/src/app/globals.css",
+          "apps/pos/turbo.json",
+          "apps/projects/src/app/globals.css",
+          "apps/projects/turbo.json",
+          "apps/recruit/src/app/globals.css",
+          "apps/recruit/turbo.json",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "apps/service/src/app/globals.css",
+          "apps/service/turbo.json",
+          "apps/supply/src/app/globals.css",
+          "apps/supply/turbo.json",
+          "apps/support/src/app/globals.css",
+          "apps/support/turbo.json",
+          "modules/collaboration/server/package.json",
+          "modules/collaboration/server/src/adapters/native-finance-accounting-profiles.ts",
+          "modules/collaboration/server/src/adapters/native-finance-company-tools.ts",
+          "modules/collaboration/server/src/adapters/native-finance-intercompany-pairs.ts",
+          "modules/collaboration/server/src/adapters/native-finance-tax-identities.ts",
+          "modules/collaboration/server/src/adapters/native-hospitality-tax-documents.ts",
+          "modules/collaboration/server/src/adapters/native-legal-approval-notification.ts",
+          "modules/collaboration/server/src/adapters/native-legal-approval.ts",
+          "modules/learning/server/src/adapters/native-learning-notification.ts",
+          "platform/contracts/src/ownership.json"
+        ],
+        "resources": [
+          "lane:retire-orphan-native-bridges"
+        ],
+        "nextAction": "Continue Customer Access public-root; finish same-unit purchase and detail/history, action and gateway parity, then delete three Next files."
+      },
+      {
+        "id": "verify.customer_authority.public-detail-postgres",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Prove selected Customer Access public detail over PostgreSQL",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-public-detail-postgres"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-customer-detail-pg",
+          "claimedAt": "2026-12-02T20:10:22.166Z",
+          "heartbeatAt": "2026-12-02T20:10:22.166Z",
+          "expiresAt": "2026-12-02T20:40:22.166Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Exercise the independently claimed public detail service with real scoped binding, permission denial, and package mode. Confirm no public cutover and no foreign invitation history.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -274315,7 +274494,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:06:43.487Z",
+    "updatedAt": "2026-12-02T20:11:02.550Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
