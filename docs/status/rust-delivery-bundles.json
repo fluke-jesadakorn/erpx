@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25506,
+    "revision": 25519,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T18:46:52.806Z",
-      "expiresAt": "2026-12-02T19:16:52.806Z",
+      "heartbeatAt": "2026-12-02T18:57:56.389Z",
+      "expiresAt": "2026-12-02T19:27:56.389Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -273415,6 +273415,187 @@
           "reason": "released with work preserved",
           "nextAction": "Bind Project attachments in the shared Rust transaction, preserve authorization and receipts, remove the Next handoff and measure the decrease."
         }
+      },
+      {
+        "id": "cutover.assets.public-post",
+        "goalId": "G4",
+        "owner": "assets",
+        "title": "Retire public Assets POST in Next after transactional purchase parity",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "exec.assets.routes"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/assets/src/app/api/v1/holdings/[holdingSlug]/assets/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/assets/route.ts",
+          "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts",
+          "platform/composition/src/asset_http.rs",
+          "modules/assets/server/src/adapters/asset_http.rs",
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "modules/assets/ui/src/adapters/server/native-assets-owned.ts",
+          "modules/assets/ui/src/adapters/server/native-assets-page.ts",
+          "modules/assets/ui/src/lib/native-assets.ts",
+          "tests/unit/assets/native-assets-transport.test.ts"
+        ],
+        "resources": [
+          "lane:assets-public-post"
+        ],
+        "claim": null,
+        "baseSha": "996cbb9127c839926beaee2e824b070f03cfa285",
+        "implementedCommit": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+        "lastPushedSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+        "checks": [
+          {
+            "command": "retirement:next-routes:assets.public-post",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+            "before": 3,
+            "after": 0,
+            "removedEntrypoints": [
+              "apps/assets/src/app/api/v1/holdings/[holdingSlug]/assets/route.ts",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/assets/route.ts",
+              "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts"
+            ]
+          },
+          {
+            "command": "retirement:ts-writes:assets.public-post-purchase-wrapper",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+            "before": 1,
+            "after": 0,
+            "note": "Deleted three route files, exclusive ownedAssetCommand wrapper and dead private TS POST transport. Product TS runtime decreased 232 lines net; remaining shared Maintenance references retained."
+          },
+          {
+            "command": "ERPX_ASSETS_PACKAGE_ENFORCEMENT=enforced cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_public_assets_post_enforces_purchase_and_replays_once --nocapture",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+            "note": "Leased PostgreSQL, normal signed Account/current IAM, purchase required, one asset/receipt/outbox, replay while draining and fresh work denied."
+          },
+          {
+            "command": "Vitest Assets transport and workspace supervisor, pinned Node 26.11.1",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+            "note": "76/76; dev and compiled gateways using a stub private upstream."
+          },
+          {
+            "command": "bun run typecheck; bun run structure:check; bun run docs:check; git diff --cached --check",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002"
+          },
+          {
+            "command": "registered development Holding Assets endpoint",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+            "note": "OPTIONS 204 Allow OPTIONS, POST; GET 405; unsigned POST 401; Holding Assets page 307 to SSO; local dev, public Console and private production health 200. Signed command exercise uses the disposable PostgreSQL fixture."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/assets/ui/src/adapters/server/native-maintenance-owned.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Move live Maintenance purchase preflight and root/Plans consumers inside signed Rust owner units. Keep shared transport and helpers still referenced until classified."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Public Assets POST is Axum-owned and the three Next routes are absent. Refine and claim cutover.maintenance.public-root-plans next; verify both mounted contracts before removing their six Next files.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.assets.public-post-inventory",
+        "goalId": "G4",
+        "owner": "assets",
+        "title": "Reconcile manifests after Assets POST retirement",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/assets/ui/package.json",
+          "apps/assets/src/app/globals.css",
+          "apps/compat/src/app/globals.css",
+          "platform/catalogue/src/capability-delivery.ts",
+          "platform/catalogue/src/business-readiness.generated.json",
+          "docs/status/business-acceptance-manifest.json",
+          "docs/status/product-migration-acceptance.json",
+          "docs/status/capability-delivery-matrix.md",
+          "docs/contracts/next/catalogue.md",
+          "scripts/architecture/workspace-app-routes.json",
+          "docs/status/next-api-route-retirement.json",
+          "modules/assets/ui/src/adapters/server/next-native-assets.ts",
+          "modules/assets/ui/src/adapters/server/native-assets.ts"
+        ],
+        "resources": [
+          "lane:assets-public-post-inventory"
+        ],
+        "claim": null,
+        "baseSha": "996cbb9127c839926beaee2e824b070f03cfa285",
+        "implementedCommit": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+        "lastPushedSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+        "checks": [
+          {
+            "command": "Tracked inventory transition Assets POST 3→0; exact removed paths in git diff HEAD^ HEAD",
+            "result": "passed",
+            "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
+            "before": 1028,
+            "after": 1025
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Keep the active Assets route reference on Axum. Continue reconciling the exact retired routes in each owner slice.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T19:00:37.093Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Remove retired package and CSS references and record 3 route deletions in the live inventories; preserve existing unrelated dirty files and dated evidence."
+        }
+      },
+      {
+        "id": "cutover.maintenance.public-root-plans",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Retire six Next Maintenance root and Plans routes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "exec.maintenance.routes",
+          "cutover.assets.public-post"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+          "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
+          "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+          "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
+          "modules/assets/ui/src/adapters/server/native-maintenance-owned.ts"
+        ],
+        "resources": [
+          "lane:maintenance-public-root-plans"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": true,
+        "nextAction": "Compare mounted GET/POST operation and wire contracts for both Maintenance routes, identify exact scoped owner sources and purchase preflight callers, then refine and claim the six-file retirement packet.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -273423,21 +273604,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2588,
-      "migratedPackets": 1911,
+      "totalPackets": 2590,
+      "migratedPackets": 1912,
       "statusCounts": {
-        "pending": 16,
+        "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1911,
+        "migrated": 1912,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:56:22.344Z",
+    "updatedAt": "2026-12-02T19:07:01.021Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
