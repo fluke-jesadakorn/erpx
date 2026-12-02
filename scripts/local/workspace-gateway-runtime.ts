@@ -11,12 +11,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import {readContributorActionKey, type ContributorActionApp} from "./contributor-action-keys";
 import { appDefinitions, appDirectory, appForHost, unregisteredDevelopmentProductHost } from "@erpx/platform-contracts/apps";
 import {holdingRoutingEnabled,holdingHostForHost,holdingPathMatches,contributorExactOrigin,contributorOriginProfile,originProfile} from '@erpx/platform-runtime-ui/lib/holding-hosts';
-import { accountDevelopmentOrigin, activeHoldingHosts } from "@erpx/platform-contracts/holding-hosts";
+import { accountDevelopmentOrigin, activeHoldingHosts, holdingHostForHost as holdingHostForProfile } from "@erpx/platform-contracts/holding-hosts";
 import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, browserAccountTransportOptions, proxyNativeAccount } from "./native-account-cutover";
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { isPlatformBillingForecastPath, nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { isPlatformBillingForecastPath, nativeApiBase, nativeApiError, nativeApiPath, nativeBrandingBrowserUnavailable, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
 import { holdingBrandingBrowserRoute, respondToBrandingBrowserMethod, holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
@@ -275,7 +275,7 @@ const server = createServer(async (req, res) => {
       !([`127.0.0.1:${options.port}`,`localhost:${options.port}`,`[::1]:${options.port}`].includes(req.headers.host??'') && ['/api/health','/api/ready'].includes((req.url??'').split('?')[0]))) {
     res.writeHead(404,{'Cache-Control':'private, no-store'}); res.end(); return;
   }
-  if(holdingRoutingEnabled(environment)&&!holdingHostForHost(req.headers.host,profile)&&!appForHost(req.headers.host??'',environment,profile)&&
+  if(holdingRoutingEnabled(environment)&&!holdingHostForProfile(req.headers.host,profile)&&!appForHost(req.headers.host??'',environment,profile)&&
     !['console-dev-erpx.jesadakorn.com','dev-erpx.jesadakorn.com',`127.0.0.1:${options.port}`,`localhost:${options.port}`,`[::1]:${options.port}`].includes(req.headers.host??'')){
     res.writeHead(404,{'Cache-Control':'private, no-store','Content-Type':'text/plain; charset=utf-8'});res.end('Not Found\n');return;
   }
@@ -297,7 +297,7 @@ const server = createServer(async (req, res) => {
       ? transport.allowedOrigins.filter(origin => {
           const host = new URL(origin).host;
           const app = appForHost(host, environment, profile);
-          return !!holdingHostForHost(host, profile) || !!app && app.id !== 'account';
+          return !!holdingHostForProfile(host, profile) || !!app && app.id !== 'account';
         })
       : [];
     await proxyNativeAccount({

@@ -87,7 +87,7 @@ function readDirectoryFixture(foreignPosition?: string) {
     };
     const position = (id: string, fixture: typeof first, departmentId: string, title: string, levelId: string) =>
       ({ id, companyId: fixture.company, branchId: fixture.branch, departmentId, title, levelId, reportsToPositionId: null, isCeo: false });
-    const node = (id: string, kind: string, branchId: string, parentId: string) =>
+    const node = (id: string, kind: HoldingPeopleDirectory["nodes"][number]["kind"], branchId: string, parentId: string) =>
       ({ id, companyId, kind, slug: id, name: id, parentId, branchId });
     const number = 5;
     const levelId = `org-level-${companyId}-${number}`;
