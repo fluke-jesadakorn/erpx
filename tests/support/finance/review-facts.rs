@@ -234,8 +234,23 @@ impl PgFinanceJournalReviewPolicy for Policy {
         Ok(())
     }
 }
+fn migration_root() -> std::path::PathBuf {
+    let mut dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    loop {
+        let candidate = dir.join("migrations/postgres");
+        if dir.join("migrations").exists() && candidate.is_dir() {
+            return candidate;
+        }
+        if !dir.pop() {
+            panic!(
+                "workspace migrations/postgres not found from {}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+        }
+    }
+}
 pub async fn setup(pool: &DatabasePool, books: bool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres");
+    let root = migration_root();
     let migrations = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();

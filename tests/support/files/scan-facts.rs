@@ -43,11 +43,23 @@ pub fn scope() -> AttachmentScanScope {
 pub fn bytes() -> &'static [u8] {
     b"owned,source\n1,2\n"
 }
+fn migration_root() -> std::path::PathBuf {
+    let mut dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    loop {
+        let candidate = dir.join("migrations/postgres");
+        if dir.join("migrations").exists() && candidate.is_dir() {
+            return candidate;
+        }
+        if !dir.pop() {
+            panic!(
+                "workspace migrations/postgres not found from {}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+        }
+    }
+}
 pub async fn migrate(pool: &DatabasePool) {
-    let migrations = load_migrations(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),
-        MigrationTrack::HoldingWrite,
-    )
+    let migrations = load_migrations(migration_root(), MigrationTrack::HoldingWrite)
     .await
     .unwrap();
     migrate_database(pool, MigrationTrack::HoldingWrite, &migrations)
@@ -98,7 +110,11 @@ pub async fn seed_source_with_receipt(
         detected,
     ) = match origin {
         TestOrigin::Managed | TestOrigin::ManagedField => {
-            let owner = if matches!(origin, TestOrigin::ManagedField) { "field_service_visit" } else { "expense_claim" };
+            let owner = if matches!(origin, TestOrigin::ManagedField) {
+                "field_service_visit"
+            } else {
+                "expense_claim"
+            };
             let upload = format!("upload-{name}");
             (
                 format!("attachment-{upload}"),
