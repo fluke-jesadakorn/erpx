@@ -648,7 +648,7 @@ async fn project_attachment_set_target_id(
 /// Resolve the owning Project id for a Files link. Missing, foreign and
 /// non-project links all return `None`, so callers keep the retained hidden
 /// not-found response.
-async fn project_attachment_link_target_id(
+pub async fn project_attachment_link_target_id(
     connection: &mut PgConnection,
     company_id: &str,
     link_id: &str,

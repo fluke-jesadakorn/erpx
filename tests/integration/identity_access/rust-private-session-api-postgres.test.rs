@@ -2239,7 +2239,7 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
                INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
                  VALUES('company','project-bind-writer',1,'["records.read","records.write","module.projects.read"]','[]','["holding"]','fixture-a',0);
                UPDATE assignments SET role='project-bind-writer',modules_json='["projects"]'
-                 WHERE id='finance-fixture-a';
+                 WHERE id IN ('finance-fixture-a','finance-fixture-b');
                INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
                  VALUES('project-bind-person','fixture-a','company','Fixture owner','TH','active','fixture-a',0,0);
                INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
@@ -2340,6 +2340,72 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
             )
             .fetch_one(db.raw()).await.unwrap();
             assert_eq!((version, receipts), (4, 1));
+
+            let project_read = |path: &str, token: &str, assignment: &str| {
+                router.clone().oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/holdings/acme/project-attachments/{path}"))
+                        .header("host", "acme.example.test")
+                        .header("cookie", format!("__Host-erpx-product={token}"))
+                        .header("x-erpx-context-company", "company")
+                        .header("x-erpx-context-assignment", assignment)
+                        .header("x-erpx-context-revision", "7")
+                        .header("x-erpx-context-assignment-version", "3")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+            };
+            let links_path = "sets/project-set/links";
+            let response = project_read(links_path, p.maker_token.expose(), "finance-fixture-a")
+                .await.unwrap();
+            assert_eq!(response.headers()["cache-control"], "private, no-store");
+            let status = response.status();
+            let body: Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let list = body["data"].as_array().unwrap();
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0]["id"], "project-link");
+            assert_eq!(list[0]["sourceId"], "project-source");
+            assert_eq!(list[0]["linkState"], "bound");
+            assert_eq!(body["context"]["assignmentId"], "finance-fixture-a");
+
+            // A missing Project link stays hidden even when the native byte
+            // store is unavailable. A real link still fails closed.
+            for (link, expected_status, code) in [
+                ("missing", StatusCode::NOT_FOUND, "ATTACHMENT_LINK_NOT_FOUND"),
+                ("project-link", StatusCode::SERVICE_UNAVAILABLE, "PROJECTS_UNAVAILABLE"),
+            ] {
+                let path = format!("links/{link}/content?variant=original");
+                let response = project_read(&path, p.maker_token.expose(), "finance-fixture-a")
+                    .await.unwrap();
+                let status = response.status();
+                let body: Value =
+                    serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
+                assert_eq!(status, expected_status, "{link}: {body}");
+                assert_eq!(body["error"]["code"], code);
+            }
+
+            sqlx::query("UPDATE hr_engagements SET status='suspended' WHERE id='project-bind-engagement'")
+                .execute(db.raw())
+                .await
+                .unwrap();
+            for (token, assignment) in [
+                (p.maker_token.expose(), "finance-fixture-a"),
+                (p.reviewer_token.expose(), "finance-fixture-b"),
+            ] {
+                for path in [links_path, "links/project-link/content?variant=original"] {
+                    let response = project_read(path, token, assignment).await.unwrap();
+                    let status = response.status();
+                    let body: Value = serde_json::from_slice(
+                        &to_bytes(response.into_body(), 32768).await.unwrap(),
+                    )
+                    .unwrap();
+                    assert_eq!(status, StatusCode::CONFLICT, "{assignment}/{path}: {body}");
+                    assert_eq!(body["error"]["code"], "STAFF_LINK_REQUIRED");
+                    assert!(body.get("data").is_none());
+                }
+            }
         })
         .await;
     })

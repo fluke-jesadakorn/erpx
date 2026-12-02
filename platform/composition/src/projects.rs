@@ -5,14 +5,15 @@ use erpx_commercial_server::public::purchases::{
     CapabilityPurpose, CommercialCatalogue, PackageEnforcementMode, PgCompanyPurchaseReader,
     PurchaseRequest,
 };
-use erpx_files_server::public::canonical_original::LocalOriginalStore;
+use erpx_files_server::public::canonical_original::{LocalOriginalStore, OriginalByteStore};
 use erpx_files_server::public::field_visit_upload::LocalFieldQuarantineWriter;
 use erpx_files_server::public::project_attachment::{
     PROJECT_ATTACHMENT_PURPOSES, ProjectAttachmentContentVariant,
     bind_project_attachment_with_current_facts, project_attachment_bound_manifest,
-    project_attachment_content, project_attachment_content_by_link, project_attachment_link_ids,
+    project_attachment_content, project_attachment_link_ids,
     project_attachment_link_status, project_attachment_link_status_by_link,
-    project_attachment_links, project_attachment_links_by_set, project_attachment_set_facts,
+    project_attachment_link_target_id, project_attachment_links, project_attachment_links_by_set,
+    project_attachment_set_facts,
     project_attachment_sets,
 };
 use erpx_files_server::public::project_attachment_intake::{
@@ -134,6 +135,17 @@ fn unavailable() -> BusinessError {
         "PROJECTS_UNAVAILABLE",
         "The Projects workspace is unavailable.",
     )
+}
+
+struct ProjectContentStore<'a>(Option<&'a LocalOriginalStore>);
+
+impl OriginalByteStore for ProjectContentStore<'_> {
+    async fn read_verified(
+        &self, key: &str, size: usize, checksum: &str, limit: usize,
+    ) -> Result<Vec<u8>, BusinessError> {
+        let store = self.0.ok_or_else(unavailable)?;
+        store.read_verified(key, size, checksum, limit).await
+    }
 }
 
 fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
@@ -915,6 +927,13 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                         }
                         current.require_permission("records.read")?;
                         let now = clock.now();
+                        let active_staff = people_staff_facts::active_staff(
+                            connection,
+                            company.as_str(),
+                            current.user_id().as_str(),
+                        )
+                        .await?
+                        .is_some();
                         let actor = ProjectAttachmentActor {
                             user_id: current.user_id().as_str().to_owned(),
                             company_id: company.clone(),
@@ -923,7 +942,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                             permissions: current.command_iam_metadata().permissions.clone(),
                             modules: current.modules().to_vec(),
                             expires_at: current.expires_at(),
-                            active_staff: false,
+                            active_staff,
                             wbs_purchased: false,
                         };
                         let response = match access {
@@ -1003,11 +1022,18 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                                 )
                             }
                             ProjectAttachmentReadAccess::ContentByLink { link_id, variant } => {
-                                let store = store
-                                    .as_deref()
-                                    .ok_or_else(|| PgTransactionError::Business(unavailable()))?;
-                                let content = project_attachment_content_by_link(
-                                    connection, store, &actor, &link_id, variant, now,
+                                let project_id = project_attachment_link_target_id(
+                                    connection, company.as_str(), &link_id,
+                                )
+                                .await?
+                                .ok_or_else(|| BusinessError::new(
+                                    FailureKind::NotFound,
+                                    "ATTACHMENT_LINK_NOT_FOUND",
+                                    "File link not found.",
+                                ))?;
+                                let store = ProjectContentStore(store.as_deref());
+                                let content = project_attachment_content(
+                                    connection, &store, &actor, &project_id, &link_id, variant, now,
                                 )
                                 .await?;
                                 ProjectAttachmentReadOutcome::Content(
