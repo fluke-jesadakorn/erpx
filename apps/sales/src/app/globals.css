@@ -1160,7 +1160,6 @@
 @source "../../../../modules/finance/server/src/adapters/product-presentation-request.ts";
 @source "../../../../modules/finance/server/src/adapters/production-command-sources.ts";
 @source "../../../../modules/finance/server/src/adapters/production-read-projections.ts";
-@source "../../../../modules/finance/server/src/adapters/project-actuals-sources.ts";
 @source "../../../../modules/finance/server/src/adapters/purchase-boundary.ts";
 @source "../../../../modules/finance/server/src/adapters/record-presentation.ts";
 @source "../../../../modules/finance/server/src/adapters/records-ai-usage-projection.ts";
@@ -1445,7 +1444,6 @@
 @source "../../../../modules/finance/server/src/public/product-presentation-request.ts";
 @source "../../../../modules/finance/server/src/public/production-command-sources.ts";
 @source "../../../../modules/finance/server/src/public/production-read-projections.ts";
-@source "../../../../modules/finance/server/src/public/project-actuals-sources.ts";
 @source "../../../../modules/finance/server/src/public/purchases.ts";
 @source "../../../../modules/finance/server/src/public/record-presentation.ts";
 @source "../../../../modules/finance/server/src/public/records-record-details-owned-facts.ts";
@@ -3354,7 +3352,6 @@
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r39.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r40.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r41.ts";
-@source "../../../../modules/procurement/server/src/adapters/read-tail-r45.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r48.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r50.ts";
 @source "../../../../modules/procurement/server/src/adapters/read-tail-r51.ts";
@@ -3631,7 +3628,6 @@
 @source "../../../../modules/records/server/src/public/workflow-final-owner-projections.ts";
 @source "../../../../modules/records/server/src/public/workflow-flow-routing-facts.ts";
 @source "../../../../modules/records/ui/src/adapters/server/native-employee-request-ai.ts";
-@source "../../../../modules/records/ui/src/adapters/server/native-employee-request-preview.ts";
 @source "../../../../modules/records/ui/src/adapters/server/native-employee-request-read.ts";
 @source "../../../../modules/records/ui/src/adapters/server/native-records-command.ts";
 @source "../../../../modules/records/ui/src/components/collection-record-link.tsx";
