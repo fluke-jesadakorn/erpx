@@ -10,7 +10,8 @@ import type { WorkContext, WorkAssignment } from "@erpx/identity-access-server/p
 import {serviceTeamSchema} from '@erpx/support-server/public/service-teams';
 import {seedServiceTeam,reviseServiceTeam} from '../../support/helpers/service-team-seed';
 import {resolveServiceTeam} from '@erpx/support-server/public/service-team-reads';
-import {employeeRequestSchema,prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests-contract';
+import {prepareRequestOrderHandoff,employeeRequestWork} from '@erpx/records-server/public/employee-requests';
 import {seedEmployeeRequestRow,applyEmployeeRequestFixture} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {employeeRequestDetail,getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 import { executeCommand } from "@erpx/workflow-server/public/commands";

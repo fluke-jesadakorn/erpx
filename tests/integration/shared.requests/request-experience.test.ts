@@ -3,7 +3,7 @@ import {seedServiceTeam} from '../../support/helpers/service-team-seed';
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { applyMigrations,env } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema} from '@erpx/records-server/public/employee-requests-contract';
 import {seedEmployeeRequestRow} from '../../support/helpers/engineering-service-hospitality-attachment-owners';
 import {resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import { workReports,workReportCsv } from "@erpx/work-projection-server/public/work-reports";
