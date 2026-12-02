@@ -1034,3 +1034,54 @@ async fn http_command_router_is_fail_closed_when_unconfigured_or_invalid() {
         .is_err()
     );
 }
+
+#[tokio::test]
+async fn attachment_record_owner_scopes_and_steps_the_exact_version() {
+    use erpx_pms_server::public::{PmsAttachmentRecord, PmsAttachmentRecordKind};
+
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        for (kind, id, purpose) in [
+            ("guest", "files-guest", "consent"),
+            ("reservation", "files-reservation", "voucher"),
+            ("stay", "files-stay", "transfer_slip"),
+            ("lost", "files-lost", "lost_property_photo"),
+        ] {
+            record(&pool, "property-1", id, kind, json!({})).await;
+            let target = if kind == "lost" {
+                "pms_lost_property".to_owned()
+            } else {
+                format!("pms_{kind}")
+            };
+            let policy = PmsAttachmentRecordKind::from_policy(&target, purpose).unwrap();
+            let mut unit = serializable(&pool).await;
+            let record = PmsAttachmentRecord::lock(&mut unit, "company", Some("north"), id, policy)
+                .await
+                .unwrap();
+            assert_eq!(record.version(), 1);
+            assert_eq!(record.step(&mut unit, 1, 20).await.unwrap(), 2);
+
+            let record = PmsAttachmentRecord::lock(&mut unit, "company", Some("north"), id, policy)
+                .await
+                .unwrap();
+            assert!(matches!(
+                record.step(&mut unit, 1, 21).await,
+                Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_TARGET_CHANGED"
+            ));
+            unit.commit().await.unwrap();
+
+            let mut unit = serializable(&pool).await;
+            assert!(matches!(
+                PmsAttachmentRecord::lock(&mut unit, "other", None, id, policy).await,
+                Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_TARGET_NOT_FOUND"
+            ));
+            assert!(matches!(
+                PmsAttachmentRecord::lock(&mut unit, "company", Some("south"), id, policy).await,
+                Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_SCOPE_FORBIDDEN"
+            ));
+            unit.rollback().await.unwrap();
+        }
+        assert!(PmsAttachmentRecordKind::from_policy("pms_task", "damage_photo").is_none());
+    })
+    .await;
+}

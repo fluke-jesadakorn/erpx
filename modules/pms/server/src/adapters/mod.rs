@@ -1,3 +1,4 @@
+pub mod attachment_record;
 pub(crate) mod initial_count_modules;
 pub(crate) mod scheduled_inventory_rollouts;
 pub mod scheduled_legal;
