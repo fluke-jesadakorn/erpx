@@ -2380,7 +2380,12 @@ async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
     use erpx_identity_access_server::public::effective_authority::{
         HoldingWorkSourcePreparation, WorkAuthorizationRequest,
     };
-    use erpx_platform_composition::generic_attachment_bind::bind_brand_publication_in_unit;
+    use erpx_commercial_server::public::purchases::{
+        PackageEnforcementMode, current_package_catalogue, lock_commercial_authority_sources,
+    };
+    use erpx_platform_composition::generic_attachment_bind::{
+        PmsAttachmentPurchases, SharedGenericBindOutcome, bind_ready_shared_generic_in_unit,
+    };
     use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
     use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
     use sqlx::PgConnection;
@@ -2388,8 +2393,11 @@ async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
     #[derive(Clone, Copy)]
     struct Sources;
     impl HoldingWorkSourcePreparation for Sources {
-        fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
-            Box::pin(async { Ok(()) })
+        fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+            Box::pin(async move {
+                lock_commercial_authority_sources(c).await?;
+                erpx_platform_composition::field_attachment_link_routing::lock_bind_set_routing_sources(c).await
+            })
         }
     }
     struct Ids;
@@ -2444,13 +2452,18 @@ async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
                 move |c, actor, ()| {
                     let clock = clock.clone();
                     Box::pin(async move {
-                        bind_brand_publication_in_unit(
+                        let catalogue = current_package_catalogue().unwrap();
+                        bind_ready_shared_generic_in_unit(
                             c, actor, clock.as_ref(), &mut Ids,
+                            PmsAttachmentPurchases { catalogue: &catalogue, mode: PackageEnforcementMode::Disabled },
                             "brand-files-set", "bind-brand-files-fixture", 1,
                         ).await
                     })
                 },
             ).await.unwrap().unwrap();
+            let SharedGenericBindOutcome::Applied(output) = output else {
+                panic!("expected native Brand bind");
+            };
             assert_eq!(output.version, 1);
             assert_eq!(output.manifest[0].source_id, "brand-files-source");
             outputs.push(output);
@@ -2474,7 +2487,7 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
         HoldingWorkSourcePreparation, WorkAuthorizationRequest,
     };
     use erpx_platform_composition::generic_attachment_bind::{
-        PmsAttachmentPurchases, bind_pms_record_in_unit,
+        PmsAttachmentPurchases, SharedGenericBindOutcome, bind_ready_shared_generic_in_unit,
     };
     use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
     use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
@@ -2484,7 +2497,10 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
     struct Sources;
     impl HoldingWorkSourcePreparation for Sources {
         fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
-            Box::pin(lock_commercial_authority_sources(c))
+            Box::pin(async move {
+                lock_commercial_authority_sources(c).await?;
+                erpx_platform_composition::field_attachment_link_routing::lock_bind_set_routing_sources(c).await
+            })
         }
     }
     struct Ids;
@@ -2547,7 +2563,7 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                     let clock = clock.clone();
                     let catalogue = catalogue.clone();
                     Box::pin(async move {
-                        bind_pms_record_in_unit(
+                        bind_ready_shared_generic_in_unit(
                             c, actor, clock.as_ref(), &mut Ids, PmsAttachmentPurchases { catalogue: &catalogue, mode },
                             "pms-files-set", "pms-files-reservation-bind", 1,
                         ).await
@@ -2560,7 +2576,9 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                 };
                 assert_eq!(error.kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
             } else {
-                let output = result.unwrap().unwrap();
+                let SharedGenericBindOutcome::Applied(output) = result.unwrap().unwrap() else {
+                    panic!("expected native PMS bind");
+                };
                 assert_eq!(output.version, 2);
                 assert_eq!(output.manifest[0].source_id, "pms-files-source");
                 outputs.push(output);

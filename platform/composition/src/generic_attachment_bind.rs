@@ -726,3 +726,56 @@ mod pms_record {
 
 #[cfg(feature = "existing-business")]
 pub use pms_record::{PmsAttachmentPurchases, bind_pms_record_in_unit};
+
+/// The result of routing a generic bind on the selected Holding transaction.
+/// A retained owner is a routing outcome, never a failed native command.
+#[cfg(feature = "existing-business")]
+#[derive(Debug)]
+pub enum SharedGenericBindOutcome {
+    Applied(GenericBindResult),
+    Retained {
+        route: crate::field_attachment_link_routing::BindSetRoute,
+        compatibility_adapter: bool,
+    },
+}
+
+/// Execute the proven generic owner handlers on the same connection that
+/// decides the owner. The caller must prepare Commercial and bind routing
+/// fences before selecting Identity, and enforce Files feature admission.
+#[cfg(feature = "existing-business")]
+pub async fn bind_ready_shared_generic_in_unit<C: Clock + Sync, I: IdentifierSource>(
+    c: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    clock: &C,
+    identifiers: &mut I,
+    purchases: PmsAttachmentPurchases<'_>,
+    set_id: &str,
+    key: &str,
+    expected: i64,
+) -> Result<SharedGenericBindOutcome, Error> {
+    use crate::field_attachment_link_routing::{
+        NativeGenericBindOwner, inspect_bind_set_routing,
+    };
+
+    let company = &current.selection().workspace().company_id;
+    let route = inspect_bind_set_routing(c, company, set_id).await?;
+    let result = match route.native_generic_owner() {
+        Some(NativeGenericBindOwner::BrandPublication) => {
+            bind_brand_publication_in_unit(c, current, clock, identifiers, set_id, key, expected)
+                .await?
+        }
+        Some(NativeGenericBindOwner::PmsRecord) => {
+            current.require_permission("pms.read")?;
+            bind_pms_record_in_unit(c, current, clock, identifiers, purchases, set_id, key, expected)
+                .await?
+        }
+        None => {
+            return Ok(SharedGenericBindOutcome::Retained {
+                route: route.route(),
+                compatibility_adapter: route.uses_compatibility_adapter(),
+            });
+        }
+    };
+    route.require_current(c).await?;
+    Ok(SharedGenericBindOutcome::Applied(result))
+}
