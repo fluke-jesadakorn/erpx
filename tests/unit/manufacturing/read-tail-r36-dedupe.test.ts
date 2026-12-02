@@ -196,12 +196,12 @@ describe('manufacturing read-tail r36 owner-table head-family fold', () => {
     expect(command).toContain('${manufacturingIdSelect("manufacturing_orders")} WHERE id=? FOR UPDATE');
   });
 
-  it('pins the manufacturing owner SELECT KPI at 42 after the package-settlement head fold (45->42)', async () => {
+  it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
     let total = 0;
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(42); // package-obligation owner-table heads 45->42.
+    expect(total).toBe(34); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });

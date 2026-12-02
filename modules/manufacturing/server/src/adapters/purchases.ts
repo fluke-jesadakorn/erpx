@@ -21,20 +21,23 @@ import {manufacturingPurchaseRecordSelect} from "./manufacturing-read-tail-r16-s
 import {manufacturingPurchaseRecordBranchSelect} from "./manufacturing-read-tail-r18-sql";
 import {manufacturingAccountingProfileSelect} from "./manufacturing-read-tail-r19-sql";
 import {manufacturingAllowedSelect} from "./manufacturing-read-tail-r31-sql";
+import {manufacturingProjectionFromSelect} from "./manufacturing-read-tail-r37-sql";
 export type ManufacturingPurchaseControls={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
 /** Owner-local fixed read: one command receipt on the caller transaction. This
  * idempotency/replay witness is identical in the purchased-command and
  * accounting-profile command paths; a single definition keeps both atomic
- * guards from drifting and removes the redundant TypeScript SQL. It stays a
- * live TypeScript read on the same transaction and snapshot, and is deliberately
+ * guards from drifting and removes the redundant TypeScript SQL. The owner-local
+ * r37 emitter renders its projection-from-source head. It stays a live
+ * TypeScript read on the same transaction and snapshot, and is deliberately
  * outside the RD_* read-plan registry (an atomic witness, not a projection). */
-export const commandReceiptSelect = "SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
+export const commandReceiptSelect = manufacturingProjectionFromSelect("1", "command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?");
 /** Shared text-only clock CTE: one definition for every purchased manufacturing
  * read that pins its source/purchase predicates to a stable now_ms snapshot. */
 export const manufacturingClockCte=(name:string)=>`${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`;
 /** Shared text-only scoped source rows: one definition for the department-tagged
- * purchase-source wrapper used by workspace records, metrics and attachments. */
-export const manufacturingPurchaseScopedRows=(alias:string)=>`(SELECT source.*,?::text department_id FROM (${manufacturingPurchaseRecordRows}) source) ${alias}`;
+ * purchase-source wrapper used by workspace records, metrics and attachments.
+ * The owner-local r37 emitter owns its projection-from-source head. */
+export const manufacturingPurchaseScopedRows=(alias:string)=>`(${manufacturingProjectionFromSelect("source.*,?::text department_id", `(${manufacturingPurchaseRecordRows}) source`)}) ${alias}`;
 /** Transient guard rows are keyed by the command that staged them. Every
  * purchase/attachment/posting boundary cleans them in the same before/after
  * batch, so the statement lives in one place instead of being copied. The
@@ -61,17 +64,23 @@ export async function runOwnerUnitEffects(database:SqlDatabase,companyId:string,
  return observed;
 }
 export type ManufacturingPurchaseTarget={kind:"specification"|"scenario"|"recommendation"|"order"|"resource"|"accounting";id:string};
-export const manufacturingPurchaseSpecificationRows=`SELECT s.id,s.company_id,NULL::text branch_id,false advanced,
+export const manufacturingPurchaseSpecificationRows=manufacturingProjectionFromSelect(`s.id,s.company_id,NULL::text branch_id,false advanced,
  jsonb_build_object('specification',to_jsonb(s)-'status'-'version'-'updated_at'-'reviewed_by','lines',COALESCE(${manufacturingSpecificationLineAggSql("s")},'[]'::jsonb),'products',COALESCE(${manufacturingSpecificationProductsAggSql("s",manufacturingProductSources)},'[]'::jsonb),'operations',COALESCE(${manufacturingOperationAggSql("manufacturing_specification_operations operation","WHERE operation.specification_id=s.id")},'[]'::jsonb)) witness
- FROM manufacturing_specifications s`;
-export const manufacturingPurchaseOrderRows=`SELECT o.id,o.company_id,o.branch_id,o.warehouse_id,recommendation.advanced,
+`, "manufacturing_specifications s");
+export const manufacturingPurchaseOrderRows=manufacturingProjectionFromSelect(`o.id,o.company_id,o.branch_id,o.warehouse_id,recommendation.advanced,
  jsonb_build_object('order',jsonb_build_array(o.id,o.company_id,o.branch_id,o.warehouse_id,o.recommendation_id,o.specification_id,o.specification_version,o.planned_quantity_milli,o.created_by,o.created_at),'recommendation',recommendation.witness,'specification',specification.witness,'warehouse',jsonb_build_array(warehouse.id,warehouse.company_id,warehouse.branch_id)) witness
- FROM manufacturing_orders o JOIN (${planningPurchaseRecommendationRows}) recommendation ON recommendation.id=o.recommendation_id AND recommendation.company_id=o.company_id AND recommendation.branch_id=o.branch_id AND recommendation.warehouse_id=o.warehouse_id AND recommendation.specification_id=o.specification_id AND recommendation.specification_version=o.specification_version
+`, `manufacturing_orders o JOIN (${planningPurchaseRecommendationRows}) recommendation ON recommendation.id=o.recommendation_id AND recommendation.company_id=o.company_id AND recommendation.branch_id=o.branch_id AND recommendation.warehouse_id=o.warehouse_id AND recommendation.specification_id=o.specification_id AND recommendation.specification_version=o.specification_version
  JOIN (${manufacturingPurchaseSpecificationRows}) specification ON specification.id=o.specification_id AND specification.company_id=o.company_id
- JOIN (${manufacturingWarehouseSources}) warehouse ON warehouse.id=o.warehouse_id AND warehouse.company_id=o.company_id AND warehouse.branch_id=o.branch_id`;
+ JOIN (${manufacturingWarehouseSources}) warehouse ON warehouse.id=o.warehouse_id AND warehouse.company_id=o.company_id AND warehouse.branch_id=o.branch_id`);
 const profileRows=manufacturingAccountingProfileSelect("id,company_id,NULL::text branch_id,false advanced,to_jsonb(profile)-'status'-'version'-'updated_at'-'reviewed_by' witness","profile");
-function planningRows(source:string){return `SELECT planning.*,jsonb_build_object('planning',planning.witness,'specification',specification.witness,'warehouse',jsonb_build_array(warehouse.id,warehouse.company_id,warehouse.branch_id)) source_witness FROM (${source}) planning JOIN (${manufacturingPurchaseSpecificationRows}) specification ON specification.id=planning.specification_id AND specification.company_id=planning.company_id JOIN (${manufacturingWarehouseSources}) warehouse ON warehouse.id=planning.warehouse_id AND warehouse.company_id=planning.company_id AND warehouse.branch_id=planning.branch_id`;}
+function planningRows(source:string){return manufacturingProjectionFromSelect("planning.*,jsonb_build_object('planning',planning.witness,'specification',specification.witness,'warehouse',jsonb_build_array(warehouse.id,warehouse.company_id,warehouse.branch_id)) source_witness", `(${source}) planning JOIN (${manufacturingPurchaseSpecificationRows}) specification ON specification.id=planning.specification_id AND specification.company_id=planning.company_id JOIN (${manufacturingWarehouseSources}) warehouse ON warehouse.id=planning.warehouse_id AND warehouse.company_id=planning.company_id AND warehouse.branch_id=planning.branch_id`);}
 function rows(kind:ManufacturingPurchaseTarget["kind"]){switch(kind){case "specification":return manufacturingPurchaseSpecificationRows;case "scenario":return planningRows(planningPurchaseScenarioRows);case "recommendation":return planningRows(planningPurchaseRecommendationRows);case "order":return manufacturingPurchaseOrderRows;case "resource":return planningPurchaseResourceRows;case "accounting":return profileRows;}}
+/** Byte-identical purchased-source witness and approved-specification probes
+ * shared by every purchase target kind. Both opened the same projection head;
+ * the owner-local r37 emitter renders them verbatim on the caller's prepared
+ * statement and nothing is prepared or executed here. */
+export const manufacturingPurchaseSourceSelect=(kind:ManufacturingPurchaseTarget["kind"])=>manufacturingProjectionFromSelect(`id,advanced,${kind==="scenario"||kind==="recommendation"?"source_witness":"witness"}::text witness`,`(${rows(kind)}) actual_production WHERE id=? AND company_id=? AND (branch_id IS NULL OR ?::text IS NULL OR branch_id=?)`);
+export const manufacturingApprovedSpecificationSelect=(kind:ManufacturingPurchaseTarget["kind"])=>manufacturingProjectionFromSelect("1",`(${rows(kind)}) source JOIN manufacturing_specifications spec ON spec.id=source.specification_id AND spec.company_id=source.company_id AND spec.version=source.specification_version AND spec.status='approved' WHERE source.id=? AND source.company_id=?`);
 /** Owner source snapshot for one Manufacturing purchase check. Writer commands
  * hold ROW SHARE (never SHARE/SHARE ROW EXCLUSIVE): the same unit flushes
  * native owner writes (planning recommendation review + manufacturing order
@@ -93,7 +102,7 @@ async function current(database:SqlDatabase,actor:WorkContext,key:string,permiss
  if(module){const selection=await database.prepare(manufacturingAllowedSelect("(jsonb_array_length(modules_json::jsonb)=0 OR modules_json::jsonb @> jsonb_build_array(?::text))","FROM assignments WHERE id=?")).bind(module,actor.assignmentId).first<{allowed:boolean}>();if(!selection?.allowed)throw new ApiError(403,"MANUFACTURING_ACCESS_CHANGED","The current assignment no longer selects the original production module.");}
  await runOwnerUnitEffects(database,actor.companyId,key,[...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearCommandAssertions(database,key)]);
 }
-async function source(database:SqlDatabase,actor:WorkContext,target:ManufacturingPurchaseTarget){const row=await database.prepare(`SELECT id,advanced,${target.kind==="scenario"||target.kind==="recommendation"?"source_witness":"witness"}::text witness FROM (${rows(target.kind)}) actual_production WHERE id=? AND company_id=? AND (branch_id IS NULL OR ?::text IS NULL OR branch_id=?)`).bind(target.id,actor.companyId,actor.branchId,actor.branchId).first<{id:string;advanced:boolean;witness:string}>();if(!row)throw new ApiError(404,"PRODUCTION_SOURCE_NOT_FOUND","The original production source is unavailable in this workspace.");return row;}
+async function source(database:SqlDatabase,actor:WorkContext,target:ManufacturingPurchaseTarget){const row=await database.prepare(manufacturingPurchaseSourceSelect(target.kind)).bind(target.id,actor.companyId,actor.branchId,actor.branchId).first<{id:string;advanced:boolean;witness:string}>();if(!row)throw new ApiError(404,"PRODUCTION_SOURCE_NOT_FOUND","The original production source is unavailable in this workspace.");return row;}
 function base(kind:ManufacturingPurchaseTarget["kind"]){return kind==="specification"?["manufacturing.bom"]:kind==="accounting"?["manufacturing.costs","finance.production-costing"]:kind==="order"?["manufacturing.execution"]:["planning.basic"];}
 export async function manufacturingSourceAccess(database:SqlDatabase,actor:WorkContext,input:{target?:ManufacturingPurchaseTarget;capabilities?:readonly string[];module?:"planning"|"manufacturing"}={}):Promise<ManufacturingPurchaseControls|undefined>{
  const mode=await manufacturingPackageEnforcementMode();if(mode==="disabled")return undefined;
@@ -114,7 +123,7 @@ export async function manufacturingPurchaseControls(actor:WorkContext,input:Para
 export async function requireManufacturingPurchasedRead(database:SqlDatabase,actor:WorkContext,input:Parameters<typeof manufacturingSourceAccess>[2]={}){const access=await manufacturingSourceAccess(database,actor,input);if(access&&!access.history)throw new ApiError(403,"PACKAGE_REQUIRED","The original production capability or retained history is required.");return access;}
 async function currentPlanningSpecification(database:SqlDatabase,actor:WorkContext,target:ManufacturingPurchaseTarget){
  if(target.kind!=="scenario"&&target.kind!=="recommendation")return;
- const actual=await database.prepare(`SELECT 1 FROM (${rows(target.kind)}) source JOIN manufacturing_specifications spec ON spec.id=source.specification_id AND spec.company_id=source.company_id AND spec.version=source.specification_version AND spec.status='approved' WHERE source.id=? AND source.company_id=?`).bind(target.id,actor.companyId).first();
+ const actual=await database.prepare(manufacturingApprovedSpecificationSelect(target.kind)).bind(target.id,actor.companyId).first();
  if(!actual)throw new ApiError(409,"PRODUCTION_SOURCE_CHANGED","The original approved specification changed before production release.");
 }
 export async function withManufacturingPurchasedCommand<Result>(owner:SqlDatabase,actor:WorkContext,command:{key:string;operation:string;target:ManufacturingPurchaseTarget;purpose:CapabilityPurpose;permission:string;module?:"planning"|"manufacturing";capabilities?:readonly string[];existing?:boolean;sources?:readonly ManufacturingPurchaseTarget[];advanced?:boolean},run:(database:SqlDatabase)=>Promise<Result>){

@@ -9,6 +9,7 @@ import {manufacturingSettlementFactSelect} from "./manufacturing-read-tail-r17-s
 import {manufacturingScopeCte} from "./manufacturing-read-tail-r30-sql";
 import {manufacturingStockFootprintSelect} from "./manufacturing-read-tail-r23-sql";
 import {manufacturingOwnerTableSelect} from "./manufacturing-read-tail-r36-sql";
+import {manufacturingProjectionFromSelect} from "./manufacturing-read-tail-r37-sql";
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockManufacturingPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){const {database,companyId}=packageSettlementSource(owner,lock);await database.batch(manufacturingPurchaseSourceReadLocks(database));await database.prepare("LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy,manufacturing_cost_snapshots,manufacturing_operation_events,manufacturing_material_lot_issues,manufacturing_output_lots,manufacturing_lot_genealogy,manufacturing_inventory_moves,manufacturing_cost_pools,manufacturing_cost_allocations IN SHARE MODE").run();sources.set(database,companyId);}
@@ -24,6 +25,12 @@ export const manufacturingPackageSettlementSources={
  materialReservations:manufacturingRowsSelect("manufacturing_material_reservations"),
  stockFootprint:`${manufacturingStockFootprintSelect("o.id order_id,o.company_id,o.warehouse_id,s.output_product_id product_id","manufacturing_specifications","s","s.id=o.specification_id AND s.company_id=o.company_id")} UNION ${manufacturingStockFootprintSelect("o.id,o.company_id,o.warehouse_id,line.product_id","manufacturing_specification_lines","line","line.specification_id=o.specification_id")}`,
 } as const;
+/** Byte-identical settlement orders CTE head. The owner-local r37 emitter owns
+ * the projection-from-source head; the caller still prepares and executes the
+ * full facts statement on its own transaction and binds. Text only and outside
+ * the RD_* read registry. */
+export const manufacturingPackageSettlementOrdersCte = () =>
+  `orders AS MATERIALIZED(${manufacturingProjectionFromSelect("o.*", `(${manufacturingPackageSettlementSources.orders}) o,scope WHERE o.company_id=scope.company_id AND (scope.full OR o.advanced OR NOT o.source_valid)`)})`;
 /** Text-only cost-allocation probe shared by the cost-pool settlement fact. The
  * two probes were byte-identical apart from the optional orders join; the
  * shared r36 owner-table emitter renders each one verbatim on the caller's
@@ -33,7 +40,7 @@ export const manufacturingCostAllocationProbe = (joined: boolean) =>
   manufacturingOwnerTableSelect("1", `cost_allocations allocation${joined ? " JOIN orders o ON o.id=allocation.order_id" : ""} WHERE allocation.pool_id=pool.id`);
 export async function manufacturingPackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
  assertManufacturingPackageObligationSources(owner,database,input.companyId);if(input.moduleId!=="manufacturing"||!["manufacturing","manufacturing-mrp"].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error("MANUFACTURING_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
- const facts=(await database.prepare(`${manufacturingScopeCte(true)},orders AS MATERIALIZED(SELECT o.* FROM (${manufacturingPackageSettlementSources.orders}) o,scope WHERE o.company_id=scope.company_id AND (scope.full OR o.advanced OR NOT o.source_valid))
+ const facts=(await database.prepare(`${manufacturingScopeCte(true)},${manufacturingPackageSettlementOrdersCte()}
  ${manufacturingSettlementFactSelect("'order' kind,o.id,to_jsonb(o)::text fact","orders o WHERE o.status NOT IN ('completed','cancelled') OR NOT o.source_valid")}
  UNION ALL ${manufacturingSettlementFactSelect("'specification',s.id,to_jsonb(s)::text","manufacturing_specifications s,scope WHERE scope.full AND s.company_id=scope.company_id AND s.status NOT IN ('approved','rejected','retired')")}
  UNION ALL ${manufacturingSettlementFactSelect("'accounting-profile',p.id,to_jsonb(p)::text","manufacturing_accounting_profiles p,scope WHERE scope.full AND p.company_id=scope.company_id AND p.status NOT IN ('approved','rejected','retired')")}

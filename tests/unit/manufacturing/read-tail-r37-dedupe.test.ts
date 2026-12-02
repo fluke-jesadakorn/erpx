@@ -4,7 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 import { manufacturingSettlementFactSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r17-sql';
-import { manufacturingPurchaseScopedRows } from '../../../modules/manufacturing/server/src/adapters/purchases';
+import {
+  commandReceiptSelect,
+  manufacturingApprovedSpecificationSelect,
+  manufacturingPurchaseOrderRows,
+  manufacturingPurchaseScopedRows,
+  manufacturingPurchaseSourceSelect,
+  manufacturingPurchaseSpecificationRows,
+} from '../../../modules/manufacturing/server/src/adapters/purchases';
+import { manufacturingPackageSettlementOrdersCte } from '../../../modules/manufacturing/server/src/adapters/package-obligations';
 import { manufacturingPurchaseScopedSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r24-sql';
 import { manufacturingProjectionFromSelect } from '../../../modules/manufacturing/server/src/adapters/manufacturing-read-tail-r37-sql';
 
@@ -62,6 +70,58 @@ const FAMILY: readonly {
   },
 ];
 
+/** Byte oracles captured from the pre-fold HEAD renderings of the purchased-
+ * production source/witness heads and the settlement orders CTE head. Every one
+ * opened the same projection-from-source head; the r37 emitter renders each one
+ * verbatim on the caller's own prepared statement. The SHA-256 values are
+ * byte-identity oracles only, never live query sources. */
+const PURCHASED: readonly {
+  name: string;
+  render: () => string;
+  sha256: string;
+}[] = [
+  {
+    name: 'purchase/receipt',
+    render: () => commandReceiptSelect,
+    sha256: '58c5e07caec8ad8d4cd9f965735c4d6a0e425dd60f57532d5984cc5362e8f27f',
+  },
+  {
+    name: 'purchase/scoped-rows',
+    render: () => manufacturingPurchaseScopedRows('production_source'),
+    sha256: '549893ae5bc32963dc689aba5a6f5ec36215e04a5153ed435a9e08d4d8bbd79d',
+  },
+  {
+    name: 'purchase/specification-rows',
+    render: () => manufacturingPurchaseSpecificationRows,
+    sha256: 'f98ad9547bb5569a2067995199448ba1b87ecdf9b08b85f2fb55961402da1f4a',
+  },
+  {
+    name: 'purchase/order-rows',
+    render: () => manufacturingPurchaseOrderRows,
+    sha256: 'c37261115d5dd6a1ed16892a6bdded753faabfa8f49926653285ca07b33f379f',
+  },
+  {
+    name: 'purchase/source-witness',
+    render: () => manufacturingPurchaseSourceSelect('specification'),
+    sha256: 'd084e62252c4036bcbbd6c77ea5305e33e8aa9eea6330d630f70049d40085d61',
+  },
+  {
+    name: 'purchase/source-scoped-witness',
+    render: () => manufacturingPurchaseSourceSelect('scenario'),
+    sha256: '324df316a2d7d4571294ad606c5eba36e7a22ca6d7f44c69e755ad0dd06a20ee',
+  },
+  {
+    name: 'purchase/approved-specification',
+    render: () => manufacturingApprovedSpecificationSelect('scenario'),
+    sha256: '73dd291a09aedf2f985384f6388fc162b4f30ced71f569670234611ac1f6a07d',
+  },
+  {
+    name: 'purchase/settlement-orders-cte',
+    render: () => manufacturingPackageSettlementOrdersCte(),
+    sha256: '4eb8b164cab7aacd34d4a6b1c0f49c85832b1d646b94285cd9e3ade6aac97895',
+  },
+];
+
 /** Post-fold whole-file pins proving each delegating helper keeps its own
  * arguments, callers and surrounding text byte-unchanged beyond the head. */
 const SETTLEMENT_HELPER_SHA256 = '6148599099b4f976ed67ce0b00159ace964e446d550ad4bc2d4ee3c2a8b7a846';
@@ -70,7 +130,7 @@ const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0
 const NATIVE_COMMAND_SHA256 = 'b5ed8997662d18b2b6f3d1c69de7c3f9967c59d04fd0bd9250850dc0d3cbd0a8';
 const FINANCE_RECORD_SHA256 = '53b040fae5a76bcba6ddf155d9e131105c448de908b5cbe63928d20536da843d';
 const COMMAND_CALLER_SHA256 = '249803875a7735e9da0ac38a0866600428564ec50c1bcd86c81025dbc89f91ba';
-const OBLIGATIONS_CALLER_SHA256 = '9699e2236fdfa0824e964bc7bbc00e9e9f76755c57b01614c36fae7f2f82df46';
+const OBLIGATIONS_CALLER_SHA256 = '9c8af89973e5cc6df0dee2fecc6de87916220787a3b37d299fe070db7d6c37ba';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -82,6 +142,41 @@ async function tsFiles(directory: URL): Promise<URL[]> {
 }
 
 describe('manufacturing read-tail r37 projection-from-source head-family fold', () => {
+  it('renders the eight purchased-production source heads byte-identically', () => {
+    for (const { name, render, sha256: expected } of PURCHASED) {
+      const text = render();
+      expect(sha256(text), name).toBe(expected);
+      expect(text, name).toMatch(/^(\(SELECT |SELECT |orders AS MATERIALIZED\(SELECT )/);
+      expect(text, name).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
+    }
+  });
+
+  it('routes every purchased source head through the one projection emitter', async () => {
+    const purchases = await readFile(adapter('purchases.ts'), 'utf8');
+    expect(purchases).toContain('from "./manufacturing-read-tail-r37-sql"');
+    expect(purchases.split('manufacturingProjectionFromSelect(').length - 1).toBe(7);
+    for (const inline of [
+      '"SELECT 1 FROM command_receipts',
+      '`SELECT source.*',
+      '`SELECT s.id,s.company_id',
+      '`SELECT o.id,o.company_id',
+      '`SELECT planning.*',
+      '`SELECT id,advanced,',
+      '`SELECT 1 FROM (${rows',
+    ]) expect(purchases, inline).not.toContain(inline);
+    // The clock CTE has no FROM head, so it keeps its one deliberate SELECT.
+    expect(purchases.split('SELECT').length - 1).toBe(1);
+    expect(purchases).toContain('`${name} AS MATERIALIZED (SELECT ${packageClockSql} now_ms)`');
+
+    const obligations = await readFile(adapter('package-obligations.ts'), 'utf8');
+    expect(obligations).toContain('from "./manufacturing-read-tail-r37-sql"');
+    expect(obligations.split('manufacturingProjectionFromSelect(').length - 1).toBe(1);
+    expect(obligations).not.toContain('SELECT o.* FROM (');
+    expect(obligations.split('SELECT').length - 1).toBe(0);
+    expect(obligations).toContain('export const manufacturingPackageSettlementOrdersCte');
+    expect(obligations.split('manufacturingPackageSettlementOrdersCte()').length - 1).toBe(1);
+  });
+
   it('renders all six pre-fold head renderings byte-identically to their oracles', () => {
     for (const { name, render, oracle, sha256: expected } of FAMILY) {
       expect(sha256(oracle), name).toBe(expected);
@@ -149,12 +244,12 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     expect(obligations).toContain('LOCK TABLE manufacturing_material_reservations,manufacturing_genealogy');
   });
 
-  it('pins the manufacturing owner SELECT KPI at 45 after the r22 native detail-read cut (46->45)', async () => {
+  it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
     let total = 0;
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(42); // package-obligation owner-table heads 45->42.
-    expect(total).toBeLessThan(49);
+    expect(total).toBe(34); // purchased-production source heads 42->34.
+    expect(total).toBeLessThan(42);
   });
 });

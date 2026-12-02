@@ -216,8 +216,9 @@ describe('Manufacturing command-receipt replay read dedupe',()=>{
   const sql="SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?";
   it('keeps one fixed-SQL definition and switches both command paths to it',()=>{
     expect(purchases).toContain('export const commandReceiptSelect');
-    expect(purchases.split(sql)).toHaveLength(2);
-    expect(posting.split(sql)).toHaveLength(1);
+    // r37 composes the head; the replaced inline literal is gone from both callers.
+    expect(purchases).not.toContain(sql);
+    expect(posting).not.toContain(sql);
     expect(posting).toContain("commandReceiptSelect} from '@erpx/manufacturing-server/adapters/purchases'");
     for(const source of [purchases,posting]){
       expect(source).toContain('.prepare(commandReceiptSelect)');

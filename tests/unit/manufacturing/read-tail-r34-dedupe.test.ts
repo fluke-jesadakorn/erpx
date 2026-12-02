@@ -113,12 +113,12 @@ describe('manufacturing read-tail r34 r15/r23 head-fold dedupe', () => {
     }
   });
 
-  it('pins the manufacturing owner SELECT KPI at 45 after the r22 native detail-read cut (46->45)', async () => {
+  it('pins the manufacturing owner SELECT KPI at 34 after the purchased-source head fold (42->34)', async () => {
     let total = 0;
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(42); // package-obligation owner-table heads 45->42.
+    expect(total).toBe(34); // purchased-source heads 42->34.
     expect(total).toBeLessThan(50);
   });
 });
