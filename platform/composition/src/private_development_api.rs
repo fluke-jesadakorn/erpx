@@ -5722,6 +5722,7 @@ async fn assemble_checked(
                                 crate::learning::LearningConfiguration::new(
                                     holding.registration.holding_id.clone(),
                                     company.clone(),
+                                    matches!(config.profile, Profile::Development | Profile::Test),
                                 ),
                                 Arc::new(SharedClock(clock.clone())),
                             )),

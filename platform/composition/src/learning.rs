@@ -2,14 +2,18 @@
 //! with the selected coordinator; owner ports supply the bounded workspace,
 //! assignment detail and eligibility facts.
 use crate::business_http::BusinessScopeSlugs;
+use erpx_commercial_server::public::capability_decision::PgCapabilityDecisionReader;
+use erpx_commercial_server::public::purchases::{
+    PackageEnforcementMode, current_package_catalogue,
+};
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::parse_inbound_account_request,
+    account_inbound_http::{parse_inbound_account_request, unique_request_header},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
     },
-    work_context::{HoldingWorkspaceRequest, WorkScopeKind},
+    work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
 };
 use erpx_learning_server::public::eligibility_facts::{
     BenefitConsumptionActor, BenefitConsumptionCommand, EligibilityQuery, consume_benefit,
@@ -21,12 +25,18 @@ use erpx_learning_server::public::learning::{
     learning_detail, learning_workspace, revoke_certificate,
 };
 use erpx_learning_server::public::learning_http::{
-    LearningHttpBackend, LearningHttpCommand, LearningHttpFuture, LearningHttpRequest,
-    LearningHttpResponse, LearningHttpTarget, learning_http_router,
+    LearningHttpBackend, LearningHttpCommand, LearningHttpFuture, LearningHttpMetricSource,
+    LearningHttpRequest, LearningHttpResponse, LearningHttpTarget, learning_http_router,
+};
+use erpx_learning_server::public::native_lane_31::{
+    LearningMetricAuthority, LearningMetricProjection, LearningMetricScope,
+    read_learning_metric_projection, read_learning_metric_sources,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::sync::Arc;
@@ -81,11 +91,16 @@ impl HoldingWorkSourcePreparation for LearningSources {
 pub struct LearningConfiguration {
     holding: HoldingId,
     company: CompanyId,
+    executive_reads: bool,
 }
 
 impl LearningConfiguration {
-    pub fn new(holding: HoldingId, company: CompanyId) -> Self {
-        Self { holding, company }
+    pub fn new(holding: HoldingId, company: CompanyId, executive_reads: bool) -> Self {
+        Self {
+            holding,
+            company,
+            executive_reads,
+        }
     }
 
     pub fn company(&self) -> &CompanyId {
@@ -215,6 +230,92 @@ impl<C: Clock + Send + Sync + 'static> LearningService<C> {
             request.mutation = false;
             Ok(request)
         }
+    }
+
+    pub async fn executive_metric<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        projection: LearningMetricProjection,
+        source: Option<LearningHttpMetricSource>,
+    ) -> Result<LearningHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        if !self.configuration.executive_reads {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "METRIC_SOURCE_UNAVAILABLE",
+                "This Learning metric requires a verified feature release.",
+            )
+            .into());
+        }
+        let package_mode = match std::env::var("ERPX_LEARNING_PACKAGE_ENFORCEMENT") {
+            Err(std::env::VarError::NotPresent) => PackageEnforcementMode::Disabled,
+            Ok(value) if value == "disabled" => PackageEnforcementMode::Disabled,
+            Ok(value) if value == "shadow" => PackageEnforcementMode::Shadow,
+            Ok(value) if value == "enforced" => PackageEnforcementMode::Enforced,
+            _ => return Err(unavailable().into()),
+        };
+        let holding = self.configuration.holding.clone();
+        let company = self.configuration.company.clone();
+        let clock = self.clock.clone();
+        self.authorizer.execute_with_sources_deferred(
+            host, proof, self.input(input), Self::access(), LearningSources,
+            move |connection, current| {
+                let holding = holding.clone();
+                let company = company.clone();
+                let source = source.clone();
+                let now = clock.now();
+                Box::pin(async move {
+                    let selected = current.selection();
+                    let workspace = selected.workspace();
+                    if current.holding_id() != &holding || workspace.company_id != company {
+                        return Err(scope().into());
+                    }
+                    current.require_permission("records.read")?;
+                    if package_mode == PackageEnforcementMode::Enforced {
+                        let mut capabilities = vec!["learn.assignments".to_owned()];
+                        if matches!(projection, LearningMetricProjection::Completions { .. }) {
+                            capabilities.push("learn.results".to_owned());
+                        }
+                        let catalogue = current_package_catalogue().map_err(|_| unavailable())?;
+                        let history = PgCapabilityDecisionReader::new(company.clone(), connection, &catalogue)
+                            .accesses(&capabilities, package_mode, now).await?;
+                        if !capabilities.iter().all(|id| history.get(id).is_some_and(|entry| entry.history)) {
+                            return Err(BusinessError::new(
+                                FailureKind::Forbidden,
+                                "METRIC_SOURCE_UNAVAILABLE",
+                                "This Learning metric requires its purchased history and current source authority.",
+                            ).into());
+                        }
+                    }
+                    let assignment = selected.assignment();
+                    let node = assignment.scope_node_id.as_ref().map(|id| id.as_str());
+                    let authority = match assignment.scope_kind {
+                        WorkScopeKind::Holding => LearningMetricAuthority::Holding,
+                        WorkScopeKind::Branch => LearningMetricAuthority::Branch(node.ok_or_else(scope)?),
+                        WorkScopeKind::Department => LearningMetricAuthority::Department(node.ok_or_else(scope)?),
+                    };
+                    let scope = LearningMetricScope {
+                        company: company.as_str(),
+                        branch: workspace.branch_id.as_ref().map(|id| id.as_str()),
+                        department: workspace.department_id.as_ref().map(|id| id.as_str()),
+                        authority,
+                    };
+                    let data = match source {
+                        Some(source) => serde_json::to_value(
+                            read_learning_metric_sources(connection, projection, scope, source.selection()).await?,
+                        ),
+                        None => serde_json::to_value(
+                            read_learning_metric_projection(connection, projection, scope).await?,
+                        ),
+                    }.map_err(|_| unavailable())?;
+                    Ok(LearningHttpResponse { data, context: context(current) })
+                })
+            },
+        ).await
     }
 
     pub async fn workspace<Input>(
@@ -577,7 +678,8 @@ impl<C: Clock + Send + Sync + 'static> LearningService<C> {
                             modules: current.modules().to_vec(),
                             expires_at: current.expires_at(),
                         };
-                        let key = erpx_platform_shared_server::public::CommandKey::new(idempotency_key)?;
+                        let key =
+                            erpx_platform_shared_server::public::CommandKey::new(idempotency_key)?;
                         lock_learning_benefit_sources(connection).await?;
                         let mut repository = PgLearning::new(connection);
                         let data = consume_benefit(
@@ -648,6 +750,43 @@ impl<C: Clock + Send + Sync + 'static> LearningHttpBackend for LearningBackend<C
         Box::pin(async move {
             let (proof, selection) = self.context(request.headers)?;
             match request.command {
+                LearningHttpCommand::ExecutiveMetric { projection, source } => {
+                    let mut selection = selection;
+                    let headers = request.headers;
+                    if unique_request_header(headers, "x-erpx-context-company")?
+                        != Some(selection.company_id.as_str())
+                    {
+                        return Err(scope());
+                    }
+                    selection.expected = Some(ExpectedWorkSelection {
+                        revision: unique_request_header(headers, "x-erpx-context-revision")?
+                            .ok_or_else(scope)?
+                            .parse()
+                            .map_err(|_| scope())?,
+                        assignment_id: AssignmentId::new(
+                            unique_request_header(headers, "x-erpx-context-assignment")?
+                                .ok_or_else(scope)?,
+                        )?,
+                        assignment_version: unique_request_header(
+                            headers,
+                            "x-erpx-context-assignment-version",
+                        )?
+                        .ok_or_else(scope)?
+                        .parse()
+                        .map_err(|_| scope())?,
+                    });
+                    self.service
+                        .executive_metric(
+                            request.host,
+                            proof,
+                            move || Ok(selection),
+                            projection,
+                            source,
+                        )
+                        .await
+                        .map_err(business)
+                }
+
                 LearningHttpCommand::Workspace { personal } => self
                     .service
                     .workspace(request.host, proof, move || Ok(selection), personal)

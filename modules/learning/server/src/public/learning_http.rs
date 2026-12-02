@@ -1,5 +1,5 @@
 //! Owner-local Learning HTTP router.
 pub use crate::adapters::learning_http::{
-    LearningHttpBackend, LearningHttpCommand, LearningHttpFuture, LearningHttpRequest,
-    LearningHttpResponse, LearningHttpTarget, learning_http_router,
+    LearningHttpBackend, LearningHttpCommand, LearningHttpFuture, LearningHttpMetricSource,
+    LearningHttpRequest, LearningHttpResponse, LearningHttpTarget, learning_http_router,
 };

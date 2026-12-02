@@ -5,6 +5,9 @@
 //! session resolution, selected Company/branch/department scope, purchase
 //! admission and the serializable owner unit remain composition
 //! responsibilities behind [`LearningHttpBackend`].
+use super::native_lane_31::{
+    CompletionBreakdown, LearningMetricProjection, LearningMetricSourceSelection, OverdueBreakdown,
+};
 use crate::domain::eligibility_facts::{BenefitConsumptionCommand, EligibilityQuery};
 use crate::domain::learning::{
     AssignmentChange, AssignmentRequest, CertificateRevocation, CourseChange, CourseRequest,
@@ -19,6 +22,7 @@ use erpx_platform_runtime_server::public::http_support::{
     serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind, RecordId};
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -38,6 +42,10 @@ pub enum LearningHttpCommand {
     },
     EligibilityFacts {
         query: EligibilityQuery,
+    },
+    ExecutiveMetric {
+        projection: LearningMetricProjection,
+        source: Option<LearningHttpMetricSource>,
     },
     CreateCourse {
         input: CourseRequest,
@@ -66,6 +74,107 @@ pub enum LearningHttpCommand {
         input: BenefitConsumptionCommand,
         idempotency_key: String,
     },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LearningHttpMetricSource {
+    pub label: String,
+    pub unit: Option<String>,
+    pub page: u32,
+    pub record_id: Option<String>,
+}
+
+impl LearningHttpMetricSource {
+    pub fn selection(&self) -> LearningMetricSourceSelection<'_> {
+        LearningMetricSourceSelection {
+            label: &self.label,
+            unit: self.unit.as_deref(),
+            page: self.page,
+            record_id: self.record_id.as_deref(),
+        }
+    }
+
+    fn valid(&self) -> bool {
+        !self.label.is_empty()
+            && self.label.len() <= 1024
+            && self.unit.as_ref().is_none_or(|unit| unit.len() <= 128)
+            && self.page > 0
+            && self.record_id.as_deref().is_none_or(valid_id)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum ExecutiveMetric {
+    LearningCompletions,
+    OverdueRequiredLearning,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum ExecutiveBreakdown {
+    Default,
+    Month,
+    Branch,
+    Department,
+    Status,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ExecutiveMetricInput {
+    metric: ExecutiveMetric,
+    breakdown: ExecutiveBreakdown,
+    from: Option<i64>,
+    to_exclusive: Option<i64>,
+    source: Option<LearningHttpMetricSource>,
+}
+
+impl ExecutiveMetricInput {
+    fn command(self) -> Result<LearningHttpCommand, BusinessError> {
+        if !self
+            .source
+            .as_ref()
+            .is_none_or(LearningHttpMetricSource::valid)
+        {
+            return Err(malformed());
+        }
+        let projection = match (self.metric, self.from, self.to_exclusive) {
+            (ExecutiveMetric::LearningCompletions, Some(from), Some(to_exclusive))
+                if from < to_exclusive =>
+            {
+                let breakdown = match self.breakdown {
+                    ExecutiveBreakdown::Default | ExecutiveBreakdown::Month => {
+                        CompletionBreakdown::Month
+                    }
+                    ExecutiveBreakdown::Branch => CompletionBreakdown::Branch,
+                    ExecutiveBreakdown::Department => CompletionBreakdown::Department,
+                    ExecutiveBreakdown::Status => return Err(malformed()),
+                };
+                LearningMetricProjection::Completions {
+                    from,
+                    to_exclusive,
+                    breakdown,
+                }
+            }
+            (ExecutiveMetric::OverdueRequiredLearning, None, None) => {
+                let breakdown = match self.breakdown {
+                    ExecutiveBreakdown::Default => OverdueBreakdown::Course,
+                    ExecutiveBreakdown::Status => OverdueBreakdown::Status,
+                    ExecutiveBreakdown::Branch => OverdueBreakdown::Branch,
+                    ExecutiveBreakdown::Department => OverdueBreakdown::Department,
+                    ExecutiveBreakdown::Month => return Err(malformed()),
+                };
+                LearningMetricProjection::OverdueRequired { breakdown }
+            }
+            _ => return Err(malformed()),
+        };
+        Ok(LearningHttpCommand::ExecutiveMetric {
+            projection,
+            source: self.source,
+        })
+    }
 }
 
 pub struct LearningHttpRequest<'a> {
@@ -300,7 +409,7 @@ async fn ensure_empty_body(request: Request) -> Result<(), BusinessError> {
         Err(malformed())
     }
 }
-async fn strict_body(request: Request) -> Result<Value, BusinessError> {
+async fn strict_json<T: DeserializeOwned>(request: Request) -> Result<T, BusinessError> {
     let content_type =
         unique_header(request.headers(), header::CONTENT_TYPE)?.ok_or_else(malformed)?;
     if content_type.split(';').next().map(str::trim) != Some("application/json") {
@@ -312,7 +421,10 @@ async fn strict_body(request: Request) -> Result<Value, BusinessError> {
     if bytes.is_empty() {
         return Err(malformed());
     }
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+    serde_json::from_slice(&bytes).map_err(|_| malformed())
+}
+async fn strict_body(request: Request) -> Result<Value, BusinessError> {
+    let value: Value = strict_json(request).await?;
     if !value.is_object() {
         return Err(malformed());
     }
@@ -357,6 +469,10 @@ pub fn learning_http_router(targets: Vec<LearningHttpTarget>) -> Result<Router, 
             get(read_eligibility),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/learning/executive-metric",
+            post(read_executive_metric),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/learning/courses",
             post(create_course),
         )
@@ -398,6 +514,42 @@ async fn read_workspace(
                 holding_slug: &target.holding_slug,
                 headers: &headers,
                 command: LearningHttpCommand::Workspace { personal },
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn read_executive_metric(
+    State(state): State<Arc<LearningHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        ensure_no_query(&request)?;
+        if unique_header(request.headers(), header::ORIGIN)?
+            .is_some_and(|origin| origin != target.origin)
+        {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "LEARNING_ORIGIN_FORBIDDEN",
+                "Use the registered Holding origin.",
+            ));
+        }
+        let headers = request.headers().clone();
+        let body: ExecutiveMetricInput = strict_json(request).await?;
+        target
+            .backend
+            .execute(LearningHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command: body.command()?,
             })
             .await
     }

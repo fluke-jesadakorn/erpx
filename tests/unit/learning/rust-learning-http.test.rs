@@ -3,6 +3,7 @@ use erpx_learning_server::public::learning_http::{
     LearningHttpBackend, LearningHttpCommand, LearningHttpFuture, LearningHttpRequest,
     LearningHttpResponse, LearningHttpTarget, learning_http_router,
 };
+use erpx_learning_server::public::native_lane_31::LearningMetricProjection;
 use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
@@ -44,6 +45,31 @@ impl LearningHttpBackend for Probe {
                     "eligibility|{}|{}|{}",
                     query.person_id, query.eligibility_code, query.effective_date
                 ),
+                LearningHttpCommand::ExecutiveMetric { projection, source } => {
+                    let metric = match projection {
+                        LearningMetricProjection::Completions {
+                            from,
+                            to_exclusive,
+                            breakdown,
+                        } => format!("completions|{from}|{to_exclusive}|{breakdown:?}"),
+                        LearningMetricProjection::OverdueRequired { breakdown } => {
+                            format!("overdue|{breakdown:?}")
+                        }
+                    };
+                    match source {
+                        Some(source) => {
+                            let selection = source.selection();
+                            format!(
+                                "metric|{metric}|{}|{}|{}|{}",
+                                selection.label,
+                                selection.unit.unwrap_or_default(),
+                                selection.page,
+                                selection.record_id.unwrap_or_default(),
+                            )
+                        }
+                        None => format!("metric|{metric}"),
+                    }
+                }
                 LearningHttpCommand::CreateCourse {
                     input,
                     idempotency_key,
@@ -125,6 +151,13 @@ impl LearningHttpBackend for Probe {
                         "eligible": true,
                         "certificates": []
                     }),
+                    LearningHttpCommand::ExecutiveMetric { source: None, .. } => {
+                        serde_json::json!({"rows": [{"label": "2025-01", "value": "2"}]})
+                    }
+                    LearningHttpCommand::ExecutiveMetric {
+                        source: Some(source),
+                        ..
+                    } => serde_json::json!({"rows": [], "page": source.page, "hasNext": false}),
                     _ => serde_json::json!({
                         "id": "learning-assignment-1",
                         "status": "assigned",
@@ -213,6 +246,111 @@ fn target(host: &str, slug: &str, seen: Arc<Mutex<Vec<String>>>, fail: bool) -> 
         origin: format!("https://{host}"),
         backend: Arc::new(Probe { seen, fail }),
     }
+}
+
+#[tokio::test]
+async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
+    const HOST: &str = "acme.example.test";
+    const PATH: &str = "/api/v1/holdings/acme/learning/executive-metric";
+    const AGGREGATE: &str =
+        r#"{"metric":"learning-completions","breakdown":"default","from":100,"toExclusive":200}"#;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = learning_http_router(vec![
+        target(HOST, "acme", seen.clone(), false),
+        target("fail.example.test", "fail", seen.clone(), true),
+    ])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let _server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+
+    let (status, body, response) = http(addr, post(PATH, HOST, None, AGGREGATE)).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["rows"][0]["value"], "2");
+    assert_eq!(body["context"]["userId"], "reviewer");
+    assert!(
+        response
+            .to_lowercase()
+            .contains("cache-control: private, no-store")
+    );
+
+    let source = post(
+        PATH,
+        HOST,
+        None,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","source":{"label":"assigned","page":2,"recordId":"assignment-1"}}"#,
+    )
+    .replace("Content-Type:", "Origin: https://acme.example.test\r\nContent-Type:");
+    let (status, body, _) = http(addr, source).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["page"], 2);
+    assert_eq!(body["data"]["hasNext"], false);
+
+    for invalid in [
+        r#"{"metric":"learning-completions","breakdown":"default","from":100,"toExclusive":100}"#,
+        r#"{"metric":"learning-completions","breakdown":"status","from":100,"toExclusive":200}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"month"}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","from":100}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","companyId":"elsewhere"}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","breakdown":"default"}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","source":{"label":"assigned","page":0}}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"status","source":{"label":"assigned","page":1,"companyId":"elsewhere"}}"#,
+    ] {
+        assert_eq!(
+            http(addr, post(PATH, HOST, None, invalid)).await.0,
+            422,
+            "{invalid}"
+        );
+    }
+    assert_eq!(http(addr, get(PATH, HOST)).await.0, 405);
+    assert_eq!(
+        http(addr, post(PATH, "wrong.example.test", None, AGGREGATE))
+            .await
+            .0,
+        404
+    );
+    assert_eq!(
+        http(
+            addr,
+            post(
+                &format!("{PATH}?companyId=elsewhere"),
+                HOST,
+                None,
+                AGGREGATE
+            )
+        )
+        .await
+        .0,
+        422
+    );
+    let wrong_origin = post(PATH, HOST, None, AGGREGATE).replace(
+        "Content-Type:",
+        "Origin: https://wrong.example.test\r\nContent-Type:",
+    );
+    let (status, body, _) = http(addr, wrong_origin).await;
+    assert_eq!(status, 403);
+    assert_eq!(body["error"]["code"], "LEARNING_ORIGIN_FORBIDDEN");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            "metric|completions|100|200|Month",
+            "metric|overdue|Status|assigned||2|assignment-1",
+        ]
+    );
+    let (status, body, _) = http(
+        addr,
+        post(
+            "/api/v1/holdings/fail/learning/executive-metric",
+            "fail.example.test",
+            None,
+            AGGREGATE,
+        ),
+    )
+    .await;
+    assert_eq!(status, 409);
+    assert_eq!(body["error"]["code"], "LEARNING_STATE_CHANGED");
 }
 
 #[tokio::test]
