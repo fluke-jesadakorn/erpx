@@ -592,6 +592,27 @@ const READ_REPORT_NEXT_EDITION: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Static reporting chart reads retired from `finance-reporting.ts`. The chart
+/// payload keeps the exact Organization Company display-name join the TS
+/// adapter used; the existence probe keeps the exact two-bind chart lookup.
+pub const RD_REPORT_CHART: &str = "finance_rd_report_chart";
+const SQL_RD_REPORT_CHART: &str = "SELECT c.id,c.name,c.base_currency,c.status,n.display_name company_name FROM finance_charts c JOIN organization_nodes n ON n.id=c.company_id WHERE c.id=? AND c.company_id=?";
+const READ_REPORT_CHART: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_CHART,
+    sql: SQL_RD_REPORT_CHART,
+    bind_count: 2,
+    scope: "holding",
+};
+
+pub const RD_REPORT_CHART_EXISTS: &str = "finance_rd_report_chart_exists";
+const SQL_RD_REPORT_CHART_EXISTS: &str = "SELECT id FROM finance_charts WHERE id=? AND company_id=?";
+const READ_REPORT_CHART_EXISTS: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_CHART_EXISTS,
+    sql: SQL_RD_REPORT_CHART_EXISTS,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Native successors of the static `finance-withholding` point/list reads.
 /// Assertion guards and lock-bearing owner statements stay in the caller's
 /// transaction; only these byte-identical read plans cross the boundary.
@@ -1466,6 +1487,8 @@ const READS: &[NativeReadStatement] = &[
     READ_REPORT_STATEMENT_HISTORY,
     READ_REPORT_PREVIOUS_PACKAGE,
     READ_REPORT_NEXT_EDITION,
+    READ_REPORT_CHART,
+    READ_REPORT_CHART_EXISTS,
     READ_WITHHOLDING_BANK_ACCOUNT,
     READ_WITHHOLDING_LIABILITY_ACCOUNT,
     READ_WITHHOLDING_INVOICE,
@@ -1625,6 +1648,8 @@ mod tests {
             RD_REPORT_STATEMENT_HISTORY,
             RD_REPORT_PREVIOUS_PACKAGE,
             RD_REPORT_NEXT_EDITION,
+            RD_REPORT_CHART,
+            RD_REPORT_CHART_EXISTS,
             RD_WITHHOLDING_BANK_ACCOUNT,
             RD_WITHHOLDING_LIABILITY_ACCOUNT,
             RD_WITHHOLDING_INVOICE,
@@ -1726,7 +1751,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 140);
+        assert_eq!(READS.len(), 142);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
