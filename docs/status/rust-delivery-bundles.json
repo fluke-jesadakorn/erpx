@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26037,
+    "revision": 26061,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T23:34:31.447Z",
-      "expiresAt": "2026-12-03T00:04:31.447Z",
+      "heartbeatAt": "2026-12-02T23:43:20.870Z",
+      "expiresAt": "2026-12-03T00:13:20.870Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -280371,7 +280371,7 @@
         "owner": "collaboration",
         "title": "Retire the still-live Messaging Members fallback",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "retire.collaboration.messaging-history-api"
         ],
@@ -280380,33 +280380,64 @@
         "allowedPaths": [
           "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
           "modules/collaboration/server/src/adapters/messaging.ts",
-          "modules/collaboration/server/src/adapters/messaging_native.rs",
-          "modules/collaboration/server/src/adapters/messaging_pg.rs",
-          "modules/collaboration/server/src/adapters/messaging_teams.rs",
           "modules/collaboration/server/src/application/messaging.ts",
           "modules/collaboration/server/src/public/messaging.ts",
           "modules/collaboration/server/src/public/native-messaging-page.ts",
-          "modules/organization/server/src/adapters/postgres_organization_nodes.rs",
-          "modules/organization/server/src/public/organization_nodes.rs",
           "modules/organization/server/src/adapters/collaboration-messaging-sources.ts",
           "modules/organization/server/src/public/collaboration-messaging-sources.ts",
-          "modules/organization/server/package.json",
-          "platform/composition/src/collaboration.rs",
-          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+          "modules/organization/server/package.json"
         ],
         "resources": [
           "owner:collaboration"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- Organization Messaging roster query",
+            "result": "passed",
+            "note": "Retired one legacy Organization SELECT, removed two TS files and two package exports. Owner SELECT token count 169→168; archived tracked TS files 5593→5591 and strict static SQL inventory 4376→4374. executeCommand remains zero.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+            "before": 1,
+            "after": 0
+          },
+          {
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "note": "Removed exclusive Organization roster adapter and facade; Next GET and native Members presenters remain.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/organization/server/src/adapters/collaboration-messaging-sources.ts#collaborationMessagingSources",
+              "modules/organization/server/src/public/collaboration-messaging-sources.ts#collaborationMessagingSources"
+            ]
+          },
+          {
+            "command": "mounted_messaging_members_preserves_signed_audience_scope_and_wire",
+            "result": "passed",
+            "note": "Leased signed Axum/PostgreSQL Disabled 1/1 11.71s and Apps Enforced 1/1 11.72s. Hidden/private/anonymous/stale, public team-inherited roster, managed current HR, secondary Company, package denied/active/draining and exact wire. Same compiled History regression Enforced 1/1 12.40s. Tests exercised current scoped working source with unrelated WIP excluded from this commit.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          },
+          {
+            "command": "Next Members focused Vitest 10/10 and pinned repo typecheck",
+            "result": "passed",
+            "note": "Used actual Next GET with trusted selected headers, both wire aliases, exact 503 on wrong Company, and no legacy Holding source calls. Full typecheck passed.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
         "retainedLegacy": [],
-        "scopeRefinementRequired": true,
-        "nextAction": "Apply selected browser context and work.messages History gate to native Members first. Cover same-Company hidden Team and private room, team roster for public channels, current HR placement for managed Organization rooms, module-free selected role, secondary Company, no-package and draining. Existing native unfiltered Company+ID lookup and stored room roster do not satisfy the legacy audience/contract. Then delete the Next fallback, TS Members functions and two exclusive Organization TS source files plus their exports. Keep shared People and command methods. Split gateway/owner/fixture scopes before claims.",
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
         "blocker": null,
-        "handoff": null
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "cutover.collaboration.inbox-selected-reads",
@@ -280440,6 +280471,263 @@
         "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "ports.collaboration.messaging-members-native",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "ports.collaboration.messaging-members-native",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/messaging_native.rs",
+          "modules/collaboration/server/src/adapters/messaging_pg.rs",
+          "modules/collaboration/server/src/adapters/messaging_teams.rs",
+          "modules/organization/server/src/adapters/postgres_organization_nodes.rs",
+          "modules/organization/server/src/public/organization_nodes.rs",
+          "platform/composition/src/collaboration.rs"
+        ],
+        "resources": [
+          "ports.collaboration.messaging-members-native"
+        ],
+        "claim": null,
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "cargo check --locked -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "note": "Passed on default target. Native selected Company and History release/purchase gate, scoped team/room access, kept direct command-read behavior.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          },
+          {
+            "command": "mounted_messaging_members_preserves_signed_audience_scope_and_wire",
+            "result": "passed",
+            "note": "Leased signed Axum/PostgreSQL Disabled 1/1 11.71s and Apps Enforced 1/1 11.72s. Hidden/private/anonymous/stale, public team-inherited roster, managed current HR, secondary Company, package denied/active/draining and exact wire. Same compiled History regression Enforced 1/1 12.40s. Tests exercised current scoped working source with unrelated WIP excluded from this commit.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.messaging-members-signed",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "verify.collaboration.messaging-members-signed",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.collaboration.messaging-members-signed"
+        ],
+        "claim": null,
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "mounted_messaging_members_preserves_signed_audience_scope_and_wire",
+            "result": "passed",
+            "note": "Leased signed Axum/PostgreSQL Disabled 1/1 11.71s and Apps Enforced 1/1 11.72s. Hidden/private/anonymous/stale, public team-inherited roster, managed current HR, secondary Company, package denied/active/draining and exact wire. Same compiled History regression Enforced 1/1 12.40s. Tests exercised current scoped working source with unrelated WIP excluded from this commit.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.messaging-members-build-inputs",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Delete obsolete Organization roster references in build inputs",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/assets/src/app/globals.css",
+          "apps/assets/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/finance/turbo.json",
+          "apps/launcher/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/learn/src/app/globals.css",
+          "apps/learn/turbo.json",
+          "apps/legal/src/app/globals.css",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/manufacturing/turbo.json",
+          "apps/people/src/app/globals.css",
+          "apps/people/turbo.json",
+          "apps/pms/src/app/globals.css",
+          "apps/pms/turbo.json",
+          "apps/pos/src/app/globals.css",
+          "apps/pos/turbo.json",
+          "apps/projects/src/app/globals.css",
+          "apps/projects/turbo.json",
+          "apps/recruit/src/app/globals.css",
+          "apps/recruit/turbo.json",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "apps/service/src/app/globals.css",
+          "apps/service/turbo.json",
+          "apps/supply/src/app/globals.css",
+          "apps/supply/turbo.json",
+          "apps/support/src/app/globals.css",
+          "apps/support/turbo.json",
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "lane:coordination.g4.messaging-members-build-inputs"
+        ],
+        "claim": null,
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "bun run structure:check and git diff --cached --check",
+            "result": "passed",
+            "note": "Passed. Removed obsolete source references in 34 scoped build and UX files. Exact staged deletions preserved other worktree edits.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.messaging-members-transport",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Test actual selected Next Members GET and response parity",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/native-messaging-attachment-projection.test.ts"
+        ],
+        "resources": [
+          "lane:verify.collaboration.messaging-members-transport"
+        ],
+        "claim": null,
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "Next Members focused Vitest 10/10 and pinned repo typecheck",
+            "result": "passed",
+            "note": "Used actual Next GET with trusted selected headers, both wire aliases, exact 503 on wrong Company, and no legacy Holding source calls. Full typecheck passed.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.messaging-roster-organization-static-kpi",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Reconcile Organization SELECT count after retiring the roster bridge",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/organization/native-read-tail.test.ts",
+          "tests/unit/organization/read-tail-r56-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r57-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r58-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r59-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r60-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r61-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r62-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r63-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.messaging-roster-organization-static-kpi"
+        ],
+        "claim": null,
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "Organization scoped Vitest 87/87",
+            "result": "passed",
+            "note": "Nine suites passed. Used archived base 169, excluding worktree WIP; updated stale 176 cumulative pins to actual 168.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.messaging-roster-people-projection",
+        "goalId": "G4",
+        "owner": "people-payroll",
+        "title": "Remove the unused Organization roster table projection export",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/organization-channel-member-projection.ts",
+          "modules/people-payroll/server/src/public/organization-channel-member-projection.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.messaging-roster-people-projection"
+        ],
+        "claim": null,
+        "baseSha": "0b94942a0e34a85ca317e3e4961cf94214434692",
+        "implementedCommit": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "lastPushedSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b",
+        "checks": [
+          {
+            "command": "rg obsolete projection and pinned repo typecheck",
+            "result": "passed",
+            "note": "Unused People Payroll roster symbol and re-export removed. The live engagement helper is still present. No obsolete symbol references; typecheck passed.",
+            "sourceSha": "6708d702e43f8e4a7eb79a1f85096c85a791184b"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.collaboration.inbox-selected-reads: bind selected scope on mounted Inbox and retire supported Notices reads. Other Messaging commands and readers remain in the shared route under their separate tasks.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -280449,20 +280737,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2608,
-      "migratedPackets": 1927,
+      "migratedPackets": 1928,
       "statusCounts": {
-        "pending": 21,
+        "pending": 20,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1927,
+        "migrated": 1928,
         "blocked": 628,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:42:39.608Z",
+    "updatedAt": "2026-12-02T23:49:39.211Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
