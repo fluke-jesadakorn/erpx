@@ -7,6 +7,7 @@ const accountHost = new URL(accountOrigin).host;
 const holdingOrigin = 'https://acme.jesadakorn.com';
 const devices = '/api/v1/account/device-accounts';
 const invitations = '/api/v1/account-invitations';
+const security = '/api/v1/account/security';
 
 async function listen(server: ReturnType<typeof createServer>) {
   await new Promise<void>((resolve, reject) => {
@@ -18,32 +19,36 @@ async function listen(server: ReturnType<typeof createServer>) {
   return new URL(`http://127.0.0.1:${address.port}`);
 }
 
-it('selects only the exact public Device Accounts and Invitation paths', () => {
+it('selects only the exact public Device Accounts, Invitation and Security paths', () => {
   expect(accountNativeRoute(invitations + '?token=opaque%2Bproof')).toBe('invitation');
   expect(accountNativeRoute(devices)).toBe('device-read');
+  expect(accountNativeRoute(security)).toBe('security');
   for (const action of ['initialize', 'active', 'sign-in']) {
     expect(accountNativeRoute(`${devices}/${action}`)).toBe('device-write');
   }
-  for (const path of [devices + '/unknown', devices + '/initialize/extra', invitations + '/', '/__erpx/account' + invitations]) {
+  for (const path of [devices + '/unknown', devices + '/initialize/extra', invitations + '/',
+    security + '/', security + '/other', '/__erpx/account' + invitations, '/__erpx/account' + security]) {
     expect(accountNativeRoute(path)).toBeUndefined();
   }
 });
 
-it('keeps Account authority, invitation queries, Device cookies and owner CORS intact', async () => {
-  const calls: Array<{ path?: string; method?: string; cookie?: string; origin?: string; body: string }> = [];
+it('keeps Account authority, invitation queries, Security keys, Device cookies and owner CORS intact', async () => {
+  const calls: Array<{ path?: string; method?: string; cookie?: string; origin?: string; body: string; key?: string }> = [];
   const owner = createServer((req, res) => {
     let body = '';
     req.setEncoding('utf8').on('data', chunk => { body += chunk; });
     req.on('end', () => {
       expect(req.headers.host).toBe(accountHost);
       expect(req.headers['x-erpx-context-user']).toBeUndefined();
-      calls.push({ path: req.url, method: req.method, cookie: req.headers.cookie, origin: req.headers.origin, body });
+      const key = req.headers['idempotency-key'] as string | undefined;
+      calls.push({ path: req.url, method: req.method, cookie: req.headers.cookie, origin: req.headers.origin, body, key });
       if (req.method === 'OPTIONS') {
         expect(req.headers['access-control-request-method']).toBe('POST');
         expect(req.headers['access-control-request-headers']).toBe('content-type');
         res.writeHead(204, { 'access-control-allow-origin': holdingOrigin }).end();
       } else {
         if (req.url === devices) res.setHeader('set-cookie', ['device=signed; HttpOnly', 'saved=proof; HttpOnly']);
+        if (req.url === security && req.method === 'POST') res.writeHead(409);
         res.end('{}');
       }
     });
@@ -74,6 +79,20 @@ it('keeps Account authority, invitation queries, Device cookies and owner CORS i
     expect((await send(devices + '/initialize', 'GET')).status).toBe(405);
     expect((await send(devices + '/unknown', 'POST', { origin: accountOrigin })).status).toBe(404);
     expect((await send(devices, 'DELETE', { origin: accountOrigin }, 'x'.repeat(8193))).status).toBe(413);
+    expect((await send(security, 'GET', { host: new URL(holdingOrigin).host })).status).toBe(404);
+    expect((await send(security, 'DELETE', { origin: accountOrigin })).status).toBe(405);
+    const securityOptions = await send(security, 'OPTIONS');
+    expect(securityOptions.status).toBe(204);
+    expect(securityOptions.headers.allow).toBe('GET, HEAD, OPTIONS, POST');
+    expect((await send(security, 'HEAD')).status).toBe(403);
+    expect((await send(security, 'HEAD', { origin: 'https://foreign.example.test' })).status).toBe(403);
+    const securityHead = await send(security, 'HEAD', { origin: accountOrigin });
+    expect(securityHead.status).toBe(405);
+    expect(securityHead.headers.allow).toBe('GET, POST, DELETE, OPTIONS');
+    expect((await send(security, 'POST')).status).toBe(403);
+    expect((await send(security, 'POST', { origin: 'https://foreign.example.test' })).status).toBe(403);
+    expect((await send(security, 'POST', { origin: accountOrigin, 'idempotency-key': 'short' })).status).toBe(400);
+    expect((await send(security, 'POST', { origin: accountOrigin }, 'x'.repeat(8193))).status).toBe(413);
     expect(calls).toEqual([]);
 
     expect((await send(invitations + '?token=opaque%2Bproof', 'GET')).status).toBe(200);
@@ -88,11 +107,20 @@ it('keeps Account authority, invitation queries, Device cookies and owner CORS i
     const list = await send(devices, 'GET', { cookie: 'device=signed; saved=proof', 'x-erpx-context-user': 'caller' });
     expect(list.headers['set-cookie']).toEqual(['device=signed; HttpOnly', 'saved=proof; HttpOnly']);
     expect(list.headers['cache-control']).toBe('private, no-store');
+    const session = 'account=signed';
+    const key = 'account-security-key';
+    const command = '{"scope":"all"}';
+    expect((await send(security, 'GET', { cookie: session })).status).toBe(200);
+    expect((await send(security, 'POST', {
+      cookie: session, origin: accountOrigin, 'idempotency-key': key, 'content-type': 'application/json',
+    }, command)).status).toBe(409);
     expect(calls).toEqual([
       { path: invitations + '?token=opaque%2Bproof', method: 'GET', body: '' },
       { path: invitations, method: 'POST', origin: accountOrigin, body: '{"token":"synthetic"}' },
       { path: devices + '/active', method: 'OPTIONS', origin: holdingOrigin, body: '' },
       { path: devices, method: 'GET', cookie: 'device=signed; saved=proof', body: '' },
+      { path: security, method: 'GET', cookie: session, body: '' },
+      { path: security, method: 'POST', cookie: session, origin: accountOrigin, key, body: command },
     ]);
   } finally {
     for (const server of [gateway, owner]) {

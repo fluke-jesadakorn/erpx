@@ -3225,7 +3225,6 @@
 @source "../../../../products/account/ui/src/routes/api/v1/account/iam/[[...path]]/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/profile/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/account/quick-access/[area]/route.ts";
-@source "../../../../products/account/ui/src/routes/api/v1/account/security/route.ts";
 @source "../../../../products/account/ui/src/routes/api/v1/join/route.ts";
 @source "../../../../products/account/ui/src/routes/forgot-password/page.tsx";
 @source "../../../../products/account/ui/src/routes/join/page.tsx";

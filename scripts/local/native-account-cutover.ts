@@ -3,17 +3,20 @@ import { nativeApiError } from './native-api-proxy';
 
 const deviceAccounts = '/api/v1/account/device-accounts';
 const invitationPath = '/api/v1/account-invitations';
+const securityPath = '/api/v1/account/security';
 const deviceActions = new Set(['initialize', 'active', 'sign-in'].map(action => `${deviceAccounts}/${action}`));
 
-export function accountNativeRoute(url: string): 'invitation' | 'device-read' | 'device-write' | undefined {
+export function accountNativeRoute(url: string): 'invitation' | 'security' | 'device-read' | 'device-write' | undefined {
   const path = url.split('?', 1)[0];
   if (path === invitationPath) return 'invitation';
+  if (path === securityPath) return 'security';
   if (path === deviceAccounts) return 'device-read';
   if (path && deviceActions.has(path)) return 'device-write';
 }
 
 const allowedMethods = {
   invitation: ['GET', 'POST'],
+  security: ['GET', 'POST'],
   'device-read': ['GET', 'DELETE', 'OPTIONS'],
   'device-write': ['POST', 'OPTIONS'],
 } as const;
@@ -71,20 +74,27 @@ export async function proxyNativeAccount({ base, accountOrigin, allowedOrigins =
     return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
   }
   const method = req.method ?? '';
+  const reject = (status: number, code: string) =>
+    nativeApiError(res, status, code, 'The native Account request could not be completed.');
+  const origin = req.headers.origin;
+  const originForbidden = !!origin && origin !== accountOrigin && !allowedOrigins.includes(origin);
+  if (route === 'security' && method === 'HEAD') {
+    if (!origin || originForbidden) return reject(403, 'NATIVE_ACCOUNT_ORIGIN_FORBIDDEN');
+    res.writeHead(405, { allow: 'GET, POST, DELETE, OPTIONS', 'cache-control': 'private, no-store' }).end();
+    return;
+  }
   const methods: readonly string[] = allowedMethods[route];
   if (!methods.includes(method)) {
+    const allow = route === 'security' ? 'GET, HEAD, OPTIONS, POST' : [...new Set([...methods, 'OPTIONS'])].join(', ');
     res.writeHead(method === 'OPTIONS' ? 204 : 405, {
-      allow: [...new Set([...methods, 'OPTIONS'])].join(', '),
+      ...(route !== 'security' || method === 'OPTIONS' ? { allow } : {}),
       'cache-control': 'private, no-store',
     }).end();
     return;
   }
 
-  const reject = (status: number, code: string) =>
-    nativeApiError(res, status, code, 'The native Account request could not be completed.');
-  const origin = req.headers.origin;
   const mutates = method === 'POST' || method === 'DELETE';
-  if ((!origin && mutates) || (origin && origin !== accountOrigin && !allowedOrigins.includes(origin))) {
+  if ((!origin && mutates) || originForbidden) {
     return reject(403, 'NATIVE_ACCOUNT_ORIGIN_FORBIDDEN');
   }
   const queryStart = url.indexOf('?');
