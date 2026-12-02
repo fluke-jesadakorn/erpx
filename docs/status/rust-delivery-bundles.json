@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25697,
+    "revision": 25701,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274051,7 +274051,8 @@
           "ports.files.scoped-project-link-target",
           "cutover.files.shared-project-content-project-cutover",
           "cutover.files.specialized-link-content-transport",
-          "ports.files.minio-original-reader"
+          "ports.files.minio-original-reader",
+          "ports.files.supplier-bill-source-witness"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274085,7 +274086,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Bind the verified per-Holding MinIO/local reader to the signed Generic Files owner mount. Start with Supplier Bill on the same PostgreSQL transaction: payable invoice point witness, actual Commerce Purchase fulfillment lineage, Finance history purchase, immutable scope and source rechecks, and durable access/denial audits. After exact public parity retire the Supplier Bill TS branch and four exclusive Finance and Commerce TS source files, then continue remaining Generic owners before deleting the shared family of 18 Next routes.",
+        "nextAction": "Bind the verified Holding-scoped MinIO/local reader to the signed Generic Files mount. Use the native payable point image and original Commerce Purchase receipt IDs on the same SERIALIZABLE connection. Implement Finance history fallback for the actual linked capabilities, pre-snapshot source/settlement/IAM fences and complete cross-owner images, and commit access/denial audits only after state rechecks. Prove signed public parity, then remove the Supplier Bill TS dispatch branch and four exclusive Finance/Commerce witness files. Continue remaining Generic owners before deleting the shared family of 18 Next routes.",
         "blocker": null,
         "handoff": null
       },
@@ -276360,6 +276361,72 @@
           "lane:files-minio-original-reader"
         ],
         "nextAction": "Continue cutover.files.link-content. Bind the reader to the trusted Holding configuration, implement Supplier Bill source/authority witness in the same transaction, prove the signed route and retire the four exclusive TypeScript owner files."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "1cf51c9b36e42db83a882b978578a3e2c938b268",
+        "implementedCommit": "edc89138723da101b26b36b519865b74ed0c4051",
+        "lastPushedSha": "edc89138723da101b26b36b519865b74ed0c4051",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-field-api,existing-business --test supplier_bill_postgres -- --exact <selector> --nocapture",
+            "note": "Leased PostgreSQL passed both exact tests. supplier_bill_attachment_source_witness_reads_only_current_scoped_payables matched draft and posted snapshots, checked journal and denied foreign and receivable spoof. supplier_bill_receipt_witness_uses_sorted_actual_purchase_links combined both ports in one serializable unit, proved exact Company-scoped Purchase IDs, order, spoof exclusion and unlink re-read.",
+            "sourceSha": "edc89138723da101b26b36b519865b74ed0c4051",
+            "result": "passed"
+          },
+          {
+            "command": "Finance cargo check and Commerce SQL literal unit",
+            "note": "Finance cargo check passed; Commerce focused SQL literal 1/1 with unchanged TypeScript plan text.",
+            "sourceSha": "edc89138723da101b26b36b519865b74ed0c4051",
+            "result": "passed"
+          },
+          {
+            "command": "Real MinIO provider test after typed Holding binding",
+            "note": "1/1 with two Holding namespaces, replacement If-Match and actual MinIO 412. Fixture cleanup verified.",
+            "sourceSha": "edc89138723da101b26b36b519865b74ed0c4051",
+            "result": "passed"
+          },
+          {
+            "command": "Architecture, structure, documentation, development smoke",
+            "note": "Checks passed. Local 3100, public Console dev and private 3101 health 200, retired Console 404, Finance app 307 login redirect. 1020 Next API routes; no TypeScript deletion in this prerequisite.",
+            "sourceSha": "edc89138723da101b26b36b519865b74ed0c4051",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+            "symbol": "withSupplierBillAttachmentContentRead and its Finance/Commerce exclusive witness facades",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Signed native Supplier Bill by-link proof must include Finance history purchase and all source and audit checks with Holding scoped bytes."
+          }
+        ],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.supplier-bill-source-witness",
+        "title": "Port exact Supplier Bill payable and original Purchase lineage witnesses to one Rust owner connection",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supplier_bill_attachment_source.rs",
+          "modules/finance/server/src/adapters/mod.rs",
+          "modules/finance/server/src/public/supplier_bill_attachment_source.rs",
+          "modules/finance/server/src/public/mod.rs",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/public/native_commerce_read_sql.rs",
+          "tests/integration/finance/rust-supplier-bill-postgres.test.rs",
+          "platform/composition/src/files_object_store.rs"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-source-witness"
+        ],
+        "nextAction": "Under cutover.files.link-content, compose the two SQLx ports with Finance history purchase and pre-snapshot locks. Prove signed access and denial audit with native local/MinIO bytes before deleting the TS Supplier Bill branch and four exclusive source files."
       }
     ],
     "migrationProgress": {
@@ -276382,7 +276449,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:15:16.671Z",
+    "updatedAt": "2026-12-02T21:20:31.251Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
