@@ -422,7 +422,7 @@ async fn actual_legacy_bun_claimant_excludes_field_and_keeps_other_owner() {
   let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
   for (id,expected) in [(field,false),(other,true)] {
    use std::io::Write;use std::process::{Command,Stdio};
-   let bun=std::env::var("ERPX_BUN_BIN").expect("pinned Bun required");let mut child=Command::new(bun).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-scan-legacy-claim.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+   let bun=std::env::var("ERPX_BUN_BIN").expect("pinned Bun required");let mut child=Command::new(bun).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-scan-legacy-claim.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
    let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":id.as_str()})).unwrap();writeln!(input,"GO").unwrap();drop(input);let result=child.wait_with_output().unwrap();assert!(result.status.success(),"owned Bun claimant failed");let output=std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap();let value:serde_json::Value=serde_json::from_str(output).unwrap();assert_eq!(value["claimed"],expected);
   }
  }).await;
@@ -435,7 +435,7 @@ async fn actual_legacy_claimant_cannot_claim_a_concurrent_native_field_lease() {
   facts::migrate(&pool).await;let field=facts::seed_source(&pool,"bun-race",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
   let mut native=pool.raw().begin().await.unwrap();sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *native).await.unwrap();
   let claim=claim_field_attachment_scan(&mut native,&facts::scope(),Some(&field),&facts::TestClock::new(1000),&mut facts::Ids).await.unwrap();assert!(claim.is_some());
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-scan-legacy-claim.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-scan-legacy-claim.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":field.as_str()})).unwrap();input.flush().unwrap();let mut output=BufReader::new(child.stdout.take().unwrap());let mut ready=String::new();output.read_line(&mut ready).unwrap();assert_eq!(ready,"READY\n");writeln!(input,"GO").unwrap();drop(input);
   let mut result=String::new();output.read_to_string(&mut result).unwrap();assert!(child.wait().unwrap().success());let value:serde_json::Value=serde_json::from_str(&result).unwrap();assert_eq!(value["claimed"],false);native.commit().await.unwrap();
   let state:(String,i64)=sqlx::query_as("SELECT state,(SELECT count(*) FROM attachment_scan_attempts WHERE attachment_id=$1) FROM attachment_scan_attempts WHERE attachment_id=$1").bind(field.as_str()).fetch_one(pool.raw()).await.unwrap();assert_eq!(state,("running".into(),1));
@@ -499,7 +499,7 @@ async fn actual_legacy_cleanup_expires_other_owner_but_leaves_field_untouched() 
   let other=facts::seed_managed(&pool,"cleanup-bun-other").await;
   sqlx::query("UPDATE attachment_links SET expires_at=1 WHERE id IN ('link-cleanup-bun-field','link-cleanup-bun-other')").execute(pool.raw()).await.unwrap();
   let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":field.as_str()})).unwrap();writeln!(input,"GO").unwrap();drop(input);
   let result=child.wait_with_output().unwrap();assert!(result.status.success(),"owned Bun cleanup failed; see private fixture diagnostics");
   let states:Vec<(String,String)>=sqlx::query_as("SELECT id,state FROM attachment_links WHERE id IN ('link-cleanup-bun-field','link-cleanup-bun-other') ORDER BY id").fetch_all(pool.raw()).await.unwrap();
@@ -522,7 +522,7 @@ async fn actual_legacy_cleanup_never_deletes_field_source_bytes() {
   }
   sqlx::query("UPDATE attachment_links SET state='expired',expires_at=1 WHERE id IN ('link-cleanup-delete-field','link-cleanup-delete-other')").execute(pool.raw()).await.unwrap();
   let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":field.as_str()})).unwrap();writeln!(input,"GO").unwrap();drop(input);
   let result=child.wait_with_output().unwrap();assert!(result.status.success(),"owned Bun cleanup failed");
   let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["deleted"],1);
@@ -541,7 +541,7 @@ async fn actual_legacy_cleanup_retries_after_concurrent_field_lineage_birth() {
   let mut writer=pool.raw().begin().await.unwrap();
   sqlx::query("INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at) VALUES('field-cleanup-race-link','field-cleanup-race-set',$1,'draft','worker',0,10000)").bind(source.as_str()).execute(&mut *writer).await.unwrap();
   let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(&mut *writer).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":source.as_str()})).unwrap();input.flush().unwrap();
   let mut output=BufReader::new(child.stdout.take().unwrap());let mut ready=String::new();output.read_line(&mut ready).unwrap();assert_eq!(ready,"READY\n");writeln!(input,"GO").unwrap();drop(input);
   let mut blocked=false;
@@ -572,7 +572,7 @@ async fn legacy_cleanup_waits_before_snapshot_and_sees_committed_native_pin() {
   let mut writer=pool.raw().begin().await.unwrap();sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))").bind(format!("attachment-object:{company}:{key}")).execute(&mut *writer).await.unwrap();
   sqlx::query("INSERT INTO field_upload_publication_pins(token,company_id,upload_intent_id,object_key,checksum_sha256,bytes,created_at,expires_at) VALUES($1,$2,$3,$4,$5,1,0,9999999999999)").bind(uuid::Uuid::new_v4()).bind(&company).bind(upload).bind(&key).bind("0".repeat(64)).execute(&mut *writer).await.unwrap();
   let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(&mut *writer).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":source.as_str()})).unwrap();input.flush().unwrap();
   let mut output=BufReader::new(child.stdout.take().unwrap());let mut ready=String::new();output.read_line(&mut ready).unwrap();assert_eq!(ready,"READY\n");writeln!(input,"GO").unwrap();drop(input);
   let mut blocked=false;for _ in 0..100 {sqlx::query("SELECT pg_stat_clear_snapshot()").execute(&mut *writer).await.unwrap();blocked=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%pg_advisory_lock(hashtextextended%')").fetch_one(&mut *writer).await.unwrap();if blocked{break;}tokio::time::sleep(std::time::Duration::from_millis(25)).await;}
@@ -587,7 +587,7 @@ async fn legacy_object_lock_callback_failure_does_not_replay_or_leak_session_loc
  fixture::with_database(2,|pool|async move {
   use std::io::Write;use std::process::{Command,Stdio};
   facts::migrate(&pool).await;let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":"fixture","mode":"failure"})).unwrap();writeln!(input,"GO").unwrap();drop(input);
   let result=child.wait_with_output().unwrap();assert!(result.status.success());let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["attempts"],1);assert_eq!(value["locks"],0);
  }).await;
@@ -598,7 +598,7 @@ async fn terminated_legacy_object_lock_holder_releases_the_postgres_session_lock
  fixture::with_database(2,|pool|async move {
   use std::io::{BufRead,BufReader,Write};use std::process::{Command,Stdio};
   facts::migrate(&pool).await;let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":"fixture","mode":"cancel"})).unwrap();input.flush().unwrap();let mut output=BufReader::new(child.stdout.take().unwrap());let mut line=String::new();output.read_line(&mut line).unwrap();assert_eq!(line,"READY\n");writeln!(input,"GO").unwrap();drop(input);line.clear();output.read_line(&mut line).unwrap();assert_eq!(line,"LOCKED\n");
   let blocked:bool=sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended('attachment-object:company-owned:fixture-cancel',0))").fetch_one(pool.raw()).await.unwrap();assert!(!blocked);
   child.kill().unwrap();child.wait().unwrap();let mut released=false;
@@ -630,7 +630,7 @@ async fn actual_legacy_reserve_entry_rejects_field_before_provider_or_write() {
   facts::migrate(&pool).await;let source=facts::seed_source(&pool,"writer-entry",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
   let set:String=sqlx::query_scalar("SELECT set_id FROM attachment_links WHERE attachment_id=$1").bind(source.as_str()).fetch_one(pool.raw()).await.unwrap();
   let before:i64=sqlx::query_scalar("SELECT count(*) FROM upload_intents").fetch_one(pool.raw()).await.unwrap();let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":set,"mode":"writer"})).unwrap();writeln!(input,"GO").unwrap();drop(input);
   let result=child.wait_with_output().unwrap();assert!(result.status.success());let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["code"],"FIELD_FILES_NATIVE_REQUIRED");
   let after:i64=sqlx::query_scalar("SELECT count(*) FROM upload_intents").fetch_one(pool.raw()).await.unwrap();assert_eq!(before,after);
@@ -644,7 +644,7 @@ async fn actual_legacy_upload_entry_refuses_field_before_any_object_write() {
   facts::migrate(&pool).await;let source=facts::seed_source(&pool,"upload-entry",facts::TestOrigin::ManagedField,"text/csv",facts::bytes()).await;
   let upload:String=sqlx::query_scalar("SELECT upload_id FROM attachments WHERE id=$1").bind(source.as_str()).fetch_one(pool.raw()).await.unwrap();
   let name:String=sqlx::query_scalar("SELECT current_database()").fetch_one(pool.raw()).await.unwrap();
-  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+  let mut child=Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required")).current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../../..")).arg("scripts/testing/fixtures/field-cleanup-legacy.ts").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
   let mut input=child.stdin.take().unwrap();writeln!(input,"{}",serde_json::json!({"database":name,"source":upload,"mode":"upload"})).unwrap();writeln!(input,"GO").unwrap();drop(input);
   let result=child.wait_with_output().unwrap();assert!(result.status.success());let value:serde_json::Value=serde_json::from_str(std::str::from_utf8(&result.stdout).unwrap().strip_prefix("READY\n").unwrap()).unwrap();assert_eq!(value["code"],"FIELD_FILES_NATIVE_REQUIRED");assert_eq!(value["puts"],0);
  }).await;
