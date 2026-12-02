@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 vi.mock('server-only', () => ({}));
+import { legacyFinanceTransitMutationSources } from '../../support/inventory/legacy-transit-writer';
 import { ACTIVE_CHART_BASE_CURRENCY_SQL } from '../../../modules/finance/server/src/adapters/chart-base-currency-dedupe-sql';
 import { FINANCE_JOURNALS_PROJECTION_SQL } from '../../../modules/finance/server/src/adapters/finance-journals-projection-dedupe-sql';
 import { FINANCE_CHARTS_PROJECTION_SQL } from '../../../modules/finance/server/src/adapters/finance-charts-projection-dedupe-sql';
@@ -145,6 +146,43 @@ const fakeDb = () => {
   };
   return { db, bound, prepared };
 };
+
+it('preserves the legacy Finance transit mutation SQL and ordered binds in its test oracle', async () => {
+  const { db, prepared, bound } = fakeDb();
+  const oracle = legacyFinanceTransitMutationSources(db as never);
+  await oracle.postingConfig('transit-company');
+  expect(prepared).toEqual([
+    'SELECT s.*,c.base_currency currency FROM commerce_settings s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id WHERE s.company_id=?',
+  ]);
+  expect(bound).toEqual([['transit-company']]);
+
+  const key = 'transit-command';
+  const start = '2026-09-01';
+  const end = '2026-09-30';
+  const guards = [
+    oracle.guardOpenPeriod(key, 'open-period', 'transit-company', start, end),
+    oracle.guardLossAccount(key, 'loss-account', 'loss-expense', 'transit-company', 'stock-chart'),
+    oracle.guardLossPeriod(key, 'loss-period', 'finance-period', 'transit-company', start, end),
+  ];
+  expect(guards).toMatchObject([
+    {
+      kind: 'wf_native_command_assertions_3',
+      values: [key, 'open-period', 'transit-company', start, end,
+        "1=(SELECT count(*) FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?)"],
+    },
+    {
+      kind: 'wf_native_command_assertions_3',
+      values: [key, 'loss-account', 'loss-expense', 'transit-company', 'stock-chart',
+        "EXISTS(SELECT 1 FROM finance_accounts WHERE id=? AND company_id=? AND chart_id=? AND category='expense' AND status='active')"],
+    },
+    {
+      kind: 'wf_native_command_assertions_3',
+      values: [key, 'loss-period', 'finance-period', 'transit-company', start, end,
+        "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)"],
+    },
+  ]);
+  expect(prepared).toHaveLength(1);
+});
 
 describe('native Finance caller-unit read plan', () => {
   it('exposes an allow-listed FINANCE_RD_* registry with no SQL on the wire', () => {
@@ -503,7 +541,7 @@ describe('finance read-tail r15 byte-identical SQL dedupe', () => {
 const R16_GUARD_LITERAL = "EXISTS(SELECT 1 FROM finance_periods WHERE id=? AND company_id=? AND state='open' AND start_date<=? AND end_date>=?)";
 const R16_IDS_LITERAL = "SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?";
 const R16_GROUPS: [string, string, string, string[]][] = [
-  ['OPEN_PERIOD_GUARD_SQL', OPEN_PERIOD_GUARD_SQL, R16_GUARD_LITERAL, ['journal-planning.ts', 'commerce-facts.ts', 'finance-owned-reversal.ts', 'inventory-transit-sources.ts', 'finance-books.ts', 'finance.ts']],
+  ['OPEN_PERIOD_GUARD_SQL', OPEN_PERIOD_GUARD_SQL, R16_GUARD_LITERAL, ['journal-planning.ts', 'commerce-facts.ts', 'finance-owned-reversal.ts', 'finance-books.ts', 'finance.ts']],
   ['OPEN_PERIOD_IDS_SQL', OPEN_PERIOD_IDS_SQL, R16_IDS_LITERAL, ['finance-withholding-remittance.ts', 'pms-hospitality-setup-facts.ts', 'inventory-consumption-sources.ts', 'payroll-owner-facts.ts', 'finance-accruals.ts', 'inventory-counts-sources.ts', 'inventory-landed-costs-sources.ts']],
 ];
 
@@ -518,7 +556,7 @@ describe('finance read-tail r16 byte-identical SQL dedupe', () => {
     }
   });
 
-  it('backs all 14 call sites with the shared constants and no inline literal', async () => {
+  it('backs the retained production call sites with the shared constants and no inline literal', async () => {
     for (const [name, , literal, files] of R16_GROUPS) {
       for (const file of files) {
         const text = await readFile(new URL(`../../../modules/finance/server/src/adapters/${file}`, import.meta.url), 'utf8');
@@ -1086,7 +1124,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1257,7 +1295,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1301,7 +1339,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1346,7 +1384,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1392,7 +1430,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1467,7 +1505,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1516,7 +1554,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1593,7 +1631,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1647,7 +1685,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1760,7 +1798,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -1878,7 +1916,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 
@@ -2002,7 +2040,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
   });
 });
 

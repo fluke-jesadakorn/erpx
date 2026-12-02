@@ -33,7 +33,7 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
       .toBe(`${ACCOUNT} AND status='active' AND control_kind='none' AND category IN ('liability','expense'))`);
   });
 
-  test('replaces all six inline account guards with unchanged binds', () => {
+  test('keeps the five production account guards with unchanged binds', () => {
     const commerce = read('commerce-facts.ts');
     const planning = read('journal-planning.ts');
     const goods = read('commerce-goods-accounting-facts.ts');
@@ -43,17 +43,17 @@ describe('Finance read-tail r46 Rank1 account/chart guards', () => {
     expect(count(commerce, 'accountChartGuardSql(')).toBe(2);
     expect(count(planning, 'accountChartGuardSql(')).toBe(1);
     expect(count(goods, 'accountChartGuardSql(')).toBe(1);
-    expect(count(transit, 'accountChartGuardSql(')).toBe(1);
+    expect(transit).not.toContain('accountChartGuardSql');
     expect(count(manufacturing, 'accountChartGuardSql(')).toBe(1);
     for (const src of [commerce, planning, goods, transit, manufacturing]) {
       expect(src).not.toContain(`${ACCOUNT} AND `);
     }
-    // Binds stay 3 (status), 4 (bank), 3 (posting), 5 (goods), 3 (loss), 3 (manufacturing).
+    // Binds stay 3 (status), 4 (bank), 3 (posting), 5 (goods), 3 (manufacturing).
     expect(commerce).toContain('accountChartGuardSql(" AND status=\'active\'"),facts.values)');
     expect(commerce).toContain('accountChartGuardSql(" AND currency=? AND category=\'asset\' AND control_kind=\'bank\' AND status=\'active\'"),facts.values)');
     expect(planning).toContain('[accountId, actor.companyId, input.chartId]');
     expect(goods).toContain('accountChartGuardSql(" AND currency=? AND category=? AND status=\'active\'"),facts.values)');
-    expect(transit).toContain('[expenseAccountId,companyId,chart_id]');
+    expect(transit).not.toContain('guardLossAccount');
     expect(manufacturing).toContain("control_kind='none' ${accountKind");
     expect(manufacturing).toContain('[account, companyId, chartId]');
   });
@@ -130,7 +130,7 @@ describe('Finance read-tail r46 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Twelve inline SELECTs collapse into three r46 helpers: -9 (1860 -> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1561);
+    expect(total).toBe(1555);
     expect(total).toBeLessThan(1860);
   });
 });
