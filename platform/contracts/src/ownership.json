@@ -241,8 +241,7 @@
             "modules/identity-access/server/src/adapters/position_gpo_directory.rs",
             "modules/identity-access/server/src/adapters/position_gpo_http.rs",
             "modules/identity-access/server/src/adapters/position_gpo_postgres.rs",
-            "modules/identity-access/server/src/public/gpo-contract.ts",
-            "modules/organization/server/src/adapters/gpo-sources.ts"
+            "modules/identity-access/server/src/public/gpo-contract.ts"
           ],
           "regression": [
             "tests/integration/organization/position-gpo.test.ts"

@@ -16,7 +16,6 @@ const placement = read('people-hire-placement-facts.ts');
 const directory = read('people-directory-facts.ts');
 const staff = read('staff-defaults.ts');
 const evaluation = read('people-evaluation-facts.ts');
-const gpo = read('gpo-sources.ts');
 
 // Byte oracles recorded verbatim from the pre-r50 (BEFORE=234) source. Only
 // caller-supplied tails and projections vary; each head is rendered verbatim
@@ -38,7 +37,6 @@ const NODE_SITES: [file: string, tail: string, source: string][] = [
 ];
 const POS_SITES: [file: string, projection: string, tail: string, source: string][] = [
   ['staff-defaults.ts', 'id', 'active=1 AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)', staff],
-  ['gpo-sources.ts', 'id,title', 'active=1', gpo],
 ];
 
 describe('Organization read-tail r50 dedupe', () => {
@@ -116,7 +114,6 @@ describe('Organization read-tail r50 dedupe', () => {
     expect(placement).toContain('[branch_id, companyId, department_id, department_id2, companyId2, branch_id2]');
     expect(staff).toContain('.bind(id,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId).first()');
     expect(evaluation).toContain('nativeLane24PositionByLevel(target, companyId, positionId, levelId)');
-    expect(gpo).toContain('.bind(positionId,companyId).first<{id:string;title:string}>()');
 
     // The r50 intentional remainders are gone; their exact bodies are now
     // rendered by the helper (asserted byte-for-byte above).
@@ -128,7 +125,7 @@ describe('Organization read-tail r50 dedupe', () => {
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
 
-  test('retirement:ts-statements is strictly lower than the r50 BEFORE=234 baseline (expected 196)', () => {
+  test('retirement:ts-statements is strictly lower than the r50 BEFORE=234 baseline (at or below 172 SELECT tokens)', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
     let space = 0;
     const walk = (dir: string) => {
@@ -142,7 +139,7 @@ describe('Organization read-tail r50 dedupe', () => {
     // r50 collapsed three node-existence guards and three active-position
     // lookups into two shared helpers (-2, -2 = -4); r53 routes the two
     // remaining inline node-EXISTS bodies through nodeExistsGuard (-2).
-    expect(space).toBe(176);
+    expect(space).toBeLessThanOrEqual(172);
     expect(space).toBeLessThan(234);
   });
 });

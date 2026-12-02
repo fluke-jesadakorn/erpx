@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
@@ -76,7 +76,6 @@ describe('Organization read-tail r40 byte-identical families', () => {
 
   test('inline family literals are gone, call sites delegate, locks and spaced JOIN constants are retained', () => {
     const peopleEval = read('people-evaluation-facts.ts');
-    const gpo = read('gpo-sources.ts');
     const pws = read('project-worker-startup-sources.ts');
     const staffDefaults = read('staff-defaults.ts');
     const lifecycle = read('people-lifecycle-facts.ts');
@@ -84,7 +83,7 @@ describe('Organization read-tail r40 byte-identical families', () => {
     const finance = read('attachments-finance-facts.ts');
     const member = read('member-profiles.ts');
 
-    for (const p of POSITIONS) expect(`${peopleEval}${gpo}${pws}`).not.toContain(p);
+    for (const p of POSITIONS) expect(`${peopleEval}${pws}`).not.toContain(p);
     for (const p of PAY) expect(`${staffDefaults}${lifecycle}`).not.toContain(p);
     for (const p of CHANGES) expect(`${org}${finance}`).not.toContain(p);
     for (const p of LEVELS) expect(`${peopleEval}${pws}`).not.toContain(p);
@@ -97,7 +96,6 @@ describe('Organization read-tail r40 byte-identical families', () => {
     expect(peopleEval).not.toContain('.prepare(');
     expect(peopleEval).toContain('nativeLane24WorkspacePositions');
     expect(peopleEval).toContain('nativeLane24WorkspaceLevels');
-    expect(gpo.split('activePositionList(').length - 1).toBe(1);
     expect(pws.split('activePositionList(').length - 1).toBe(1);
     expect(pws.split('activeStaffLevels(').length - 1).toBe(1);
     expect(staffDefaults.split('recommendedPayDefault(').length - 1).toBe(1);
@@ -114,7 +112,18 @@ describe('Organization read-tail r40 byte-identical families', () => {
     expect(read('organization-nodes-spaced-projections.ts')).toContain('"id", "kind", "slug"');
   });
 
-  test('retirement:ts-statements is strictly lower than the r40 BEFORE=257 baseline (expected 196)', () => {
+  test('the legacy Organization GPO SQL adapter has no TypeScript entrypoint', () => {
+    for (const kind of ['adapters', 'public']) {
+      expect(existsSync(resolve(srcRoot, kind, 'gpo-sources.ts'))).toBe(false);
+    }
+    const { exports } = JSON.parse(readFileSync(resolve(srcRoot, '../package.json'), 'utf8')) as {
+      exports: Record<string, string>;
+    };
+    expect(Object.hasOwn(exports, './adapters/gpo-sources')).toBe(false);
+    expect(Object.hasOwn(exports, './public/gpo-sources')).toBe(false);
+  });
+
+  test('retirement:ts-statements is strictly lower than the r40 BEFORE=257 baseline (at or below 172 SELECT tokens)', () => {
     // Wave 2 moved three node-reference reads to the native owner (six lane-23 reads total); the absolute pin reflects the current owner source.
     let space = 0;
     const walk = (dir: string) => {
@@ -126,7 +135,7 @@ describe('Organization read-tail r40 byte-identical families', () => {
     };
     walk(srcRoot);
     // r40 collapses five families (-2, -1, -1, -1, -1 = -6) into shared sources.
-    expect(space).toBe(176);
+    expect(space).toBeLessThanOrEqual(172);
     expect(space).toBeLessThan(257);
   });
 });
