@@ -297,3 +297,257 @@ fn require_same_route<R: Eq>(result: Result<R, Error>, expected: R) -> Result<()
         Err(error) => Err(error),
     }
 }
+
+/// The legacy shared bind tries each specialized owner in this order. Project
+/// is selected only from the scoped set; a missing ordinary set stays Generic
+/// so the generic binder retains its own not-found contract.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BindSetRoute {
+    FinanceJournal,
+    FinancePayment,
+    Field,
+    Project,
+    Generic,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct BindSetFacts {
+    journal: bool,
+    payment: bool,
+    field: bool,
+    scoped_target_type: Option<String>,
+    scoped_target_id: Option<String>,
+}
+
+impl BindSetFacts {
+    fn route(&self) -> Result<BindSetRoute, BusinessError> {
+        let specialized = if self.journal {
+            Some(BindSetRoute::FinanceJournal)
+        } else if self.payment {
+            Some(BindSetRoute::FinancePayment)
+        } else if self.field {
+            Some(BindSetRoute::Field)
+        } else {
+            None
+        };
+        if let Some(route) = specialized {
+            if self.scoped_target_type.is_none() {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "ATTACHMENT_NOT_FOUND",
+                    "File evidence not found.",
+                ));
+            }
+            return Ok(route);
+        }
+        Ok(if self.scoped_target_type.as_deref() == Some("project") {
+            BindSetRoute::Project
+        } else {
+            BindSetRoute::Generic
+        })
+    }
+}
+
+/// A scoped set selector and its pre-snapshot owner witnesses. This proof
+/// selects a handler. That handler must authorize the actor and target itself.
+pub struct CurrentBindSetRoute {
+    company: CompanyId,
+    set_id: String,
+    sources: BindSetSources,
+    facts: BindSetFacts,
+    route: BindSetRoute,
+}
+
+struct BindSetSources {
+    workflow: CurrentFieldHistoryReceiptJoin,
+    payments: CurrentGlobalFieldPaymentFinanceSources,
+    journals: CurrentGlobalFieldJournalFinanceSource,
+    inventory: CurrentFieldHistoryConsumptionJoin,
+}
+
+impl BindSetSources {
+    async fn observe(c: &mut PgConnection) -> Result<Self, Error> {
+        Ok(Self {
+            workflow: inspect_field_history_receipt_join(c).await?,
+            payments: inspect_global_field_payment_finance_sources(c).await?,
+            journals: inspect_global_field_journal_finance_source(c).await?,
+            inventory: inspect_field_history_consumption_join(c).await?,
+        })
+    }
+}
+
+/// Use the same pre-snapshot order as withdrawal. If the caller writes Files
+/// tables, acquire its write-capable Files fence between the owner fences and
+/// the Files routing fence, as in withdrawal, to avoid lock upgrades.
+pub async fn inspect_bind_set_routing(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    set_id: &str,
+) -> Result<CurrentBindSetRoute, Error> {
+    validate_field_link_selector(set_id)?;
+    let sources = BindSetSources::observe(c).await?;
+    let facts = sources.evaluate(c, company, set_id).await?;
+    let route = facts.route()?;
+    Ok(CurrentBindSetRoute {
+        company: company.clone(),
+        set_id: set_id.to_owned(),
+        sources,
+        facts,
+        route,
+    })
+}
+
+impl CurrentBindSetRoute {
+    pub fn route(&self) -> BindSetRoute {
+        self.route
+    }
+
+    pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
+        if self
+            .sources
+            .evaluate(c, &self.company, &self.set_id)
+            .await?
+            != self.facts
+        {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "FILES_BIND_SET_ROUTE_CHANGED",
+                "The attachment set routing source changed.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+impl BindSetSources {
+    async fn evaluate(
+        &self,
+        c: &mut PgConnection,
+        company: &CompanyId,
+        set_id: &str,
+    ) -> Result<BindSetFacts, Error> {
+        self.workflow.require_current(&mut *c).await?;
+        self.payments.require_current(&mut *c).await?;
+        self.journals.require_current(&mut *c).await?;
+        self.inventory.require_current(&mut *c).await?;
+        // A globally visible marker deliberately includes foreign or
+        // inconsistent lineage. Validate the Files fences and fail closed if
+        // row-level security or an unsupported table can hide those sources.
+        let files_fenced: bool = sqlx::query_scalar(
+            "SELECT count(*)=4 AND bool_and(r.relkind IN ('r','p') AND r.relpersistence='p' AND NOT row_security_active(r.oid)
+                AND EXISTS(SELECT 1 FROM pg_locks l WHERE l.pid=pg_backend_pid() AND l.locktype='relation'
+                    AND l.relation=r.oid AND l.granted AND l.mode IN ('ShareLock','ShareRowExclusiveLock','ExclusiveLock','AccessExclusiveLock')))
+             FROM pg_class r WHERE r.oid IN ('public.attachment_sets'::regclass,'public.attachment_links'::regclass,
+                 'public.upload_intents'::regclass,'public.attachments'::regclass)",
+        )
+        .fetch_one(&mut *c)
+        .await?;
+        if !files_fenced {
+            return Err(
+                erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                    "FILES_ROUTING_LOCKS_OR_RLS_REQUIRED",
+                )
+                .into(),
+            );
+        }
+        let sql = bind_set_sql(
+            self.workflow.cte_sql(),
+            self.payments.cte_sql(),
+            self.journals.cte_sql(),
+            self.inventory.global_journal_marker_cte_sql(),
+        );
+        let row = sqlx::query(AssertSqlSafe(sql))
+            .bind(set_id)
+            .bind(company.as_str())
+            .fetch_one(c)
+            .await?;
+        Ok(BindSetFacts {
+            journal: row.try_get("journal")?,
+            payment: row.try_get("payment")?,
+            field: row.try_get("field")?,
+            scoped_target_type: row.try_get("scoped_target_type")?,
+            scoped_target_id: row.try_get("scoped_target_id")?,
+        })
+    }
+}
+
+fn bind_set_sql(workflow: &str, payments: &str, journals: &str, inventory: &str) -> String {
+    let journal_marker = direct("finance_journal", "f.kind", "f.target");
+    let payment_marker = direct("finance_payment", "f.kind", "f.target");
+    let field_source_marker = owned("f.kind", "f.target");
+    format!(
+        r#"WITH {workflow}, {payments}, {journals}, {inventory},
+        root AS (
+            SELECT id, company_id, target_type, target_id FROM public.attachment_sets WHERE id=$1
+        ), direct_links AS (
+            SELECT l.attachment_id, u.owner_type, u.owner_id, us.target_type, us.target_id
+            FROM root s JOIN public.attachment_links l ON l.set_id=s.id
+            LEFT JOIN public.upload_intents u ON u.id=l.upload_intent_id
+            LEFT JOIN public.attachment_sets us ON us.id=u.attachment_set_id
+        ), direct_uploads AS (
+            SELECT u.id, u.owner_type, u.owner_id
+            FROM root s JOIN public.upload_intents u ON u.attachment_set_id=s.id
+        ), source_ids AS (
+            SELECT attachment_id FROM direct_links WHERE attachment_id IS NOT NULL
+            UNION
+            SELECT a.id FROM direct_uploads u JOIN public.attachments a ON a.upload_id=u.id
+        ), direct_facts(kind,target) AS (
+            SELECT target_type,target_id FROM root
+            UNION ALL SELECT owner_type,owner_id FROM direct_links
+            UNION ALL SELECT target_type,target_id FROM direct_links
+            UNION ALL SELECT a.owner_type,a.owner_id FROM direct_links l
+                JOIN public.attachments a ON a.id=l.attachment_id
+            UNION ALL SELECT owner_type,owner_id FROM direct_uploads
+        ), field_source_facts(kind,target) AS (
+            SELECT f.kind,f.target FROM source_ids i
+            JOIN public.attachments a ON a.id=i.attachment_id
+            LEFT JOIN public.upload_intents u ON u.id=a.upload_id
+            LEFT JOIN public.attachment_sets us ON us.id=u.attachment_set_id
+            CROSS JOIN LATERAL (VALUES (a.owner_type,a.owner_id),(u.owner_type,u.owner_id),
+                (us.target_type,us.target_id)) f(kind,target)
+            UNION ALL
+            SELECT f.kind,f.target FROM source_ids i
+            JOIN public.attachment_links l ON l.attachment_id=i.attachment_id
+            LEFT JOIN public.attachment_sets s ON s.id=l.set_id
+            LEFT JOIN public.upload_intents u ON u.id=l.upload_intent_id
+            LEFT JOIN public.attachment_sets us ON us.id=u.attachment_set_id
+            CROSS JOIN LATERAL (VALUES (s.target_type,s.target_id),(u.owner_type,u.owner_id),
+                (us.target_type,us.target_id)) f(kind,target)
+        )
+        SELECT EXISTS(SELECT 1 FROM direct_facts f WHERE {journal_marker}) AS journal,
+               EXISTS(SELECT 1 FROM direct_facts f WHERE {payment_marker}) AS payment,
+               (EXISTS(SELECT 1 FROM direct_facts f WHERE f.kind='field_service_visit')
+                OR EXISTS(SELECT 1 FROM field_source_facts f WHERE {field_source_marker})) AS field,
+               (SELECT target_type FROM root WHERE company_id=$2) AS scoped_target_type,
+               (SELECT target_id FROM root WHERE company_id=$2) AS scoped_target_id"#
+    )
+}
+
+#[cfg(test)]
+mod bind_set_route_tests {
+    use super::{BindSetFacts, BindSetRoute};
+
+    #[test]
+    fn routes_by_legacy_precedence_and_company_scope() {
+        let mut facts = BindSetFacts {
+            journal: true,
+            payment: true,
+            field: true,
+            scoped_target_type: Some("project".into()),
+            scoped_target_id: Some("project-id".into()),
+        };
+        assert_eq!(facts.route().unwrap(), BindSetRoute::FinanceJournal);
+        facts.journal = false;
+        assert_eq!(facts.route().unwrap(), BindSetRoute::FinancePayment);
+        facts.payment = false;
+        assert_eq!(facts.route().unwrap(), BindSetRoute::Field);
+        facts.field = false;
+        assert_eq!(facts.route().unwrap(), BindSetRoute::Project);
+        facts.scoped_target_type = None;
+        facts.scoped_target_id = None;
+        assert_eq!(facts.route().unwrap(), BindSetRoute::Generic);
+        facts.journal = true;
+        assert_eq!(facts.route().unwrap_err().code, "ATTACHMENT_NOT_FOUND");
+    }
+}
