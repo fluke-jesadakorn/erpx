@@ -103,16 +103,6 @@ async function call(
   return payload?.data;
 }
 
-export function nativeStaffWorkRead(
-  request: Request,
-  holdingSlug: string,
-  path: string,
-  projectId: string | null,
-): Promise<unknown> {
-  const suffix = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
-  return call(request, holdingSlug, `${path}${suffix}`, { method: 'GET' });
-}
-
 export function nativeStaffWorkCommand(
   request: Request,
   holdingSlug: string,

@@ -293,6 +293,8 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
         return;
       }
       if (respondToDirectHoldingResourceMethod(res, req.method, read.resource)) return;
+      if (read.resource === 'staff-work' && read.missing)
+        return nativeApiError(res, 404, 'NOT_FOUND', 'Task resource not found.');
       if (!config!.api) return nativeHoldingRouteUnavailable(res, read.resource);
       void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
         url: read.url, workspace: read.workspace, directHoldingResource: read.resource }).catch(() => unavailable(res));

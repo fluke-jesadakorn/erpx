@@ -443,6 +443,10 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const withdrawalBody = '{"reason":"Duplicate evidence"}';
   const withdrawalReply = '{"data":{"id":"evidence 1","status":"withdrawn"}}';
   const agentPath = '/api/v1/holdings/acme/agents';
+  const staffPath = '/api/v1/holdings/acme/staff-tasks';
+  const staffCommand = '{"action":"start","expectedVersion":3}';
+  const staffResponse = '{"data":{"id":"task 1"}}';
+  const staffBodies: string[] = [];
   const agentCommand = '{"entity":"agent","action":"retire","id":"agent-1"}';
   const agentBodies: string[] = [];
   const agentEvidence = '{"data":{"now":1764648000000,"invocations":[],"sessions":[]}}';
@@ -502,6 +506,20 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       req.setEncoding('utf8');
       req.on('data', chunk => body += chunk);
       req.on('end', () => res.end(body === withdrawalBody ? withdrawalReply : '{}'));
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === staffPath || req.url === staffPath + '/task%201/transition') {
+      if (req.method === 'POST') {
+        let body = '';
+        req.setEncoding('utf8');
+        req.on('data', chunk => body += chunk);
+        req.on('end', () => {
+          staffBodies.push(body);
+          res.end(staffResponse);
+        });
+        return;
+      }
+      res.end(staffResponse);
       return;
     }
     if (req.url?.split('?', 1)[0] === agentPath) {
@@ -577,6 +595,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     });
   const verify = async (nativePolicyRead: boolean) => {
     seen.length = 0;
+    staffBodies.length = 0;
     expect((await call('GET', path)).status).toBe(401);
     expect((await call('GET', path, {Cookie:cookie, 'x-erpx-context-user':'forged'})).status).toBe(200);
     expect((await call('HEAD', path, {Cookie:cookie})).status).toBe(200);
@@ -794,6 +813,33 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-workspace-department':'admin-ops', 'x-erpx-api-transport':'public'});
     expect(seen[2]?.headers).toMatchObject({host, cookie, origin, 'idempotency-key':'agent-key-001'});
     expect(seen[2]?.headers['x-erpx-requested-company']).toBeUndefined();
+    seen.length = 0;
+
+    const staffHeaders = {Cookie:cookie, Origin:origin, 'x-erpx-requested-company':'alternate-company'};
+    const scopedStaff = staffPath.replace('/acme/', '/acme/branches/bangkok/departments/admin-ops/');
+    expect(await call('OPTIONS', staffPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+    expect((await call('DELETE', staffPath, staffHeaders)).status).toBe(405);
+    expect((await call('GET', '/__erpx/finance' + staffPath, staffHeaders)).status).toBe(404);
+    expect((await call('GET', staffPath.replace('/acme/', '/northstar/'), staffHeaders)).status).toBe(404);
+    expect((await call('GET', staffPath)).status).toBe(401);
+    expect((await call('GET', staffPath, {...staffHeaders, 'x-erpx-context-revision':'2'})).status).toBe(409);
+    expect((await call('POST', staffPath + '/%61pproval/task-1/reroute', staffHeaders, staffCommand)).status).toBe(404);
+    expect(await call('GET', '/__erpx/projects' + scopedStaff + '?id=ignored&%70rojectId=one+two&projectId=ignored',
+      {...staffHeaders, 'x-erpx-api-transport':'private'}, '')).toEqual({status:200, allow:undefined, body:staffResponse});
+    expect((await call('HEAD', '/__erpx/compat' + staffPath + '?projectId=&projectId=ignored', staffHeaders)).status).toBe(200);
+    expect(await call('POST', '/__erpx/apps' + scopedStaff + '/task%201/transition?projectId=ignored',
+      {...staffHeaders, 'Content-Type':'text/plain', 'Idempotency-Key':'staff-transition-001'}, staffCommand)).toEqual({
+      status:200, allow:undefined, body:staffResponse,
+    });
+    expect(staffBodies).toEqual([staffCommand]);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET', staffPath + '?projectId=one%20two'], ['HEAD', staffPath], ['POST', staffPath + '/task%201/transition'],
+    ]);
+    expect(seen[0]?.headers).toMatchObject({host, cookie, origin,
+      'x-erpx-context-company':'alternate-company', 'x-erpx-context-assignment':'assignment',
+      'x-erpx-context-revision':'3', 'x-erpx-context-assignment-version':'2',
+      'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'admin-ops', 'x-erpx-api-transport':'public'});
+    expect(seen[2]?.headers).toMatchObject({'content-type':'application/json', 'idempotency-key':'staff-transition-001'});
     seen.length = 0;
 
     const withdrawHeaders = {Cookie:cookie, Origin:origin, 'Content-Type':'application/json',

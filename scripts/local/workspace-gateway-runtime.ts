@@ -364,6 +364,8 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (respondToDirectHoldingResourceMethod(res, req.method, read.resource)) return;
+    if (read.resource === 'staff-work' && read.missing)
+      return nativeApiError(res, 404, 'NOT_FOUND', 'Task resource not found.');
     if (!nativeBase) return nativeHoldingRouteUnavailable(res, read.resource);
     await proxyNativeApi({ base: nativeBase, environment, req, res, url: read.url,
       workspace: read.workspace, directHoldingResource: read.resource }).catch(error => failed(res, error));

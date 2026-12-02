@@ -496,7 +496,6 @@
     "./routes/api/v1/holdings/[holdingSlug]/media-publications/route": "./src/routes/api/v1/holdings/[holdingSlug]/media-publications/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/revoke/route": "./src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/revoke/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/approve/route": "./src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/approve/route.ts",
-    "./routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/record-details/route": "./src/routes/api/v1/holdings/[holdingSlug]/record-details/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/expenses/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/expenses/[[...path]]/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/expenses/preview/route": "./src/routes/api/v1/holdings/[holdingSlug]/expenses/preview/route.ts",

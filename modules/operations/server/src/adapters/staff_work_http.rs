@@ -151,11 +151,12 @@ fn status(kind: FailureKind) -> StatusCode {
     }
 }
 fn error_response(error: BusinessError) -> Response {
-    (
-        status(error.kind),
-        Json(serde_json::json!({"error":{"code":error.code,"message":error.message}})),
-    )
-        .into_response()
+    let (status, code) = if error.code == "STAFF_WORK_LEGACY_JSON_ERROR" {
+        (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR")
+    } else {
+        (status(error.kind), error.code)
+    };
+    (status, Json(serde_json::json!({"error":{"code":code,"message":error.message}}))).into_response()
 }
 fn bounded(body: serde_json::Value) -> Response {
     let mut response = (StatusCode::OK, Json(body)).into_response();
@@ -317,22 +318,26 @@ fn command_content_type(headers: &HeaderMap) -> Result<(), BusinessError> {
     }
     Ok(())
 }
-async fn command_body(request: Request) -> Result<serde_json::Value, BusinessError> {
+async fn command_body(request: Request, public: bool) -> Result<serde_json::Value, BusinessError> {
     let bytes = to_bytes(request.into_body(), BODY_LIMIT)
         .await
         .map_err(|_| command_error("BODY_TOO_LARGE", "Use a smaller Staff Work request."))?;
-    if bytes.is_empty() {
+    if bytes.is_empty() && !public {
         return Err(command_error(
             "STAFF_TASK_REQUEST_INVALID",
             "Use a JSON Staff Work command body.",
         ));
     }
-    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| {
-        command_error(
-            "STAFF_TASK_REQUEST_INVALID",
-            "Use a valid JSON Staff Work command body.",
-        )
+    let mut value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| {
+        if public {
+            command_error("STAFF_WORK_LEGACY_JSON_ERROR", "The request could not be completed.")
+        } else {
+            command_error("STAFF_TASK_REQUEST_INVALID", "Use a valid JSON Staff Work command body.")
+        }
     })?;
+    if public && value.is_null() {
+        value = serde_json::json!({});
+    }
     if !value.is_object() {
         return Err(command_error(
             "STAFF_TASK_REQUEST_INVALID",
@@ -394,6 +399,18 @@ fn decode_command(
     }
 }
 
+fn public_transport(headers: &HeaderMap) -> Result<bool, BusinessError> {
+    Ok(unique_header(headers, HeaderName::from_static("x-erpx-api-transport"))? == Some("public"))
+}
+
+fn reply_response(result: Result<StaffWorkHttpResponse, BusinessError>, public: bool) -> Response {
+    match result {
+        Ok(reply) if public => bounded(serde_json::json!({"data": reply.data})),
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
 async fn run_command(
     state: Arc<StaffWorkHttpState>,
     slug: String,
@@ -402,8 +419,15 @@ async fn run_command(
     action: Option<&'static str>,
     delegation_id: Option<String>,
 ) -> Response {
+    let public = match public_transport(request.headers()) {
+        Ok(value) => value,
+        Err(error) => return error_response(error),
+    };
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
+        if public && action == Some("reroute") {
+            return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Task resource not found."));
+        }
         if request.uri().query().is_some_and(|query| !query.is_empty()) {
             return Err(malformed());
         }
@@ -411,7 +435,7 @@ async fn run_command(
         let key = command_key(request.headers())?;
         command_content_type(request.headers())?;
         let headers = request.headers().clone();
-        let body = command_body(request).await?;
+        let body = command_body(request, public).await?;
         let command = decode_command(body, id, action, delegation_id)?;
         target
             .backend
@@ -425,10 +449,7 @@ async fn run_command(
             .await
     }
     .await;
-    match result {
-        Ok(reply) => bounded(reply.value()),
-        Err(error) => error_response(error),
-    }
+    reply_response(result, public)
 }
 
 async fn command_revise(
@@ -473,33 +494,7 @@ async fn command_save(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
-    let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
-        if request.uri().query().is_some_and(|query| !query.is_empty()) {
-            return Err(malformed());
-        }
-        command_origin(target, request.headers())?;
-        let key = command_key(request.headers())?;
-        command_content_type(request.headers())?;
-        let headers = request.headers().clone();
-        let body = command_body(request).await?;
-        let command = decode_command(body, None, None, None)?;
-        target
-            .backend
-            .command(StaffWorkHttpCommandRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                key,
-                command,
-            })
-            .await
-    }
-    .await;
-    match result {
-        Ok(reply) => bounded(reply.value()),
-        Err(error) => error_response(error),
-    }
+    run_command(state, slug, request, None, None, None).await
 }
 
 async fn command_save_existing(
@@ -507,33 +502,7 @@ async fn command_save_existing(
     Path((slug, id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
-        if request.uri().query().is_some_and(|query| !query.is_empty()) {
-            return Err(malformed());
-        }
-        command_origin(target, request.headers())?;
-        let key = command_key(request.headers())?;
-        command_content_type(request.headers())?;
-        let headers = request.headers().clone();
-        let body = command_body(request).await?;
-        let command = decode_command(body, Some(id), None, None)?;
-        target
-            .backend
-            .command(StaffWorkHttpCommandRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                key,
-                command,
-            })
-            .await
-    }
-    .await;
-    match result {
-        Ok(reply) => bounded(reply.value()),
-        Err(error) => error_response(error),
-    }
+    run_command(state, slug, request, Some(id), None, None).await
 }
 
 async fn read_workspace(
@@ -541,6 +510,10 @@ async fn read_workspace(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
+    let public = match public_transport(request.headers()) {
+        Ok(value) => value,
+        Err(error) => return error_response(error),
+    };
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
         let project_id = query_project(&request)?;
@@ -559,10 +532,7 @@ async fn read_workspace(
             .await
     }
     .await;
-    match result {
-        Ok(reply) => bounded(reply.value()),
-        Err(error) => error_response(error),
-    }
+    reply_response(result, public)
 }
 
 async fn read_detail(
@@ -570,6 +540,10 @@ async fn read_detail(
     Path((slug, id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    let public = match public_transport(request.headers()) {
+        Ok(value) => value,
+        Err(error) => return error_response(error),
+    };
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
         if request.uri().query().is_some_and(|query| !query.is_empty()) {
@@ -591,10 +565,7 @@ async fn read_detail(
             .await
     }
     .await;
-    match result {
-        Ok(reply) => bounded(reply.value()),
-        Err(error) => error_response(error),
-    }
+    reply_response(result, public)
 }
 
 async fn command_reroute(

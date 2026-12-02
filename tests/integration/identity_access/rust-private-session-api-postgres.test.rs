@@ -2591,7 +2591,11 @@ async fn mounted_staff_work_requires_signed_holding_session_and_serves_workspace
                VALUES ('staff-secondary','company','staff-secondary','Staff Secondary','staff-secondary','active');
                INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
                SELECT 'staff-secondary-a',user_id,role,modules_json,'staff-secondary',valid_from,valid_until,version,scope_kind
-               FROM assignments WHERE id='finance-fixture-a';"#,
+               FROM assignments WHERE id='finance-fixture-a';
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+               VALUES ('staff-browser-person','fixture-a','staff-secondary','Staff browser fixture','TH','active','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+               VALUES ('staff-browser-employment','staff-browser-person','staff-secondary','employee','salaried','active','2020-01-01','Staff','THB','fixture-a',0,0);"#,
         )
         .execute(pool.raw())
         .await
@@ -2658,6 +2662,47 @@ async fn mounted_staff_work_requires_signed_holding_session_and_serves_workspace
             assert_eq!(stale.status(), StatusCode::CONFLICT);
             let unrelated = rendered("outside", "staff-secondary-a", "8").await.unwrap();
             assert!(unrelated.status().is_client_error());
+
+            let browser = |method: &str, route: &str, revision: &str, body: &'static str| {
+                let request = Request::builder()
+                    .method(method)
+                    .uri(route)
+                    .header("host", "acme.example.test")
+                    .header("cookie", &token)
+                    .header("origin", "https://acme.example.test")
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", "staff-browser-create")
+                    .header("x-erpx-api-transport", "public")
+                    .header("x-erpx-context-company", "staff-secondary")
+                    .header("x-erpx-context-assignment", "staff-secondary-a")
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("x-erpx-context-revision", revision)
+                    .body(Body::from(body))
+                    .unwrap();
+                router.clone().oneshot(request)
+            };
+            let read = browser("GET", path, "8", "").await.unwrap();
+            assert_eq!(read.status(), StatusCode::OK);
+            let value: Value = serde_json::from_slice(&to_bytes(read.into_body(), 32768).await.unwrap()).unwrap();
+            assert_eq!(value, json!({"data":[]}));
+            let create = r#"{"title":"Inspect deliveries","assigneeUserId":"fixture-a"}"#;
+            let stale = browser("POST", path, "7", create).await.unwrap();
+            assert_eq!(stale.status(), StatusCode::CONFLICT);
+            let mut receipts = Vec::new();
+            for _ in 0..2 {
+                let response = browser("POST", path, "8", create).await.unwrap();
+                let status = response.status();
+                let body = to_bytes(response.into_body(), 32768).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                let value: Value = serde_json::from_slice(&body).unwrap();
+                assert!(value.get("context").is_none());
+                assert!(value["data"]["id"].is_string());
+                receipts.push(value);
+            }
+            assert_eq!(receipts[0], receipts[1]);
+            let reroute = format!("{path}/approval/approval-1/reroute");
+            let refused = browser("POST", &reroute, "8", "{}").await.unwrap();
+            assert_eq!(refused.status(), StatusCode::NOT_FOUND);
         })
         .await;
     })

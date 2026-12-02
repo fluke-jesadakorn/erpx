@@ -2510,8 +2510,9 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend
         Box::pin(async move {
             let (proof, captured) = self.transport_context(request.headers)?;
             let default_company = self.service.configuration.default_company.clone();
-            let rendered = request.headers.contains_key("x-erpx-context-company");
-            self.service
+            let public = unique_request_header(request.headers, "x-erpx-api-transport")? == Some("public");
+            let rendered = public || request.headers.contains_key("x-erpx-context-company");
+            let mut reply = self.service
                 .read(
                     request.host,
                     proof,
@@ -2525,7 +2526,11 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend
                     request.kind,
                 )
                 .await
-                .map_err(business)
+                .map_err(business)?;
+            if public {
+                erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut reply.data);
+            }
+            Ok(reply)
         })
     }
 
@@ -2535,7 +2540,8 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend
     ) -> StaffWorkHttpFuture<'a, StaffWorkHttpResponse> {
         Box::pin(async move {
             let (proof, captured) = self.transport_context(request.headers)?;
-            self.service
+            let public = unique_request_header(request.headers, "x-erpx-api-transport")? == Some("public");
+            let mut reply = self.service
                 .command(
                     request.host,
                     proof,
@@ -2544,7 +2550,11 @@ impl<C: Clock + Send + Sync + 'static> StaffWorkHttpBackend for StaffWorkBackend
                     request.key,
                 )
                 .await
-                .map_err(business)
+                .map_err(business)?;
+            if public {
+                erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut reply.data);
+            }
+            Ok(reply)
         })
     }
 }

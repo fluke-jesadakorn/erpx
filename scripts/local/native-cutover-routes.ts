@@ -161,7 +161,28 @@ export function respondToBrandingBrowserMethod(response: ServerResponse, method:
 }
 
 const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents'] as const;
-export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw';
+export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work';
+
+function staffWorkPath(path: string): string | null | undefined {
+  const [root, ...segments] = path.replace(/\/$/, '').split('/');
+  let staffWork = false;
+  try {
+    staffWork = decodeURIComponent(root!) === 'staff-tasks';
+    if (!staffWork) return;
+    const parts = segments.map(decodeURIComponent);
+    const [id, action, operation, delegation] = parts;
+    if (parts.length === 0) return 'staff-tasks';
+    if (!id || id === '.' || id === '..') return null;
+    if (parts.length === 1 ||
+        (parts.length === 2 && ['revise', 'transition', 'delegate'].includes(action!)) ||
+        (parts.length === 4 && action === 'delegate' && operation === 'revoke' && delegation && delegation !== '.' && delegation !== '..')) {
+      return 'staff-tasks/' + parts.map(encodeURIComponent).join('/');
+    }
+    return null;
+  } catch {
+    return staffWork ? null : undefined;
+  }
+}
 
 export function directHoldingResourceRoute(url: string) {
   const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
@@ -169,6 +190,10 @@ export function directHoldingResourceRoute(url: string) {
   const route = normalizeHoldingNativePath(url, holdingSlug);
   const path = route.url.split('?', 1)[0]!;
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
+  const staffWork = staffWorkPath(path.slice(prefix.length));
+  if (staffWork !== undefined)
+    return { ...route, url: staffWork ? prefix + staffWork + route.url.slice(path.length) : path,
+      holdingSlug, resource: 'staff-work' as const, missing: staffWork === null };
   if (/^attachment-links\/[^/]+\/withdraw\/?$/.test(path.slice(prefix.length)))
     return { ...route, url: path.replace(/\/$/, '') + route.url.slice(path.length), holdingSlug, resource: 'attachment-link-withdraw' as const };
   const resource = directHoldingResources.find(resource =>
@@ -182,6 +207,7 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
   if (resource === 'customer-reviews/counts') return app === 'sales';
   if (resource === 'finance') return app === 'finance' || app === 'compat';
   if (resource === 'agents') return app === 'admin' || app === 'compat';
+  if (resource === 'staff-work') return app === 'compat' || app === 'apps' || app === 'projects';
   if (resource === 'attachment-link-withdraw') return app === 'compat' || holdingSharedWriteAppAllowed(app);
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
 }
@@ -194,9 +220,10 @@ export function respondToDirectHoldingResourceMethod(res: ServerResponse, method
     res.end();
     return true;
   }
-  if (method === 'GET' || method === 'HEAD' || (resource === 'agents' && method === 'POST')) return false;
+  const allowsPost = resource === 'agents' || resource === 'staff-work';
+  if (method === 'GET' || method === 'HEAD' || (allowsPost && method === 'POST')) return false;
   if (resource !== 'leave/calendar') {
-    if (method === 'OPTIONS') res.writeHead(204, { Allow: resource === 'agents' ? 'GET, HEAD, OPTIONS, POST' : 'GET, HEAD, OPTIONS' });
+    if (method === 'OPTIONS') res.writeHead(204, { Allow: allowsPost ? 'GET, HEAD, OPTIONS, POST' : 'GET, HEAD, OPTIONS' });
     else res.writeHead(405);
     res.end();
   } else {
