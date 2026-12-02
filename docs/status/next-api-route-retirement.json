@@ -1,16 +1,16 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "c2c791a53222395182822c935a5e399a75ad06e6",
+ "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
  "generatedAt": "2026-12-02T19:38:05.358Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 63,
-  "remaining": 187,
+  "retired": 64,
+  "remaining": 186,
   "deleteReady": 0,
   "catchAlls": 46,
-  "R3-ts-read": 157,
+  "R3-ts-read": 156,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
@@ -73,11 +73,11 @@
   },
   {
    "lane": "L07",
-   "handlers": 6,
+   "handlers": 5,
    "readyToDelete": 0,
    "classes": {
     "R2-native-exec": 1,
-    "R3-ts-read": 5
+    "R3-ts-read": 4
    }
   },
   {
@@ -5682,50 +5682,10 @@
    "deleteReady": false,
    "rust": [
     {
-     "path": "/api/v1/holdings/{holding_slug}/customer-access/{binding_id}",
+     "path": "/api/v1/holdings/{holding_slug}/customer-access/browser-ingress/root",
      "methods": [
       "GET",
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/customer-access/{binding_id}/invitations",
-     "methods": [
-      "GET",
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/customer-access",
-     "methods": [
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/customer-access/command-plan",
-     "methods": [
-      "POST"
-     ],
-     "executesSql": false,
-     "planOnly": true
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/customer-access/support/{request_id}/respond",
-     "methods": [
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/customer-access/support/{request_id}/close",
-     "methods": [
+      "HEAD",
       "POST"
      ],
      "executesSql": true,
@@ -5736,21 +5696,14 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
     "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
    ],
-   "blockers": [
-    "Purchase preflight still executes TS SQL/locks in portal-purchases.ts on both GET and POST paths.",
-    "No public Holding-host gateway entry for /customer-access; native routes are private-loopback only.",
-    "Both apps override GET with nativeCustomerAccessSourcesGet, so shared GET deletion alone does not remove browser behavior.",
-    "lanes.json records consumerCount 0 but both apps actually re-export POST; manifest is stale.",
-    "No route-gone test with equivalent native payload."
+   "blockers": [],
+   "gatewayEntries": [
+    "registered Holding hosts|GET,HEAD,POST|/api/v1/holdings/{holdingSlug}/customer-access",
+    "registered Holding hosts|GET,HEAD,POST|/__erpx/{sales,compat}/api/v1/holdings/{holdingSlug}/customer-access"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Move purchase preflight into the Rust owner or a native read/command-plan route so no TS SQL remains.",
-    "Add public Holding-host GET/POST gateway entries including the app-owned sources GET contract.",
-    "Register a route-gone test, then delete the shared handler and both app re-exports (keep app GET override only if still required)."
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L07",
@@ -12847,16 +12800,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1022,
-  "app": 893,
+  "current": 1020,
+  "app": 891,
   "handlers": 129,
   "baseline": {
    "app": 1044,
    "handlers": 150,
    "total": 1194
   },
-  "retired": 172,
-  "retiredApp": 151,
+  "retired": 174,
+  "retiredApp": 153,
   "retiredHandlers": 21
  }
 }

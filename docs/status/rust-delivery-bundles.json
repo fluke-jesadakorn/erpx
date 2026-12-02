@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25616,
+    "revision": 25639,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274258,7 +274258,7 @@
         "owner": "customer_authority",
         "title": "Move Customer Access approved sources GET and mixed POST to Axum and retire three Next routes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "cut.customer_authority.access-sources",
           "ports.customer_authority.purchase-binding-source",
@@ -274270,40 +274270,93 @@
           "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
           "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
           "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
-          "tests/integration/customer_authority/customer-access.test.ts",
-          "tests/integration/customer_authority/rust-customer-access-postgres.test.rs",
-          "tests/unit/customer_authority/native-customer-access-transport.test.ts",
-          "tests/unit/customer_authority/rust-customer-access-http.test.rs",
-          "tests/unit/customer_authority/rust-customer-access.test.rs",
-          "modules/customer-authority/server/src/adapters/access_http.rs",
-          "modules/customer-authority/server/src/public/access_http.rs",
-          "platform/composition/src/customer_authority.rs",
-          "platform/composition/src/private_development_api.rs",
-          "scripts/local/native-api-proxy.ts",
-          "scripts/local/native-cutover-routes.ts",
-          "tests/unit/shared.testing/workspace-supervisor.test.ts",
-          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
-          "platform/composition/src/portal_support_commands.rs",
-          "modules/customer-authority/server/src/adapters/portal_support_commands_http.rs",
-          "modules/customer-authority/server/src/public/portal_support_commands.rs",
-          "docs/status/next-api-route-retirement.json",
-          "modules/customer-authority/server/src/adapters/access_sources_http.rs",
+          "modules/sales/ui/package.json",
           "modules/customer-authority/ui/src/lib/access-sources.ts",
-          "modules/sales/ui/src/public/native-customer-access-page.ts"
+          "modules/customer-authority/ui/package.json",
+          "modules/sales/ui/src/public/native-customer-access-page.ts",
+          "modules/sales/ui/src/public/native-customer-access.ts",
+          "modules/customer-authority/server/src/public/native-portal-support.ts",
+          "tests/unit/customer_authority/native-customer-access-transport.test.ts",
+          "tests/unit/customer_authority/native-owner-read-history.test.ts",
+          "tests/unit/customer_authority/access-sources-native.test.ts",
+          "tests/integration/customer_authority/customer-access.test.ts",
+          "apps/compat/src/app/globals.css",
+          "apps/sales/src/app/globals.css",
+          "apps/sales/turbo.json",
+          "scripts/architecture/workspace-app-routes.json",
+          "platform/catalogue/src/capability-delivery.ts",
+          "platform/catalogue/src/business-readiness.generated.json",
+          "docs/status/next-api-route-retirement.json"
         ],
         "resources": [
           "lane:customer-authority-public-root"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "scopeRefinementRequired": true,
-        "nextAction": "Both live app wrappers export approved sources GET via nativeCustomerAccessSourcesGet (reject any query); preserve that contract using signed native sources. The deleted Sales detail GET was never live. Move purchase history/new-work/settle admission and mixed POST including support to Rust and prove exact signed gateway and all registered aliases. Preserve the private SSR workspace; remove the three Next route files and the POST-only TypeScript transport after parity.",
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/sales/ui/src/public/native-customer-access-page.ts",
+            "symbol": "nativeCustomerAccessWorkspace purchasePreflight",
+            "removalTaskId": "cutover.customer_authority.ssr-workspace",
+            "removalCondition": "Native workspace purchase projection, rows/sources and draining flags match, then remove its TypeScript fallback and preflight."
+          },
+          {
+            "path": "modules/customer-authority/server/src/adapters/portal-purchases.ts",
+            "symbol": "remaining portal purchase helpers",
+            "removalTaskId": "retire.customer_authority.portal-tail",
+            "removalCondition": "Remaining portal product, attachment and Work/notification consumers use the native scoped entitlement port."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.files.link-content and cutover.customer_authority.ssr-workspace independently. Public Customer Access root is native-only.",
         "blocker": null,
-        "handoff": null
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "ports.customer_authority.public-detail",
@@ -275013,6 +275066,417 @@
         "nextAction": "Refine exact paths. Use the same native release and purchase policy for workspace, retain native rows and scope, match draining canReview/canReject/canRevoke and sources parity, then remove native wrapper preflight and TypeScript workspace fallback. Work projection and notification bindings have separate callers.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "verify.customer_authority.browser-adapter",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Implement and verify Customer Access browser adapter",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.customer_authority.ssr-merged-detail",
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/customer-authority/server/src/adapters/access_http.rs",
+          "tests/unit/customer_authority/rust-customer-access-http.test.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-browser-adapter"
+        ],
+        "claim": null,
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.customer_authority.browser-gateway",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Implement and verify Customer Access browser gateway",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.customer_authority.ssr-merged-detail",
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts"
+        ],
+        "resources": [
+          "lane:customer-authority-browser-gateway"
+        ],
+        "claim": null,
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.customer_authority.browser-postgres",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Implement and verify Customer Access browser postgres",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.customer_authority.ssr-merged-detail",
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-browser-postgres"
+        ],
+        "claim": null,
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.customer_authority.browser-composition",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Implement and verify Customer Access browser composition",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.customer_authority.ssr-merged-detail",
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/customer_authority.rs",
+          "platform/composition/src/private_development_api.rs",
+          "platform/composition/src/portal_support_commands.rs",
+          "modules/customer-authority/server/src/adapters/portal_support_commands_http.rs",
+          "modules/customer-authority/server/src/public/portal_support_commands.rs"
+        ],
+        "resources": [
+          "lane:customer-authority-browser-composition"
+        ],
+        "claim": null,
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.customer_authority.browser-capability-indexes",
+        "title": "Regenerate Customer Access capability source indexes",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/status/capability-delivery-matrix.md",
+          "docs/contracts/next/catalogue.md",
+          "docs/status/business-acceptance-manifest.json"
+        ],
+        "resources": [
+          "lane:customer-access-source-indexes"
+        ],
+        "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions."
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "29a16e39b13ec92c074f93ad375731a13bb16bb8",
+        "implementedCommit": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "lastPushedSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+        "checks": [
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "before": 1022,
+            "after": 1020,
+            "removedPaths": [
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+              "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts"
+            ],
+            "note": "Two app re-exports counted in the standard Git baseline, plus one Sales owner route under modules. Also removed the TS approved-sources adapter, staff support dispatch bridges and the obsolete native command client purchase preflight."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Mounted signed PostgreSQL Customer Access browser (Enforced and Disabled)",
+            "result": "passed",
+            "note": "Exact leased PG 1/1 in each mode. Covers approved sources GET/HEAD, all eight POST actions, retries/receipts, independent reviewer, support response/close, origin/session/Company and missing/draining package authority."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Owner HTTP, shared gateway matrix and focused TypeScript",
+            "result": "passed",
+            "note": "Rust HTTP 10/10, dev and compiled gateway 17/17, focused TypeScript 50/50, full typecheck, catalogue/architecture/structure and committed workspace graph."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Native standalone dev build and registered URL smoke",
+            "result": "passed",
+            "note": "Dev runtime 3172 cloned 3175 targets. Public root GET anonymous 401, POST without Origin 403, OPTIONS 204, private alias and detail denied 404. Local dev, Console dev health and private production health respond 200. Authenticated parity proved using leased PG rather than the real-dev account."
+          },
+          {
+            "sourceSha": "fa29e5b8f1085b00185321a4569e8179747c5347",
+            "command": "Strict SQL and TypeScript execution audit at Git tree",
+            "result": "passed",
+            "note": "Scoped comparison succeeds. executeCommand=0 and strict SQL findings remain 4389; G5 strict gate remains open."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.customer-browser-pushed-retirement",
+        "title": "Record Customer Access verified browser route deletions and next cutover priority",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/production-plan.md"
+        ],
+        "resources": [
+          "lane:customer-browser-pushed-retirement"
+        ],
+        "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions."
       }
     ],
     "migrationProgress": {
@@ -275022,20 +275486,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 2599,
-      "migratedPackets": 1919,
+      "migratedPackets": 1920,
       "statusCounts": {
-        "pending": 19,
+        "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1919,
+        "migrated": 1920,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:24:10.666Z",
+    "updatedAt": "2026-12-02T20:34:05.848Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
