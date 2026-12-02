@@ -101,7 +101,7 @@ bun scripts/testing/ts-sql-execution-audit.ts --check
 TS_SQL_EXECUTION_AUDIT:4400
 ```
 
-So route retirement is **166 files lower**, and the strict SQL audit has also fallen from 4,448 (2 Dec baseline) to **4,399**. **4,399 static TypeScript SQL call sites remain**. Agent governance (`ee71880ba`) removed two sites and Organization GPO (`42c66e5fb`) removed five after verifying their mounted Rust owners. `audit.runtime` and `integration.final` stay blocked until the strict audit passes at 0.
+The route inventory is **166 files lower** and the strict SQL audit has dropped from 4,448 to **4,392**. The latest Git-tree comparisons remove three unused Finance Customer Authority readers at `5881400ca` and three readers for Field Service pickers and PMS report balances at `6965e428f`. Earlier reductions include the Legal portal witness and Finance Parts lock. All six current deletions remove owner SQL whose callers had already moved to Rust. `audit.runtime` and `integration.final` still require verified global retirement.
 
 ## Commands used
 

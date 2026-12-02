@@ -82,7 +82,7 @@ Prioritize endpoints whose mounted Axum handler already executes the owner logic
 
 #### Next retirement shortlist
 
-The verified migration branch at `12469a31413cd128a2c4eb2cd6833d2d03c7efd5` has **1,028** tracked Next API route files, down **166** from the original **1,194**. The latest recorded strict SQL audit has **4,399** static findings. These two counters cover different source scopes. Count the removal of a named TypeScript call inside a retained shared route as a scoped entrypoint delta. Record its exact file and symbol beside the two global counters.
+The verified migration branch at `12469a31413cd128a2c4eb2cd6833d2d03c7efd5` has **1,028** tracked Next API route files, down **166** from the original **1,194**. The strict SQL audit at `6965e428f` has **4,392** static findings. These two counters cover different source scopes. Count the removal of a named TypeScript call inside a retained shared route as a scoped entrypoint delta. Record its exact file and symbol beside the two global counters.
 
 Advance candidates in this order: native-only Next shims with a mounted Axum owner and a proven browser path, then mounted owners that need gateway parity, then in-unit ports missing an HTTP mount or remaining owners. Within a readiness group, take the largest verified deletion first. For every candidate, record the retained Next entrypoints, owner and task ID, current proof, remaining parity check and expected deletions. Advance an independent candidate when a higher-ranked one is blocked.
 

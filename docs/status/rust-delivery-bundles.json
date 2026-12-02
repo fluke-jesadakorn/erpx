@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25438,
+    "revision": 25464,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -272859,6 +272859,211 @@
         "nextAction": "Compose the typed decision with native owner handlers and preserve explicit uncovered branches in cutover.files.attachment-set-bind.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "retire.finance.customer-authority-unused-readers",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Retire unused Finance Customer Authority TypeScript readers",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/customer-authority-changes.ts",
+          "modules/finance/server/src/public/customer-authority-changes.ts",
+          "docs/production-plan.md",
+          "docs/status/ts-backend-cutover-evidence.md"
+        ],
+        "resources": [
+          "lane:finance-customer-authority-unused-readers"
+        ],
+        "claim": null,
+        "baseSha": "719640ea8ff39c2674795bd4a8a680922abba129",
+        "implementedCommit": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+        "lastPushedSha": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:finance.customer-authority-unused-readers",
+            "result": "passed",
+            "sourceSha": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+            "before": 3,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/finance/server/src/adapters/customer-authority-changes.ts#customerAuthorityIdentitySource",
+              "modules/finance/server/src/adapters/customer-authority-changes.ts#customerAuthorityMergeParties",
+              "modules/finance/server/src/adapters/customer-authority-changes.ts#customerAuthorityPartyCurrency"
+            ],
+            "note": "Exact Git-tree audit 4398 to 4395, scoped Finance adapter 4 to 1. No callers remained after 6971136db native cutover and fa66c0645."
+          },
+          {
+            "command": "cargo test --locked -p erpx-customer-authority-server --test customer_duplicates",
+            "result": "passed",
+            "sourceSha": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+            "note": "29/29 Rust command, routing and owner tests, including identity and duplicate request handling."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Unused sources removed. The live candidate search remains an independent read-tail task.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T18:27:11.711Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Include exact SQL inventory evidence in the active plan and retirement evidence document."
+        }
+      },
+      {
+        "id": "retire.finance.service-picker-unused-reader",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Retire unused finance service-picker-unused-reader",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/field-service-references.ts",
+          "modules/finance/server/src/public/field-service-references.ts"
+        ],
+        "resources": [
+          "lane:finance-service-picker"
+        ],
+        "claim": null,
+        "baseSha": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+        "implementedCommit": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+        "lastPushedSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:finance.service-picker-unused-reader",
+            "result": "passed",
+            "sourceSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/finance/server/src/adapters/field-service-references.ts#fieldServiceCustomers"
+            ],
+            "note": "The containing Finance adapter retains three intentional source-lock/image SQL hits. Global stacked comparison 4395 to 4392."
+          },
+          {
+            "command": "field_service_http_parity_postgres: private_workspace_returns_real_scoped_rows_and_references",
+            "result": "passed",
+            "sourceSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+            "note": "Leased PostgreSQL owner fixture verified native scoped workspace with the live customer and location references; inherited test fixture changes are outside this case."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Native workspace references verified and unused TS picker removed.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.organization.service-picker-unused-reader",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Retire unused organization service-picker-unused-reader",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/field-service-references.ts",
+          "modules/organization/server/src/public/field-service-references.ts",
+          "modules/organization/server/package.json"
+        ],
+        "resources": [
+          "lane:org-service-picker"
+        ],
+        "claim": null,
+        "baseSha": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+        "implementedCommit": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+        "lastPushedSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:organization.service-picker-unused-reader",
+            "result": "passed",
+            "sourceSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/organization/server/src/adapters/field-service-references.ts#fieldServiceLocations"
+            ],
+            "note": "The unused adapter and its barrel are deleted. Global stacked comparison 4395 to 4392."
+          },
+          {
+            "command": "field_service_http_parity_postgres: private_workspace_returns_real_scoped_rows_and_references",
+            "result": "passed",
+            "sourceSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+            "note": "Leased PostgreSQL owner fixture verified native scoped workspace with the live customer and location references; inherited test fixture changes are outside this case."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Native workspace references verified and unused TS picker removed.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.finance.pms-report-unused-balances",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Retire unused finance pms-report-unused-balances",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/pms-reporting-facts.ts",
+          "modules/finance/server/src/public/pms-reporting-facts.ts",
+          "modules/finance/server/package.json",
+          "platform/contracts/src/ownership.json"
+        ],
+        "resources": [
+          "lane:finance-pms-read"
+        ],
+        "claim": null,
+        "baseSha": "5881400caba9b10a209376e4a0b3c6676352d3e0",
+        "implementedCommit": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+        "lastPushedSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:finance.pms-report-unused-balances",
+            "result": "passed",
+            "sourceSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/finance/server/src/adapters/pms-reporting-facts.ts#pmsReportingBalances"
+            ],
+            "note": "Exact scoped adapter 1 to 0; stacked global 4395 to 4392. Deleted the unused barrel and export, and removed the adapter from active ownership metadata."
+          },
+          {
+            "command": "pms_report_projection_postgres: range_report_retains_scoping_formulas_and_owner_facts",
+            "result": "passed",
+            "sourceSha": "6965e428fe242591ba1ee78f71243e2fb25fc754",
+            "note": "Leased PostgreSQL native projection verified scoped range and report balances."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Native PMS report scope and balance fixture passed. TS adapter is absent.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T18:28:28.622Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Include the active Finance/PMS SQL ownership inventory."
+        }
       }
     ],
     "migrationProgress": {
@@ -272867,21 +273072,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2581,
-      "migratedPackets": 1904,
+      "totalPackets": 2585,
+      "migratedPackets": 1908,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1904,
+        "migrated": 1908,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:24:18.510Z",
+    "updatedAt": "2026-12-02T18:31:28.615Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
