@@ -13,6 +13,8 @@ use tower::ServiceExt;
 const MISSING_CONTEXT: &str = "x-erpx-project-context-missing";
 const SPECIALIZED_ORIGIN_OVER_LIMIT: &str = "x-erpx-specialized-origin-over-limit";
 const CONTENT_OWNER: &str = "x-erpx-link-content-owner";
+const SUPPLIER_BILL_LINK_DISABLED: &str = "x-erpx-supplier-bill-link-disabled";
+const SUPPLIER_BILL_ATTACHMENT_ID: &str = "x-erpx-supplier-bill-attachment-id";
 const OWNER_REPLY_LIMIT: usize = 2 * 1024 * 1024;
 const SPECIALIZED_UNAVAILABLE: &str = "Field visit files are unavailable.";
 
@@ -39,12 +41,14 @@ enum Owner {
     Field,
     FinanceJournal,
     FinancePayment,
+    #[serde(rename = "supplier-bill")]
+    SupplierBill,
 }
 
 impl Owner {
     fn specialized(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::Generic => None,
+            Self::Generic | Self::SupplierBill => None,
             Self::Field => Some(("field-service", "field")),
             Self::FinanceJournal => Some(("finance/journal-files", "financeJournal")),
             Self::FinancePayment => Some(("finance/payment-files", "financePayment")),
@@ -159,6 +163,38 @@ async fn content(
                 .insert(CONTENT_OWNER, HeaderValue::from_static(label));
             response
         }
+        None if matches!(owner, Owner::SupplierBill) => {
+            let mut disabled = parts.headers.get_all(SUPPLIER_BILL_LINK_DISABLED).iter();
+            let mut response = match (disabled.next(), disabled.next()) {
+                (None, None) => {
+                    let mut headers = parts.headers.clone();
+                    headers.remove(SUPPLIER_BILL_ATTACHMENT_ID);
+                    dispatch(
+                        routers.core,
+                        &headers,
+                        format!("{link}/shared-supplier-bill-content?variant={variant}"),
+                    )
+                    .await
+                }
+                (Some(value), None) if value == "1" => error(
+                    StatusCode::NOT_FOUND,
+                    "ATTACHMENTS_DISABLED",
+                    "The attachment platform is not enabled for this release.",
+                ),
+                _ => malformed(),
+            };
+            if response.status() == StatusCode::NO_CONTENT {
+                response = error(
+                    StatusCode::CONFLICT,
+                    "SUPPLIER_BILL_FILE_READ_CHANGED",
+                    "The actual payable invoice identity, original supplier or receipt, private evidence or selected authority changed during its read.",
+                );
+            }
+            response
+                .headers_mut()
+                .insert(CONTENT_OWNER, HeaderValue::from_static("supplier-bill"));
+            response
+        }
         None => {
             let mut response = dispatch(
                 routers.core,
@@ -262,6 +298,7 @@ mod tests {
                     let route = match id.as_str() {
                         "generic" => "generic",
                         "missing-finance" => "financePayment",
+                        "supplier-bill" | "supplier-bill-retargeted" => "supplier-bill",
                         _ => "field",
                     };
                     Json(serde_json::json!({ "data": { "route": route } }))
@@ -270,6 +307,19 @@ mod tests {
             .route(
                 "/api/v1/holdings/{slug}/attachment-links/{id}/shared-project-content",
                 get(|| async { StatusCode::NO_CONTENT }),
+            )
+            .route(
+                "/api/v1/holdings/{slug}/attachment-links/{id}/shared-supplier-bill-content",
+                get(
+                    |Path((_, id)): Path<(String, String)>, request: Request| async move {
+                        assert!(!request.headers().contains_key(SUPPLIER_BILL_ATTACHMENT_ID));
+                        if id == "supplier-bill" {
+                            StatusCode::LOCKED
+                        } else {
+                            StatusCode::NO_CONTENT
+                        }
+                    },
+                ),
             )
     }
 
@@ -346,6 +396,47 @@ mod tests {
                     .get(CONTENT_OWNER)
                     .and_then(|value| value.to_str().ok()),
                 marker,
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn supplier_bill_denial_and_retargeting_never_fall_through_to_generic() {
+        let router = shared_link_content_router(core(), Router::new());
+        for (id, status) in [
+            ("supplier-bill", StatusCode::LOCKED),
+            ("supplier-bill-retargeted", StatusCode::CONFLICT),
+        ] {
+            let mut request = request(id);
+            request.headers_mut().insert(
+                SUPPLIER_BILL_ATTACHMENT_ID,
+                HeaderValue::from_static("foreign-attachment"),
+            );
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), status);
+            assert_eq!(response.headers()[CONTENT_OWNER], "supplier-bill");
+        }
+
+        for (id, status, owner) in [
+            (
+                "supplier-bill",
+                StatusCode::NOT_FOUND,
+                Some("supplier-bill"),
+            ),
+            ("generic", StatusCode::NO_CONTENT, None),
+        ] {
+            let mut request = request(id);
+            request
+                .headers_mut()
+                .insert(SUPPLIER_BILL_LINK_DISABLED, HeaderValue::from_static("1"));
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), status);
+            assert_eq!(
+                response
+                    .headers()
+                    .get(CONTENT_OWNER)
+                    .and_then(|value| value.to_str().ok()),
+                owner,
             );
         }
     }

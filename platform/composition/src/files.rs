@@ -1704,7 +1704,15 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                             WithdrawLinkRoute::FinanceJournal => "financeJournal",
                             WithdrawLinkRoute::FinancePayment => "financePayment",
                             WithdrawLinkRoute::Field => "field",
-                            WithdrawLinkRoute::Generic => "generic",
+                            WithdrawLinkRoute::Generic => {
+                                if crate::supplier_bill_attachment_content::is_supplier_bill_link(
+                                    connection, company, &link_id,
+                                ).await? {
+                                    "supplier-bill"
+                                } else {
+                                    "generic"
+                                }
+                            }
                         };
                         Ok(AttachmentReadHttpReply {
                             data: serde_json::json!({"route": route}),
@@ -1815,6 +1823,9 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
             let holding = self.service.configuration.holding.clone();
             let clock = self.service.clock.clone();
             let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-supplier-bill-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
             let variant = ContentVariant::parse(request.variant)?;
             self.service.authorizer.execute_with_sources_deferred(
                 request.host,
@@ -1832,13 +1843,15 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                     let config = config.clone();
                     let clock = clock.clone();
                     let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding {
                             return Err(scope().into());
                         }
                         let company = &current.selection().workspace().company_id;
                         crate::supplier_bill_attachment_content::read_supplier_bill_link_content(
-                            connection, current, company, &config, clock.as_ref(), &link_id, variant,
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
                         ).await
                     })
                 },

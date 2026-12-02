@@ -30,6 +30,57 @@ use std::{collections::HashSet, sync::Arc};
 
 type Error = PgTransactionError<BusinessError>;
 
+pub(crate) fn decode_attachment_id(raw: &str) -> Result<RecordId, BusinessError> {
+    let invalid =
+        || BusinessError::invalid("ATTACHMENT_REQUEST_INVALID", "Review the file request.");
+    let mut decoded = Vec::with_capacity(raw.len());
+    let mut bytes = raw.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let encoded = [
+                bytes.next().ok_or_else(invalid)?,
+                bytes.next().ok_or_else(invalid)?,
+            ];
+            let mut byte = [0];
+            hex::decode_to_slice(encoded, &mut byte).map_err(|_| invalid())?;
+            decoded.push(byte[0]);
+        } else {
+            decoded.push(byte);
+        }
+    }
+    RecordId::new(String::from_utf8(decoded).map_err(|_| invalid())?).map_err(|_| invalid())
+}
+
+#[cfg(test)]
+#[test]
+fn expected_attachment_id_is_decoded_exactly_once() {
+    let expected = decode_attachment_id("%E0%B9%84%E0%B8%9F%E0%B8%A5%E0%B9%8C+%252F").unwrap();
+    assert_eq!(expected.as_str(), "ไฟล์+%2F");
+    for invalid in ["%", "%1", "%3x", "%00", "%FF"] {
+        assert_eq!(
+            decode_attachment_id(invalid).unwrap_err().code,
+            "ATTACHMENT_REQUEST_INVALID"
+        );
+    }
+}
+
+/// Classify ownership only, using the selected Company scope under the
+/// attachment routing relation leases. The reader still authorizes the file.
+pub(crate) async fn is_supplier_bill_link(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    link_id: &str,
+) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id \
+         WHERE l.id=$1 AND s.company_id=$2 AND s.target_type='supplier_bill')",
+    )
+    .bind(link_id)
+    .bind(company.as_str())
+    .fetch_one(connection)
+    .await?)
+}
+
 #[derive(Clone)]
 pub(crate) struct SupplierBillAttachmentContentConfiguration {
     pub(crate) store: Option<Arc<HoldingOriginalStore>>,
@@ -244,6 +295,7 @@ pub(crate) async fn read_supplier_bill_link_content(
     clock: &impl Clock,
     link_id: &str,
     variant: ContentVariant,
+    expected_attachment: Option<&RecordId>,
 ) -> Result<Result<Option<AttachmentContentHttpReply>, BusinessError>, Error> {
     let id = RecordId::new(link_id)?;
     lock_supplier_bill_attachment_company_grants(connection, company).await?;
@@ -260,6 +312,11 @@ pub(crate) async fn read_supplier_bill_link_content(
     let Some(source) = read_link(connection, company, link_id).await? else {
         return Err(changed().into());
     };
+    if let Some(expected) = expected_attachment
+        && source.attachment_id.as_deref() != Some(expected.as_str())
+    {
+        return Err(changed().into());
+    }
     if source.attachment_id.is_none() {
         return Ok(Err(link_missing()));
     }

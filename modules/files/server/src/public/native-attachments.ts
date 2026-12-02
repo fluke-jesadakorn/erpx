@@ -4,6 +4,7 @@ import { Agent, request } from 'node:http';
 import { Readable } from 'node:stream';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { attachmentsV2Readable } from '../adapters/attachments/feature';
 
 /** Rendering input from retained page authorization, never a grant. */
 export type NativeAttachmentPageContext = {
@@ -125,6 +126,7 @@ export class NativeAttachmentReadError extends Error {
 }
 
 export class NativeProjectLinkContentError extends NativeAttachmentReadError {}
+export class NativeSupplierBillLinkContentError extends NativeAttachmentReadError {}
 
 const failure = (code: string, status?: number, message?: string): never => {
   throw new NativeAttachmentReadError(code, status, message);
@@ -519,6 +521,7 @@ function outgoing(
   timeout: number,
   signal?: AbortSignal,
   sharedLinkContent = false,
+  expectedAttachmentId?: string,
 ): Promise<Response> {
   const host = incoming.get('host');
   const holding = host ? config.holdings.get(host) : undefined;
@@ -537,12 +540,15 @@ function outgoing(
     ...captured,
   });
   if (sharedLinkContent) {
+    if (!attachmentsV2Readable()) headers.set('x-erpx-supplier-bill-link-disabled', '1');
     if (Object.entries(captured).some(([name, value]) => incoming.get(name) !== value))
       headers.set('x-erpx-project-context-missing', '1');
     const origin = incoming.get('origin');
     if (origin && Buffer.byteLength(origin) > 8192) headers.set('x-erpx-specialized-origin-over-limit', '1');
     else if (origin) headers.set('origin', origin);
   }
+  if (expectedAttachmentId !== undefined)
+    headers.set('x-erpx-supplier-bill-attachment-id', encodeURIComponent(expectedAttachmentId));
   const cookie = incoming.get('cookie');
   if (cookie) {
     if (new TextEncoder().encode(cookie).length > 8192)
@@ -674,6 +680,30 @@ export function createNativeAttachmentReadClient(
     context(value.context, actor, holdingSlug);
     return validate(value.data);
   };
+  const requestLinkContent = (
+    incoming: Pick<Headers, 'get'>,
+    actor: NativeAttachmentPageContext,
+    holdingSlug: string,
+    linkId: string,
+    variant: NativeAttachmentContentVariant,
+    shared: boolean,
+    signal?: AbortSignal,
+    expectedAttachmentId?: string,
+  ) => {
+    if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
+      return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
+    if (!linkId || linkId.includes('\0'))
+      return failure('ATTACHMENT_NOT_FOUND', 404, 'File evidence not found.');
+    const route = shared ? 'shared-link-content' : 'shared-supplier-bill-content';
+    const path = `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/${route}?variant=${variant}`;
+    return outgoing(
+      transport, config, incoming, actor, holdingSlug, path, config.timeout, signal, shared,
+      expectedAttachmentId,
+    ).catch((error: unknown) => {
+      if (error instanceof NativeAttachmentReadError) throw error;
+      return failure('NATIVE_ATTACHMENT_READ_UNAVAILABLE');
+    });
+  };
   return {
     list: (
       incoming: Pick<Headers, 'get'>,
@@ -723,17 +753,7 @@ export function createNativeAttachmentReadClient(
       variant: NativeAttachmentContentVariant,
       signal?: AbortSignal,
     ): Promise<Response | undefined> => {
-      if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
-        return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
-      if (!linkId || linkId.includes('\0'))
-        return failure('ATTACHMENT_NOT_FOUND', 404, 'File evidence not found.');
-      const path = `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/shared-link-content?variant=${variant}`;
-      const response = await outgoing(
-        transport, config, incoming, actor, holdingSlug, path, config.timeout, signal, true,
-      ).catch((error: unknown) => {
-        if (error instanceof NativeAttachmentReadError) throw error;
-        return failure('NATIVE_ATTACHMENT_READ_UNAVAILABLE');
-      });
+      const response = await requestLinkContent(incoming, actor, holdingSlug, linkId, variant, true, signal);
       const owner = response.headers.get('x-erpx-link-content-owner');
       if (response.redirected) return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       if (response.status === 204 && owner === null) return undefined;
@@ -744,19 +764,28 @@ export function createNativeAttachmentReadClient(
       if (owner === 'project') {
         if (response.status !== 200) return sharedProjectError(response);
         const body = await readContentBytes(response, CONTENT_BODY_LIMIT, projectResponseLimit);
-        const headers = new Headers();
-        for (const name of [
-          'content-type', 'content-disposition', 'cache-control', 'x-content-type-options',
-          'content-security-policy', 'accept-ranges',
-        ]) {
-          const value = response.headers.get(name);
-          if (value) headers.set(name, value);
-        }
-        return new Response(body as BodyInit, { headers });
+        return publicLinkContentResponse(response, body);
       }
+      if (owner === 'supplier-bill') return supplierBillContent(response);
       if (!oneOf(owner, ['field', 'financeJournal', 'financePayment'] as const))
         return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       return specializedContent(response, variant);
+    },
+    supplierBillLinkContent: async (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      linkId: string,
+      variant: NativeAttachmentContentVariant,
+      expectedAttachmentId: string,
+    ): Promise<Response | null> => {
+      const response = await requestLinkContent(
+        incoming, actor, holdingSlug, linkId, variant, false, undefined, expectedAttachmentId,
+      );
+      if (response.redirected || response.headers.has('x-erpx-link-content-owner'))
+        return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
+      if (response.status === 204) return null;
+      return supplierBillContent(response);
     },
     status: (
       incoming: Pick<Headers, 'get'>,
@@ -1324,6 +1353,43 @@ async function readContentBytes(
 const projectResponseLimit = (): never => {
   throw new NativeProjectLinkContentError('NATIVE_PROJECTS_RESPONSE_LIMIT');
 };
+
+function publicLinkContentResponse(response: Response, body: Uint8Array): Response {
+  const headers = new Headers();
+  for (const name of [
+    'content-type', 'content-disposition', 'cache-control', 'x-content-type-options',
+    'content-security-policy', 'accept-ranges',
+  ]) {
+    const value = response.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new Response(body as BodyInit, { headers });
+}
+
+async function supplierBillContent(response: Response): Promise<Response> {
+  const invalid = () => failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
+  if (response.status === 200) {
+    const bytes = await readContentBytes(response, CONTENT_BODY_LIMIT, invalid);
+    if (!bytes.length || !response.headers.get('content-type') ||
+        !response.headers.get('content-disposition'))
+      return invalid();
+    return publicLinkContentResponse(response, bytes);
+  }
+  if (response.status < 400 ||
+      response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return invalid();
+  const body = await readContentBytes(response, 64 * 1024, invalid);
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+  } catch {
+    return invalid();
+  }
+  if (!record(value) || !record(value.error) || !text(value.error.code, 200) ||
+      !text(value.error.message, 2000))
+    return invalid();
+  throw new NativeSupplierBillLinkContentError(value.error.code, response.status, value.error.message);
+}
 
 async function specializedContent(
   response: Response,

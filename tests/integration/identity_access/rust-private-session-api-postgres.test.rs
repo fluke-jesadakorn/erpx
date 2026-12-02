@@ -3119,6 +3119,7 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
         config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
         config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
         config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
         config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
         config["fieldFilesProviders"] = json!({"targets":[{
             "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
@@ -3135,9 +3136,12 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
         ).await.unwrap();
         let router = runtime.router();
         check_and_close(runtime, async {
-            let get = |link: &str, variant: &str, revision: &str, authenticated: bool, public: bool| {
+            const DIRECT: &str = "shared-supplier-bill-content";
+            const SHARED: &str = "shared-link-content";
+            const OWNER_HEADER: &str = "x-erpx-link-content-owner";
+            let request = |route: &str, link: &str, variant: &str, revision: &str, authenticated: bool, public: bool| {
                 let mut request = Request::builder()
-                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-supplier-bill-content?variant={variant}"))
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/{route}?variant={variant}"))
                     .header("host", "acme.example.test")
                     .header("x-erpx-context-company", "company")
                     .header("x-erpx-context-assignment", "finance-fixture-a")
@@ -3149,7 +3153,10 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
                 if public {
                     request = request.header("x-erpx-api-transport", "public");
                 }
-                router.clone().oneshot(request.body(Body::empty()).unwrap())
+                request.body(Body::empty()).unwrap()
+            };
+            let get = |route: &str, link: &str, variant: &str, revision: &str, authenticated: bool, public: bool| {
+                router.clone().oneshot(request(route, link, variant, revision, authenticated, public))
             };
             async fn read_error(response: axum::response::Response) -> (StatusCode, Value) {
                 let status = response.status();
@@ -3158,20 +3165,60 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
             }
             for (link, status) in [("mounted-foreign-bill-link", StatusCode::NO_CONTENT),
                 ("mounted-generic-file-link", StatusCode::NO_CONTENT)] {
-                assert_eq!(get(link, "original", "7", true, false).await.unwrap().status(), status);
+                assert_eq!(get(DIRECT, link, "original", "7", true, false).await.unwrap().status(), status);
+            }
+            let generic = get(SHARED, "mounted-generic-file-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(generic.status(), StatusCode::NO_CONTENT);
+            assert!(generic.headers().get(OWNER_HEADER).is_none());
+            for link in ["mounted-foreign-bill-link", "mounted-missing-bill-link"] {
+                let hidden = get(SHARED, link, "original", "7", true, false).await.unwrap();
+                assert_eq!(hidden.status(), StatusCode::NO_CONTENT, "{link}");
+                assert!(hidden.headers().get(OWNER_HEADER).is_none());
             }
             for (revision, signed, public, status) in [
                 ("6", true, false, StatusCode::CONFLICT),
                 ("7", false, false, StatusCode::UNAUTHORIZED),
                 ("7", true, true, StatusCode::NOT_FOUND),
             ] {
-                assert_eq!(get("mounted-bill-link", "original", revision, signed, public).await.unwrap().status(), status);
+                for route in [DIRECT, SHARED] {
+                    let response = get(route, "mounted-bill-link", "original", revision, signed, public).await.unwrap();
+                    assert_eq!(response.status(), status, "{route}/{revision}/{signed}/{public}");
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
             }
+            let mut disabled = request(SHARED, "mounted-bill-link", "original", "7", true, false);
+            disabled.headers_mut().insert(
+                "x-erpx-supplier-bill-link-disabled",
+                axum::http::HeaderValue::from_static("1"),
+            );
+            let response = router.clone().oneshot(disabled).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "supplier-bill");
+            let (status, body) = read_error(response).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+            assert_eq!(body["error"]["code"], "ATTACHMENTS_DISABLED");
+            let mut moved_link = request(DIRECT, "mounted-bill-link", "original", "7", true, false);
+            moved_link.headers_mut().insert(
+                "x-erpx-supplier-bill-attachment-id",
+                axum::http::HeaderValue::from_static("mismatched-attachment-id"),
+            );
+            let response = router.clone().oneshot(moved_link).await.unwrap();
+            assert!(response.headers().get(OWNER_HEADER).is_none());
+            let (status, body) = read_error(response).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "SUPPLIER_BILL_FILE_READ_CHANGED");
+
             let enforced = std::env::var("ERPX_FINANCE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
             if enforced {
-                let (status, body) = read_error(get("mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
-                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+                for route in [DIRECT, SHARED] {
+                    let response = get(route, "mounted-bill-link", "original", "7", true, false).await.unwrap();
+                    assert_eq!(
+                        response.headers().get(OWNER_HEADER).map(|value| value.to_str().unwrap()),
+                        (route == SHARED).then_some("supplier-bill"),
+                    );
+                    let (status, body) = read_error(response).await;
+                    assert_eq!(status, StatusCode::FORBIDDEN, "{route}: {body}");
+                    assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+                }
             }
 
             sqlx::raw_sql(
@@ -3189,22 +3236,37 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
                 ("original", "image/png", "attachment; filename*=UTF-8''supplier%20proof.png", ORIGINAL),
                 ("preview", "image/webp", "inline; filename*=UTF-8''preview-supplier%20proof.png", PREVIEW),
             ] {
-                let response = get("mounted-bill-link", variant, "7", true, false).await.unwrap();
-                let status = response.status();
-                let headers = response.headers().clone();
-                let body = to_bytes(response.into_body(), 65536).await.unwrap();
-                assert_eq!(status, StatusCode::OK, "{variant}: {}", String::from_utf8_lossy(&body));
-                assert_eq!(headers["content-type"], media);
-                assert_eq!(headers["content-disposition"], disposition);
-                assert_eq!(headers["cache-control"], "private, no-store");
-                assert_eq!(headers["accept-ranges"], "none");
-                assert_eq!(headers["x-content-type-options"], "nosniff");
-                assert!(headers.get("x-erpx-checksum-sha256").is_none());
-                assert_eq!(body.as_ref(), expected);
+                for route in [DIRECT, SHARED] {
+                    let mut read = request(route, "mounted-bill-link", variant, "7", true, false);
+                    if route == SHARED {
+                        read.headers_mut().insert(
+                            "x-erpx-supplier-bill-attachment-id",
+                            axum::http::HeaderValue::from_static("mismatched-attachment-id"),
+                        );
+                    }
+                    let response = router.clone().oneshot(read).await.unwrap();
+                    let status = response.status();
+                    let headers = response.headers().clone();
+                    let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{variant}: {}", String::from_utf8_lossy(&body));
+                    assert_eq!(
+                        headers.get(OWNER_HEADER).map(|value| value.to_str().unwrap()),
+                        (route == SHARED).then_some("supplier-bill"),
+                    );
+                    assert_eq!(headers["content-type"], media);
+                    assert_eq!(headers["content-disposition"], disposition);
+                    assert_eq!(headers["cache-control"], "private, no-store");
+                    assert_eq!(headers["accept-ranges"], "none");
+                    assert_eq!(headers["x-content-type-options"], "nosniff");
+                    assert!(headers.get("x-erpx-checksum-sha256").is_none());
+                    assert_eq!(body.as_ref(), expected);
+                }
             }
 
             std::fs::write(&original_path, vec![0; ORIGINAL.len()]).unwrap();
-            let (status, body) = read_error(get("mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
+            let response = get(SHARED, "mounted-bill-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "supplier-bill");
+            let (status, body) = read_error(response).await;
             assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
             assert_eq!(body["error"]["code"], "FILE_UNAVAILABLE");
             std::fs::write(&original_path, ORIGINAL).unwrap();
@@ -3216,11 +3278,16 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
             let before = audit().await.unwrap();
             let mut expected = vec![
                 ("original".into(), "allowed".into(), None),
+                ("original".into(), "allowed".into(), None),
                 ("original".into(), "denied".into(), Some("FILE_UNAVAILABLE".into())),
+                ("preview".into(), "allowed".into(), None),
                 ("preview".into(), "allowed".into(), None),
             ];
             if enforced {
-                expected.push(("original".into(), "denied".into(), Some("PACKAGE_REQUIRED".into())));
+                expected.extend(std::iter::repeat_n(
+                    ("original".into(), "denied".into(), Some("PACKAGE_REQUIRED".into())),
+                    2,
+                ));
             }
             expected.sort();
             assert_eq!(before, expected);
@@ -3235,7 +3302,9 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
                     WHEN (NEW.link_id='mounted-bill-link' AND NEW.outcome='allowed')
                     EXECUTE FUNCTION mounted_bill_file_source_change();"#,
             ).execute(db).await.unwrap();
-            let (status, body) = read_error(get("mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
+            let response = get(SHARED, "mounted-bill-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "supplier-bill");
+            let (status, body) = read_error(response).await;
             assert_eq!(status, StatusCode::CONFLICT, "{body}");
             assert_eq!(body["error"]["code"], "SUPPLIER_BILL_FILE_READ_CHANGED");
             assert_eq!(audit().await.unwrap(), before);

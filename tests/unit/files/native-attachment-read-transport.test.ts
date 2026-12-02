@@ -13,6 +13,7 @@ import {
   nativeAttachmentReadConfiguration,
   nativeAttachmentReadFailure,
   NativeAttachmentReadError,
+  NativeSupplierBillLinkContentError,
 } from '../../../modules/files/server/src/public/native-attachments';
 import type { NativeAttachmentPageContext } from '../../../modules/files/server/src/public/native-attachments';
 
@@ -662,6 +663,84 @@ describe('shared Files link content transport', () => {
     expect(headers.get('origin')).toBeNull();
     expect(headers.get('x-erpx-specialized-origin-over-limit')).toBe('1');
     expect(headers.get('x-erpx-link-content-owner')).toBeNull();
+  });
+
+  it('keeps Supplier Bill headers public and trusts only server-generated feature hints', async () => {
+    vi.stubEnv('ERPX_ATTACHMENTS_V2', 'true');
+    vi.stubEnv('ERPX_ATTACHMENTS_READ_ONLY', 'false');
+    const headers = {
+      'content-type': 'text/csv',
+      'content-disposition': "attachment; filename*=UTF-8''supplier.csv",
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'accept-ranges': 'none',
+    };
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response('name,amount\nfee,100\n', {
+        headers: { ...headers, 'x-erpx-link-content-owner': 'supplier-bill', 'x-erpx-checksum-sha256': 'private' },
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    const browser = incoming({
+      'x-erpx-supplier-bill-link-disabled': '1', 'x-erpx-supplier-bill-attachment-id': 'forged',
+    });
+    const response = await client.sharedLinkContent(browser, actor, 'acme', 'supplier', 'original');
+    expect(await response?.text()).toBe('name,amount\nfee,100\n');
+    expect(Object.fromEntries(response!.headers)).toEqual(headers);
+
+    vi.stubEnv('ERPX_ATTACHMENTS_V2', 'false');
+    vi.stubEnv('ERPX_ATTACHMENTS_READ_ONLY', 'true');
+    await expect(client.sharedLinkContent(browser, actor, 'acme', 'generic', 'original')).resolves.toBeUndefined();
+    vi.stubEnv('ERPX_ATTACHMENTS_READ_ONLY', 'false');
+    await expect(client.sharedLinkContent(browser, actor, 'acme', 'generic', 'original')).resolves.toBeUndefined();
+    expect(transport.mock.calls.map(([, , privateHeaders]) =>
+      privateHeaders.get('x-erpx-supplier-bill-link-disabled'))).toEqual([null, null, '1']);
+    for (const [, , privateHeaders] of transport.mock.calls)
+      expect(privateHeaders.get('x-erpx-supplier-bill-attachment-id')).toBeNull();
+  });
+
+  it('keeps selected Supplier Bill denials typed and distinct from fallback', async () => {
+    for (const [status, code, message] of [
+      [404, 'ATTACHMENTS_DISABLED', 'The attachment platform is not enabled for this release.'],
+      [423, 'ATTACHMENT_NOT_AVAILABLE', 'The file is still quarantined or was rejected.'],
+      [503, 'FILE_UNAVAILABLE', 'The private file is temporarily unavailable.'],
+    ] as const) {
+      const transport = vi.fn().mockResolvedValue(Response.json({ error: { code, message } }, {
+        status, headers: { 'x-erpx-link-content-owner': 'supplier-bill' },
+      }));
+      const client = createNativeAttachmentReadClient(parsed(), transport);
+      const result = client.sharedLinkContent(incoming(rendered), actor, 'acme', 'supplier', 'original');
+      await expect(result).rejects.toBeInstanceOf(NativeSupplierBillLinkContentError);
+      await expect(result).rejects.toMatchObject({ status, code, message });
+    }
+  });
+
+  it('binds attachment-ID candidates to the expected source and retains direct 204 and denials', async () => {
+    vi.stubEnv('ERPX_ATTACHMENTS_V2', 'false');
+    vi.stubEnv('ERPX_ATTACHMENTS_READ_ONLY', 'false');
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json({
+        error: { code: 'SUPPLIER_BILL_FILE_READ_CHANGED', message: 'The attachment changed.' },
+      }, { status: 409 }));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    const browser = incoming({
+      'x-erpx-supplier-bill-attachment-id': 'forged', 'x-erpx-supplier-bill-link-disabled': '1',
+    });
+    const attachmentId = 'attachment/ค่า+%';
+    await expect(client.supplierBillLinkContent(browser, actor, 'acme', 'link/opaque', 'preview', attachmentId))
+      .resolves.toBeNull();
+    await expect(client.supplierBillLinkContent(browser, actor, 'acme', 'changed', 'original', attachmentId))
+      .rejects.toMatchObject({ status: 409, code: 'SUPPLIER_BILL_FILE_READ_CHANGED', message: 'The attachment changed.' });
+    const [method, url, privateHeaders, body] = transport.mock.calls[0]!;
+    expect(method).toBe('GET');
+    expect(url.pathname + url.search).toBe('/api/v1/holdings/acme/attachment-links/link%2Fopaque/shared-supplier-bill-content?variant=preview');
+    expect(privateHeaders.get('x-erpx-supplier-bill-attachment-id')).toBe(encodeURIComponent(attachmentId));
+    expect(privateHeaders.get('x-erpx-supplier-bill-link-disabled')).toBeNull();
+    expect(privateHeaders.get('x-erpx-project-context-missing')).toBeNull();
+    expect(privateHeaders.get('x-erpx-context-company')).toBe(actor.companyId);
+    expect(body).toBeUndefined();
   });
 
   it('verifies specialized bytes, media type, and UTF-8 filename for every native owner', async () => {

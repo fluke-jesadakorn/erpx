@@ -4,6 +4,7 @@ import {
   nativeAttachmentReadFailure,
   NativeAttachmentReadError,
   NativeProjectLinkContentError,
+  NativeSupplierBillLinkContentError,
 } from '@erpx/files-server/public/native-attachments';
 import type { RouteContext } from "@erpx/platform-contracts/next-routes";
 import { attachmentContent } from "@erpx/files-server/public/attachments/service";
@@ -35,6 +36,9 @@ export async function GET(
       const content = await client.sharedLinkContent(request.headers, rendered, holdingSlug, linkId, variant);
       if (content) return content;
     } catch (error) {
+      if (error instanceof NativeSupplierBillLinkContentError && error.status !== undefined) {
+        throw new ApiError(error.status, error.code, error.message);
+      }
       if (error instanceof NativeProjectLinkContentError) {
         const failure = nativeProjectsFailure(new NativeProjectsError(error.code, error.status, error.message));
         if (failure) throw new ApiError(failure.status, failure.code, failure.message);
