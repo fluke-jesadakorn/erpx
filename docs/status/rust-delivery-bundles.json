@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25360,
+    "revision": 25374,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T17:04:03.169Z",
-      "expiresAt": "2026-12-02T17:34:03.169Z",
+      "heartbeatAt": "2026-12-02T17:24:54.374Z",
+      "expiresAt": "2026-12-02T17:54:54.374Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -271070,7 +271070,8 @@
           "migrate.files.bind-generic-witness",
           "migrate.files.bind-generic-workflow",
           "migrate.files.brand-attachment-authority",
-          "verify.files.bind-replay-owner-authority"
+          "verify.files.bind-replay-owner-authority",
+          "migrate.files.brand-publication-bind-owner"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271090,7 +271091,7 @@
         "resources": [
           "migrate.files.bind-generic-owner"
         ],
-        "nextAction": "Wire concrete selected target authority and owner CAS into Rust Generic bind. Brand publication authority and workflow receipts are available; Finance whole-command executes on the existing unit. Preserve PMS Front, exact count/purpose error and generic owner set before gateway deletion."
+        "nextAction": "Mount the owner dispatcher only after concrete Rust authorization and CAS match every retained generic target. Brand publication runs in one signed unit; Finance whole-command uses its own receipt. Migrate PMS Front and preserve exact count/purpose errors before removing the Next route."
       },
       {
         "id": "cutover.files.attachment-set-bind",
@@ -272159,6 +272160,102 @@
           "verify.integration.organization-gpo-source-coverage"
         ],
         "nextAction": "Exact stale generated pointers removed."
+      },
+      {
+        "id": "migrate.files.brand-publication-bind-owner",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose native Brand publication owner with Generic Files bind",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.files.brand-attachment-authority",
+          "verify.files.bind-replay-owner-authority"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "c94f3bf67dd051d6d24cb68e3c750271c9dd7f1a",
+        "implementedCommit": "091c37bc9598050d42b968a7ef0a8b2d7bd180b6",
+        "lastPushedSha": "091c37bc9598050d42b968a7ef0a8b2d7bd180b6",
+        "checks": [
+          {
+            "result": "passed",
+            "sourceSha": "091c37bc9598050d42b968a7ef0a8b2d7bd180b6",
+            "command": "leased PostgreSQL selected_brand_publication_binds_and_replays_without_bumping_owner",
+            "note": "Signed selected Holding flow invokes Brand and Files owner ports, writes exactly one receipt/audit, returns the same manifest on replay and retains version 1."
+          },
+          {
+            "result": "passed",
+            "sourceSha": "091c37bc9598050d42b968a7ef0a8b2d7bd180b6",
+            "command": "leased PostgreSQL files_brand_authority_rechecks_scope_and_distinguishes_bind_from_read_replay",
+            "note": "Existing authority, Company/Branch and replay policy test passed with new row locks."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T17:27:05.521Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Wire exact publication scope, policy version and owner zero-bump with signed selected actor and replay read authority before the shared-route cutover."
+        },
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "platform/composition/src/generic_attachment_bind.rs",
+          "modules/brand/server/src/adapters/branding.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "migrate.files.brand-publication-bind-owner"
+        ],
+        "nextAction": "Wire to the shared authenticated Files dispatcher after the remaining owner ports and PMS Front caller match their contracts."
+      },
+      {
+        "id": "verify.integration.agent-private-sessions-catalogue",
+        "goalId": "G4",
+        "owner": "integration",
+        "title": "Restore the missing pending private Agent session scenario and regenerate documentation",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "091c37bc9598050d42b968a7ef0a8b2d7bd180b6",
+        "implementedCommit": "9aa6d73fbd3fb6d8125b1fa92e64eef91d3ed5fd",
+        "lastPushedSha": "9aa6d73fbd3fb6d8125b1fa92e64eef91d3ed5fd",
+        "checks": [
+          {
+            "result": "passed",
+            "sourceSha": "9aa6d73fbd3fb6d8125b1fa92e64eef91d3ed5fd",
+            "command": "bun run status:capabilities && bun run docs:check",
+            "note": "Generation and all 292 Markdown/scenario/artifact checks passed; the active capability scenario is pending and historical reviews unchanged."
+          },
+          {
+            "result": "passed",
+            "sourceSha": "9aa6d73fbd3fb6d8125b1fa92e64eef91d3ed5fd",
+            "command": "Vitest workspace-native private-session projection",
+            "note": "Existing targeted native assertion passed 1/1."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "tests/catalogue/engineering-scenarios.json",
+          "docs/contracts/next/catalogue.md",
+          "docs/status/business-acceptance-manifest.json",
+          "docs/status/capability-delivery-matrix.md",
+          "platform/catalogue/src/business-readiness.generated.json"
+        ],
+        "resources": [
+          "verify.integration.agent-private-sessions-catalogue"
+        ],
+        "nextAction": "Docs gate passes; continue active private session parity work before reviewing this scenario."
       }
     ],
     "migrationProgress": {
@@ -272181,7 +272278,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:23:30.586Z",
+    "updatedAt": "2026-12-02T17:31:26.702Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",

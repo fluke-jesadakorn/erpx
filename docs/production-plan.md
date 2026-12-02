@@ -100,9 +100,13 @@ Generic record/publication bind operation, version policy, manifest and atomic F
 
 Generic bind now has an in-unit Rust Workflow receipt, owner CAS port and explicit replay read-authority check at `d75757282` / `b859fa821`. The leased composition test exercised the version step, Files audit, one receipt and both authority denials. Brand attachment read/bind authority is available at `2f0edae12`, with scoped PostgreSQL proof. The public Files route still requires concrete owner port composition, parity and the independent PMS Front caller migration. The larger Branding PostgreSQL suite still has an existing workspace module-oracle mismatch (10/11).
 
+Brand publication bind now calls the live selected Identity and Brand owner in the same Files transaction at `091c37bc9`. Leased PostgreSQL confirmed owner version 1, one audit and command receipt, and an identical replay result. The shared Next route remains active while the remaining target owners and PMS Front are migrated.
+
+The active Agent private-session scenario was restored as pending at `9aa6d73fb`, with an existing native owner assertion and no acceptance review change. Catalogue generation and `docs:check` now pass.
+
 Agent governance (`ee71880ba`) and Organization's legacy GPO sources (`42c66e5fb`) removed four TypeScript files and seven strict SQL call sites (4,407 → 4,400). Signed Agents and Position GPO native parity passed. The wider Identity read-tail hash test and Agent delegate-pool fixture still have unrelated failures; narrowed absence/owner tests passed.
 
-Independently, `retire.billing.legacy-seat-forecast-adapter` removed two TypeScript backend files and four indirect SQL call sites at `d36409cc1`. The leased Rust PostgreSQL suite retained the pure TypeScript calculator oracle. Those indirect calls were outside the strict static scanner's matches, so the candidate still has 4,407 strict findings. The separate public Admin Billing forecast route completed under `cutover.platform_administration.customer-billing-forecast`.
+Independently, `retire.billing.legacy-seat-forecast-adapter` removed two TypeScript backend files and four indirect SQL call sites at `d36409cc1`. The leased Rust PostgreSQL suite retained the pure TypeScript calculator oracle. Those indirect calls were outside the strict static scanner's matches, so that milestone did not change the strict finding count. The separate public Admin Billing forecast route completed under `cutover.platform_administration.customer-billing-forecast`.
 
 For each row, record the retained callers and the exact Git deletions. Keep the projected file count out of the cumulative total until the verification SHA is on the migration branch.
 
