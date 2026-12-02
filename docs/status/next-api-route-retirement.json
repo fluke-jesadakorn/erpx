@@ -1,19 +1,19 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "e0ad342d7797c1388619a00cf61586e676d02a84",
- "generatedAt": "2026-12-02T15:37:20.297403Z",
+ "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+ "generatedAt": "2026-12-02T16:20:32.665757Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 55,
-  "remaining": 195,
+  "retired": 56,
+  "remaining": 194,
   "deleteReady": 0,
   "catchAlls": 47,
   "R3-ts-read": 161,
   "R2-native-exec": 7,
   "R5-provider": 23,
-  "R4-transport": 1,
+  "R4-transport": 0,
   "R1-native": 3
  },
  "lanes": [
@@ -44,12 +44,12 @@
   },
   {
    "lane": "L04",
-   "handlers": 12,
+   "handlers": 11,
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 6,
     "R5-provider": 5,
-    "R4-transport": 1
+    "R4-transport": 0
    }
   },
   {
@@ -3016,24 +3016,6 @@
      ],
      "executesSql": true,
      "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/withdraw",
-     "methods": [
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/holdings/{holding_slug}/{profile-prefix}/attachment-sets|attachment-links|uploads",
-     "methods": [
-      "GET",
-      "POST",
-      "PUT"
-     ],
-     "executesSql": true,
-     "planOnly": false
     }
    ],
    "consumers": [
@@ -3055,21 +3037,13 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts"
    ],
-   "blockers": [
-    "No gateway entry found in tracked config: ERPX_DEV_NATIVE_PATHS has no entry for this public path; native routes exist only on the private loopback service.",
-    "Native command is reached only through config-gated TS private clients (ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG / nativeFieldFamilyCommand) which derive page context, validate and reshape the native reply.",
-    "No gateway entry maps the public withdraw path to the native route; deleting the Next route would break browser callers.",
-    "A removal test must delete the Next route and prove the native route returns the exact payload without the TS bridge."
+   "blockers": [],
+   "gatewayEntries": [
+    "acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/attachment-links/{linkId}/withdraw"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "delete handler file",
-    "delete all app re-export route files",
-    "add gateway entry and native client parity, then delete TS bridges and re-exports",
-    "add gateway entry and native-route parity test before removal"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L05",
@@ -12920,16 +12894,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1089,
-  "app": 925,
-  "handlers": 164,
+  "current": 1071,
+  "app": 908,
+  "handlers": 163,
   "baseline": {
    "app": 1044,
    "handlers": 181,
    "total": 1225
   },
-  "retired": 136,
-  "retiredApp": 119,
-  "retiredHandlers": 17
+  "retired": 154,
+  "retiredApp": 136,
+  "retiredHandlers": 18
  }
 }

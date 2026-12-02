@@ -1,6 +1,6 @@
 # TypeScript backend API cutover evidence
 
-Source: `e0ad342d7797c1388619a00cf61586e676d02a84` (last code commit before this evidence record).
+Source: `e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6` (last code commit before this evidence record).
 Evidence ledger: this file is committed on `origin/codex/rust-backend-migration`.
 
 This record separates **Next API route retirement** from **TypeScript SQL execution retirement**. Both are required for G5; neither substitutes for the other.
@@ -11,32 +11,32 @@ Counted from Git trees, not the working tree:
 
 | Surface | `90c79de52` baseline | current | delta |
 | --- | ---: | ---: | ---: |
-| `apps/*/src/app/api/**/route.ts` | 1,044 | 925 | **-119** |
-| `platform/workplace/src/routes/api/**/route.ts` | 72 | 65 | **-7** |
+| `apps/*/src/app/api/**/route.ts` | 1,044 | 908 | **-136** |
+| `platform/workplace/src/routes/api/**/route.ts` | 72 | 64 | **-8** |
 | `products/*/ui/src/routes/api/**/route.ts` | 78 | 69 | **-9** |
-| **Total** | **1,194** | **1,059** | **-135** |
+| **Total** | **1,194** | **1,041** | **-153** |
 
 All 19 app surfaces with API routes reduced:
 
 | App | baseline | current | delta |
 | --- | ---: | ---: | ---: |
-| compat | 176 | 160 | -16 |
-| launcher | 78 | 68 | -10 |
-| admin | 70 | 63 | -7 |
-| people | 64 | 57 | -7 |
-| sales | 56 | 49 | -7 |
-| supply | 56 | 49 | -7 |
-| finance | 55 | 48 | -7 |
-| assets | 50 | 44 | -6 |
-| manufacturing | 49 | 43 | -6 |
-| projects | 49 | 43 | -6 |
-| learn | 48 | 42 | -6 |
-| recruit | 47 | 41 | -6 |
-| legal | 46 | 40 | -6 |
-| service | 45 | 39 | -6 |
-| support | 45 | 39 | -6 |
-| pms | 37 | 34 | -3 |
-| pos | 34 | 31 | -3 |
+| compat | 176 | 159 | -17 |
+| launcher | 78 | 67 | -11 |
+| admin | 70 | 62 | -8 |
+| people | 64 | 56 | -8 |
+| sales | 56 | 48 | -8 |
+| supply | 56 | 48 | -8 |
+| finance | 55 | 47 | -8 |
+| assets | 50 | 43 | -7 |
+| manufacturing | 49 | 42 | -7 |
+| projects | 49 | 42 | -7 |
+| learn | 48 | 41 | -7 |
+| recruit | 47 | 40 | -7 |
+| legal | 46 | 39 | -7 |
+| service | 45 | 38 | -7 |
+| support | 45 | 38 | -7 |
+| pms | 37 | 33 | -4 |
+| pos | 34 | 30 | -4 |
 | account | 13 | 10 | -3 |
 | portal | 10 | 9 | -1 |
 
@@ -46,12 +46,12 @@ All 19 app surfaces with API routes reduced:
 
 | Class | Count |
 | --- | ---: |
-| retired | 55 |
-| remaining | 195 |
+| retired | 56 |
+| remaining | 194 |
 | R1-native | 3 |
 | R2-native-exec | 7 |
 | R3-ts-read | 161 |
-| R4-transport | 1 |
+| R4-transport | 0 |
 | R5-provider | 23 |
 | deleteReady | 0 |
 
@@ -72,6 +72,7 @@ The register was reconciled at `440f4ad65`: 13 additional handlers whose shared 
 | `e080a0c2f` Sales customer review counts | 1 | Sale review counts selected Company, branch and department from signed authority | Full composed PostgreSQL 1/1; registered gateway and transport 38/38 |
 | `00eeb0468` Finance root GET | 2 | Signed Finance root aggregate with legacy report wire shape; one shared UI route also removed | Leased PostgreSQL 4/4; registered gateway and Finance unit tests 148/148 |
 | `e0ad342d7` Agent governance root | 3 | Signed Agent workspace, dedicated evidence owner, idempotent commands; obsolete command bridge also removed | Composed and owner PostgreSQL 4/4; registered gateway 17/17 |
+| `e9cc8260d` Files attachment withdrawal | 18 | Signed same-transaction Rust dispatcher for Generic Files, Field, Finance Journal and Finance Payment | Leased PostgreSQL real withdrawals and replay; registered gateway and retain-bind unit suites |
 | `3b663bc77` + `113dff0f6` Finance reporting reads | 0 | `finance_rd_report_chart`, `_chart_exists`, `_existing_closing`, `_period` | Finance owner SQL 1075 -> 1071 |
 
 The deleted paths are absent at HEAD; for example:
@@ -96,7 +97,7 @@ bun scripts/testing/ts-sql-execution-audit.ts --check
 TS_SQL_EXECUTION_AUDIT:4407
 ```
 
-So route retirement is **135 files lower**, and the strict SQL audit has also fallen from 4,448 (2 Dec baseline) to **4,407**. **4,407 static TypeScript SQL call sites remain**. `audit.runtime` and `integration.final` stay blocked until the strict audit passes at 0.
+So route retirement is **153 files lower**, and the strict SQL audit has also fallen from 4,448 (2 Dec baseline) to **4,407**. **4,407 static TypeScript SQL call sites remain**. `audit.runtime` and `integration.final` stay blocked until the strict audit passes at 0.
 
 ## Commands used
 

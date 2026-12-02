@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25167,
+    "revision": 25231,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261202-g5-axum",
+      "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
-      "startedAt": "2026-12-02T11:04:26.476Z",
-      "heartbeatAt": "2026-12-02T15:38:33.800Z",
-      "expiresAt": "2026-12-02T16:08:33.800Z",
-      "generation": 264,
-      "tokenHash": "d091fb1f763f0c764f3d8423623d8aaab2925c63594fa8c3f4a5b52e4917b978"
+      "startedAt": "2026-12-02T16:19:53.170Z",
+      "heartbeatAt": "2026-12-02T16:19:53.170Z",
+      "expiresAt": "2026-12-02T16:49:53.171Z",
+      "generation": 265,
+      "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
     "coordinationPolicy": {
       "singleCheckout": true,
@@ -269982,23 +269982,82 @@
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
-        "blocker": "handoff",
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Exact Git count 1059 to 1041; 17 app re-exports and shared route retired. Strict static TS SQL remains 4407, command counters zero.",
+            "before": 1059,
+            "after": 1041,
+            "removedPaths": [
+              "apps/admin/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/finance/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/learn/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/manufacturing/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/people/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/pms/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/pos/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/projects/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/recruit/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/service/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/supply/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/support/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Registered gateway and retained bind units",
+            "result": "passed",
+            "note": "22/22 across supervisor (17) and attachment route bridge/bind suite (5). Legacy deletion manifest updated and validated by registered runner."
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Exact workspace graph, generated inputs and strict audit",
+            "result": "passed",
+            "note": "21 apps, 35380 tracked graph sources; exact CSS and Turbo inputs; strict SQL audit 4407 and zero command call sites."
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Development public withdrawal and availability",
+            "result": "passed",
+            "note": "Unsigned POST 401, GET 405, OPTIONS 204; required three health endpoints 200, retired Console 404, Finance page 307; PostgreSQL 5432 available."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/files/server/src/adapters/field-file-writer-owner.ts",
+            "removalTaskId": "retire.files.retained-field-link-routing",
+            "removalCondition": "Migrate signed owner routing for remaining attachment content, sets, bind and uploads consumers, then delete field-file-writer-owner TypeScript SQL."
+          }
+        ],
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-g5-axum",
           "agentId": "codex-lead",
-          "at": "2026-12-02T15:47:32.899Z",
+          "at": "2026-12-02T16:19:53.170Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
           "nextAction": "18 routes still tracked and available. Once all owner writes and receipts pass, remove wrappers/shared export, move legacy withdrawal tests to native while keeping bind tests, and regenerate exact files in files-withdraw-generated.log."
         },
         "scopeRefinementRequired": false,
@@ -270029,7 +270088,12 @@
         "resources": [
           "lane:files-withdraw-next-retirement"
         ],
-        "nextAction": "18 routes still tracked and available. Once all owner writes and receipts pass, remove wrappers/shared export, move legacy withdrawal tests to native while keeping bind tests, and regenerate exact files in files-withdraw-generated.log."
+        "nextAction": "All withdrawal route files retired. Other Field attachment consumers are tracked separately.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "goalId": "G4",
@@ -270068,30 +270132,36 @@
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "blocked",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": "f304171523e7594764eaba57482432c1ada3b98d",
-        "implementedCommit": "a54d5606cb128e594fd0db61f11a8eab85603047",
-        "lastPushedSha": "a54d5606cb128e594fd0db61f11a8eab85603047",
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
         "checks": [
           {
             "sourceSha": "a54d5606cb128e594fd0db61f11a8eab85603047",
             "command": "cargo check --locked -p erpx-platform-composition --features private-development-api --lib",
             "result": "passed",
             "note": "Passed. Existing runtime reuses Generic, Finance and Field hooks. Unified public dispatch and leased withdrawal/readback tests remain open."
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-g5-axum",
-          "agentId": "files_dispatch",
-          "at": "2026-12-02T15:47:30.883Z",
+          "agentId": "dispatch",
+          "at": "2026-12-02T16:19:53.170Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
           "nextAction": "Compose the new dispatcher with WorkPermissionRequirement::AnyOf for ingress and enforce per-owner gates in transaction. Prepare Commercial, Workflow, Finance, Inventory, then write-capable Files fence before first snapshot; split Field lock/bind if needed. Revalidate lineage before mutation and status readback."
         },
         "scopeRefinementRequired": false,
@@ -270105,28 +270175,35 @@
         "resources": [
           "verify.files.withdraw-owner-dispatch"
         ],
-        "nextAction": "Compose the new dispatcher with WorkPermissionRequirement::AnyOf for ingress and enforce per-owner gates in transaction. Prepare Commercial, Workflow, Finance, Inventory, then write-capable Files fence before first snapshot; split Field lock/bind if needed. Revalidate lineage before mutation and status readback."
+        "nextAction": "Verified in exact pushed withdrawal milestone."
       },
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "blocked",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Registered gateway and retained bind units",
+            "result": "passed",
+            "note": "22/22 across supervisor (17) and attachment route bridge/bind suite (5). Legacy deletion manifest updated and validated by registered runner."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-g5-axum",
           "agentId": "codex-lead",
-          "at": "2026-12-02T15:47:32.489Z",
+          "at": "2026-12-02T16:19:53.170Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
           "nextAction": "Gateway harness passed 17/17 on pending patch. Once signed owner dispatcher is ready, git apply .scratch/dev/g5-learning/files-withdraw-gateway.pending.patch and rerun the registered supervisor suite. The patch is held out of runtime until owner parity."
         },
         "scopeRefinementRequired": false,
@@ -270141,35 +270218,41 @@
         "resources": [
           "verify.files.withdraw-gateway"
         ],
-        "nextAction": "Gateway harness passed 17/17 on pending patch. Once signed owner dispatcher is ready, git apply .scratch/dev/g5-learning/files-withdraw-gateway.pending.patch and rerun the registered supervisor suite. The patch is held out of runtime until owner parity."
+        "nextAction": "Verified in exact pushed withdrawal milestone."
       },
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "blocked",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": "f304171523e7594764eaba57482432c1ada3b98d",
-        "implementedCommit": "a54d5606cb128e594fd0db61f11a8eab85603047",
-        "lastPushedSha": "a54d5606cb128e594fd0db61f11a8eab85603047",
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
         "checks": [
           {
             "sourceSha": "a54d5606cb128e594fd0db61f11a8eab85603047",
             "command": "cargo check --locked -p erpx-platform-composition --features private-development-api --lib",
             "result": "passed",
             "note": "Passed. Existing runtime reuses Generic, Finance and Field hooks. Unified public dispatch and leased withdrawal/readback tests remain open."
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-g5-axum",
-          "agentId": "files_dispatch",
-          "at": "2026-12-02T15:47:31.293Z",
+          "agentId": "binding",
+          "at": "2026-12-02T16:19:53.170Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
           "nextAction": "Reuse committed Finance/Field/generic hooks and their owner-specific typed status. Verify public withdrawal rollback, replay, and all three response shapes in disposable PostgreSQL."
         },
         "scopeRefinementRequired": false,
@@ -270184,28 +270267,35 @@
         "resources": [
           "verify.files.withdraw-specialized-owner-hooks"
         ],
-        "nextAction": "Reuse committed Finance/Field/generic hooks and their owner-specific typed status. Verify public withdrawal rollback, replay, and all three response shapes in disposable PostgreSQL."
+        "nextAction": "Verified in exact pushed withdrawal milestone."
       },
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "blocked",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-g5-axum",
-          "agentId": "files_dispatch",
-          "at": "2026-12-02T15:47:31.696Z",
+          "agentId": "binding",
+          "at": "2026-12-02T16:19:53.170Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
           "nextAction": "Feed validated Finance configurations from private_development_api/field_files.rs and Field read-only mode from existing private assembly into exact dedicated dispatcher. Carry all existing rollout gates."
         },
         "scopeRefinementRequired": false,
@@ -270218,7 +270308,7 @@
         "resources": [
           "verify.files.withdraw-runtime-owner-bindings"
         ],
-        "nextAction": "Feed validated Finance configurations from private_development_api/field_files.rs and Field read-only mode from existing private assembly into exact dedicated dispatcher. Carry all existing rollout gates."
+        "nextAction": "Verified in exact pushed withdrawal milestone."
       },
       {
         "goalId": "G4",
@@ -270257,23 +270347,30 @@
       {
         "goalId": "G4",
         "owner": "files",
-        "status": "blocked",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
           "runId": "run-20261202-g5-axum",
-          "agentId": "files_dispatch",
-          "at": "2026-12-02T15:47:32.098Z",
+          "agentId": "binding",
+          "at": "2026-12-02T16:19:53.170Z",
           "previousStatus": "in_progress",
-          "reason": "handoff",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
           "nextAction": "Move only the bare Field withdrawal alias to proven dispatcher; retain the dedicated Field route."
         },
         "scopeRefinementRequired": false,
@@ -270286,7 +270383,539 @@
         "resources": [
           "verify.files.withdraw-field-alias"
         ],
-        "nextAction": "Move only the bare Field withdrawal alias to proven dispatcher; retain the dedicated Field route."
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "proof",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-signed-public-runtime",
+        "title": "verify.files.withdraw-signed-public-runtime",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.files.withdraw-signed-public-runtime"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Registered gateway and retained bind units",
+            "result": "passed",
+            "note": "22/22 across supervisor (17) and attachment route bridge/bind suite (5). Legacy deletion manifest updated and validated by registered runner."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-next-retirement-tests",
+        "title": "verify.files.withdraw-next-retirement-tests",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/unit/shared.attachments/attachment-withdraw-route.test.ts"
+        ],
+        "resources": [
+          "verify.files.withdraw-next-retirement-tests"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Exact workspace graph, generated inputs and strict audit",
+            "result": "passed",
+            "note": "21 apps, 35380 tracked graph sources; exact CSS and Turbo inputs; strict SQL audit 4407 and zero command call sites."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.files-withdraw-build-inputs",
+        "title": "verify.integration.files-withdraw-build-inputs",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/launcher/src/app/globals.css",
+          "apps/pos/src/app/globals.css",
+          "apps/pms/src/app/globals.css",
+          "apps/finance/src/app/globals.css",
+          "apps/people/src/app/globals.css",
+          "apps/sales/src/app/globals.css",
+          "apps/supply/src/app/globals.css",
+          "apps/assets/src/app/globals.css",
+          "apps/projects/src/app/globals.css",
+          "apps/recruit/src/app/globals.css",
+          "apps/learn/src/app/globals.css",
+          "apps/support/src/app/globals.css",
+          "apps/service/src/app/globals.css",
+          "apps/legal/src/app/globals.css",
+          "apps/manufacturing/src/app/globals.css",
+          "apps/admin/src/app/globals.css",
+          "apps/compat/src/app/globals.css",
+          "apps/launcher/turbo.json",
+          "apps/pos/turbo.json",
+          "apps/pms/turbo.json",
+          "apps/finance/turbo.json",
+          "apps/people/turbo.json",
+          "apps/sales/turbo.json",
+          "apps/supply/turbo.json",
+          "apps/assets/turbo.json",
+          "apps/projects/turbo.json",
+          "apps/recruit/turbo.json",
+          "apps/learn/turbo.json",
+          "apps/support/turbo.json",
+          "apps/service/turbo.json",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/turbo.json",
+          "apps/admin/turbo.json"
+        ],
+        "resources": [
+          "verify.integration.files-withdraw-build-inputs"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "binding",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-nowait-owner-fence",
+        "title": "verify.files.withdraw-nowait-owner-fence",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/adapters/field_visit_link.rs"
+        ],
+        "resources": [
+          "verify.files.withdraw-nowait-owner-fence"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "binding",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-nowait-public-export",
+        "title": "verify.files.withdraw-nowait-public-export",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/public/field_visit_link.rs"
+        ],
+        "resources": [
+          "verify.files.withdraw-nowait-public-export"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-http-public-export",
+        "title": "verify.files.withdraw-http-public-export",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/files/server/src/public/attachment_http.rs"
+        ],
+        "resources": [
+          "verify.files.withdraw-http-public-export"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Add an isolated insertion proving public Payment withdrawal and dedicated private replay; preserve inherited formatting WIP by staging only the new hunk."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-payment-provider",
+        "title": "verify.files.withdraw-payment-provider",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/collaboration/rust-field-collaboration-selected-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.files.withdraw-payment-provider"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Signed composed Files owner withdrawal on leased PostgreSQL",
+            "result": "passed",
+            "note": "Focused default, real-provider Journal, and real-provider Payment each passed 1/1. Four distinct owner branches with signed scope and replay. Payment used existing audited receipt workflow; a broader run stopped later at its separate stale confirmation assertion."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Include the migration-1100 nullable source_version in the expected Service billing invoice digest; verify the Payment withdrawal provider fixture."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.withdraw-payment-invoice-schema-witness",
+        "title": "verify.finance.withdraw-payment-invoice-schema-witness",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/field_service_billing.rs"
+        ],
+        "resources": [
+          "verify.finance.withdraw-payment-invoice-schema-witness"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "note": "Exact Git count 1059 to 1041; 17 app re-exports and shared route retired. Strict static TS SQL remains 4407, command counters zero.",
+            "before": 1059,
+            "after": 1041,
+            "removedPaths": [
+              "apps/admin/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/finance/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/learn/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/manufacturing/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/people/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/pms/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/pos/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/projects/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/recruit/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/sales/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/service/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/supply/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "apps/support/src/app/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
+              "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts"
+            ]
+          },
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Development public withdrawal and availability",
+            "result": "passed",
+            "note": "Unsigned POST 401, GET 405, OPTIONS 204; required three health endpoints 200, retired Console 404, Finance page 307; PostgreSQL 5432 available."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.files-withdraw-pushed-inventory",
+        "title": "verify.integration.files-withdraw-pushed-inventory",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/status/next-api-route-retirement.json",
+          "docs/status/ts-backend-cutover-evidence.md"
+        ],
+        "resources": [
+          "verify.integration.files-withdraw-pushed-inventory"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d34467afeae86c9027d42b0dfc51972c1ffccf7e",
+        "implementedCommit": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "lastPushedSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+        "checks": [
+          {
+            "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
+            "command": "Registered gateway and retained bind units",
+            "result": "passed",
+            "note": "22/22 across supervisor (17) and attachment route bridge/bind suite (5). Legacy deletion manifest updated and validated by registered runner."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:19:53.170Z",
+          "previousStatus": "in_progress",
+          "reason": "Recovery: Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
+          "nextAction": "Implement signed multi-owner withdrawal with one transaction and retained owner checks. Do not remove legacy route before end-to-end proof."
+        },
+        "scopeRefinementRequired": false,
+        "id": "verify.files.withdraw-catalogue-retirement",
+        "title": "verify.files.withdraw-catalogue-retirement",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/catalogue/suite-manifest.json"
+        ],
+        "resources": [
+          "verify.files.withdraw-catalogue-retirement"
+        ],
+        "nextAction": "Verified in exact pushed withdrawal milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "pending",
+        "dependsOn": [
+          "cutover.files.attachment-link-withdraw"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "id": "retire.files.retained-field-link-routing",
+        "title": "Retire remaining TypeScript Field attachment owner routing",
+        "kind": "migration",
+        "allowedPaths": [
+          "modules/files/server/src/adapters/field-file-writer-owner.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/files/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/uploads/[id]/content/route.ts"
+        ],
+        "resources": [
+          "retire.files.retained-field-link-routing"
+        ],
+        "nextAction": "Migrate signed owner routing for remaining attachment content, sets, bind and uploads consumers, then delete field-file-writer-owner TypeScript SQL."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.service-receipt-stale-confirmation",
+        "title": "Verify stale Service Receipt confirmation beyond the withdrawal scope",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/collaboration/rust-field-collaboration-selected-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.finance.service-receipt-stale-confirmation"
+        ],
+        "nextAction": "Reproduce the broader finance_service_invoice_workspace_actual_payment_files stale confirmation status after successful withdrawal. Compare against the dedicated legacy owner path before changing semantics; the independent focused withdrawal test passes."
       }
     ],
     "migrationProgress": {
@@ -270295,21 +270924,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2567,
-      "migratedPackets": 1893,
+      "totalPackets": 2568,
+      "migratedPackets": 1894,
       "statusCounts": {
-        "pending": 12,
+        "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1893,
-        "blocked": 630,
+        "migrated": 1894,
+        "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T15:47:32.904Z",
+    "lastCoordinatorGeneration": 265,
+    "updatedAt": "2026-12-02T16:20:40.570Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -270317,10 +270946,10 @@
       "summary": "All 15 registered Acme Products and Company Admin pass normal-SSO browser checks at 4c1e26e. Real installed Plugin verification remains external because the approved registry is empty; full acceptance stays deferred."
     },
     "lastRecovery": {
-      "previousRunId": "run-20261202-codex-continuation",
-      "runId": "run-20261202-g5-axum",
-      "at": "2026-12-02T11:04:26.477Z",
-      "reason": "Prior coordinator chat completed with zero claims and is idle; reviewed dirty working tree and preserved all inherited changes. Verified HEAD and live remote both befb36494. Resume from Learning Executive caller parity and retirement.",
+      "previousRunId": "run-20261202-g5-axum",
+      "runId": "run-20261202-withdraw-verified",
+      "at": "2026-12-02T16:19:53.171Z",
+      "reason": "Reviewed expired coordinator lease. All three workers and exact PostgreSQL processes are terminal. The scoped candidate e9cc8260d is pushed and the only expired claims are this withdrawal packet. Resume evidence recording without touching unrelated WIP.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
