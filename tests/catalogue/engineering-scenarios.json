@@ -5716,6 +5716,28 @@
       "capabilityId": "feature-pools-routing"
     },
     {
+      "id": "agent/feature-private-sessions",
+      "workflow": [
+        "Read private session records in the selected Company",
+        "Hold, release or expire an authorized private session"
+      ],
+      "expectedResults": [
+        "Private session records and retained invocation evidence remain owner-scoped.",
+        "A held or expired session cannot silently reuse authority for a new invocation."
+      ],
+      "review": "pending",
+      "cases": [
+        {
+          "runner": "vitest",
+          "file": "tests/unit/agent/assistant-quota-dedupe.test.ts",
+          "title": "workspace-native: the private-session projection is owned by Rust, not TS",
+          "proof": "Pins Rust ownership of private-session reads and Company and user filters on the list and record projections."
+        }
+      ],
+      "moduleId": "agent",
+      "capabilityId": "feature-private-sessions"
+    },
+    {
       "id": "agent/feature-field-suggestions",
       "workflow": [
         "Generate cited owner-authorized field proposal",
