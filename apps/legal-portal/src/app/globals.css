@@ -383,8 +383,6 @@
 @source "../../../../modules/files/server/src/adapters/runtime-minio-preservation-sources.ts";
 @source "../../../../modules/files/server/src/adapters/runtime-preservation-sources.ts";
 @source "../../../../modules/files/server/src/adapters/social-agent-image-sources.ts";
-@source "../../../../modules/files/server/src/adapters/social-upload-cleanup-rows-sql.ts";
-@source "../../../../modules/files/server/src/adapters/social-upload-cleanup.ts";
 @source "../../../../modules/files/server/src/adapters/task-private-read-sources.ts";
 @source "../../../../modules/files/server/src/adapters/workflow-approvals-facts.ts";
 @source "../../../../modules/files/server/src/application/attachments/finance-operations-policy.ts";
@@ -424,7 +422,6 @@
 @source "../../../../modules/files/server/src/public/runtime-minio-preservation-sources.ts";
 @source "../../../../modules/files/server/src/public/runtime-preservation-sources.ts";
 @source "../../../../modules/files/server/src/public/social-agent-image-sources.ts";
-@source "../../../../modules/files/server/src/public/social-upload-cleanup.ts";
 @source "../../../../modules/files/server/src/public/task-private-read-sources.ts";
 @source "../../../../modules/files/server/src/public/workflow-approvals-facts.ts";
 @source "../../../../modules/files/ui/src/components/attachment-feature-context.tsx";
