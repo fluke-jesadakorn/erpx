@@ -3690,6 +3690,14 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_BRANDING_CONFIGURATION_INVALID")?,
         );
     }
+    let business_routes_configured = !config.finance_journal_reads.is_empty()
+        || !config.pos_companies.is_empty()
+        || !config.crm_companies.is_empty()
+        || !config.commerce_companies.is_empty();
+    let business_catalogue = business_routes_configured
+        .then(|| current_package_catalogue().map(Arc::new))
+        .transpose()
+        .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
     let mut staff_work_targets = Vec::new();
     #[cfg(feature = "existing-business")]
     let mut pms_record_bind_targets = Vec::new();
@@ -3719,6 +3727,16 @@ async fn assemble_checked(
         );
         #[cfg(feature = "existing-business")]
         if let Some(company) = files_company {
+            let mut files_service = crate::files::FilesService::new(
+                authorizer.clone(),
+                crate::files::FilesConfiguration::new(
+                    holding_id.clone(), holding.registration.slug.clone(), company.clone(),
+                ),
+                Arc::new(SharedClock(clock.clone())),
+            );
+            if let (Some(company), Some(catalogue)) = (operations_company, &business_catalogue) {
+                files_service = files_service.with_project_bind(company.clone(), catalogue.clone());
+            }
             pms_record_bind_targets.push(
                 erpx_files_server::public::attachment_http::AttachmentReadHttpTarget {
                     host: holding.host.clone(),
@@ -3727,13 +3745,7 @@ async fn assemble_checked(
                     backend: Arc::new(crate::files::FilesBackend::new(
                         config.policy.clone(),
                         Arc::new(FinanceJournalReadScopeHeaders),
-                        Arc::new(crate::files::FilesService::new(
-                            authorizer.clone(),
-                            crate::files::FilesConfiguration::new(
-                                holding_id.clone(), holding.registration.slug.clone(), company.clone(),
-                            ),
-                            Arc::new(SharedClock(clock.clone())),
-                        )),
+                        Arc::new(files_service),
                     )),
                 },
             );
@@ -3770,11 +3782,7 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
         );
     }
-    if !config.finance_journal_reads.is_empty()
-        || !config.pos_companies.is_empty()
-        || !config.crm_companies.is_empty()
-        || !config.commerce_companies.is_empty()
-    {
+    if let Some(catalogue) = business_catalogue {
         let workflow_companies: Vec<String> = config
             .operations_companies
             .values()
@@ -3805,9 +3813,6 @@ async fn assemble_checked(
                     .collect(),
             )
             .map_err(|_| "PRIVATE_API_WORKFLOW_WAVE3_CONFIGURATION_INVALID")?,
-        );
-        let catalogue = Arc::new(
-            current_package_catalogue().map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?,
         );
         let finance_package_mode = crate::finance_root_r3::finance_purchase_mode(config.environment())
             .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;

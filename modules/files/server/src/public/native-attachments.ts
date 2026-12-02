@@ -835,7 +835,7 @@ export function nativeAttachmentCommandFailure(
   if (error.status === 404) return { status: 404, code: error.code, message: error.message };
   if (error.status === 409) return { status: 409, code: error.code, message: error.message };
   if (error.status === 422) return { status: 422, code: error.code, message: error.message };
-  if (error.status === 503 && ['ATTACHMENT_UPLOAD_FREEZE', 'NATIVE_SERVICE_PAYMENT_REQUIRED'].includes(error.code))
+  if (error.status === 503 && ['ATTACHMENT_UPLOAD_FREEZE', 'NATIVE_SERVICE_PAYMENT_REQUIRED', 'NATIVE_PROJECTS_UNAVAILABLE'].includes(error.code))
     return { status: 503, code: error.code, message: error.message };
   if (
     error.status === 503 ||
@@ -870,20 +870,33 @@ function commandRequest(
     return Promise.reject(
       new NativeAttachmentReadError('NATIVE_ATTACHMENT_COMMAND_AUTHORITY_INVALID', 403),
     );
-  const origin = incoming.get('origin') ?? (allowMissingOrigin ? `https://${host}` : null);
+  const incomingOrigin = incoming.get('origin');
+  const origin = incomingOrigin ?? (allowMissingOrigin ? `https://${host}` : null);
   if (!origin)
     return Promise.reject(new NativeAttachmentReadError('ORIGIN_FORBIDDEN', 403));
+  const captured = {
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(actor.authority.revision),
+    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
+  };
   const headers = new Headers({
     host: host!,
     accept: 'application/json',
     origin,
     'content-type': 'application/json',
     'idempotency-key': key,
-    'x-erpx-context-company': actor.companyId,
-    'x-erpx-context-assignment': actor.assignmentId,
-    'x-erpx-context-revision': String(actor.authority.revision),
-    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
+    ...captured,
   });
+  // The shared endpoint can admit legacy calls with synthesized headers.
+  // Preserve the original request conditions for the stricter Project owner.
+  if (allowMissingOrigin) {
+    if (Object.entries(captured).some(([name, value]) => incoming.get(name) !== value)) {
+      headers.set('x-erpx-legacy-bind-precondition', 'context');
+    } else if (incomingOrigin === null) {
+      headers.set('x-erpx-legacy-bind-precondition', 'origin');
+    }
+  }
   const cookie = incoming.get('cookie');
   if (cookie) {
     if (new TextEncoder().encode(cookie).length > 8192)

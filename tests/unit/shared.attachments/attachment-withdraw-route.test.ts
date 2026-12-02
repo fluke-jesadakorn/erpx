@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   nativeBind: vi.fn(),
   select: vi.fn(),
-  projectNative: vi.fn(),
   journalNative:vi.fn(),
   bind: vi.fn(),
   write: { name: "holding-write", prepare: () => ({ bind: () => ({ first: async () => null }) }) },
@@ -18,14 +17,6 @@ vi.mock("../../../platform/workplace/src/lib/native-field-family",()=>({
  nativeFinanceJournalFiles:state.journalNative,
  nativeFieldFamilyCommand:async(request:Request,actor:unknown,_kind:string,id:string,command:unknown)=>Response.json({data:await state.nativeBind(request,actor,id,command)},{headers:{'Cache-Control':'private, no-store'}}),
 }));
-vi.mock("../../../modules/projects/ui/src/public/native-project-attachment", () => ({
-  nativeProjectAttachmentBind: state.projectNative,
-}));
-vi.mock("../../../modules/projects/ui/src/public/native-project-wbs-page", () => ({
-  nativeProjectsPageContext: (actor: unknown) => actor,
-  nativeProjectsFailure: () => undefined,
-}));
-
 vi.mock("@erpx/files-server/public/attachments/service", () => ({
   bindRecordAttachmentSet: state.bind,
 }));
@@ -62,7 +53,6 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 beforeEach(() => {
   vi.stubEnv("ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG", "configured");
   state.select.mockReset().mockResolvedValue({ kind: "retained", route: "generic", compatibilityAdapter: true });
-  state.projectNative.mockReset().mockResolvedValue({ setId: "set-1", version: 5, manifest: [] });
   state.journalNative.mockReset().mockImplementation(async()=>Response.json({data:{setId:"set-1",version:5,manifest:[]}}));
   state.nativeBind.mockReset().mockResolvedValue(undefined);
   state.bind.mockReset().mockResolvedValue({setId:'set-1',version:5,manifest:[]});
@@ -109,25 +99,43 @@ it('dispatches a persisted Field journal bind to Rust without invoking shared le
 });
 
 
-it("uses signed selection for Project, applied results, and Payment refusal", async () => {
+it("returns the applied Project bind and rejects stale handoffs without a fallback", async () => {
   const request = () => new Request("https://dev-erpx.example.test/api/v1/holdings/acme/attachment-sets/set-1/bind", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": "bind-key-001" },
     body: '{"expectedTargetVersion":4}',
   });
   const ctx = { params: Promise.resolve({ holdingSlug: "acme", setId: "set-1" }) };
-  const applied = { setId: "set-1", version: 4, manifest: [] };
+  const applied = {
+    setId: "set-1",
+    version: 5,
+    manifest: [{
+      linkId: "link-1",
+      sourceId: "source-1",
+      purposeKey: "project_document",
+      checksumSha256: "a".repeat(64),
+      mediaType: "application/pdf",
+      bytes: 8,
+    }],
+  };
   state.select
-    .mockResolvedValueOnce({ kind: "retained", route: "project", compatibilityAdapter: false })
     .mockResolvedValueOnce({ kind: "applied", result: applied })
+    .mockResolvedValueOnce({ kind: "retained", route: "project", compatibilityAdapter: false })
     .mockResolvedValueOnce({ kind: "retained", route: "financePayment", compatibilityAdapter: false });
-  expect((await bindPost(request(), ctx)).status).toBe(200);
-  expect(state.projectNative).toHaveBeenCalledExactlyOnceWith(
-    expect.any(Headers), expect.any(Object), "set-1", { key: "bind-key-001", expectedVersion: 4 },
+  const project = await bindPost(request(), ctx);
+  expect(project.status).toBe(200);
+  expect(await project.json()).toEqual({ data: applied });
+  expect(state.select).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Headers), expect.any(Object), "acme", "set-1",
+    { key: "bind-key-001", expectedTargetVersion: 4 },
   );
-  expect(await (await bindPost(request(), ctx)).json()).toEqual({ data: applied });
+  const stale = await bindPost(request(), ctx);
+  expect(stale.status).toBe(409);
+  expect((await stale.json()).error.code).toBe("ATTACHMENT_SET_CHANGED");
   const payment = await bindPost(request(), ctx);
   expect(payment.status).toBe(503);
   expect((await payment.json()).error.code).toBe("NATIVE_SERVICE_PAYMENT_REQUIRED");
   expect(state.bind).not.toHaveBeenCalled();
+  expect(state.nativeBind).not.toHaveBeenCalled();
+  expect(state.journalNative).not.toHaveBeenCalled();
 });

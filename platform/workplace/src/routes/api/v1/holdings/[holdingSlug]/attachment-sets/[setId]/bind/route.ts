@@ -9,8 +9,6 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { holdingResources } from "../../../../../../../../../../runtime/server/src/public/runtime";
-import {nativeProjectAttachmentBind} from "../../../../../../../../../../../modules/projects/ui/src/public/native-project-attachment";
-import {nativeProjectsFailure,nativeProjectsPageContext} from "../../../../../../../../../../../modules/projects/ui/src/public/native-project-wbs-page";
 
 const schema = z.object({ expectedTargetVersion: z.number().int().positive() });
 
@@ -71,20 +69,6 @@ export async function POST(
         body: new TextDecoder().decode(body.raw),
         expectedVersion: parsed.data.expectedTargetVersion,
       });
-    if (decision.route === "project") {
-      try {
-        return Response.json(canonicalDestinationLinks({data:await nativeProjectAttachmentBind(
-          request.headers,
-          nativeProjectsPageContext(actor),
-          setId,
-          {key,expectedVersion:parsed.data.expectedTargetVersion},
-        )}));
-      } catch (error) {
-        const failure=nativeProjectsFailure(error);
-        if(failure)throw new ApiError(failure.status,failure.code,failure.message);
-        throw error;
-      }
-    }
     if (decision.route !== "generic")
       throw new ApiError(409, "ATTACHMENT_SET_CHANGED", "The attachment set routing source changed.");
     const { write } = await holdingResources(actor.holdingId);

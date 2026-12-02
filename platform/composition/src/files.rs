@@ -518,6 +518,8 @@ pub struct FilesService<C> {
     configuration: FilesConfiguration,
     clock: Arc<C>,
     portal: Option<PortalFilesRuntime>,
+    #[cfg(feature = "existing-business")]
+    project_bind: Option<(CompanyId, Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>)>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesService<C> {
@@ -531,7 +533,19 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             configuration,
             clock,
             portal: None,
+            #[cfg(feature = "existing-business")]
+            project_bind: None,
         }
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_project_bind(
+        mut self,
+        company: CompanyId,
+        catalogue: Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>,
+    ) -> Self {
+        self.project_bind = Some((company, catalogue));
+        self
     }
 
     /// Attach the exact Control/Holding pools used by the external Customer
@@ -772,7 +786,7 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
     ) -> Result<AttachmentReadHttpReply, PmsRecordBindHttpError> {
         use crate::field_attachment_link_routing::{BindSetRoute, NativeGenericBindOwner, inspect_bind_set_routing};
         use crate::generic_attachment_bind::{
-            PmsAttachmentPurchases, SharedGenericBindOutcome, bind_pms_record_in_unit,
+            GenericBindResult, PmsAttachmentPurchases, SharedGenericBindOutcome, bind_pms_record_in_unit,
             bind_ready_shared_generic_in_unit,
         };
         use erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement;
@@ -785,6 +799,11 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         let key = request.command_key.to_owned();
         let expected = request.expected_version;
         let shared = request.shared;
+        let project_bind = self.project_bind.clone();
+        let synthesized_precondition =
+            unique_request_header(request.headers, "x-erpx-legacy-bind-precondition")
+                .map_err(|error| PmsRecordBindHttpError { error, message: None })?
+                .map(str::to_owned);
         // Keep the authorized set's dynamic wire detail outside the business
         // error so returning the error still rolls back the entire owner unit.
         let required_message = Arc::new(std::sync::Mutex::new(None));
@@ -807,6 +826,8 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             move |c, current| {
                 let (clock, holding, id, key) = (clock.clone(), holding.clone(), id.clone(), key.clone());
                 let action_message = action_message.clone();
+                let project_bind = project_bind.clone();
+                let synthesized_precondition = synthesized_precondition.clone();
                 Box::pin(async move {
                     if current.holding_id() != &holding {
                         return Err(scope().into());
@@ -827,7 +848,58 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                                     ).into());
                                 }
                                 BindSetRoute::Field => "field",
-                                BindSetRoute::Project => "project",
+                                BindSetRoute::Project => {
+                                    let unavailable = || BusinessError::new(
+                                        FailureKind::Unavailable, "NATIVE_PROJECTS_UNAVAILABLE",
+                                        "The native Projects service is unavailable.",
+                                    );
+                                    match synthesized_precondition.as_deref() {
+                                        Some("context") => return Err(BusinessError::new(
+                                            FailureKind::Conflict, "WORK_CONTEXT_CHANGED",
+                                            "Your work role changed. Reload and review before retrying.",
+                                        ).into()),
+                                        Some(_) => return Err(BusinessError::new(
+                                            FailureKind::Unavailable, "NATIVE_PROJECTS_UNAVAILABLE",
+                                            "The native Projects reader is unavailable.",
+                                        ).into()),
+                                        None => {}
+                                    }
+                                    let (configured_company, catalogue) = project_bind.as_ref().ok_or_else(unavailable)?;
+                                    if current.beta() && !erpx_identity_access_server::public::work_admission::beta_destination_allowed("projects", true) {
+                                        return Err(BusinessError::new(
+                                            FailureKind::Forbidden, "BETA_CAPABILITY_UNAVAILABLE",
+                                            "This capability is not part of the public beta.",
+                                        ).into());
+                                    }
+                                    if !current.modules().iter().any(|module| module == "projects") {
+                                        return Err(BusinessError::new(
+                                            FailureKind::Forbidden, "MODULE_UNAVAILABLE",
+                                            "This module is unavailable for the current role.",
+                                        ).into());
+                                    }
+                                    let response = crate::projects::ProjectsService::<C>::bind_project_attachment_in_unit(
+                                        c, current, &holding, configured_company, catalogue,
+                                        clock.as_ref(), &id, expected, &key,
+                                    ).await.map_err(|error| -> Error { match error {
+                                        PgTransactionError::Business(error) if error.kind == FailureKind::NotFound => BusinessError::new(
+                                            FailureKind::NotFound, "NOT_FOUND", "Project not found in this scope.",
+                                        ).into(),
+                                        PgTransactionError::Business(error) if error.kind != FailureKind::Unavailable => error.into(),
+                                        _ => unavailable().into(),
+                                    }})?;
+                                    route.require_current(c).await?;
+                                    let result: GenericBindResult =
+                                        serde_json::from_value(response.data).map_err(|_| unavailable())?;
+                                    if result.set_id != id || expected.checked_add(1) != Some(result.version)
+                                        || result.manifest.is_empty() || result.manifest.len() > 100
+                                    {
+                                        return Err(unavailable().into());
+                                    }
+                                    return Ok(AttachmentReadHttpReply {
+                                        data: serde_json::json!({"kind": "applied", "result": result}),
+                                        context: response.context,
+                                    });
+                                }
                                 BindSetRoute::Generic => "generic",
                             };
                             return Ok(AttachmentReadHttpReply {

@@ -1673,6 +1673,126 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
     exercise_mounted_files_withdraw(true).await;
 }
 
+#[tokio::test]
+async fn mounted_shared_files_bind_applies_project_and_replays_once() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let p = finance_facts::setup_without_finance_references(system).await;
+        let db = &p.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','project-bind-writer','Project bind writer',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','project-bind-writer',1,'["records.read","records.write","module.projects.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='project-bind-writer',modules_json='["projects"]'
+                 WHERE id='finance-fixture-a';
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                 VALUES('project-bind-person','fixture-a','company','Fixture owner','TH','active','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+                 VALUES('project-bind-engagement','project-bind-person','company','employee','salaried','active','2020-01-01','Project owner','THB','fixture-a',0,0);
+               INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                 VALUES('company','projects',1,'active',0,1,'Project purchase fixture','synthetic evidence',0);
+               INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                 SELECT 'project-bind-grant','company','projects','fixture-a','fixture',NULL,
+                   jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                     'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                 FROM company_package_grants WHERE company_id='company' AND package_id='projects';
+               INSERT INTO staff_projects(id,company_id,title,description,owner_user_id,version,created_at,updated_at,lifecycle_status)
+                 VALUES('shared-project','company','Project','Project','fixture-a',3,0,0,'active');
+               INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+                 VALUES('project-upload','project','shared-project','project_document','plan.pdf','application/pdf',10,'project-staging','ready','fixture-a',4102444800000,0,0);
+               INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,source_state,scanned_at,scanner_definition_at)
+                 VALUES('project-source','project-upload','project','shared-project','project_document','project-object',1,'plan.pdf','application/pdf',10,repeat('a',64),'fixture-a',0,'company','application/pdf','available',1,1);
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
+                 VALUES('project-set','company','project','shared-project','record','project_document',3,1,'internal','[]',0,50,'draft','fixture-a',0,0);
+               INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+                 VALUES('project-link','project-set','project-source','draft','fixture-a',0,4102444800000);"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = document(&p.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            p.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let send = |precondition: Option<&str>| {
+                let mut request = Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/holdings/acme/attachment-sets/project-set/shared-bind")
+                    .header("host", "acme.example.test")
+                    .header("origin", "https://acme.example.test")
+                    .header("content-type", "application/json")
+                    .header("cookie", format!("__Host-erpx-product={}", p.maker_token.expose()))
+                    .header("idempotency-key", "project-bind-fixture")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", "3");
+                if let Some(value) = precondition {
+                    request = request.header("x-erpx-legacy-bind-precondition", value);
+                }
+                router.clone().oneshot(
+                    request
+                        .body(Body::from(r#"{"expectedTargetVersion":3}"#))
+                        .unwrap(),
+                )
+            };
+            for (precondition, expected_status, code) in [
+                ("context", StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED"),
+                ("origin", StatusCode::SERVICE_UNAVAILABLE, "NATIVE_PROJECTS_UNAVAILABLE"),
+            ] {
+                let response = send(Some(precondition)).await.unwrap();
+                let status = response.status();
+                let body: Value = serde_json::from_slice(
+                    &to_bytes(response.into_body(), 32768).await.unwrap(),
+                )
+                .unwrap();
+                assert_eq!(status, expected_status, "{body}");
+                assert_eq!(body["error"]["code"], code);
+            }
+            for _ in 0..2 {
+                let response = send(None).await.unwrap();
+                let status = response.status();
+                let body: Value = serde_json::from_slice(
+                    &to_bytes(response.into_body(), 32768).await.unwrap(),
+                )
+                .unwrap();
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    body["data"],
+                    json!({"kind":"applied","result":{
+                        "setId":"project-set","version":4,"manifest":[{
+                            "linkId":"project-link","sourceId":"project-source",
+                            "purposeKey":"project_document","checksumSha256":"a".repeat(64),
+                            "mediaType":"application/pdf","bytes":10
+                        }]
+                    }})
+                );
+            }
+            let version: i64 =
+                sqlx::query_scalar("SELECT version FROM staff_projects WHERE id='shared-project'")
+                    .fetch_one(db.raw()).await.unwrap();
+            let receipts: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM command_receipts WHERE command_id='project-bind-fixture' AND operation='project.attachment.bind'",
+            )
+            .fetch_one(db.raw()).await.unwrap();
+            assert_eq!((version, receipts), (4, 1));
+        })
+        .await;
+    })
+    .await;
+}
+
 async fn exercise_mounted_files_withdraw(finance_provider: bool) {
     use serde_json::{Value, json};
 
@@ -1847,7 +1967,6 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
             for (id, route) in [
                 ("http-withdraw-journal-set", "financeJournal"),
                 ("http-withdraw-field-set", "field"),
-                ("http-bind-project-set", "project"),
                 ("http-withdraw-generic-set", "generic"),
             ] {
                 let response = shared(id).await.unwrap();
@@ -1857,6 +1976,10 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
                 let body: Value = serde_json::from_slice(&bytes).unwrap();
                 assert_eq!(body["data"], json!({"kind":"retained","route":route,"compatibilityAdapter":false}));
             }
+            let project = shared("http-bind-project-set").await.unwrap();
+            assert_eq!(project.status(), StatusCode::SERVICE_UNAVAILABLE);
+            let body: Value = serde_json::from_slice(&to_bytes(project.into_body(), 32768).await.unwrap()).unwrap();
+            assert_eq!(body["error"]["code"], "NATIVE_PROJECTS_UNAVAILABLE");
             let payment = shared("http-withdraw-payment-set").await.unwrap();
             assert_eq!(payment.status(), StatusCode::SERVICE_UNAVAILABLE);
             let body: Value = serde_json::from_slice(&to_bytes(payment.into_body(), 32768).await.unwrap()).unwrap();
