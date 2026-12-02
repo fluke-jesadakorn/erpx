@@ -14,20 +14,27 @@ use erpx_identity_access_server::public::effective_authority::{
 };
 use erpx_platform_composition::{
     executive_generation::{
-        ExecutiveGenerationDispatch, ExecutiveGenerationTarget, executive_generation_router,
-        with_current_executive_generation,
+        ExecutiveGenerationDispatch, ExecutiveGenerationFailure, ExecutiveGenerationTarget,
+        ExecutiveProviderOutcome, executive_generation_router, prepare_executive_generation,
+        settle_executive_generation, with_current_executive_generation,
     },
     finance_journal_detail_http::FinanceJournalReadScopeHeaders,
 };
 use erpx_platform_runtime_server::public::{
-    executive_generation::{ExecutiveGenerationLease, PgExecutiveGeneration},
+    executive_generation::{
+        ExecutiveGenerationLease, ExecutiveGenerationProposal, ExecutiveMetricBinding,
+        ExecutiveMetricBreakdown, PgExecutiveGeneration,
+    },
     native_command::{FeaturePredicateConfig, interruption_sql, lease_claim_sql},
     postgres::{DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions},
 };
 use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, HoldingId, RecordId};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgConnection};
-use std::sync::{Arc, atomic::Ordering};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, atomic::Ordering},
+};
 use tower::ServiceExt;
 
 const HOST: &str = "acme.example.test";
@@ -75,9 +82,24 @@ async fn enqueue_binds_the_authenticated_selection_and_workflow_receipt() {
     account::with_system(exercise).await;
 }
 
-async fn exercise(system: account::System) {
-    let central = account::login(&system, "a@example.test", None).await;
-    let child = account::child(&system, &central, account::ACME).await;
+#[tokio::test]
+async fn settlement_retains_owned_result_receipts_and_usage() {
+    account::with_system(exercise_settlement).await;
+}
+
+struct QueueFixture {
+    router: Router,
+    cookie: String,
+    session_id: String,
+    holding: HoldingId,
+    clock: Arc<account::fixture::MutableClock>,
+    queued: PgQueuedWorkAuthorizer,
+    provider_env: Arc<AiProviderEnv>,
+}
+
+async fn queue_fixture(system: &account::System) -> QueueFixture {
+    let central = account::login(system, "a@example.test", None).await;
+    let child = account::child(system, &central, account::ACME).await;
     let cookie = format!("__Host-erpx-product={}", child.token.expose());
     let pool = &system.holdings[0];
     let clock = system.scenario.clock.clone();
@@ -87,7 +109,7 @@ async fn exercise(system: account::System) {
             INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
             VALUES('company','company','acme','Synthetic Acme',NULL,'company',NULL,'active');
             INSERT INTO executive_reports(id,company_id,owner_id,definition_json,filters_json,version,created_at,updated_at)
-            VALUES('own-report','company','fixture-a','{"widgets":[{"id":"widget-1"}]}','{"currency":"THB","from":"2026-01-01","to":"2026-01-31"}',5,0,0),
+            VALUES('own-report','company','fixture-a','{"title":"Saved dashboard","widgets":[{"id":"widget-1","title":"Original learning chart","metric":"learning-completions"},{"id":"widget-2","title":"Keep this widget","metric":"overdue-required-learning"}]}','{"currency":"THB","from":"2026-01-01","to":"2026-01-31"}',5,0,0),
                    ('foreign-report','elsewhere','fixture-a','{"widgets":[]}','{}',3,0,0);
         "#).execute(&mut *transaction).await.unwrap();
     sqlx::query(
@@ -111,6 +133,20 @@ async fn exercise(system: account::System) {
         account::fixture::account::holding_registry(),
     )
     .unwrap();
+    let queued = PgQueuedWorkAuthorizer::new(
+        system.control.clone(),
+        pool.clone(),
+        holding.clone(),
+        clock.clone(),
+        account::fixture::account::holding_registry(),
+    );
+    let provider_env = Arc::new(AiProviderEnv {
+        production: false,
+        deployment_base_url: Some("https://synthetic-provider.example.test/v1".into()),
+        deployment_model: Some("synthetic-model".into()),
+        deployment_api_key: Some("fixture-provider-key".into()),
+        simulation_enabled: false,
+    });
     let router = executive_generation_router(vec![ExecutiveGenerationTarget {
         host: HOST.into(),
         holding_slug: "acme".into(),
@@ -120,16 +156,32 @@ async fn exercise(system: account::System) {
         scopes: Arc::new(FinanceJournalReadScopeHeaders),
         authorizer: Arc::new(authorizer),
         clock: clock.clone(),
-        provider: Arc::new(AiProviderEnv {
-            production: false,
-            deployment_base_url: Some("https://synthetic-provider.example.test/v1".into()),
-            deployment_model: Some("synthetic-model".into()),
-            deployment_api_key: Some("fixture-provider-key".into()),
-            simulation_enabled: false,
-        }),
+        provider: provider_env.clone(),
     }])
     .unwrap();
+    QueueFixture {
+        router,
+        cookie,
+        session_id: child.result.session_id,
+        holding,
+        clock,
+        queued,
+        provider_env,
+    }
+}
 
+async fn exercise(system: account::System) {
+    let QueueFixture {
+        router,
+        cookie,
+        session_id,
+        holding,
+        clock,
+        queued,
+        ..
+    } = queue_fixture(&system).await;
+    let pool = &system.holdings[0];
+    let now = clock.now().get();
     let request = || GenerationRequest {
         cookie: Some(&cookie),
         company: "company",
@@ -159,8 +211,8 @@ async fn exercise(system: account::System) {
     assert_eq!(binding.assignment_id.as_str(), "executive-assignment");
     assert_eq!(binding.assignment_version, 3);
     assert_eq!(binding.selection_revision, 7);
-    assert_eq!(binding.session_id.as_str(), child.result.session_id);
-    assert!(!raw.contains(child.token.expose()));
+    assert_eq!(binding.session_id.as_str(), session_id);
+    assert!(!raw.contains(cookie.strip_prefix("__Host-erpx-product=").unwrap()));
     assert_eq!(
         serde_json::from_str::<Value>(&provider).unwrap()["model"],
         "synthetic-model"
@@ -217,13 +269,6 @@ async fn exercise(system: account::System) {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "AI_QUOTA_EXHAUSTED");
 
-    let queued = PgQueuedWorkAuthorizer::new(
-        system.control.clone(),
-        pool.clone(),
-        holding.clone(),
-        clock.clone(),
-        account::fixture::account::holding_registry(),
-    );
     let lease = prove_live_lease(pool, &queued, &holding, clock.clone()).await;
 
     sqlx::query("UPDATE assignments SET revoked_at=$1,version=4 WHERE id='executive-assignment'")
@@ -284,6 +329,247 @@ async fn exercise(system: account::System) {
     .await
     .unwrap();
     assert_eq!(ledger, (1, 1, 1, 1));
+}
+
+fn ready(metric: &str, input_tokens: i64) -> ExecutiveProviderOutcome {
+    let proposal = json!({
+        "message":"Updated the selected Learning widget",
+        "definition":{
+            "title":"Provider attempted to replace this title",
+            "widgets":[
+                {"id":"widget-1","title":"Training completed","metric":metric,"breakdown":"month"},
+                {"id":"widget-replaced","title":"Provider extra widget","metric":"learning-completions","breakdown":"month"},
+            ],
+        },
+    });
+    ExecutiveProviderOutcome::Ready {
+        proposal: ExecutiveGenerationProposal::parse(proposal.to_string().as_bytes()).unwrap(),
+        input_tokens,
+        output_tokens: 34,
+    }
+}
+
+async fn exercise_settlement(system: account::System) {
+    let QueueFixture {
+        router,
+        cookie,
+        holding,
+        clock,
+        queued,
+        provider_env,
+        ..
+    } = queue_fixture(&system).await;
+    let pool = &system.holdings[0];
+    let now = clock.now().get();
+    let request = |key| GenerationRequest {
+        cookie: Some(&cookie),
+        company: "company",
+        report: "own-report",
+        key,
+        revision: "7",
+        body: json!({"question":"Summarize completed Learning", "selectedWidget":"widget-1"}),
+    };
+
+    for key in ["queue-1-success", "queue-2-failed", "queue-3-stale"] {
+        let (status, body) = send(&router, request(key)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        clock.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    let mut attempts = Vec::new();
+    for token in ["settle-success", "settle-failed", "settle-stale"] {
+        let lease = claim_native(pool, token, now + 3).await.unwrap();
+        let (attempt, ()) = prepare_executive_generation(
+            &queued,
+            holding.clone(),
+            lease,
+            clock.clone(),
+            Arc::new(development_policy()),
+            |_, current, _| {
+                Box::pin(async move {
+                    assert_eq!(current.user_id().as_str(), "fixture-a");
+                    Ok((
+                        BTreeSet::from([ExecutiveMetricBinding {
+                            metric: "learning-completions".into(),
+                            breakdown: ExecutiveMetricBreakdown::Month,
+                        }]),
+                        (),
+                    ))
+                })
+            },
+        )
+        .await
+        .unwrap();
+        attempts.push(Arc::new(attempt));
+    }
+    let [success, failed, stale]: [_; 3] = attempts.try_into().ok().unwrap();
+    assert_eq!(success.dispatch().job_id.as_str(), "queue-1-success");
+    assert_eq!(failed.dispatch().job_id.as_str(), "queue-2-failed");
+    assert_eq!(stale.dispatch().job_id.as_str(), "queue-3-stale");
+
+    let mut forged_provider = success.dispatch().provider.clone();
+    forged_provider.revision += 1;
+    let error = settle_executive_generation(
+        &queued,
+        success.clone(),
+        &forged_provider,
+        provider_env.clone(),
+        "acme".into(),
+        clock.clone(),
+        ready("learning-completions", 12),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code(error), "PROVIDER_CHANGED");
+    let changed_env = Arc::new(AiProviderEnv {
+        deployment_model: Some("other-model".into()),
+        ..provider_env.as_ref().clone()
+    });
+    let error = settle_executive_generation(
+        &queued,
+        success.clone(),
+        &success.dispatch().provider,
+        changed_env,
+        "acme".into(),
+        clock.clone(),
+        ready("learning-completions", 12),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code(error), "PROVIDER_CHANGED");
+    for (metric, tokens, code) in [
+        ("overdue-required-learning", 12, "AI_METRIC_INVALID"),
+        ("learning-completions", -1, "AI_USAGE_INVALID"),
+    ] {
+        let error = settle_executive_generation(
+            &queued,
+            success.clone(),
+            &success.dispatch().provider,
+            provider_env.clone(),
+            "acme".into(),
+            clock.clone(),
+            ready(metric, tokens),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error_code(error), code);
+    }
+    for _ in 0..2 {
+        settle_executive_generation(
+            &queued,
+            success.clone(),
+            &success.dispatch().provider,
+            provider_env.clone(),
+            "acme".into(),
+            clock.clone(),
+            ready("learning-completions", 12),
+        )
+        .await
+        .unwrap();
+        settle_executive_generation(
+            &queued,
+            failed.clone(),
+            &failed.dispatch().provider,
+            provider_env.clone(),
+            "acme".into(),
+            clock.clone(),
+            ExecutiveProviderOutcome::Failed(ExecutiveGenerationFailure::InvalidProposal),
+        )
+        .await
+        .unwrap();
+    }
+    let error = settle_executive_generation(
+        &queued,
+        success.clone(),
+        &success.dispatch().provider,
+        provider_env.clone(),
+        "acme".into(),
+        clock.clone(),
+        ready("learning-completions", 13),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code(error), "IDEMPOTENCY_CONFLICT");
+
+    sqlx::query(
+        "INSERT INTO ai_provider_usage(id,company_id,model,feature,status,input_tokens,output_tokens,created_at) \
+         VALUES('queue-3-stale','company','other-model','foreign-fixture','succeeded',999,0,0)",
+    ).execute(pool.raw()).await.unwrap();
+    let error = settle_executive_generation(
+        &queued,
+        stale.clone(),
+        &stale.dispatch().provider,
+        provider_env.clone(),
+        "acme".into(),
+        clock.clone(),
+        ready("learning-completions", 12),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code(error), "EXECUTIVE_GENERATION_USAGE_CHANGED");
+
+    sqlx::query("UPDATE executive_reports SET version=6 WHERE id='own-report'")
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    let error = settle_executive_generation(
+        &queued,
+        stale.clone(),
+        &stale.dispatch().provider,
+        provider_env,
+        "acme".into(),
+        clock,
+        ready("learning-completions", 12),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error_code(error), "REPORT_CHANGED");
+
+    let rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id,state,proposal_json,error FROM executive_generation_jobs ORDER BY id",
+    )
+    .fetch_all(pool.raw())
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].1, "ready");
+    let proposal: Value = serde_json::from_str(rows[0].2.as_ref().unwrap()).unwrap();
+    assert_eq!(proposal["definition"]["title"], "Saved dashboard");
+    assert_eq!(
+        proposal["definition"]["widgets"][0]["title"],
+        "Training completed"
+    );
+    assert_eq!(
+        proposal["definition"]["widgets"][1]["title"],
+        "Keep this widget"
+    );
+    assert_eq!(rows[1].1, "failed");
+    assert!(rows[1].2.is_none());
+    assert!(
+        rows[1]
+            .3
+            .as_ref()
+            .unwrap()
+            .contains("Your saved report is unchanged")
+    );
+    assert_eq!(rows[2].1, "running");
+
+    let usage: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "SELECT id,status,input_tokens,output_tokens FROM ai_provider_usage WHERE feature='executive-canvas' ORDER BY id",
+    ).fetch_all(pool.raw()).await.unwrap();
+    assert_eq!(
+        usage,
+        [
+            ("queue-1-success".into(), "succeeded".into(), 12, 34),
+            ("queue-2-failed".into(), "failed".into(), 0, 0)
+        ]
+    );
+    let ledger: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM command_receipts WHERE operation IN ('executive.generation.complete','executive.generation.failed')), \
+         (SELECT count(*) FROM audit_events WHERE action IN ('executive.generation.complete','executive.generation.failed')), \
+         (SELECT count(*) FROM outbox_events WHERE event_type IN ('executive.generation.complete','executive.generation.failed'))",
+    ).fetch_one(pool.raw()).await.unwrap();
+    assert_eq!(ledger, (2, 2, 2));
 }
 
 fn development_policy() -> FeaturePredicateConfig {

@@ -3,7 +3,7 @@
 use crate::{
     domain::feature_predicate::{
         FeaturePredicateConfig, native_generation_job, native_interruption_sql,
-        native_lease_claim_sql,
+        native_lease_claim_sql, scheduled_predicate,
     },
     public::{
         executive_generation::ExecutiveGenerationInput,
@@ -98,6 +98,23 @@ pub struct CurrentExecutiveGenerationSource {
     job: QueuedExecutiveGeneration,
     lease_until: i64,
     attempts: i64,
+    was_settled: bool,
+    expected: Option<ExecutiveGenerationTerminal>,
+}
+
+#[derive(Clone)]
+pub enum ExecutiveGenerationTerminal {
+    Ready { proposal_json: String },
+    Failed { message: &'static str },
+}
+
+impl ExecutiveGenerationTerminal {
+    fn columns(&self) -> (&'static str, Option<&str>, Option<&str>) {
+        match self {
+            Self::Ready { proposal_json } => ("ready", Some(proposal_json), None),
+            Self::Failed { message } => ("failed", None, Some(message)),
+        }
+    }
 }
 
 fn source_changed() -> Error {
@@ -128,12 +145,53 @@ impl CurrentExecutiveGenerationSource {
         &self.job
     }
 
+    pub fn lease_version(&self) -> (i64, i64) {
+        (self.lease_until, self.attempts)
+    }
+
     pub async fn require_current(&self, c: &mut PgConnection, now: i64) -> Result<(), Error> {
+        self.inspect(c, now).await.map(|_| ())
+    }
+
+    pub fn was_settled(&self) -> bool {
+        self.was_settled
+    }
+
+    async fn inspect(&self, c: &mut PgConnection, now: i64) -> Result<bool, Error> {
         if transaction(c).await? != self.transaction {
             return Err(source_changed());
         }
-        let (job, lease_until, attempts) = current_job(c, &self.request, now).await?;
-        if job != self.job || lease_until != self.lease_until || attempts != self.attempts {
+        let (job, lease_until, attempts, settled) =
+            current_job(c, &self.request, self.expected.as_ref(), now).await?;
+        if job != self.job
+            || lease_until != self.lease_until
+            || attempts != self.attempts
+            || self.was_settled && !settled
+        {
+            return Err(source_changed());
+        }
+        Ok(settled)
+    }
+
+    pub async fn require_settled(&self, c: &mut PgConnection, now: i64) -> Result<(), Error> {
+        if self.inspect(c, now).await? {
+            return Ok(());
+        }
+        Err(source_changed())
+    }
+
+    pub async fn settle(&self, c: &mut PgConnection, now: i64) -> Result<(), Error> {
+        let expected = self.expected.as_ref().ok_or_else(source_changed)?;
+        if self.inspect(c, now).await? {
+            return Err(source_changed());
+        }
+        let (state, proposal, failure) = expected.columns();
+        let updated = sqlx::query(
+            "UPDATE executive_generation_jobs SET state=$1,proposal_json=$2,error=$3,updated_at=$4 \
+             WHERE id=$5 AND company_id=$6 AND lease_token=$7 AND state='running' AND lease_until>$4",
+        ).bind(state).bind(proposal).bind(failure).bind(now).bind(self.request.job_id.as_str())
+            .bind(self.request.company_id.as_str()).bind(self.request.token.as_str()).execute(c).await?;
+        if updated.rows_affected() != 1 {
             return Err(source_changed());
         }
         Ok(())
@@ -145,22 +203,39 @@ pub async fn load_current_executive_generation_source(
     request: ExecutiveGenerationLease,
     now: i64,
 ) -> Result<CurrentExecutiveGenerationSource, Error> {
+    load_generation_source(c, request, None, now).await
+}
+
+pub async fn load_executive_generation_settlement(
+    c: &mut PgConnection,
+    request: ExecutiveGenerationLease,
+    expected: ExecutiveGenerationTerminal,
+    now: i64,
+) -> Result<CurrentExecutiveGenerationSource, Error> {
+    load_generation_source(c, request, Some(expected), now).await
+}
+
+async fn load_generation_source(
+    c: &mut PgConnection,
+    request: ExecutiveGenerationLease,
+    expected: Option<ExecutiveGenerationTerminal>,
+    now: i64,
+) -> Result<CurrentExecutiveGenerationSource, Error> {
     let transaction = transaction(c).await?;
     // Report ownership changes can cancel outstanding jobs. Retain the report
     // before the queue row, matching the existing owner edit/transfer order.
     let report: Option<String> = sqlx::query_scalar(
         "SELECT r.id FROM executive_reports r JOIN executive_generation_jobs j \
          ON j.report_id=r.id AND j.company_id=r.company_id \
-         WHERE j.id=$1 AND j.company_id=$2 AND j.state='running' AND j.lease_token=$3 \
-         AND j.lease_until>$4 FOR SHARE OF r",
+         WHERE j.id=$1 AND j.company_id=$2 AND j.lease_token=$3 FOR SHARE OF r",
     )
     .bind(request.job_id.as_str())
     .bind(request.company_id.as_str())
     .bind(request.token.as_str())
-    .bind(now)
     .fetch_optional(&mut *c)
     .await?;
-    let (job, lease_until, attempts) = current_job(c, &request, now).await?;
+    let (job, lease_until, attempts, was_settled) =
+        current_job(c, &request, expected.as_ref(), now).await?;
     if report.as_ref() != Some(&job.report_id) {
         return Err(source_changed());
     }
@@ -170,32 +245,51 @@ pub async fn load_current_executive_generation_source(
         job,
         lease_until,
         attempts,
+        was_settled,
+        expected,
     })
 }
 
 async fn current_job(
     c: &mut PgConnection,
     request: &ExecutiveGenerationLease,
+    expected: Option<&ExecutiveGenerationTerminal>,
     now: i64,
-) -> Result<(QueuedExecutiveGeneration, i64, i64), Error> {
+) -> Result<(QueuedExecutiveGeneration, i64, i64, bool), Error> {
     let owned = native_generation_job("actor_json");
     let row = sqlx::query(AssertSqlSafe(format!(
         "SELECT report_id,company_id,user_id,assignment_id,scope_key,question,input_json, \
-         actor_json,provider_json,lease_until,attempts FROM executive_generation_jobs \
-         WHERE id=$1 AND company_id=$2 AND state='running' AND lease_token=$3 \
-         AND lease_until>$4 AND {owned} FOR SHARE",
+         actor_json,provider_json,lease_until,attempts,state,proposal_json,error FROM executive_generation_jobs \
+         WHERE id=$1 AND company_id=$2 AND lease_token=$3 AND {owned} FOR SHARE",
     )))
     .bind(request.job_id.as_str())
     .bind(request.company_id.as_str())
     .bind(request.token.as_str())
-    .bind(now)
     .fetch_optional(c)
     .await?
     .ok_or_else(source_changed)?;
+    let state: &str = row.try_get("state")?;
+    let proposal: Option<&str> = row.try_get("proposal_json")?;
+    let failure: Option<&str> = row.try_get("error")?;
+    let deadline = row
+        .try_get::<Option<i64>, _>("lease_until")?
+        .ok_or_else(source_changed)?;
+    let terminal =
+        if state == "running" && deadline > now && proposal.is_none() && failure.is_none() {
+            false
+        } else if let Some(expected) = expected {
+            if (state, proposal, failure) != expected.columns() {
+                return Err(source_changed());
+            }
+            true
+        } else {
+            return Err(source_changed());
+        };
     Ok((
         read_job(&row)?,
-        row.try_get("lease_until")?,
+        deadline,
         row.try_get("attempts")?,
+        terminal,
     ))
 }
 
@@ -204,6 +298,33 @@ pub struct PgExecutiveGeneration<'c>(&'c mut PgConnection);
 impl<'c> PgExecutiveGeneration<'c> {
     pub fn new(connection: &'c mut PgConnection) -> Self {
         Self(connection)
+    }
+
+    pub async fn require_worker_features(
+        &mut self,
+        policy: &FeaturePredicateConfig,
+        company: &CompanyId,
+    ) -> Result<(), Error> {
+        if !policy.production {
+            return Ok(());
+        }
+        let operations = scheduled_predicate(policy, "$1::text", "operations")?;
+        let agent = scheduled_predicate(policy, "$1::text", "agent")?;
+        let enabled: bool = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT ({operations}) AND ({agent}) FROM (SELECT $1::text) company",
+        )))
+        .bind(company.as_str())
+        .fetch_one(&mut *self.0)
+        .await?;
+        if !enabled {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "EXECUTIVE_GENERATION_UNAVAILABLE",
+                "Report generation is unavailable in this Company.",
+            )
+            .into());
+        }
+        Ok(())
     }
 
     /// An active editor share uses its immutable definition and date filters,

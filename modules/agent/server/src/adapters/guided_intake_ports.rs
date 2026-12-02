@@ -600,6 +600,17 @@ pub enum AiProviderKind {
     Image,
 }
 
+/// Retain the effective provider selection before the Holding unit's first
+/// snapshot. This also fences insertion of a previously missing settings row.
+pub async fn lock_ai_provider_snapshot_sources(
+    connection: &mut PgConnection,
+) -> Result<(), GuidedIntakeError> {
+    sqlx::query("LOCK TABLE ai_company_settings,ai_connections,ai_connection_revisions IN SHARE MODE")
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
 impl AiProviderKind {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -944,15 +955,7 @@ pub async fn ai_usage_statement(
     branch_id: Option<&str>,
     now: i64,
 ) -> Result<Value, GuidedIntakeError> {
-    let funding_source = if simulation_snapshot(snapshot) {
-        "simulation"
-    } else if snapshot.connection_id.is_some() {
-        "byok"
-    } else if snapshot.deployment_digest.is_some() {
-        "erpx"
-    } else {
-        "unknown"
-    };
+    let funding_source = usage_funding_source(snapshot);
     let values = vec![
         json!(id),
         json!(snapshot.company_id),
@@ -976,6 +979,41 @@ pub async fn ai_usage_statement(
     };
     let mut writer = PgOwnerWrite::new(&mut *connection);
     execute_owner_write(&mut writer, &command, &format!("ag-usage:{id}")).await
+}
+
+fn usage_funding_source(snapshot: &AiProviderSnapshot) -> &'static str {
+    if simulation_snapshot(snapshot) {
+        "simulation"
+    } else if snapshot.connection_id.is_some() {
+        "byok"
+    } else if snapshot.deployment_digest.is_some() {
+        "erpx"
+    } else {
+        "unknown"
+    }
+}
+
+/// Require exact provider usage on its owner's connection before completion or
+/// replay. The usage writer is idempotent on row ID, which alone is no witness.
+pub async fn ai_usage_matches(
+    connection: &mut PgConnection,
+    id: &str,
+    snapshot: &AiProviderSnapshot,
+    feature: &str,
+    status: AiUsageStatus,
+    tokens: (i64, i64),
+    branch_id: Option<&str>,
+) -> Result<bool, GuidedIntakeError> {
+    let matching: Option<bool> = sqlx::query_scalar(
+        "SELECT true FROM ai_provider_usage WHERE id=$1 AND company_id=$2 \
+         AND connection_id IS NOT DISTINCT FROM $3 AND revision=$4 AND model=$5 \
+         AND feature=$6 AND status=$7 AND input_tokens=$8 AND output_tokens=$9 \
+         AND branch_id IS NOT DISTINCT FROM $10 AND funding_source=$11 FOR SHARE",
+    ).bind(id).bind(&snapshot.company_id).bind(&snapshot.connection_id)
+        .bind(snapshot.revision).bind(&snapshot.model).bind(feature).bind(status.as_str())
+        .bind(tokens.0).bind(tokens.1).bind(branch_id).bind(usage_funding_source(snapshot))
+        .fetch_optional(connection).await?;
+    Ok(matching.unwrap_or(false))
 }
 
 /// Object-safe bundle for composition. Every method borrows only the caller's

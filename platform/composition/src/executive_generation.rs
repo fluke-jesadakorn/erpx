@@ -2,7 +2,8 @@
 
 use crate::business_http::BusinessScopeSlugs;
 use erpx_agent_server::public::guided_intake_ports::{
-    AiProviderEnv, AiProviderKind, AiProviderSnapshot, executive_generation_budget_available,
+    AiProviderEnv, AiProviderKind, AiProviderSnapshot, AiUsageStatus, ai_usage_matches,
+    ai_usage_statement, executive_generation_budget_available, lock_ai_provider_snapshot_sources,
     lock_ai_request_budget, resolve_ai_provider,
 };
 use erpx_identity_access_server::public::{
@@ -10,7 +11,7 @@ use erpx_identity_access_server::public::{
     account_inbound_http::{
         CapturedHoldingMutation, parse_inbound_account_request, unique_request_header,
     },
-    command_metadata::project_command_iam,
+    command_metadata::{project_command_iam, project_queued_command_iam},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         PgQueuedWorkAuthorizer, PgQueuedWorkSourcePort, QueuedWorkBinding,
@@ -24,13 +25,15 @@ use erpx_platform_runtime_server::public::{
     executive_connections::active_executive_engagement,
     executive_generation::{
         CurrentExecutiveGenerationSource, ExecutiveGenerationInput, ExecutiveGenerationLease,
-        ExecutiveGenerationReport, PgExecutiveGeneration, QueuedExecutiveGeneration,
-        load_current_executive_generation_source,
+        ExecutiveGenerationProposal, ExecutiveGenerationReport, ExecutiveGenerationTerminal,
+        ExecutiveMetricBinding, PgExecutiveGeneration, QueuedExecutiveGeneration,
+        load_current_executive_generation_source, load_executive_generation_settlement,
     },
     http_support::{
         HeaderMap, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode, header,
         post, to_bytes,
     },
+    native_command::FeaturePredicateConfig,
     postgres::{PgTransactionError, PgWorkFuture},
 };
 use erpx_platform_shared_server::public::{
@@ -42,8 +45,12 @@ use erpx_workflow_server::public::commands::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 use time::{Date, OffsetDateTime};
 
 type Error = PgTransactionError<BusinessError>;
@@ -115,6 +122,7 @@ fn scope_key(binding: &QueuedWorkBinding) -> String {
 struct ExecutiveQueuedSource {
     holding: HoldingId,
     lease: ExecutiveGenerationLease,
+    terminal: Option<ExecutiveGenerationTerminal>,
 }
 
 fn queued_source_changed() -> BusinessError {
@@ -133,11 +141,24 @@ impl PgQueuedWorkSourcePort for ExecutiveQueuedSource {
         connection: &'c mut PgConnection,
         now: i64,
     ) -> PgWorkFuture<'c, Self::Source, BusinessError> {
-        Box::pin(load_current_executive_generation_source(
-            connection,
-            self.lease.clone(),
-            now,
-        ))
+        Box::pin(async move {
+            match &self.terminal {
+                Some(terminal) => {
+                    lock_ai_provider_snapshot_sources(connection).await?;
+                    load_executive_generation_settlement(
+                        connection,
+                        self.lease.clone(),
+                        terminal.clone(),
+                        now,
+                    )
+                    .await
+                }
+                None => {
+                    load_current_executive_generation_source(connection, self.lease.clone(), now)
+                        .await
+                }
+            }
+        })
     }
 
     fn binding(&self, source: &Self::Source) -> Result<QueuedWorkBinding, BusinessError> {
@@ -165,7 +186,7 @@ impl PgQueuedWorkSourcePort for ExecutiveQueuedSource {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExecutiveGenerationSnapshot {
     pub question: String,
@@ -175,15 +196,22 @@ pub struct ExecutiveGenerationSnapshot {
     pub version: i64,
 }
 
+#[derive(Clone, PartialEq)]
 pub struct ExecutiveGenerationDispatch {
     pub job_id: RecordId,
     pub report_id: RecordId,
     pub snapshot: ExecutiveGenerationSnapshot,
     pub provider: AiProviderSnapshot,
+    source_digest: [u8; 32],
+    lease_version: (i64, i64),
 }
 
 impl ExecutiveGenerationDispatch {
-    fn from_job(job_id: RecordId, job: &QueuedExecutiveGeneration) -> Result<Self, BusinessError> {
+    fn from_source(
+        job_id: RecordId,
+        source: &CurrentExecutiveGenerationSource,
+    ) -> Result<Self, BusinessError> {
+        let job = source.job();
         let snapshot: ExecutiveGenerationSnapshot =
             serde_json::from_str(&job.input_json).map_err(|_| queued_source_changed())?;
         let provider: AiProviderSnapshot =
@@ -194,11 +222,18 @@ impl ExecutiveGenerationDispatch {
         {
             return Err(queued_source_changed());
         }
+        let mut digest = Sha256::new();
+        for value in [&job.actor_json, &job.input_json, &job.provider_json] {
+            digest.update(value.len().to_be_bytes());
+            digest.update(value.as_bytes());
+        }
         Ok(Self {
             job_id,
             report_id: RecordId::new(job.report_id.clone())?,
             snapshot,
             provider,
+            source_digest: digest.finalize().into(),
+            lease_version: source.lease_version(),
         })
     }
 
@@ -250,7 +285,11 @@ where
     let job_id = lease.job_id.clone();
     authorizer
         .execute(
-            ExecutiveQueuedSource { holding, lease },
+            ExecutiveQueuedSource {
+                holding,
+                lease,
+                terminal: None,
+            },
             WorkAuthorizationRequest {
                 permission: "executive.report.edit".into(),
                 module: None,
@@ -262,7 +301,7 @@ where
                 let job_id = job_id.clone();
                 let clock = clock.clone();
                 Box::pin(async move {
-                    let dispatch = ExecutiveGenerationDispatch::from_job(job_id, source.job())?;
+                    let dispatch = ExecutiveGenerationDispatch::from_source(job_id, source)?;
                     dispatch
                         .require_current_report(connection, current, clock.as_ref())
                         .await?;
@@ -277,7 +316,434 @@ where
         .await
 }
 
-fn actor(current: &AuthorizedWorkContext) -> Result<CommandActor, BusinessError> {
+/// A provider attempt can only be prepared from a current leased job and an
+/// authorized native metric read. It is revalidated before any durable result.
+pub struct PreparedExecutiveGeneration {
+    holding: HoldingId,
+    lease: ExecutiveGenerationLease,
+    dispatch: ExecutiveGenerationDispatch,
+    metrics: BTreeSet<ExecutiveMetricBinding>,
+    policy: Arc<FeaturePredicateConfig>,
+}
+
+impl PreparedExecutiveGeneration {
+    pub fn dispatch(&self) -> &ExecutiveGenerationDispatch {
+        &self.dispatch
+    }
+}
+
+pub async fn prepare_executive_generation<C, F, T>(
+    authorizer: &PgQueuedWorkAuthorizer,
+    holding: HoldingId,
+    lease: ExecutiveGenerationLease,
+    clock: Arc<C>,
+    policy: Arc<FeaturePredicateConfig>,
+    read_metrics: F,
+) -> Result<(PreparedExecutiveGeneration, T), Error>
+where
+    C: Clock + Send + Sync + 'static,
+    F: for<'c> Fn(
+            &'c mut PgConnection,
+            &'c AuthorizedWorkContext,
+            &'c ExecutiveGenerationDispatch,
+        )
+            -> PgWorkFuture<'c, (BTreeSet<ExecutiveMetricBinding>, T), BusinessError>
+        + Clone
+        + Send
+        + Sync
+        + 'static,
+    T: Send + 'static,
+{
+    with_current_executive_generation(
+        authorizer,
+        holding.clone(),
+        lease.clone(),
+        clock,
+        move |connection, current, dispatch| {
+            let read_metrics = read_metrics.clone();
+            let holding = holding.clone();
+            let lease = lease.clone();
+            let policy = policy.clone();
+            Box::pin(async move {
+                PgExecutiveGeneration::new(connection)
+                    .require_worker_features(&policy, &lease.company_id)
+                    .await?;
+                let (metrics, context) = read_metrics(connection, current, dispatch).await?;
+                Ok((
+                    PreparedExecutiveGeneration {
+                        holding,
+                        lease,
+                        dispatch: dispatch.clone(),
+                        metrics,
+                        policy,
+                    },
+                    context,
+                ))
+            })
+        },
+    )
+    .await
+}
+
+#[derive(Clone, Copy)]
+pub enum ExecutiveGenerationFailure {
+    InvalidProposal,
+    ProviderUnavailable,
+}
+
+impl ExecutiveGenerationFailure {
+    fn message(self) -> &'static str {
+        match self {
+            Self::InvalidProposal => {
+                "AI could not produce a valid English report. Your saved report is unchanged. Try a simpler request."
+            }
+            Self::ProviderUnavailable => {
+                "The report generation provider is unavailable. Your saved report is unchanged. Try again later."
+            }
+        }
+    }
+}
+
+pub enum ExecutiveProviderOutcome {
+    Ready {
+        proposal: ExecutiveGenerationProposal,
+        input_tokens: i64,
+        output_tokens: i64,
+    },
+    Failed(ExecutiveGenerationFailure),
+}
+
+struct Settlement {
+    terminal: ExecutiveGenerationTerminal,
+    operation: &'static str,
+    command_key: String,
+    command_input: CommandJson,
+    usage: AiUsageStatus,
+    input_tokens: i64,
+    output_tokens: i64,
+}
+
+fn provider_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "PROVIDER_CHANGED",
+        "The AI provider changed. Start a new generation.",
+    )
+}
+
+impl Settlement {
+    fn prepare(
+        attempt: &PreparedExecutiveGeneration,
+        outcome: ExecutiveProviderOutcome,
+    ) -> Result<Self, BusinessError> {
+        let job = attempt.lease.job_id.as_str();
+        let snapshot = &attempt.dispatch.snapshot;
+        let (terminal, suffix, operation, usage, input_tokens, output_tokens, digest) =
+            match outcome {
+                ExecutiveProviderOutcome::Ready {
+                    proposal,
+                    input_tokens,
+                    output_tokens,
+                } => {
+                    if ![input_tokens, output_tokens]
+                        .iter()
+                        .all(|value| (0..=9_007_199_254_740_991).contains(value))
+                    {
+                        return Err(BusinessError::invalid(
+                            "AI_USAGE_INVALID",
+                            "The AI provider returned invalid usage counts.",
+                        ));
+                    }
+                    let proposal_json = proposal.checked_json(
+                        &attempt.metrics,
+                        &snapshot.definition,
+                        snapshot.selected_widget.as_deref(),
+                    )?;
+                    let digest = hex::encode(Sha256::digest(proposal_json.as_bytes()));
+                    (
+                        ExecutiveGenerationTerminal::Ready { proposal_json },
+                        "complete",
+                        "executive.generation.complete",
+                        AiUsageStatus::Succeeded,
+                        input_tokens,
+                        output_tokens,
+                        digest,
+                    )
+                }
+                ExecutiveProviderOutcome::Failed(failure) => (
+                    ExecutiveGenerationTerminal::Failed {
+                        message: failure.message(),
+                    },
+                    "failed",
+                    "executive.generation.failed",
+                    AiUsageStatus::Failed,
+                    0,
+                    0,
+                    hex::encode(Sha256::digest(failure.message().as_bytes())),
+                ),
+            };
+        let command_input = CommandJson::from_serializable(&json!({
+            "id": job, "outcomeDigest": digest, "inputTokens": input_tokens, "outputTokens": output_tokens,
+        }))?;
+        Ok(Self {
+            terminal,
+            operation,
+            command_key: format!("{job}:{suffix}"),
+            command_input,
+            usage,
+            input_tokens,
+            output_tokens,
+        })
+    }
+}
+
+/// Settle a trusted worker's result on a fresh Holding unit. A repeated exact
+/// outcome can replay only after reading the matching terminal row and receipt.
+pub async fn settle_executive_generation<C: Clock + Send + Sync + 'static>(
+    authorizer: &PgQueuedWorkAuthorizer,
+    attempt: Arc<PreparedExecutiveGeneration>,
+    provider_at_dispatch: &AiProviderSnapshot,
+    provider_env: Arc<AiProviderEnv>,
+    holding_slug: String,
+    clock: Arc<C>,
+    outcome: ExecutiveProviderOutcome,
+) -> Result<(), Error> {
+    if attempt.policy.production != provider_env.production {
+        return Err(unavailable().into());
+    }
+    if provider_at_dispatch != &attempt.dispatch.provider {
+        return Err(provider_changed().into());
+    }
+    let settlement = Arc::new(Settlement::prepare(&attempt, outcome)?);
+    authorizer
+        .execute(
+            ExecutiveQueuedSource {
+                holding: attempt.holding.clone(),
+                lease: attempt.lease.clone(),
+                terminal: Some(settlement.terminal.clone()),
+            },
+            WorkAuthorizationRequest {
+                permission: "executive.report.edit".into(),
+                module: None,
+                destination: "executive/generate".into(),
+                api: true,
+            },
+            move |connection, current, source| {
+                let attempt = attempt.clone();
+                let provider_env = provider_env.clone();
+                let holding_slug = holding_slug.clone();
+                let clock = clock.clone();
+                let settlement = settlement.clone();
+                Box::pin(async move {
+                    let dispatch = ExecutiveGenerationDispatch::from_source(
+                        attempt.lease.job_id.clone(),
+                        source,
+                    )?;
+                    if dispatch != attempt.dispatch {
+                        return Err(queued_source_changed().into());
+                    }
+                    let request = WorkflowRequest {
+                        key: settlement.command_key.clone(),
+                        operation: settlement.operation.into(),
+                        record_id: dispatch.report_id.as_str().into(),
+                        input: settlement.command_input.clone(),
+                    };
+                    let mut authority = SettlementAuthority {
+                        current,
+                        dispatch: &dispatch,
+                        clock: clock.as_ref(),
+                        provider_env: provider_env.as_ref(),
+                        holding_slug: &holding_slug,
+                        policy: &attempt.policy,
+                    };
+                    let mut effects = SettlementEffects {
+                        source,
+                        dispatch: &dispatch,
+                        plan: &settlement,
+                        clock: clock.as_ref(),
+                    };
+                    let mut ids = Ids;
+                    let mut ledger = PgCommandLedger::new(
+                        attempt.lease.company_id.clone(),
+                        connection,
+                        &mut authority,
+                        clock.as_ref(),
+                        &mut ids,
+                    );
+                    if source.was_settled() {
+                        ledger
+                            .replay(&request, &mut effects)
+                            .await?
+                            .ok_or_else(queued_source_changed)?;
+                    } else {
+                        ledger.execute(&request, &mut effects).await?;
+                    }
+                    source
+                        .require_settled(connection, clock.now().get())
+                        .await?;
+                    let branch = current.selection().workspace().branch_id.as_ref();
+                    if !ai_usage_matches(
+                        connection,
+                        dispatch.job_id.as_str(),
+                        &dispatch.provider,
+                        "executive-canvas",
+                        settlement.usage,
+                        (settlement.input_tokens, settlement.output_tokens),
+                        branch.map(RecordId::as_str),
+                    )
+                    .await?
+                    {
+                        return Err(BusinessError::new(
+                            FailureKind::Conflict,
+                            "EXECUTIVE_GENERATION_USAGE_CHANGED",
+                            "The provider usage does not match this generation result.",
+                        )
+                        .into());
+                    }
+                    Ok(())
+                })
+            },
+        )
+        .await
+}
+
+struct SettlementAuthority<'a, C> {
+    current: &'a AuthorizedWorkContext,
+    dispatch: &'a ExecutiveGenerationDispatch,
+    clock: &'a C,
+    provider_env: &'a AiProviderEnv,
+    holding_slug: &'a str,
+    policy: &'a FeaturePredicateConfig,
+}
+
+impl<C: Clock + Sync> PgCommandAuthority for SettlementAuthority<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        _: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn authorize(
+        &mut self,
+        _: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<CommandActor, Error> {
+        if self.clock.now().get() >= self.current.expires_at() {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "WORK_AUTHORITY_EXPIRED",
+                "Your work authority expired. Review your current access.",
+            )
+            .into());
+        }
+        Ok(actor(self.current, true)?)
+    }
+
+    async fn verify_command(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+        _: CommandDisposition,
+    ) -> Result<(), Error> {
+        self.dispatch
+            .require_current_report(connection, self.current, self.clock)
+            .await?;
+        PgExecutiveGeneration::new(connection)
+            .require_worker_features(
+                self.policy,
+                &self.current.selection().workspace().company_id,
+            )
+            .await?;
+        let current = resolve_ai_provider(
+            connection,
+            &self.dispatch.provider.company_id,
+            self.provider_env,
+            AiProviderKind::Text,
+            Some(self.holding_slug),
+        )
+        .await?;
+        if current != self.dispatch.provider {
+            return Err(provider_changed().into());
+        }
+        Ok(())
+    }
+}
+
+struct SettlementEffects<'a, C> {
+    source: &'a CurrentExecutiveGenerationSource,
+    dispatch: &'a ExecutiveGenerationDispatch,
+    plan: &'a Settlement,
+    clock: &'a C,
+}
+
+impl<C: Clock + Sync> PgOwnerCommandEffects for SettlementEffects<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        _: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn prepare(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<WorkflowOutput, Error> {
+        self.source
+            .require_current(connection, self.clock.now().get())
+            .await?;
+        Ok(WorkflowOutput {
+            version: self.dispatch.snapshot.version,
+            result: CommandJson::from_serializable(&json!({"id": self.dispatch.job_id}))?,
+            event_scope: None,
+        })
+    }
+
+    async fn apply(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        let now = self.clock.now().get();
+        self.source.settle(connection, now).await?;
+        let branch = match &actor.branch_id {
+            CommandField::Value(value) => Some(value.as_str()),
+            _ => None,
+        };
+        ai_usage_statement(
+            connection,
+            self.dispatch.job_id.as_str(),
+            &self.dispatch.provider,
+            "executive-canvas",
+            self.plan.usage,
+            self.plan.input_tokens,
+            self.plan.output_tokens,
+            branch,
+            now,
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn retain(
+        &mut self,
+        connection: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        self.source
+            .require_settled(connection, self.clock.now().get())
+            .await
+    }
+}
+
+fn actor(current: &AuthorizedWorkContext, queued: bool) -> Result<CommandActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     let assignment = selected.assignment();
@@ -297,9 +763,11 @@ fn actor(current: &AuthorizedWorkContext) -> Result<CommandActor, BusinessError>
             revision: selected.revision(),
             assignment_version: assignment.version,
         }),
-        iam: CommandField::Value(CommandJson::from_serializable(&project_command_iam(
-            current,
-        )?)?),
+        iam: CommandField::Value(CommandJson::from_serializable(&if queued {
+            project_queued_command_iam(current)?
+        } else {
+            project_command_iam(current)?
+        })?),
         assignment_scope_kind: match assignment.scope_kind {
             WorkScopeKind::Holding => "holding",
             WorkScopeKind::Branch => "branch",
@@ -402,7 +870,7 @@ impl<C: Clock + Sync> PgCommandAuthority for QueueAuthority<'_, C> {
         _: &WorkflowRequest,
     ) -> Result<CommandActor, Error> {
         require_selected_actor_current(connection, self.current, self.clock.now().get()).await?;
-        Ok(actor(self.current)?)
+        Ok(actor(self.current, false)?)
     }
 
     async fn verify_command(
