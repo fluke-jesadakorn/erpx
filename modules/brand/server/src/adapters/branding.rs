@@ -15,13 +15,61 @@ use crate::domain::identity::ActiveBrandIdentity;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use erpx_workflow_server::public::commands::{
-    CommandEventScope, CommandJson, command_fingerprint,
+    CommandEventScope, CommandField, CommandJson, command_fingerprint,
 };
 use serde_json::Value;
 use sqlx::postgres::PgRow;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
 pub type BrandingError = PgTransactionError<BusinessError>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BrandAttachmentTarget {
+    Holding,
+    Branch,
+    CompanyStorefront,
+}
+
+impl BrandAttachmentTarget {
+    pub fn parse(target_type: &str) -> Option<Self> {
+        match target_type {
+            "holding_brand" => Some(Self::Holding),
+            "branch_brand" => Some(Self::Branch),
+            "company_storefront_brand" => Some(Self::CompanyStorefront),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BrandAttachmentAccess {
+    /// Fresh read authority also governs replay of an already-retained bind.
+    Read,
+    Bind,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct BrandAttachmentScope {
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub version: i64,
+}
+
+fn attachment_target_not_found(message: &'static str) -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "ATTACHMENT_TARGET_NOT_FOUND",
+        message,
+    )
+}
+
+fn attachment_management_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "BRAND_MANAGEMENT_FORBIDDEN",
+        "A Holding owner or authorized organization administrator is required.",
+    )
+}
 
 fn profile_row(row: &PgRow) -> BrandingProfile {
     BrandingProfile {
@@ -76,6 +124,98 @@ impl<'c> PgBranding<'c> {
 
     async fn authorize_inner(&mut self, write: bool, owner: bool) -> Result<(), BrandingError> {
         authorize(self.connection, self.actor, self.now, write, owner).await
+    }
+
+    /// Brand publication-source authority on the caller's Holding unit. The
+    /// caller supplies the current selected workspace actor. This repeats the
+    /// Company-scoped grant and Brand target checks without requiring access
+    /// to the Brand administration UI. A source bind does not bump a version.
+    pub async fn authorize_attachment_target(
+        &mut self,
+        target: BrandAttachmentTarget,
+        target_id: &str,
+        access: BrandAttachmentAccess,
+    ) -> Result<BrandAttachmentScope, BrandingError> {
+        Self::require_transaction(self.connection).await?;
+        let permission = match (access, target) {
+            (BrandAttachmentAccess::Read, _) => None,
+            (BrandAttachmentAccess::Bind, BrandAttachmentTarget::Holding) => Some("company.owner"),
+            (BrandAttachmentAccess::Bind, _) => Some("organization.manage"),
+        };
+        let branch = match &self.actor.command.branch_id {
+            CommandField::Value(id) => Some(id.as_str()),
+            _ => None,
+        };
+        let department = match &self.actor.command.department_id {
+            CommandField::Value(id) => Some(id.as_str()),
+            _ => None,
+        };
+        let management: bool = sqlx::query_scalar(
+            "SELECT CASE WHEN $8::text IS NULL THEN false
+                         ELSE a.scope_kind='holding' AND iam_role_allows(a.role,a.company_id,$8)
+                    END
+             FROM assignments a
+             WHERE a.id=$1 AND a.company_id=$2 AND a.user_id=$3 AND a.role=$4
+               AND iam_assignment_active(a.id,$5) AND iam_principal_active(a.user_id,a.company_id,$5)
+               AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=$6
+                    OR a.scope_kind='department' AND a.scope_node_id=$7)
+             FOR SHARE OF a",
+        )
+        .bind(self.actor.assignment_id())
+        .bind(self.actor.company_id())
+        .bind(self.actor.user_id())
+        .bind(self.actor.role())
+        .bind(self.now)
+        .bind(branch)
+        .bind(department)
+        .bind(permission)
+        .fetch_optional(&mut *self.connection)
+        .await?
+        .ok_or_else(|| {
+            attachment_target_not_found("The file owner is unavailable in your current work role.")
+        })?;
+        if permission.is_some() && !management {
+            return Err(attachment_management_forbidden().into());
+        }
+
+        let (exists, message) = match target {
+            BrandAttachmentTarget::Holding => (
+                target_id == self.actor.holding_id,
+                "Workspace brand not found.",
+            ),
+            BrandAttachmentTarget::Branch => (
+                self.branch_inner(target_id).await?.is_some(),
+                "Branch brand not found.",
+            ),
+            BrandAttachmentTarget::CompanyStorefront => {
+                let exists = target_id == self.actor.company_id();
+                let exists = if exists && access == BrandAttachmentAccess::Bind {
+                    sqlx::query_scalar(
+                        "SELECT EXISTS(SELECT 1 FROM organization_nodes
+                         WHERE id=$1 AND kind='company' AND status='active')",
+                    )
+                    .bind(target_id)
+                    .fetch_one(&mut *self.connection)
+                    .await?
+                } else {
+                    exists
+                };
+                (exists, "Storefront brand not found.")
+            }
+        };
+        if !exists {
+            return Err(if access == BrandAttachmentAccess::Bind {
+                attachment_management_forbidden()
+            } else {
+                attachment_target_not_found(message)
+            }
+            .into());
+        }
+        Ok(BrandAttachmentScope {
+            company_id: self.actor.company_id().to_owned(),
+            branch_id: (target == BrandAttachmentTarget::Branch).then(|| target_id.to_owned()),
+            version: 1,
+        })
     }
 
     /// Native record-Branch resolution over the caller's Holding transaction.

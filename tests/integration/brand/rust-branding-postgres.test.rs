@@ -1017,3 +1017,99 @@ async fn record_branch_resolves_native_documents_and_keeps_null_semantics() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn files_brand_authority_rechecks_scope_and_distinguishes_bind_from_read_replay() {
+    use BrandAttachmentAccess::{Bind, Read};
+    use BrandAttachmentTarget::{Branch, CompanyStorefront, Holding};
+
+    fixture::with_database(2, |pool| async move {
+        migrate(&pool).await;
+        seed(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+             VALUES ('archived-branch','branch','archived-branch','Closed Branch','company','company','archived'),
+                    ('foreign','company','foreign','Foreign Company',NULL,'foreign','active'),
+                    ('foreign-branch','branch','foreign-branch','Foreign Branch','foreign','foreign','active');
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind,scope_node_id,revoked_at)
+             VALUES ('assign-manager','manager','hr_admin','[]','company',0,9007199254740000,'holding',NULL,NULL),
+                    ('assign-branch-manager','branch-manager','hr_admin','[]','company',0,9007199254740000,'branch','branch-1',NULL),
+                    ('assign-revoked','revoked','hr_admin','[]','company',0,9007199254740000,'holding',NULL,1);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let owner = owner();
+        let manager = BrandActor::new(
+            "h001",
+            command_actor("company", "manager", "assign-manager", "hr_admin"),
+            vec![],
+            vec![],
+        );
+        let mut branch_command = command_actor("company", "branch-manager", "assign-branch-manager", "hr_admin");
+        branch_command.assignment_scope_kind = "branch".into();
+        branch_command.assignment_scope_node_id = Some("branch-1".into());
+        branch_command.branch_id = CommandField::Value("branch-1".into());
+        let branch_manager = BrandActor::new("h001", branch_command, vec![], vec![]);
+        let revoked = BrandActor::new(
+            "h001",
+            command_actor("company", "revoked", "assign-revoked", "hr_admin"),
+            vec![],
+            vec![],
+        );
+
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+
+        let owner_scope = PgBranding::new(&mut tx, &owner, NOW)
+            .authorize_attachment_target(Holding, "h001", Bind)
+            .await
+            .unwrap();
+        assert_eq!(owner_scope, BrandAttachmentScope {
+            company_id: "company".into(),
+            branch_id: None,
+            version: 1,
+        });
+
+        let mut port = PgBranding::new(&mut tx, &manager, NOW);
+        assert_eq!(
+            business(port.authorize_attachment_target(Holding, "h001", Bind).await.unwrap_err()).code,
+            "BRAND_MANAGEMENT_FORBIDDEN"
+        );
+        assert_eq!(port.authorize_attachment_target(Holding, "h001", Read).await.unwrap(), owner_scope);
+        assert_eq!(
+            port.authorize_attachment_target(Branch, "branch-1", Bind).await.unwrap().branch_id.as_deref(),
+            Some("branch-1")
+        );
+        assert_eq!(port.authorize_attachment_target(CompanyStorefront, "company", Bind).await.unwrap().version, 1);
+        for missing in ["foreign-branch", "archived-branch"] {
+            assert_eq!(
+                business(port.authorize_attachment_target(Branch, missing, Read).await.unwrap_err()).code,
+                "ATTACHMENT_TARGET_NOT_FOUND"
+            );
+        }
+        assert_eq!(
+            business(port.authorize_attachment_target(CompanyStorefront, "foreign", Bind).await.unwrap_err()).code,
+            "BRAND_MANAGEMENT_FORBIDDEN"
+        );
+
+        let mut port = PgBranding::new(&mut tx, &branch_manager, NOW);
+        assert!(port.authorize_attachment_target(Branch, "branch-1", Read).await.is_ok());
+        assert_eq!(
+            business(port.authorize_attachment_target(Branch, "branch-1", Bind).await.unwrap_err()).code,
+            "BRAND_MANAGEMENT_FORBIDDEN"
+        );
+        let error = PgBranding::new(&mut tx, &revoked, NOW)
+            .authorize_attachment_target(Holding, "h001", Read)
+            .await
+            .unwrap_err();
+        assert_eq!(business(error).code, "ATTACHMENT_TARGET_NOT_FOUND");
+        assert_eq!(BrandAttachmentTarget::parse("pms_property"), None);
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}

@@ -1,6 +1,8 @@
 //! Native Branding owner facade. Consumers import only these named exports;
 //! no SQL relation or internal adapter path escapes the crate.
-pub use crate::adapters::branding::{BrandingError, PgBranding};
+pub use crate::adapters::branding::{
+    BrandAttachmentAccess, BrandAttachmentScope, BrandAttachmentTarget, BrandingError, PgBranding,
+};
 pub use crate::adapters::branding_use_cases::{
     BrandingMutation, BrandingMutationAction, BrandingMutationCommon, BrandingPorts,
     BrandingPresentationPorts, attach_brand_media, list_brand_profiles, read_brand_profile_evidence,
