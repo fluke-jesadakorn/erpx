@@ -12847,16 +12847,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1019,
+  "current": 1022,
   "app": 893,
-  "handlers": 126,
+  "handlers": 129,
   "baseline": {
    "app": 1044,
    "handlers": 150,
    "total": 1194
   },
-  "retired": 175,
+  "retired": 172,
   "retiredApp": 151,
-  "retiredHandlers": 24
+  "retiredHandlers": 21
  }
 }

@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25568,
+    "revision": 25572,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274217,6 +274217,82 @@
         "nextAction": "Use the signed current staff authority and same-unit scoped Project link lookup in cutover.files.link-content.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "c8cc9341c52a9e57fe3354678db40876f5ad41ba",
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [
+          {
+            "command": "git ls-tree and git diff of baseline route scope",
+            "result": "passed",
+            "note": "90c79de52: 1194. c8cc9341c52a9e57fe3354678db40876f5ad41ba verified on remote: 1022 = 893 app + 63 workplace + 66 product. Baseline diff contains 172 deleted route files. This coordination packet does not delete code."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.axum-retirement-priority",
+        "title": "Reconcile pushed Next route inventory and prioritize proven Axum cutovers",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/production-plan.md",
+          "docs/status/next-api-route-retirement.json"
+        ],
+        "resources": [
+          "lane:axum-retirement-priority"
+        ],
+        "nextAction": "Refine cutover.customer_authority.public-root paths and prove GET/POST parity through the gateway. Continue signed Projects byte routing under cutover.files.link-content independently."
+      },
+      {
+        "id": "cutover.customer_authority.public-root",
+        "goalId": "G4",
+        "owner": "customer_authority",
+        "title": "Move Customer Access public GET and POST to Axum and retire three Next routes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "cut.customer_authority.access-sources"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+          "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+          "modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/customer-access/route.ts",
+          "tests/integration/customer_authority/customer-access.test.ts",
+          "tests/integration/customer_authority/rust-customer-access-postgres.test.rs",
+          "tests/unit/customer_authority/native-customer-access-transport.test.ts",
+          "tests/unit/customer_authority/rust-customer-access-http.test.rs",
+          "tests/unit/customer_authority/rust-customer-access.test.rs",
+          "modules/customer-authority/server/src/adapters/access_http.rs",
+          "modules/customer-authority/server/src/public/access_http.rs",
+          "platform/composition/src/customer_authority.rs",
+          "platform/composition/src/private_development_api.rs",
+          "scripts/local/native-api-proxy.ts",
+          "scripts/local/dev.ts"
+        ],
+        "resources": [
+          "lane:customer-authority-public-root"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": true,
+        "nextAction": "Refine the exact gateway paths. Implement legacy GET id validation and signed detail/history envelope, plus exact POST origin and action dispatch. Exercise full native route and gateway parity; delete three Next files, recording two baseline route files and one owner handler.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -274225,10 +274301,10 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2595,
+      "totalPackets": 2596,
       "migratedPackets": 1917,
       "statusCounts": {
-        "pending": 17,
+        "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
@@ -274239,7 +274315,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:02:35.126Z",
+    "updatedAt": "2026-12-02T20:06:43.487Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
