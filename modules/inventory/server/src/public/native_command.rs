@@ -18,7 +18,8 @@ pub use crate::adapters::native_command_sql::{
     RD_POSTED_TRANSIT_TRANSFER, RD_TRANSFER_BY_ID, RD_TRANSIT_DISPATCH_LINES,
     RD_LANDED_COST_DETAIL_LINES, RD_LANDED_COST_DETAIL_LOTS, RD_LANDED_COST_DETAIL_EVENTS,
     RD_TRANSIT_DETAIL_LOTS,
-    RD_SELECTABLE_TRANSIT_LOTS, is_read, read_statement, statement, supported,
+    RD_SELECTABLE_TRANSIT_LOTS, is_read, read_commerce_attachment_stock_source_image,
+    read_statement, statement, supported,
 };
 pub use crate::application::native_command::{
     NativeCommandFuture, NativeCommandOutcome, NativeCommandRepository, admit,

@@ -2,7 +2,9 @@
 //! Composition supplies the owning-record authority and byte store; no SQL or
 //! byte store is reachable from a request in this layer.
 pub use crate::adapters::attachment_content_postgres::{
-    AttachmentContentAuthority, PgContentPorts,
+    AttachmentContentAuthority, PgContentPorts, PrivateAttachmentDenialAudit,
+    PrivateAttachmentReadSource, read_private_attachment_denial_audits,
+    read_private_attachment_source,
 };
 pub use crate::adapters::attachment_content_use_cases::{
     AttachmentContentAccess, AttachmentContentPorts, AttachmentContentRead,

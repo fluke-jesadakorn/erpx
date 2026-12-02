@@ -27,6 +27,7 @@ pub mod service_parts_posting;
 pub mod pos_catalog;
 pub mod ecommerce_listing_source;
 pub mod receipt;
+pub mod supplier_bill_fulfillment_source;
 pub mod service_initial_count_masters;
 pub mod service_stock_masters;
 

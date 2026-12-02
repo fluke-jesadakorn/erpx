@@ -25,6 +25,7 @@ pub(crate) mod service_parts_posting;
 pub mod pos_catalog;
 pub mod ecommerce_listing_source;
 pub(crate) mod receipt;
+pub(crate) mod supplier_bill_fulfillment_source;
 pub(crate) mod service_initial_count_masters;
 pub(crate) mod service_stock_masters;
 

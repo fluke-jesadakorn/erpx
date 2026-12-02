@@ -8,8 +8,10 @@ use crate::adapters::attachment_content_use_cases::{
     AttachmentContentAccess, AttachmentContentPorts,
 };
 use crate::domain::attachment_content::ContentFacts;
-use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, RecordId, UserId,
+};
 use sqlx::{PgConnection, Row};
 
 const CONTENT_SQL: &str = r#"
@@ -167,4 +169,91 @@ impl<A: AttachmentContentAuthority> AttachmentContentPorts<PgConnection> for PgC
             Ok(())
         })
     }
+}
+
+#[derive(Eq, PartialEq)]
+pub struct PrivateAttachmentReadSource {
+    pub set_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub purpose_key: String,
+    pub component_kind: String,
+    pub component_ref: Option<String>,
+    witness: String,
+}
+
+/// Observe private Files route, storage and scan state inside the unit whose
+/// caller acquired the Files source leases. The opaque image stays in Rust.
+pub async fn read_private_attachment_source(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    link_id: &RecordId,
+) -> Result<Option<PrivateAttachmentReadSource>, PgTransactionError<BusinessError>> {
+    let row = sqlx::query(
+        "SELECT s.id set_id,s.target_type,s.target_id,s.purpose_key,s.component_kind,s.component_ref,
+                jsonb_build_object('link',to_jsonb(l),'set',to_jsonb(s),'source',to_jsonb(a),
+                   'intent',to_jsonb(u),'scans',(SELECT jsonb_agg(to_jsonb(scan) ORDER BY scan.id)
+                       FROM attachment_scan_attempts scan WHERE scan.attachment_id=a.id))::text witness
+         FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id
+         LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id
+         LEFT JOIN upload_intents u ON u.id=coalesce(l.upload_intent_id,a.upload_id)
+              AND u.company_id=s.company_id
+         WHERE l.id=$1 AND s.company_id=$2",
+    )
+    .bind(link_id.as_str())
+    .bind(company.as_str())
+    .fetch_optional(connection)
+    .await?;
+    row.map(|row| {
+        Ok(PrivateAttachmentReadSource {
+            set_id: row.try_get("set_id")?,
+            target_type: row.try_get("target_type")?,
+            target_id: row.try_get("target_id")?,
+            purpose_key: row.try_get("purpose_key")?,
+            component_kind: row.try_get("component_kind")?,
+            component_ref: row.try_get("component_ref")?,
+            witness: row.try_get("witness")?,
+        })
+    })
+    .transpose()
+}
+
+#[derive(Eq, PartialEq)]
+pub struct PrivateAttachmentDenialAudit {
+    pub id: String,
+    pub reason: Option<String>,
+    witness: String,
+}
+
+/// Return only denial records for the actor and current linked attachment, to
+/// verify the audit written during this same transaction before committing it.
+pub async fn read_private_attachment_denial_audits(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    actor: &UserId,
+    link_id: &RecordId,
+) -> Result<Vec<PrivateAttachmentDenialAudit>, PgTransactionError<BusinessError>> {
+    let rows = sqlx::query(
+        "SELECT event.id,event.reason,to_jsonb(event)::text witness
+         FROM attachment_access_events event
+         JOIN attachment_links link ON link.id=event.link_id AND link.attachment_id=event.attachment_id
+         JOIN attachment_sets native_set ON native_set.id=link.set_id AND native_set.company_id=event.company_id
+         WHERE event.company_id=$1 AND event.actor_id=$2 AND event.link_id=$3
+           AND event.outcome='denied' AND event.variant IN ('original','preview')
+         ORDER BY event.id",
+    )
+    .bind(company.as_str())
+    .bind(actor.as_str())
+    .bind(link_id.as_str())
+    .fetch_all(connection)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(PrivateAttachmentDenialAudit {
+                id: row.try_get("id")?,
+                reason: row.try_get("reason")?,
+                witness: row.try_get("witness")?,
+            })
+        })
+        .collect()
 }

@@ -1577,6 +1577,10 @@ async fn supplier_bill_attachment_source_witness_reads_only_current_scoped_payab
 async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
     use erpx_commerce_server::public::native_commerce_read_sql::supplier_bill_receipt_ids;
     use erpx_finance_server::public::supplier_bill_attachment_source::read_supplier_bill_attachment_source;
+    use erpx_platform_composition::supplier_bill_attachment_leases::{
+        lock_supplier_bill_attachment_company_grants, lock_supplier_bill_attachment_sources,
+    };
+    use erpx_platform_composition::supplier_bill_attachment_sources::read_supplier_bill_attachment_sources;
 
     account::with_system(|system| async move {
         let p = setup(system).await;
@@ -1593,6 +1597,8 @@ async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
                  due_date,subtotal_minor,tax_minor,state,version,created_by,created_at,updated_at)
                VALUES('receipt-witness-purchase','company','purchase','PO-WITNESS','bill-supplier',
                    'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0),
+                 ('receipt-witness-label','company','purchase','PO-LABEL','bill-supplier',
+                   'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0),
                  ('receipt-witness-sales','company','sales','SO-WITNESS','bill-customer',
                    'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0),
                  ('receipt-witness-foreign','company-2','purchase','PO-WITNESS','bill-supplier-other',
@@ -1607,8 +1613,35 @@ async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
                    'receipt-witness-bill',1,'goods',''),
                  ('receipt-foreign','receipt-witness-foreign','FOREIGN-R','2026-01-05','fixture-a',0,
                    'receipt-witness-bill',1,'goods',''),
-                 ('receipt-label-only','receipt-witness-purchase','SPOOF-R','2026-01-05','fixture-a',0,
-                   NULL,1,'goods','');"#,
+                 ('receipt-label-only','receipt-witness-label','SPOOF-R','2026-01-05','fixture-a',0,
+                   NULL,1,'goods','');
+               INSERT INTO commerce_products(id,company_id,sku,name,unit,price_minor,tax_bps,status,version,tracking_mode,item_type)
+                 VALUES('witness-product','company','WITNESS-SKU','Receipt product','each',100,0,'active',1,'lot','stock');
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('witness-branch','branch','witness-branch','Receipt branch','company','company','witness-branch','active');
+               INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status,version)
+                 VALUES('witness-warehouse','company','witness-branch','WITNESS-W','Receipt warehouse','active',1);
+               INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor)
+                 VALUES('witness-warehouse','witness-product',1000,100);
+               UPDATE commerce_orders SET warehouse_id='witness-warehouse',branch_id='witness-branch'
+                 WHERE id='receipt-witness-purchase';
+               INSERT INTO commerce_order_lines(id,order_id,product_id,description,quantity_milli,
+                 price_minor,tax_bps,subtotal_minor,tax_minor,ordinal)
+                 VALUES('witness-order-line','receipt-witness-purchase','witness-product','Real line',1000,100,0,100,0,0);
+               INSERT INTO commerce_fulfillment_lines(id,fulfillment_id,order_line_id,quantity_milli,
+                 value_minor,subtotal_minor,tax_minor)
+                 VALUES('witness-receipt-line','receipt-z','witness-order-line',1000,100,100,0);
+               INSERT INTO inventory_lots(id,company_id,product_id,tracking_mode,lot_code,created_by,created_at)
+                 VALUES('witness-lot','company','witness-product','lot','WITNESS-LOT','fixture-a',0);
+               INSERT INTO inventory_lot_balances(lot_id,warehouse_id,quantity_milli,value_minor)
+                 VALUES('witness-lot','witness-warehouse',1000,100);
+               INSERT INTO inventory_fulfillment_lot_allocations(id,fulfillment_line_id,lot_id,quantity_milli,
+                 value_minor,disposition)
+                 VALUES('witness-lot-allocation','witness-receipt-line','witness-lot',1000,100,'available');
+               INSERT INTO inventory_order_reservations(id,order_line_id,warehouse_id,product_id,quantity_milli,
+                 consumed_milli,released_milli,expires_at,created_by,reason,created_at)
+                 VALUES('witness-reservation','witness-order-line','witness-warehouse','witness-product',1000,0,0,
+                   4102444800000,'fixture-a','Synthetic source witness',0);"#,
         )
         .execute(pool.raw())
         .await
@@ -1618,6 +1651,8 @@ async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
         let foreign = CompanyId::new("company-2").unwrap();
         let invoice = erpx_platform_shared_server::public::RecordId::new("receipt-witness-bill").unwrap();
         let mut snapshot = supplier_bill_witness_transaction(pool.raw()).await;
+        lock_supplier_bill_attachment_sources(&mut snapshot, false).await.unwrap();
+        lock_supplier_bill_attachment_company_grants(&mut snapshot, &company).await.unwrap();
         let payable = read_supplier_bill_attachment_source(&mut snapshot, &company, invoice.as_str())
             .await
             .unwrap()
@@ -1639,19 +1674,150 @@ async fn supplier_bill_receipt_witness_uses_sorted_actual_purchase_links() {
             supplier_bill_receipt_ids(&mut snapshot, &foreign, &invoice).await.unwrap(),
             ["receipt-foreign"]
         );
+        let original = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(
+            read_supplier_bill_attachment_sources(&mut snapshot, &foreign, &invoice)
+                .await.unwrap().is_none(),
+            "foreign receipt cannot substitute for the scoped Finance payable"
+        );
+        sqlx::query(
+            "UPDATE commerce_fulfillments SET completion_note='Non-source receipt changed'
+             WHERE id IN ('receipt-label-only','receipt-sales','receipt-foreign')",
+        ).execute(&mut *snapshot).await.unwrap();
+        let unchanged = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(unchanged == original, "non-source receipts changed the payable witness");
+
+        sqlx::query("UPDATE commerce_fulfillment_lines SET subtotal_minor=101 WHERE id='witness-receipt-line'")
+            .execute(&mut *snapshot).await.unwrap();
+        let line_changed = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(line_changed != original, "linked Commerce line was omitted");
+
+        sqlx::query("UPDATE inventory_lots SET lot_code='WITNESS-LOT-CHANGED' WHERE id='witness-lot'")
+            .execute(&mut *snapshot).await.unwrap();
+        let lot_changed = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(lot_changed != line_changed, "linked Inventory lot was omitted");
+
+        sqlx::query("UPDATE inventory_order_reservations SET expires_at=4102444800001 WHERE id='witness-reservation'")
+            .execute(&mut *snapshot).await.unwrap();
+        let reservation_changed = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(reservation_changed != lot_changed, "linked Inventory reservation was omitted");
+
         sqlx::query("UPDATE commerce_fulfillments SET invoice_id=NULL WHERE id='receipt-a'")
             .execute(&mut *snapshot).await.unwrap();
         assert_eq!(
             supplier_bill_receipt_ids(&mut snapshot, &company, &invoice).await.unwrap(),
             ["receipt-z"]
         );
+        let unlinked = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(unlinked != reservation_changed, "real receipt unlink left the witness unchanged");
         assert_eq!(
             read_supplier_bill_attachment_source(&mut snapshot, &company, invoice.as_str())
                 .await
                 .unwrap(),
             Some(payable)
         );
+        sqlx::query("UPDATE commerce_fulfillments SET invoice_id=NULL WHERE id='receipt-z'")
+            .execute(&mut *snapshot).await.unwrap();
+        assert!(supplier_bill_receipt_ids(&mut snapshot, &company, &invoice).await.unwrap().is_empty());
+        let without_receipts = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        sqlx::query("UPDATE commerce_orders SET due_date='2026-03-01' WHERE id='receipt-witness-label'")
+            .execute(&mut *snapshot).await.unwrap();
+        let label_changed = read_supplier_bill_attachment_sources(&mut snapshot, &company, &invoice)
+            .await.unwrap().unwrap();
+        assert!(label_changed == without_receipts, "source label substituted for absent receipt links");
         snapshot.rollback().await.unwrap();
+    }).await;
+}
+
+#[tokio::test]
+async fn supplier_bill_private_file_source_and_denial_audits_are_scoped() {
+    use erpx_files_server::public::attachment_content::{
+        read_private_attachment_denial_audits, read_private_attachment_source,
+    };
+    use erpx_platform_composition::supplier_bill_attachment_leases::lock_supplier_bill_attachment_sources;
+    use erpx_platform_shared_server::public::RecordId;
+
+    account::with_system(|system| async move {
+        let p = setup(system).await;
+        let pool = &p.system.holdings[0];
+        seed(pool).await;
+        let created = service(&p)
+            .create_supplier_bill(
+                "acme.example.test",
+                p.maker.clone(),
+                owned_maker(&p),
+                CommandKey::new("supplier-bill-private-witness-create").unwrap(),
+                create_input("BILL-PRIVATE-WITNESS"),
+            )
+            .await
+            .unwrap();
+        let bill = created.data.id;
+        let set = seed_supplier_bill_evidence(pool, &bill).await;
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("company-2").unwrap();
+        let actor = UserId::new("fixture-a").unwrap();
+        let link = RecordId::new("bill-evidence-link").unwrap();
+        let mut tx = supplier_bill_witness_transaction(pool.raw()).await;
+        lock_supplier_bill_attachment_sources(&mut tx, false).await.unwrap();
+
+        let before = read_private_attachment_source(&mut tx, &company, &link)
+            .await.unwrap().unwrap();
+        assert_eq!(before.set_id, set);
+        assert_eq!(before.target_type, "supplier_bill");
+        assert_eq!(before.target_id, bill);
+        assert_eq!(before.purpose_key, "bill_match_support");
+        assert_eq!(before.component_kind, "action");
+        assert_eq!(before.component_ref.as_deref(), Some("invoice-review"));
+        assert!(
+            read_private_attachment_source(&mut tx, &foreign, &link)
+                .await.unwrap().is_none()
+        );
+        assert!(
+            read_private_attachment_denial_audits(&mut tx, &company, &actor, &link)
+                .await.unwrap().is_empty()
+        );
+        sqlx::query("UPDATE attachments SET legal_hold=1 WHERE id='bill-evidence-attachment'")
+            .execute(&mut *tx).await.unwrap();
+        let after = read_private_attachment_source(&mut tx, &company, &link)
+            .await.unwrap().unwrap();
+        assert!(before != after, "legal hold changed but the Files source image did not");
+
+        sqlx::raw_sql(
+            r#"INSERT INTO attachment_access_events(id,company_id,attachment_id,link_id,actor_id,variant,outcome,reason,created_at)
+               VALUES('file-audit-preview','company','bill-evidence-attachment','bill-evidence-link','fixture-a',
+                   'preview','denied','ATTACHMENT_NOT_AVAILABLE',0),
+                 ('file-audit-original','company','bill-evidence-attachment','bill-evidence-link','fixture-a',
+                   'original','denied','FILE_UNAVAILABLE',0),
+                 ('file-audit-allowed','company','bill-evidence-attachment','bill-evidence-link','fixture-a',
+                   'original','allowed',NULL,0),
+                 ('file-audit-other-actor','company','bill-evidence-attachment','bill-evidence-link','fixture-b',
+                   'original','denied','FILE_UNAVAILABLE',0),
+                 ('file-audit-status','company','bill-evidence-attachment','bill-evidence-link','fixture-a',
+                   'status','denied','ATTACHMENT_NOT_AVAILABLE',0),
+                 ('file-audit-foreign','company-2','bill-evidence-attachment','bill-evidence-link','fixture-a',
+                   'original','denied','FILE_UNAVAILABLE',0);"#,
+        ).execute(&mut *tx).await.unwrap();
+        let denies = read_private_attachment_denial_audits(&mut tx, &company, &actor, &link)
+            .await.unwrap();
+        assert_eq!(
+            denies.iter().map(|audit| (audit.id.as_str(), audit.reason.as_deref())).collect::<Vec<_>>(),
+            [
+                ("file-audit-original", Some("FILE_UNAVAILABLE")),
+                ("file-audit-preview", Some("ATTACHMENT_NOT_AVAILABLE")),
+            ]
+        );
+        assert!(
+            read_private_attachment_denial_audits(&mut tx, &foreign, &actor, &link)
+                .await.unwrap().is_empty()
+        );
+        tx.rollback().await.unwrap();
     }).await;
 }
 

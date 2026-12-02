@@ -2,6 +2,9 @@
 //! TypeScript write literals with full-parity positional payloads. The axum
 //! executor runs these in the caller-owned serializable unit.
 
+use erpx_platform_shared_server::public::CompanyId;
+use sqlx::{PgConnection, types::Json};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NativeStatement {
     pub kind: &'static str,
@@ -408,14 +411,47 @@ const READ_ATTACHMENT_DESCRIPTOR_LOT: NativeStatement = NativeStatement {
 /// Inventory's own reservation, allocation, lot and lot-balance tables, and the
 /// caller executes it on its already-open unit with the same four binds.
 pub const RD_COMMERCE_ATTACHMENT_STOCK_IMAGE: &str = "inventory_rd_commerce_attachment_stock_image";
-const SQL_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE: &str = r#"WITH allocations AS MATERIALIZED(SELECT a.* FROM inventory_fulfillment_lot_allocations a WHERE a.fulfillment_line_id IN(SELECT jsonb_array_elements_text(?::jsonb))),lots AS MATERIALIZED(SELECT l.* FROM inventory_lots l WHERE l.company_id=? AND(l.id IN(SELECT lot_id FROM allocations) OR l.id IN(SELECT jsonb_array_elements_text(?::jsonb))))
- SELECT jsonb_build_object('reservations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM inventory_order_reservations r WHERE r.order_line_id IN(SELECT jsonb_array_elements_text(?::jsonb))),'allocations',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM allocations a),'lots',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM lots l),'balances',(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.lot_id,b.warehouse_id) FROM inventory_lot_balances b JOIN lots l ON l.id=b.lot_id))::text image"#;
+macro_rules! commerce_attachment_stock_image_sql {
+    ($fulfillment_lines:literal, $company:literal, $lot_ids:literal, $order_lines:literal) => {
+        concat!(
+            "WITH allocations AS MATERIALIZED(SELECT a.* FROM inventory_fulfillment_lot_allocations a WHERE a.fulfillment_line_id IN(SELECT jsonb_array_elements_text(",
+            $fulfillment_lines,
+            "::jsonb))),lots AS MATERIALIZED(SELECT l.* FROM inventory_lots l WHERE l.company_id=",
+            $company,
+            " AND(l.id IN(SELECT lot_id FROM allocations) OR l.id IN(SELECT jsonb_array_elements_text(",
+            $lot_ids,
+            "::jsonb))))\n SELECT jsonb_build_object('reservations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM inventory_order_reservations r WHERE r.order_line_id IN(SELECT jsonb_array_elements_text(",
+            $order_lines,
+            "::jsonb))),'allocations',(SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM allocations a),'lots',(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM lots l),'balances',(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.lot_id,b.warehouse_id) FROM inventory_lot_balances b JOIN lots l ON l.id=b.lot_id))::text image"
+        )
+    };
+}
+const SQL_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE: &str =
+    commerce_attachment_stock_image_sql!("?", "?", "?", "?");
 const READ_COMMERCE_ATTACHMENT_STOCK_IMAGE: NativeStatement = NativeStatement {
     kind: RD_COMMERCE_ATTACHMENT_STOCK_IMAGE,
     sql: SQL_RD_COMMERCE_ATTACHMENT_STOCK_IMAGE,
     bind_count: 4,
     scope: "holding",
 };
+
+/// Read the Inventory portion of the Commerce attachment witness under the
+/// caller's source leases. The original Commerce owner supplies the line IDs.
+pub async fn read_commerce_attachment_stock_source_image(
+    connection: &mut PgConnection,
+    company_id: &CompanyId,
+    order_line_ids: &[String],
+    fulfillment_line_ids: &[String],
+    lot_ids: &[String],
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(commerce_attachment_stock_image_sql!("$1", "$2", "$3", "$4"))
+        .bind(Json(fulfillment_line_ids))
+        .bind(company_id.as_str())
+        .bind(Json(lot_ids))
+        .bind(Json(order_line_ids))
+        .fetch_optional(connection)
+        .await
+}
 
 /// Native successor of the TypeScript `commerce-facts` `readInventoryInTransit1`
 /// read. Owner-local: it aggregates only Inventory's own `inventory_in_transit`
