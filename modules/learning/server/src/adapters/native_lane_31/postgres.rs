@@ -9,13 +9,14 @@ use super::application::{EvidenceFuture, EvidenceReader};
 use super::domain::{
     CompletionBreakdown, EvidenceKind, EvidenceQuery, EvidenceRow, EvidenceSearchQuery,
     LearningMetricAuthority, LearningMetricProjection, LearningMetricRow, LearningMetricScope,
+    LearningMetricSourcePage, LearningMetricSourceRow, LearningMetricSourceSelection,
     OverdueBreakdown, invalid, unavailable,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
-use erpx_platform_shared_server::public::BusinessError;
-use sqlx::{PgConnection, Postgres, QueryBuilder, Row};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use sqlx::{PgConnection, Postgres, QueryBuilder, Row, types::Json};
 
 const BRANCH_LABEL: &str = "COALESCE((SELECT n.display_name FROM organization_nodes n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Branch')";
 const DEPARTMENT_LABEL: &str = "COALESCE((SELECT n.display_name FROM organization_nodes n WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned')";
@@ -28,6 +29,90 @@ pub async fn read_learning_metric_projection(
     projection: LearningMetricProjection,
     scope: LearningMetricScope<'_>,
 ) -> Result<Vec<LearningMetricRow>, BusinessError> {
+    let mut query = learning_metric_query(projection, scope, "SELECT ", "count(*)::text value")?;
+    query.push(" GROUP BY 1 ORDER BY 1");
+
+    query
+        .build_query_as::<(String, String)>()
+        .fetch_all(connection)
+        .await
+        .map(|rows| {
+            rows.into_iter()
+                .map(|(label, value)| LearningMetricRow { label, value })
+                .collect()
+        })
+        .map_err(|_| unavailable())
+}
+
+/// Reads drill-down rows and resolves the current group in one PostgreSQL
+/// statement after composition authorizes the read on this connection.
+pub async fn read_learning_metric_sources(
+    connection: &mut PgConnection,
+    projection: LearningMetricProjection,
+    scope: LearningMetricScope<'_>,
+    selection: LearningMetricSourceSelection<'_>,
+) -> Result<LearningMetricSourcePage, BusinessError> {
+    let page_index = selection.page.checked_sub(1).ok_or_else(invalid)?;
+    let mut query = learning_metric_query(
+        projection,
+        scope,
+        "WITH metric_rows AS (SELECT ",
+        concat!(
+            "a.id,jsonb_build_object('id',a.id,'due_date',a.due_date,'status',a.status,",
+            "'version',a.version,'created_at',a.created_at,'updated_at',a.updated_at) facts",
+        ),
+    )?;
+    query
+        .push("), raw_groups AS (SELECT DISTINCT label FROM metric_rows), request AS (SELECT ")
+        .push_bind(selection.label)
+        .push("::text label,")
+        .push_bind(selection.unit)
+        .push("::text unit), picked AS (SELECT request.*, unit IS NULL AND EXISTS ")
+        .push("(SELECT 1 FROM raw_groups g WHERE g.label=request.label) direct FROM request), ")
+        .push("selected_group AS (SELECT *, NOT direct AND label='Other' AND ")
+        .push("(SELECT count(*) FROM raw_groups)>100 remainder FROM picked) ")
+        .push("SELECT direct OR remainder, COALESCE((SELECT jsonb_agg(to_jsonb(page_rows) ORDER BY id) ")
+        .push("FROM (SELECT DISTINCT r.id,r.facts,r.id owner_id,'learning_assignment' owner_kind,")
+        .push("NULL::jsonb owner_args FROM metric_rows r WHERE ")
+        .push("(direct AND r.label=selected_group.label OR remainder AND ")
+        .push("r.label NOT IN (SELECT g.label FROM raw_groups g ORDER BY g.label LIMIT 99)) ")
+        .push("AND (unit IS NULL OR unit='')");
+    if let Some(record_id) = selection.record_id {
+        query
+            .push(" AND r.id=")
+            .push_bind(record_id)
+            .push(" ORDER BY r.id LIMIT 1");
+    } else {
+        query
+            .push(" ORDER BY r.id LIMIT 31 OFFSET ")
+            .push_bind(i64::from(page_index) * 30);
+    }
+    query.push(") page_rows),'[]'::jsonb) FROM selected_group");
+    let (found, Json(rows)) = query
+        .build_query_as::<(bool, Json<Vec<LearningMetricSourceRow>>)>()
+        .fetch_one(connection)
+        .await
+        .map_err(|_| unavailable())?;
+    if !found {
+        return Err(BusinessError::new(
+            FailureKind::NotFound,
+            "METRIC_GROUP_NOT_FOUND",
+            "The selected group is no longer in this report.",
+        ));
+    }
+    Ok(LearningMetricSourcePage {
+        has_next: rows.len() > 30,
+        rows,
+        page: selection.page,
+    })
+}
+
+fn learning_metric_query(
+    projection: LearningMetricProjection,
+    scope: LearningMetricScope<'_>,
+    prefix: &'static str,
+    columns: &'static str,
+) -> Result<QueryBuilder<Postgres>, BusinessError> {
     let (label, completion_range) = match projection {
         LearningMetricProjection::Completions {
             from,
@@ -57,10 +142,12 @@ pub async fn read_learning_metric_projection(
         }
     };
 
-    let mut query = QueryBuilder::<Postgres>::new("SELECT ");
+    let mut query = QueryBuilder::<Postgres>::new(prefix);
     query
         .push(label)
-        .push(" label,count(*)::text value FROM learning_assignments a")
+        .push(" label,")
+        .push(columns)
+        .push(" FROM learning_assignments a")
         .push(" JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id");
     if completion_range.is_some() {
         query.push(" JOIN learning_assignment_events e ON e.assignment_id=a.id");
@@ -93,18 +180,7 @@ pub async fn read_learning_metric_projection(
             .push(" AND a.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')")
             .push(" AND a.status IN ('assigned','in_progress')");
     }
-    query.push(" GROUP BY 1 ORDER BY 1");
-
-    query
-        .build_query_as::<(String, String)>()
-        .fetch_all(connection)
-        .await
-        .map(|rows| {
-            rows.into_iter()
-                .map(|(label, value)| LearningMetricRow { label, value })
-                .collect()
-        })
-        .map_err(|_| unavailable())
+    Ok(query)
 }
 
 /// Byte-identical completion projection (was `${completionEvidenceColumns}` +

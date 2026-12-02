@@ -66,6 +66,31 @@ pub struct LearningMetricRow {
     pub value: String,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct LearningMetricSourceSelection<'a> {
+    pub label: &'a str,
+    pub unit: Option<&'a str>,
+    pub page: u32,
+    pub record_id: Option<&'a str>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LearningMetricSourceRow {
+    pub id: String,
+    pub facts: serde_json::Value,
+    pub owner_id: String,
+    pub owner_kind: String,
+    pub owner_args: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LearningMetricSourcePage {
+    pub rows: Vec<LearningMetricSourceRow>,
+    pub page: u32,
+    pub has_next: bool,
+}
+
 impl EvidenceKind {
     pub fn parse(value: &str) -> Option<Self> {
         match value {

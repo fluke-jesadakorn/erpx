@@ -22,7 +22,8 @@ use erpx_learning_server::public::learning::{
 };
 use erpx_learning_server::public::native_lane_31::{
     CompletionBreakdown, LearningMetricAuthority, LearningMetricProjection, LearningMetricScope,
-    OverdueBreakdown, read_learning_metric_projection,
+    LearningMetricSourceSelection, OverdueBreakdown, read_learning_metric_projection,
+    read_learning_metric_sources,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
@@ -451,7 +452,9 @@ async fn executive_metric_projection_preserves_row_scope_and_date_boundaries() {
               ('metric-other','company','other-branch','department','course-required',2,'outside','2020-01-01','assigned','fixture',0,0),
               ('metric-optional','company','branch','department','course-plain',2,'learner','2020-01-01','assigned','fixture',0,0),
               ('metric-future','company','branch','department','course-required',2,'learner','9999-01-01','assigned','fixture',0,0),
-              ('metric-foreign','foreign','branch','department','course-foreign',2,'foreign','2020-01-01','assigned','fixture',0,0);",
+              ('metric-foreign','foreign','branch','department','course-foreign',2,'foreign','2020-01-01','assigned','fixture',0,0);
+             UPDATE learning_assignments SET result_evidence='private evidence',score_bps=9000
+             WHERE id='metric-selected';",
         )
         .execute(&mut *connection)
         .await
@@ -478,19 +481,64 @@ async fn executive_metric_projection_preserves_row_scope_and_date_boundaries() {
             department: Some("department"),
             authority: LearningMetricAuthority::Branch("branch"),
         };
-        let rows = read_learning_metric_projection(
+        let completion = LearningMetricProjection::Completions {
+            from,
+            to_exclusive,
+            breakdown: CompletionBreakdown::Month,
+        };
+        let rows = read_learning_metric_projection(&mut connection, completion, scope)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((&*rows[0].label, &*rows[0].value), ("2025-01", "2"));
+
+        let month = LearningMetricSourceSelection {
+            label: "2025-01",
+            unit: None,
+            page: 1,
+            record_id: None,
+        };
+        let sources = read_learning_metric_sources(&mut connection, completion, scope, month)
+            .await
+            .unwrap();
+        assert_eq!(sources.rows.len(), 1);
+        assert!(!sources.has_next);
+        assert_eq!(
+            serde_json::to_value(&sources.rows[0]).unwrap(),
+            serde_json::json!({
+                "id": "metric-selected",
+                "facts": {
+                    "id": "metric-selected", "due_date": "2020-01-01", "status": "assigned",
+                    "version": 1, "created_at": 0, "updated_at": 0
+                },
+                "owner_id": "metric-selected", "owner_kind": "learning_assignment",
+                "owner_args": null
+            }),
+        );
+        let hidden = read_learning_metric_sources(
             &mut connection,
-            LearningMetricProjection::Completions {
-                from,
-                to_exclusive,
-                breakdown: CompletionBreakdown::Month,
-            },
+            completion,
             scope,
+            LearningMetricSourceSelection {
+                record_id: Some("metric-other"),
+                ..month
+            },
         )
         .await
         .unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!((&*rows[0].label, &*rows[0].value), ("2025-01", "2"));
+        assert!(hidden.rows.is_empty());
+        let absent = read_learning_metric_sources(
+            &mut connection,
+            completion,
+            scope,
+            LearningMetricSourceSelection {
+                label: "Other",
+                ..month
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(absent.code, "METRIC_GROUP_NOT_FOUND");
 
         let rows = read_learning_metric_projection(
             &mut connection,
@@ -521,6 +569,63 @@ async fn executive_metric_projection_preserves_row_scope_and_date_boundaries() {
             .map(|row| (row.label.as_str(), row.value.as_str()))
             .collect();
         assert_eq!(labels_and_counts, [("assigned", "1"), ("in_progress", "1")]);
+
+        sqlx::raw_sql(
+            "INSERT INTO learning_courses(
+                 id,company_id,title,description,provider,duration_minutes,required_for,
+                 status,created_by,created_at,updated_at
+             )
+             SELECT 'metric-course-'||n,'company','Group '||lpad(n::text,3,'0'),
+                    'Description','Provider',1,'equipment_operator','published','fixture',0,0
+             FROM generate_series(0,131) n;
+             INSERT INTO learning_assignments(
+                 id,company_id,branch_id,department_id,course_id,course_version,
+                 learner_id,due_date,status,created_by,created_at,updated_at
+             )
+             SELECT 'metric-group-'||lpad(n::text,3,'0'),'company','branch','department',
+                    'metric-course-'||n,1,'learner','2020-01-01','assigned','fixture',0,0
+             FROM generate_series(0,131) n;",
+        )
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+        let overdue = LearningMetricProjection::OverdueRequired {
+            breakdown: OverdueBreakdown::Course,
+        };
+        let remainder = LearningMetricSourceSelection {
+            label: "Other",
+            ..month
+        };
+        let first = read_learning_metric_sources(&mut connection, overdue, scope, remainder)
+            .await
+            .unwrap();
+        assert_eq!(first.rows.len(), 31);
+        assert!(first.has_next);
+        assert_eq!(first.rows[0].id, "metric-group-099");
+        let second = read_learning_metric_sources(
+            &mut connection,
+            overdue,
+            scope,
+            LearningMetricSourceSelection {
+                page: 2,
+                ..remainder
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(second.rows.len(), 4);
+        assert!(!second.has_next);
+        assert_eq!(second.rows[0].id, "metric-group-129");
+
+        sqlx::query("UPDATE learning_courses SET title='Other' WHERE id='metric-course-10'")
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+        let literal = read_learning_metric_sources(&mut connection, overdue, scope, remainder)
+            .await
+            .unwrap();
+        assert_eq!(literal.rows.len(), 1);
+        assert_eq!(literal.rows[0].id, "metric-group-010");
         connection.rollback().await.unwrap();
     })
     .await;
