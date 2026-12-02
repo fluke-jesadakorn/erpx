@@ -60,24 +60,7 @@ export type PosStripeUnit = {
     readPosPayments1(facts: {
         id: string | number | boolean | null;
     }): Promise<PosRow | null>;
-    readPosPayments2(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
     writePosPayments2(facts: {
-        fact0: number;
-        id: string | number | boolean | null;
-    }): Promise<PosRows<Record<string, unknown>>>;
-    writePosPayments3(facts: {
-        fact0: number;
-        id: string;
-    }): Promise<PosRows<Record<string, unknown>>>;
-    readPosPayments3(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    readPosPayments4(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    writePosPayments4(facts: {
         fact0: number;
         id: string | number | boolean | null;
     }): Promise<PosRows<Record<string, unknown>>>;
@@ -121,23 +104,7 @@ export type PosStripeUnit = {
         account_id: string | number | boolean | null;
         livemode: string | number | boolean | null;
     }): Promise<PosRow | null>;
-    readPmsStripePayments2(facts: {
-        counterId: string;
-        company_id: string | number | boolean | null;
-        account_id: string | number | boolean | null;
-        livemode: string | number | boolean | null;
-    }): Promise<PosRow | null>;
     writePosStripeEvents3(facts: {
-        fact0: number;
-        id: string | number | boolean | null;
-    }): Promise<PosRows<Record<string, unknown>>>;
-    readPmsBookingPayments2(facts: {
-        bookingId: string;
-        company_id: string | number | boolean | null;
-        account_id: string | number | boolean | null;
-        livemode: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    writePosStripeEvents4(facts: {
         fact0: number;
         id: string | number | boolean | null;
     }): Promise<PosRows<Record<string, unknown>>>;
@@ -150,10 +117,6 @@ export type PosStripeUnit = {
     readPosPayments6(facts: {
         payment_id: string | number | boolean | null;
     }): Promise<PosRow | null>;
-    writePosStripeEvents5(facts: {
-        fact0: number;
-        id: string | number | boolean | null;
-    }): Promise<PosRows<Record<string, unknown>>>;
     readPosSettlements1(facts: {
         company_id: string | number | boolean | null;
         account_id: string | number | boolean | null;
@@ -282,19 +245,6 @@ export type PosStripeUnit = {
         accountId: string | undefined;
         fact2: boolean;
     }): Promise<PosRow | null>;
-    readAssignments2(facts: {
-        assignmentId: string | undefined;
-        userId: string | undefined;
-        company_id: string | number | boolean | null;
-        fact3: number;
-        fact4: number;
-    }): Promise<PosRow | null>;
-    readPosConnections3(facts: {
-        company_id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    readPosConnections4(facts: {
-        company_id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
     writePosJobs1(facts: {
         fact0: string;
         id: string | number | boolean | null;
@@ -322,16 +272,9 @@ export type PosStripeUnit = {
         fact2: number;
         id2: string | number | boolean | null;
     }): Promise<PosRows<Record<string, unknown>>>;
-    readPosPayments9(facts: {
-        record_id: string | number | boolean | null;
-        company_id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
     readPosRefundPayments3(facts: {
         record_id: string | number | boolean | null;
         company_id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    readPosPayments11(facts: {
-        payment_id: string | number | boolean | null;
     }): Promise<PosRow | null>;
     writePosRefundPayments2(facts: {
         id: string;
@@ -407,10 +350,6 @@ export type PosStripeUnit = {
         arg3: string;
         arg4: number;
     }): Promise<PosRows<Record<string, unknown>>>;
-    controlOne3(facts: {
-        arg0: string;
-        arg1: boolean;
-    }): Promise<PosRow | null>;
     controlOne4(facts: {
         arg0: string;
     }): Promise<PosRow | null>;

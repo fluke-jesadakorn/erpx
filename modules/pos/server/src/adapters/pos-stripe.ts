@@ -89,27 +89,10 @@ function unit(db: SqlDatabase): PosStripeUnit {
         readPosPayments1: (facts: {
             id: string | number | boolean | null;
         }) => nativePosPaymentByIdStatement<PosRow>(db, facts.id),
-        readPosPayments2: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosPaymentByIdStatement<PosRow>(db, facts.id),
         writePosPayments2: (facts: {
             fact0: number;
             id: string | number | boolean | null;
         }) => nativePosRun(db, '', 'stripe_writepospayments2_96', [facts.fact0, facts.id]),
-        writePosPayments3: (facts: {
-            fact0: number;
-            id: string;
-        }) => nativePosRun(db, '', 'stripe_writepospayments3_100', [facts.fact0, facts.id]),
-        readPosPayments3: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosPaymentByIdStatement<PosRow>(db, facts.id),
-        readPosPayments4: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosPaymentByIdStatement<PosRow>(db, facts.id),
-        writePosPayments4: (facts: {
-            fact0: number;
-            id: string | number | boolean | null;
-        }) => nativePosRun(db, '', 'stripe_writepospayments4_110', [facts.fact0, facts.id]),
         writePosRefundPayments1: (facts: {
             id: string;
         }) => nativePosRun(db, '', 'stripe_writeposrefundpayments1_113', [facts.id]),
@@ -134,10 +117,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
             fact0: number;
             id: string | number | boolean | null;
         }) => nativePosRun(db, '', 'stripe_writeposstripeevents3_134', [facts.fact0, facts.id]),
-        writePosStripeEvents4: (facts: {
-            fact0: number;
-            id: string | number | boolean | null;
-        }) => nativePosRun(db, '', 'stripe_writeposstripeevents4_138', [facts.fact0, facts.id]),
         readPosRefundPayments1: (facts: {
             rpid: string;
             company_id: string | number | boolean | null;
@@ -147,10 +126,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
         readPosPayments6: (facts: {
             payment_id: string | number | boolean | null;
         }) => nativePosPaymentByIdPlainStatement(db, facts.payment_id),
-        writePosStripeEvents5: (facts: {
-            fact0: number;
-            id: string | number | boolean | null;
-        }) => nativePosRun(db, '', 'stripe_writeposstripeevents5_151', [facts.fact0, facts.id]),
         readPosSettlements1: (facts: {
             company_id: string | number | boolean | null;
             account_id: string | number | boolean | null;
@@ -243,13 +218,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
             accountId: string | undefined;
             fact2: boolean;
         }) => nativePosStripeConnectionsReadyStatement<PosRow>(db, facts),
-        readAssignments2: facts => posStripeIdentityAccessFacts(db).readAssignments2(facts),
-        readPosConnections3: (facts: {
-            company_id: string | number | boolean | null;
-        }) => nativePosConnectionsStatement(db, facts.company_id),
-        readPosConnections4: (facts: {
-            company_id: string | number | boolean | null;
-        }) => nativePosConnectionsStatement(db, facts.company_id),
         writePosJobs1: (facts: {
             fact0: string;
             id: string | number | boolean | null;
@@ -277,17 +245,10 @@ function unit(db: SqlDatabase): PosStripeUnit {
             fact2: number;
             id2: string | number | boolean | null;
         }) => nativePosRun(db, '', 'stripe_writepospayments6_277', [facts.id, facts.url, facts.fact2, facts.id2]),
-        readPosPayments9: (facts: {
-            record_id: string | number | boolean | null;
-            company_id: string | number | boolean | null;
-        }) => nativePosPaymentByIdCompanyStatement(db, facts.company_id, facts.record_id),
         readPosRefundPayments3: (facts: {
             record_id: string | number | boolean | null;
             company_id: string | number | boolean | null;
         }) => nativePosStripeRefundPaymentStatement<PosRow>(db, facts),
-        readPosPayments11: (facts: {
-            payment_id: string | number | boolean | null;
-        }) => nativePosPaymentByIdPlainStatement(db, facts.payment_id),
         writePosRefundPayments2: (facts: {
             id: string;
             id2: string | number | boolean | null;
@@ -355,10 +316,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
             arg3: string;
             arg4: number;
         }) => nativePosRun(db, '', 'stripe_controlrun1_364', [facts.arg0, facts.arg1, facts.arg2, facts.arg3, facts.arg4]),
-        controlOne3: (facts: {
-            arg0: string;
-            arg1: boolean;
-        }) => nativePosStripeRoutesStatement(db, facts.arg0, facts.arg1),
         controlOne4: (facts: {
             arg0: string;
         }) => posStripeBindingFacts(db).slug(facts.arg0),
@@ -370,8 +327,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
         writePmsStripePayments1: facts => posStripePmsFacts(db).writePmsStripePayments1(facts),
         readPmsBookingPayments1: facts => posStripePmsFacts(db).readPmsBookingPayments1(facts),
         writePmsBookingPayments1: facts => posStripePmsFacts(db).writePmsBookingPayments1(facts),
-        readPmsStripePayments2: facts => posStripePmsFacts(db).readPmsStripePayments2(facts),
-        readPmsBookingPayments2: facts => posStripePmsFacts(db).readPmsBookingPayments2(facts),
         readPmsBookingPayments3: facts => posStripePmsFacts(db).readPmsBookingPayments3(facts),
         readPmsStripePayments3: facts => posStripePmsFacts(db).readPmsStripePayments3(facts),
         readPmsBookingRefundRequests1: facts => posStripePmsFacts(db).readPmsBookingRefundRequests1(facts),
