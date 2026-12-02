@@ -63,7 +63,9 @@ pub async fn require_messaging_attachment_history(
     }
     require_selected_actor_current(connection, current, now.get()).await?;
     let company = &current.selection().workspace().company_id;
-    if scheduled_release && !collaboration_released(connection, company, now).await? {
+    if scheduled_release
+        && !scheduled_pilot_module_released(connection, company, "collaboration", now).await?
+    {
         return Err(BusinessError::new(
             FailureKind::Forbidden,
             "FEATURE_COMING_SOON",
@@ -98,15 +100,19 @@ pub async fn require_messaging_attachment_history(
     Ok(())
 }
 
-async fn collaboration_released(
+/// The scheduled predicate for ordinary pilot modules (including Collaboration
+/// and Operations). Special release scopes have their own admission policy.
+pub(crate) async fn scheduled_pilot_module_released(
     connection: &mut PgConnection,
     company: &CompanyId,
+    module: &str,
     now: TimestampMillis,
 ) -> Result<bool, Error> {
     let rollout: Option<String> = sqlx::query_scalar(
-        "SELECT rollout_state FROM company_feature_rollouts WHERE company_id=$1 AND module_id='collaboration'",
+        "SELECT rollout_state FROM company_feature_rollouts WHERE company_id=$1 AND module_id=$2",
     )
     .bind(company.as_str())
+    .bind(module)
     .fetch_optional(&mut *connection)
     .await?;
     if rollout.as_deref() == Some("pilot")

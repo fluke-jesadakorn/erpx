@@ -16,6 +16,7 @@ pub mod social_upload_files;
 
 pub mod messaging_native;
 pub mod messaging_attachment_source;
+pub mod work_task_social_classifier;
 
 pub mod messaging_file_discard;
 

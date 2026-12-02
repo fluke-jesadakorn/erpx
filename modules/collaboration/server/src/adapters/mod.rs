@@ -6,6 +6,7 @@ pub(crate) mod native_command_http;
 pub(crate) mod notification_statement_http;
 pub(crate) mod social_source_policy;
 pub(crate) mod task_source_origin;
+pub(crate) mod work_task_social_classifier;
 pub(crate) mod web_push_preferences;
 pub(crate) mod wf1a7;
 pub(crate) mod wf1a7_http;

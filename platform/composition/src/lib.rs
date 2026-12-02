@@ -492,6 +492,8 @@ mod support_ticket_attachment_content;
 #[cfg(feature = "existing-business")]
 pub mod staff_task_record_project_policy;
 #[cfg(feature = "existing-business")]
+pub mod staff_task_record_work_policy;
+#[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_history;
 #[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_leases;
