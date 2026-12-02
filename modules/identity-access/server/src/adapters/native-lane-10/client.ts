@@ -4,7 +4,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 
 /**
  * Strict private transport for lane 10's native account invitation reads.
- * The axum owner owns all three statements, the Company scope and the
+ * The Axum owner owns the statements, the Company scope and the
  * projection. This bridge carries no SQL, accepts no SQL from a caller and
  * fails closed when the native runtime is missing, malformed or unavailable.
  *
@@ -12,22 +12,6 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
  * target by the caller's exact (holdingId, holdingSlug) pair; there is no
  * first-holding default and an unknown target is a hard 503.
  */
-export type NativeInvitation = {
-  id: string;
-  holding_id: string;
-  company_id: string;
-  person_id: string;
-  email: string;
-  name: string;
-  role: string;
-  scope_kind: 'holding' | 'branch' | 'department';
-  branch_id: string | null;
-  department_id: string | null;
-  created_by: string;
-  assignment_id: string;
-  expires_at: number;
-  status: string;
-};
 export type LaneHoldingScope = Pick<WorkContext, "holdingId" | "holdingSlug" | "companyId">;
 type Holding = Readonly<{
   origin: string;
@@ -219,44 +203,6 @@ function nullableText(value: unknown): string | null {
   return value;
 }
 
-function parseInvitation(value: unknown): NativeInvitation | null {
-  if (value === null) return null;
-  if (
-    !object(value) ||
-    !id(value.id) ||
-    !id(value.holding_id) ||
-    !id(value.company_id) ||
-    !id(value.person_id) ||
-    !text(value.email, 320) ||
-    !text(value.name, 320) ||
-    !text(value.role, 200) ||
-    !["holding", "branch", "department"].includes(String(value.scope_kind)) ||
-    !id(value.created_by) ||
-    !id(value.assignment_id) ||
-    !Number.isSafeInteger(value.expires_at) ||
-    !text(value.status, 64)
-  )
-    return unavailable("ACCOUNT_ACCESS_READ_RESPONSE_INVALID");
-  return {
-    id: value.id,
-    holding_id: value.holding_id,
-    company_id: value.company_id,
-    person_id: value.person_id,
-    email: value.email,
-    name: value.name,
-    role: value.role,
-    scope_kind: String(value.scope_kind) as 'holding' | 'branch' | 'department',
-    branch_id: nullableText(value.branch_id),
-    department_id: nullableText(value.department_id),
-    created_by: value.created_by,
-    assignment_id: value.assignment_id,
-    expires_at: value.expires_at as number,
-    status: value.status,
-  };
-}
-
-/** Control-wide; routed to the explicitly marked Control Holding when no
- * WorkContext is available (for example the unauthenticated activation page). */
 export async function nativeEmailExists(email: string, scope?: LaneHoldingScope): Promise<boolean> {
   if (!text(email, 320) || !email.includes("@"))
     return unavailable("ACCOUNT_ACCESS_READ_REQUEST_INVALID", 422);
@@ -279,18 +225,6 @@ export async function nativeInvitationStatus(
     actor.companyId,
   );
   return nullableText(value);
-}
-
-export async function nativeInvitationByToken(
-  tokenHash: string,
-  now: number,
-  scope?: LaneHoldingScope,
-): Promise<NativeInvitation | null> {
-  if (!text(tokenHash, 128) || !/^[a-f0-9_-]{32,128}$/i.test(tokenHash) || !Number.isSafeInteger(now) || now < 1_000_000_000_000)
-    return unavailable("ACCOUNT_ACCESS_READ_REQUEST_INVALID", 422);
-  return parseInvitation(
-    await nativeRead("invitation_by_token", { token_hash: tokenHash, now }, scope ?? controlScope()),
-  );
 }
 
 /** Control-wide account-recovery reads. No WorkContext exists on these paths;

@@ -19,22 +19,6 @@ export const acceptInvitationSchema = z.object({
     token: z.string().min(32).max(128),
     password: z.string().min(1).max(128),
 });
-export type Invitation = {
-    id: string;
-    holding_id: string;
-    company_id: string;
-    person_id: string;
-    email: string;
-    name: string;
-    role: string;
-    scope_kind: "holding" | "branch" | "department";
-    branch_id: string | null;
-    department_id: string | null;
-    created_by: string;
-    assignment_id: string;
-    expires_at: number;
-    status: string;
-};
 export type PersonFact = Record<string, string | number | null>;
 export type PersonGrant = z.infer<typeof grantSchema>;
 export type InvitationAcceptance = z.infer<typeof acceptInvitationSchema>;

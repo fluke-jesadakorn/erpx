@@ -14,7 +14,7 @@ import { directoryPerson } from "@erpx/people-payroll-server/public/people-direc
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { createAccountAccessService } from '@erpx/identity-access-server/application/account-access';
 import type { PersonGrant } from '@erpx/identity-access-server/domain/account-access';
-import {nativeEmailExists,nativeInvitationByToken,nativeInvitationStatus} from './native-lane-10/client';
+import {nativeEmailExists,nativeInvitationStatus} from './native-lane-10/client';
 export { grantSchema, acceptInvitationSchema } from '@erpx/identity-access-server/domain/account-access';
 async function hash(value: string) {
     const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -38,12 +38,10 @@ function service() {
         },
         propose: async (_actor, id, input) => { const requested = grantInput.parse(input); return iamCommand(write as PostgresDatabase, iam, `invite-review-${id}`, 'invitation.propose', { invitationId: id, ...requested }, 'iam.manage', async (c) => { await validateIamGrant(c, iam, requested); return proposeIamReview(c, iam, 'invitation.authorize', { invitationId: id, ...requested, parentId: iam.assignmentId }, 'Authorize an employee invitation and initial grant.'); }); },
         retry: async (actor, personId, invitationId) => { const env = await environment(); return !!await nativePrepare("w_ab23e7e4dc0e").bind(Date.now(), Date.now(), invitationId, actor.holdingId, actor.companyId, invitationId, personId, Date.now()).first(); }, revokeInvitation: async (actor, personId, invitationId) => { const env = await environment(); return !!await nativePrepare("w_8fa09e34f16f").bind(invitationId, actor.holdingId, actor.companyId, personId).first(); }, invitationStatus: async (actor, personId, invitationId) => nativeInvitationStatus(actor, personId, invitationId),
-        cancelDelivery: async (invitationId) => { const env = await environment(); await nativePrepare("w_7304093cba71").bind(Date.now(), invitationId).run(); },
-        invitation: async (tokenHash, now) => nativeInvitationByToken(tokenHash, now) });
+        cancelDelivery: async (invitationId) => { const env = await environment(); await nativePrepare("w_7304093cba71").bind(Date.now(), invitationId).run(); } });
 }
 export const grantPersonAccess = (actor: WorkContext, personId: string, input: PersonGrant, key: string) => service().grantPersonAccess(actor, personId, input, key);
 export const revokePersonAccess = (actor: WorkContext, personId: string, assignmentId: string, key: string) => service().revokePersonAccess(actor, personId, assignmentId, key);
 export const invitePerson = (actor: WorkContext, personId: string, input: PersonGrant, key: string) => service().invitePerson(actor, personId, input, key);
 export const retryInvitationDelivery = (actor: WorkContext, personId: string, invitationId: string, key: string) => service().retryInvitationDelivery(actor, personId, invitationId, key);
 export const revokeInvitation = (actor: WorkContext, personId: string, invitationId: string, key: string) => service().revokeInvitation(actor, personId, invitationId, key);
-export const inspectInvitation = (token: string) => service().inspectInvitation(token);

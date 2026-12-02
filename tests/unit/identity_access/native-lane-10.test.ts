@@ -1,22 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({
-  email: vi.fn(),
-  status: vi.fn(),
-  invitation: vi.fn(),
-  recoveryEmail: vi.fn(),
-  recoveryJob: vi.fn(),
-}));
 const clientPath = '../../../modules/identity-access/server/src/adapters/native-lane-10/client';
 vi.mock('server-only', () => ({}));
-vi.mock('../../../platform/runtime/server/src/public/runtime', () => ({
-  runtimeEnv: async () => ({ BETTER_AUTH_SECRET: 'lane10-test-secret', CONTROL_DB: {} }),
-  holdingResources: async () => ({ write: {} }),
-}));
-
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const source = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
 const devConfig = {
@@ -28,41 +17,7 @@ const devConfig = {
     { origin: 'https://erpx-internal.jesadakorn.com', host: 'erpx-internal.jesadakorn.com', holdingId: 'h003', holdingSlug: 'erpx', companyId: 'platform' },
   ],
 };
-const fixture = {
-  id: 'inv_1',
-  holding_id: 'h001',
-  company_id: 'c1',
-  person_id: 'p1',
-  email: 'person@example.test',
-  name: 'Person',
-  role: '{"existingUserId":"u1"}',
-  scope_kind: 'holding',
-  branch_id: null,
-  department_id: null,
-  created_by: 'u2',
-  assignment_id: 'a1',
-  expires_at: 1_800_000_000_000,
-  status: 'pending',
-};
-
 describe('native lane 10 TypeScript boundary', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.doMock(clientPath, () => ({
-      nativeEmailExists: h.email,
-      nativeInvitationStatus: h.status,
-      nativeInvitationByToken: h.invitation,
-      nativeRecoveryAccountEmail: h.recoveryEmail,
-      nativeRecoveryLatestJobId: h.recoveryJob,
-    }));
-  });
-  afterEach(() => {
-    vi.doUnmock(clientPath);
-    vi.resetModules();
-    vi.unstubAllEnvs();
-    vi.clearAllMocks();
-  });
-
   it('deletes every owner SELECT and keeps no database fallback in account-access.ts', () => {
     const adapter = source('adapters/account-access.ts');
     expect(adapter).not.toMatch(/SELECT\s/i);
@@ -74,26 +29,53 @@ describe('native lane 10 TypeScript boundary', () => {
     expect(recovery).toContain("from './native-lane-10/client'");
   });
 
-  it('cuts inspectInvitation over to the native reader using the hashed token', async () => {
-    h.invitation.mockResolvedValueOnce(fixture);
-    const { inspectInvitation } = await import('../../../modules/identity-access/server/src/adapters/account-access');
-    const token = 'lane10-token-32-characters-minimum';
-    const result = await inspectInvitation(token);
-    expect(result).toEqual({ name: 'Person', email: 'person@example.test', existingAccount: true });
-    expect(h.invitation).toHaveBeenCalledOnce();
-    const [tokenHash, now] = h.invitation.mock.calls[0]!;
-    expect(tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
-    expect(now).toBeGreaterThan(1_000_000_000_000);
-  });
+});
 
-  it('propagates fail-closed native errors without a local SQL retry', async () => {
-    const { ApiError } = await import('@erpx/platform-runtime-server/public/http');
-    h.invitation.mockRejectedValueOnce(new ApiError(503, 'ACCOUNT_ACCESS_READ_UNAVAILABLE', 'unavailable'));
-    const { inspectInvitation } = await import('../../../modules/identity-access/server/src/adapters/account-access');
-    await expect(inspectInvitation('lane10-token-32-characters-minimum')).rejects.toMatchObject({
-      status: 503,
-      code: 'ACCOUNT_ACCESS_READ_UNAVAILABLE',
+describe('native Account invitation inspection', () => {
+  const accountOrigin = 'https://account-dev-erpx.jesadakorn.com';
+  const token = 'synthetic proof+/?&';
+  const invitation = { name: 'Person', email: 'person@example.test', existingAccount: true };
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('uses the exact configured Account host and only the public native projection', async () => {
+    const seen: Array<{ url?: string; method?: string; host?: string; cookie?: string }> = [];
+    let body: unknown = { data: { ...invitation, internal: 'stripped' } };
+    let status = 200;
+    const owner = createServer((req, res) => {
+      seen.push({ url: req.url, method: req.method, host: req.headers.host, cookie: req.headers.cookie });
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
     });
+    await new Promise<void>((resolve, reject) => {
+      owner.once('error', reject);
+      owner.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+      const address = owner.address();
+      if (!address || typeof address === 'string') throw new Error('Missing owner fixture listener');
+      vi.stubEnv('ERPX_NATIVE_ACCOUNT_SESSION_CONFIG', JSON.stringify({
+        privateBaseUrl: `http://127.0.0.1:${address.port}`,
+        accountOrigin, holdingOrigins: ['https://acme.jesadakorn.com'], timeoutMs: 1000,
+      }));
+      const { nativeInspectAccountInvitation } = await import('../../../modules/identity-access/server/src/adapters/native-account-http');
+      const host = new URL(accountOrigin).host;
+      await expect(nativeInspectAccountInvitation(token, 'acme.jesadakorn.com')).rejects.toMatchObject({ status: 404 });
+      expect(seen).toEqual([]);
+      await expect(nativeInspectAccountInvitation(token, host)).resolves.toEqual(invitation);
+      expect(seen).toEqual([{
+        url: '/api/v1/account-invitations?token=synthetic+proof%2B%2F%3F%26', method: 'GET', host, cookie: undefined,
+      }]);
+      body = { data: { ...invitation, existingAccount: 'yes' } };
+      await expect(nativeInspectAccountInvitation(token, host)).rejects.toMatchObject({ code: 'NATIVE_ACCOUNT_RESPONSE_INVALID' });
+      status = 403;
+      body = { error: { message: token } };
+      await expect(nativeInspectAccountInvitation(token, host)).rejects.toMatchObject({
+        status: 403, code: 'INVITATION_UNAVAILABLE', message: 'The invitation could not be inspected.',
+      });
+    } finally {
+      await new Promise<void>(resolve => owner.close(() => resolve()));
+    }
   });
 });
 
@@ -117,16 +99,13 @@ describe('native lane 10 multi-holding client', () => {
     client.setAccountAccessReadForTest(async (kind, values, company, target) => {
       seen.push({ kind, values, company, host: target.host, slug: target.holdingSlug });
       if (kind === 'email_exists') return true;
-      if (kind === 'invitation_status') return 'pending';
-      return fixture;
+      return 'pending';
     });
     expect(await client.nativeEmailExists('person@example.test', { holdingId: 'h001', holdingSlug: 'acme', companyId: 'c1' })).toBe(true);
     expect(await client.nativeInvitationStatus({ holdingId: 'h002', holdingSlug: 'northstar', companyId: 'c2' }, 'p1', 'inv_1')).toBe('pending');
-    expect(await client.nativeInvitationByToken('a'.repeat(64), 1_700_000_000_000)).toEqual(fixture);
     expect(seen).toEqual([
       { kind: 'email_exists', values: { email: 'person@example.test' }, company: 'c1', host: 'acme.jesadakorn.com', slug: 'acme' },
       { kind: 'invitation_status', values: { holding_id: 'h002', person_id: 'p1', invitation_id: 'inv_1' }, company: 'c2', host: 'northstar.jesadakorn.com', slug: 'northstar' },
-      { kind: 'invitation_by_token', values: { token_hash: 'a'.repeat(64), now: 1_700_000_000_000 }, company: 'platform', host: 'erpx-internal.jesadakorn.com', slug: 'erpx' },
     ]);
     expect(createHash('sha256').update(JSON.stringify({ kind: 'invitation_status', value: 'pending' })).digest('hex')).toBe(
       '45f6739eba125a1ad4c1b6d010ae3ffafd10d8bd5976e45fb032cdc24e948aa7',

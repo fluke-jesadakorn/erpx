@@ -11,7 +11,6 @@ import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/ru
 import { internalAccessPeople } from "@erpx/people-payroll-server/public/iam-subject-facts";
 import { accessUnitFacts } from "@erpx/organization-server/public/iam-unit-facts";
 import { stageInvitationPersonLinks } from "@erpx/people-payroll-server/public/identity-person-link-effects";
-import type { Invitation } from "@erpx/identity-access-server/domain/account-access";
 import type { IamActor } from "@erpx/identity-access-server/domain/iam-actor";
 import { assertCompanyScope } from "@erpx/identity-access-server/public/iam-context";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";

@@ -1,5 +1,5 @@
 import type { WorkContext } from '@erpx/identity-access-server/domain/authorization';
-import { assertGrantScope, type Invitation, type PersonFact, type PersonGrant } from '@erpx/identity-access-server/domain/account-access';
+import { assertGrantScope, type PersonFact, type PersonGrant } from '@erpx/identity-access-server/domain/account-access';
 import type { IdentityError } from '@erpx/identity-access-server/application/authorization';
 import type { BusinessRole } from "@erpx/identity-access-ui/lib/business-roles";
 export type PersonGrantRequest = {
@@ -34,12 +34,9 @@ export interface AccountAccessPorts {
     revokeInvitation(actor: WorkContext, personId: string, id: string): Promise<boolean>;
     invitationStatus(actor: WorkContext, personId: string, id: string): Promise<string | null>;
     cancelDelivery(id: string): Promise<void>;
-    invitation(tokenHash: string, now: number): Promise<Invitation | null>;
 }
 const requested = (person: PersonFact, input: PersonGrant, userId: string, reason: string): PersonGrantRequest => ({ userId, roleId: input.role, scopeKind: input.scope, scopeNodeId: (input.scope === 'holding' ? null : input.scope === 'branch' ? person.branch_id : person.department_id) as string | null, validUntil: Date.parse(input.expiresAt) + 86400000, reason });
 export function createAccountAccessService(ports: AccountAccessPorts) {
-    const invitation = async (token: string) => { const row = await ports.invitation(await ports.digest(token), ports.now()); if (!row)
-        throw ports.error(410, 'INVITATION_UNAVAILABLE', 'This invitation is expired, revoked or already accepted.'); return row; };
     return {
         grantPersonAccess: async (actor: WorkContext, personId: string, input: PersonGrant, key: string) => { const person = await ports.person(actor, personId); if (person.user_id === actor.userId)
             throw ports.error(403, 'SELF_ACCESS_CHANGE', 'Another administrator must change your access.'); assertGrantScope(actor, input, person, ports.error); if (!person.user_id)
@@ -56,6 +53,5 @@ export function createAccountAccessService(ports: AccountAccessPorts) {
             throw ports.error(409, 'INVITATION_DELIVERY_NOT_RETRYABLE', 'Only a failed, current invitation can be retried.'); return { id: invitationId, status: 'queued' }; },
         revokeInvitation: async (actor: WorkContext, personId: string, invitationId: string, key: string) => { actor = ports.owner(actor); await ports.person(actor, personId); await ports.fresh(actor); await ports.prepare(actor); await ports.reserve(actor, key, 'invitation.revoke', { personId, invitationId }, invitationId); if (!await ports.revokeInvitation(actor, personId, invitationId) && await ports.invitationStatus(actor, personId, invitationId) !== 'revoked')
             throw ports.error(409, 'INVITATION_CHANGED', 'Only a pending invitation can be revoked.'); await ports.cancelDelivery(invitationId); return { id: invitationId, status: 'revoked' }; },
-        inspectInvitation: async (token: string) => { const row = await invitation(token); return { name: row.name, email: row.email, existingAccount: Boolean(JSON.parse(row.role).existingUserId) }; },
     };
 }
