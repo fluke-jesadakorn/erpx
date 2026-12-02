@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25028,
+    "revision": 25031,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -228772,7 +228772,7 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "blocked",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -228805,12 +228805,12 @@
         "retainedLegacy": [],
         "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261126-h",
-          "agentId": "w-commercial",
-          "at": "2026-11-26T12:25:44.656Z",
-          "previousStatus": "ready_for_integration",
+          "runId": "run-20261202-g5-axum",
+          "agentId": "opencode-g5",
+          "at": "2026-12-02T14:54:36.669Z",
+          "previousStatus": "integrating",
           "reason": "handoff",
-          "nextAction": "Commercial purchase facts moved to native owner read kind; residual guard SQL tracked separately."
+          "nextAction": "Reviewed company-package-lifecycle.ts: production importers are zero, but tests/integration/commercial/provider-legacy-grants.test.ts and two read-tail oracles import it. Keep the file until that oracle moves to native package-grant commands; no source change made."
         },
         "scopeRefinementRequired": false,
         "id": "retire.commercial.purchase-command-read",
@@ -228823,7 +228823,7 @@
         "resources": [
           "owner:commercial"
         ],
-        "nextAction": "Commercial purchase facts moved to native owner read kind; residual guard SQL tracked separately."
+        "nextAction": "Reviewed company-package-lifecycle.ts: production importers are zero, but tests/integration/commercial/provider-legacy-grants.test.ts and two read-tail oracles import it. Keep the file until that oracle moves to native package-grant commands; no source change made."
       },
       {
         "goalId": "G4",
@@ -268574,24 +268574,26 @@
       {
         "goalId": "G4",
         "owner": "inventory",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [
           "retire.inventory.stock-transit-legacy-mutations"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": {
-          "runId": "run-20261202-g5-axum",
-          "agentId": "codex-lead",
-          "claimedAt": "2026-12-02T14:50:08.123Z",
-          "heartbeatAt": "2026-12-02T14:50:08.123Z",
-          "expiresAt": "2026-12-02T15:20:08.123Z",
-          "generation": 264
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "0c39d5705f35a0d654a65c4ffdfcb18c0f60b380",
+        "implementedCommit": "0302e6b669172a296841830e57b9d516f5941d48",
+        "lastPushedSha": "0302e6b669172a296841830e57b9d516f5941d48",
+        "checks": [
+          {
+            "sourceSha": "0302e6b669172a296841830e57b9d516f5941d48",
+            "command": "Stock Transit orphan TS files",
+            "result": "passed",
+            "before": 3,
+            "after": 0,
+            "note": "No source/test imports remained. Exact staged graph 21 apps/35427 paths passed. Removed 72 precise references and 3 source files, no strict SQL KPI increase or decrease from these wrapper deletions."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -268645,7 +268647,7 @@
         "resources": [
           "lane:stock-transit-orphan-files"
         ],
-        "nextAction": "Delete all three unreachable runtime modules and purge exact ownership, app, coverage and package references; prove committed graph loads."
+        "nextAction": "Continue Finance and Files test-only mutation adapters, then the live Inventory reads."
       },
       {
         "goalId": "G4",
@@ -268717,16 +268719,16 @@
       "statusCounts": {
         "pending": 10,
         "in_progress": 2,
-        "ready_for_integration": 25,
+        "ready_for_integration": 24,
         "integrating": 0,
         "migrated": 1888,
-        "blocked": 629,
+        "blocked": 630,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T14:52:27.284Z",
+    "updatedAt": "2026-12-02T14:54:36.676Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
