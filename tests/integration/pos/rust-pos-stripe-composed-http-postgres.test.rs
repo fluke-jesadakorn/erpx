@@ -401,6 +401,18 @@ async fn native_stripe_usd_checkout_real_finance_invoice_receipt_and_independent
  let cycle=w.run_once(1).await.unwrap();assert!(cycle.errors.is_empty(),"{:?}",cycle.errors);
  let row:(String,String,String)=sqlx::query_as("SELECT p.state,p.finance_payment_id,f.status FROM pos_payments p JOIN finance_payments f ON f.id=p.finance_payment_id WHERE p.id=$1 AND f.company_id=p.company_id").bind(&pay).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(row.0,"succeeded");assert_eq!(row.2,"settled");
  let row:(String,String)=sqlx::query_as("SELECT s.state,i.status FROM pos_sales s JOIN finance_invoices i ON i.id=s.invoice_id WHERE s.id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(row,("completed".into(),"paid".into()));
+ let (job_accounting_date, payment_date): (String, String) = sqlx::query_as(
+     "SELECT j.payload_json::jsonb->>'accountingDate',f.payment_date::text
+      FROM pos_jobs j JOIN pos_payments p ON p.sale_id=j.record_id AND p.company_id=j.company_id
+      JOIN finance_payments f ON f.id=p.finance_payment_id AND f.company_id=p.company_id
+      WHERE j.kind='complete_sale' AND j.record_id=$1 AND p.id=$2",
+ )
+ .bind(&sale)
+ .bind(&pay)
+ .fetch_one(p.system.holdings[0].raw())
+ .await
+ .unwrap();
+ assert_eq!(job_accounting_date, payment_date);
  let receipts:i64=sqlx::query_scalar("SELECT count(*) FROM pos_sale_documents WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();assert_eq!(receipts,1);
  let version:i64=sqlx::query_scalar("SELECT version FROM pos_sales WHERE id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();
  let line:String=sqlx::query_scalar("SELECT id FROM pos_lines WHERE sale_id=$1").bind(&sale).fetch_one(p.system.holdings[0].raw()).await.unwrap();

@@ -606,13 +606,30 @@ impl<P: StripeProviderPort + 'static, C: Clock + Send + Sync + 'static> PosStrip
    let now=clock.now();PgStripeWorkRepository::new(c).require_lease(&j,now.get()).await?;
    let StripePaymentEvidence::Paid{paid_at,..}=&evidence else{return Err(source_changed().into())};
    let mut repository=PgPosCommandRepository::new(c);let date=repository.business_date(&company,TimestampMillis::new(*paid_at)).await?;drop(repository);
-   let open=read_open_period_for_date(c,company.as_str(),&date).await?.is_some();let mut finance=crate::pos::PosFinanceQueue::stripe_receipt(company.clone(),date,open);
+   let open=read_open_period_for_date(c,company.as_str(),&date).await?.is_some();let mut finance=crate::pos::PosFinanceQueue::stripe_receipt(company.clone(),date.clone(),open);
    let mut repository=PgPosCommandRepository::new(c);settle_native_stripe_payment(&payment,&evidence,&mut repository,&mut finance,now).await?;drop(repository);
    let actor=FinanceActor{user_id:UserId::new("system:stripe").map_err(|_|source_changed())?,holding_id:holding,company_id:company.clone(),assignment_id:AssignmentId::new("system:stripe").map_err(|_|source_changed())?};
    finance.flush_stripe(c,clock.as_ref(),&actor).await?;
    let complete:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_sales s WHERE s.id=$1 AND s.company_id=$2 AND s.state='payment_pending' AND (SELECT COALESCE(SUM(p.amount_minor-p.refunded_minor),0) FROM pos_payments p WHERE p.sale_id=s.id AND p.company_id=s.company_id AND p.state='succeeded')=s.total_minor AND NOT EXISTS(SELECT 1 FROM pos_payments p WHERE p.sale_id=s.id AND p.state IN ('requested','pending')))")
        .bind(&payment.sale_id).bind(&payment.company_id).fetch_one(&mut *c).await?;
-   if complete {let id:String=sqlx::query_scalar("SELECT gen_random_uuid()::text").fetch_one(&mut *c).await?;sqlx::query("INSERT INTO pos_jobs(id,company_id,kind,record_id,state,payload_json,created_at) VALUES($1,$2,'complete_sale',$3,'pending','{}',$4) ON CONFLICT(kind,record_id) DO NOTHING").bind(id).bind(&payment.company_id).bind(&payment.sale_id).bind(now.get()).execute(&mut *c).await?;}
+   if complete {
+       let id: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+           .fetch_one(&mut *c)
+           .await?;
+       let payload = serde_json::json!({"accountingDate": date}).to_string();
+       sqlx::query(
+           "INSERT INTO pos_jobs(id,company_id,kind,record_id,state,payload_json,created_at)
+            VALUES($1,$2,'complete_sale',$3,'pending',$4,$5)
+            ON CONFLICT(kind,record_id) DO NOTHING",
+       )
+       .bind(id)
+       .bind(&payment.company_id)
+       .bind(&payment.sale_id)
+       .bind(payload)
+       .bind(now.get())
+       .execute(&mut *c)
+       .await?;
+   }
    PgStripeWorkRepository::new(c).complete(&j,now.get()).await?;Ok(())
   })}).await
     }
