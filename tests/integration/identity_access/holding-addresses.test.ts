@@ -2,7 +2,7 @@ import {beforeAll,it,expect,vi,afterEach} from 'vitest';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {env,applyMigrations} from '../../support/runtime-env';
-import {productSsoStore} from '@erpx/identity-access-server/adapters/product-sso-store';
+import {productSsoFixture} from '../../support/product-sso-store-oracle';
 import {revokeSsoFamily} from './sso-family-oracle';
 
 const control=env.CONTROL_DB,db=env.H001_DB;
@@ -11,7 +11,7 @@ afterEach(()=>vi.unstubAllEnvs());
 beforeAll(async()=>{await applyMigrations(control,env.CONTROL_TEST_MIGRATIONS);await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
 it('shares one host audience across applications and refuses a different Holding and revoked parent',async()=>{
  const now=Date.now(),account='https://account-dev-erpx.jesadakorn.com',one='holding:development:h001:acme.jesadakorn.com',two='holding:development:h002:northstar.jesadakorn.com';
- const store=productSsoStore(control,'development',{account,[one]:'https://acme.jesadakorn.com',[two]:'https://northstar.jesadakorn.com'});
+ const store=productSsoFixture(control,'development',{account,[one]:'https://acme.jesadakorn.com',[two]:'https://northstar.jesadakorn.com'});
  const user=randomUUID(),parent=randomUUID();
  await control.prepare('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt")VALUES(?,?,?,1,?,?)').bind(user,'Holding routing fixture',`${user}@example.test`,now,now).run();
  await control.prepare('INSERT INTO session(id,token,"userId","createdAt","updatedAt","expiresAt")VALUES(?,?,?,?,?,?)').bind(parent,randomUUID(),user,new Date(now).toISOString(),new Date(now).toISOString(),new Date(now+3600000).toISOString()).run();

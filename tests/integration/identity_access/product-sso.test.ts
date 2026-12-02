@@ -1,14 +1,14 @@
 import {productNavigationHref} from "@erpx/work-projection-ui/lib/product-navigation";
 import { beforeAll, expect, it } from "vitest";
 import { env, applyMigrations } from "../../support/runtime-env";
-import { productSsoStore, ssoHash } from "@erpx/identity-access-server/adapters/product-sso-store";
+import { productSsoFixture, ssoHash } from "../../support/product-sso-store-oracle";
 import { revokeSsoFamily } from "./sso-family-oracle";
 import { randomUUID } from "node:crypto";
 
 const db = env.CONTROL_DB;
 const origins = { pms:"https://pms-dev-erpx.jesadakorn.com", account: "https://account-dev-erpx.jesadakorn.com", finance: "https://finance-dev-erpx.jesadakorn.com", people: "https://people-dev-erpx.jesadakorn.com" };
 let instant = 1_800_000_000_000;
-const store = productSsoStore(db, "development", origins, () => instant);
+const store = productSsoFixture(db, "development", origins, () => instant);
 beforeAll(async () => { await applyMigrations(db, env.CONTROL_TEST_MIGRATIONS); });
 async function parent(register = true) {
   const id = randomUUID(), user = randomUUID();
