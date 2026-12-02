@@ -8,10 +8,11 @@ use erpx_customer_authority_server::public::portal_session::{
     PortalSessionVerifier, resolve_portal_customer,
 };
 use erpx_identity_access_server::public::portal_session::{
-    PortalSessionReadRequest, verify_portal_session,
+    PortalSessionReadRequest, verify_holding_portal_session,
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof,
+    account_holding_bindings::ConfiguredHoldingRegistry,
     account_inbound_http::parse_inbound_account_request,
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
@@ -20,9 +21,11 @@ use erpx_identity_access_server::public::{
     work_context::HoldingWorkspaceRequest,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
-use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgUnitOfWork};
+use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use erpx_support_server::public::service_teams::{
     PgServiceTeams, ServiceTeamActor, ServiceTeamPreview, ServiceTeamResult, preview, save,
 };
@@ -109,6 +112,7 @@ pub struct SupportWorkspaceService<C> {
     configuration: SupportWorkspaceConfiguration,
     control: DatabasePool,
     holding_pool: DatabasePool,
+    holdings: Arc<ConfiguredHoldingRegistry>,
     clock: Arc<C>,
 }
 
@@ -120,6 +124,7 @@ impl<C: Clock + Send + Sync + 'static> SupportWorkspaceService<C> {
         configuration: SupportWorkspaceConfiguration,
         control: DatabasePool,
         holding_pool: DatabasePool,
+        holdings: Arc<ConfiguredHoldingRegistry>,
         clock: Arc<C>,
     ) -> Self {
         Self {
@@ -129,6 +134,7 @@ impl<C: Clock + Send + Sync + 'static> SupportWorkspaceService<C> {
             configuration,
             control,
             holding_pool,
+            holdings,
             clock,
         }
     }
@@ -527,66 +533,53 @@ impl<C: Clock + Send + Sync + 'static> SupportAuxiliaryHttpBackend for SupportWo
 }
 
 impl<C: Clock + Send + Sync + 'static> SupportWorkspaceService<C> {
-    fn cookie_token(headers: &HeaderMap) -> Result<String, BusinessError> {
-        let raw = headers
-            .get("cookie")
-            .and_then(|value| value.to_str().ok())
-            .ok_or_else(|| {
-                BusinessError::new(
-                    FailureKind::Unauthenticated,
-                    "CUSTOMER_PORTAL_SESSION_REQUIRED",
-                    "Sign in to the customer portal.",
-                )
-            })?;
-        raw.split(';')
-            .filter_map(|part| part.trim().split_once('='))
-            .find(|(name, _)| *name == "__Host-erpx-product")
-            .map(|(_, value)| value.to_owned())
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| {
-                BusinessError::new(
-                    FailureKind::Unauthenticated,
-                    "CUSTOMER_PORTAL_SESSION_REQUIRED",
-                    "Sign in to the customer portal.",
-                )
-            })
-    }
-
     async fn portal_customer(
         &self,
+        control: &mut PgConnection,
+        holding: &mut PgConnection,
         host: &str,
         headers: &HeaderMap,
+        now: i64,
     ) -> Result<PortalCustomer, BusinessError> {
-        let token = Self::cookie_token(headers)?;
-        let mut control = self
-            .control
-            .raw()
-            .acquire()
-            .await
-            .map_err(|_| unavailable())?;
-        let mut holding = self
-            .holding_pool
-            .raw()
-            .acquire()
-            .await
-            .map_err(|_| unavailable())?;
-        let now = self.clock.now().get();
-        let environment = self.policy.environment.clone();
+        let required = || {
+            BusinessError::new(
+                FailureKind::Unauthenticated,
+                "CUSTOMER_PORTAL_SESSION_REQUIRED",
+                "Sign in to the customer portal.",
+            )
+        };
+        let mut tokens = headers
+            .get_all("cookie")
+            .iter()
+            .filter_map(|header| header.to_str().ok())
+            .flat_map(|cookie| cookie.split(';'))
+            .filter_map(|part| part.trim().split_once('='))
+            .filter_map(|(name, value)| (name == "__Host-erpx-product").then_some(value));
+        let token = tokens
+            .next()
+            .filter(|token| !token.is_empty())
+            .ok_or_else(required)?;
+        if tokens.next().is_some() {
+            return Err(required());
+        }
         let request = PortalCustomerRequest {
-            token: &token,
+            token,
             audience: Some(host),
-            environment: &environment,
+            environment: &self.policy.environment,
             holding_id: self.configuration.holding.as_str(),
             holding_slug: &self.configuration.holding_slug,
         };
-        let mut verifier = SessionVerifier(&mut control);
-        let mut enrollment = PgPortalEnrollment::new(&mut holding);
+        let mut verifier = SessionVerifier {
+            control,
+            headers,
+            policy: &self.policy,
+            holdings: &self.holdings,
+            holding: &self.configuration.holding,
+        };
+        let mut enrollment = PgPortalEnrollment::new(holding);
         let proof = resolve_portal_customer(&mut verifier, &mut enrollment, &request, now)
             .await
-            .map_err(|error| match error {
-                PgTransactionError::Business(error) => error,
-                PgTransactionError::Persistence(_) => unavailable(),
-            })?;
+            .map_err(business)?;
         Ok(PortalCustomer {
             user_id: proof.user_id,
             email: proof.email,
@@ -640,7 +633,13 @@ impl<C: Clock + Send + Sync + 'static> SupportWorkspaceService<C> {
     }
 }
 
-struct SessionVerifier<'c>(&'c mut PgConnection);
+struct SessionVerifier<'c> {
+    control: &'c mut PgConnection,
+    headers: &'c HeaderMap,
+    policy: &'c AccountPolicy,
+    holdings: &'c ConfiguredHoldingRegistry,
+    holding: &'c HoldingId,
+}
 
 impl PortalSessionVerifier for SessionVerifier<'_> {
     type Error = PgTransactionError<BusinessError>;
@@ -656,7 +655,16 @@ impl PortalSessionVerifier for SessionVerifier<'_> {
                 audience: request.audience,
                 environment: request.environment,
             };
-            let proof = verify_portal_session(self.0, &read, now).await?;
+            let proof = verify_holding_portal_session(
+                self.control,
+                &read,
+                self.headers,
+                self.policy,
+                self.holdings,
+                self.holding,
+                now,
+            )
+            .await?;
             Ok(proof.map(|proof| PortalSessionEvidence {
                 session_id: proof.session_id,
                 user_id: proof.user_id,
@@ -823,22 +831,33 @@ impl<C: Clock + Send + Sync + 'static> TicketPortalHttpBackend for SupportWorksp
         request: TicketPortalCustomerHttpRequest<'a>,
     ) -> SupportHttpFuture<'a, PortalProjection> {
         Box::pin(async move {
-            let customer = self
-                .service
-                .portal_customer(request.host, request.headers)
-                .await?;
-            let mut connection = self
-                .service
-                .holding_pool
+            let service = &self.service;
+            let mut control = service
+                .control
                 .raw()
-                .acquire()
+                .begin()
                 .await
                 .map_err(|_| unavailable())?;
-            let mut transaction = connection.begin().await.map_err(|_| unavailable())?;
-            let now = self.service.clock.now().get();
-            let mut portal = PgTicketPortal::new(&mut transaction, "{}", now);
+            let mut holding = service
+                .holding_pool
+                .raw()
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .map_err(|_| unavailable())?;
+            let now = service.clock.now().get();
+            let customer = service
+                .portal_customer(
+                    &mut control,
+                    &mut holding,
+                    request.host,
+                    request.headers,
+                    now,
+                )
+                .await?;
+            let mut portal = PgTicketPortal::new(&mut holding, "{}", now);
             let data = portal.projection(&customer).await?;
-            transaction.commit().await.map_err(|_| unavailable())?;
+            holding.commit().await.map_err(|_| unavailable())?;
+            control.commit().await.map_err(|_| unavailable())?;
             Ok(data)
         })
     }
@@ -848,35 +867,49 @@ impl<C: Clock + Send + Sync + 'static> TicketPortalHttpBackend for SupportWorksp
         request: TicketPortalAcknowledgementHttpRequest<'a>,
     ) -> SupportHttpFuture<'a, AcknowledgementResult> {
         Box::pin(async move {
-            let customer = self
-                .service
-                .portal_customer(request.host, request.headers)
-                .await?;
-            let body = request.body.clone();
-            let id = request.binding_id.to_owned();
-            let key = request.key.as_str().to_owned();
-            let now = self.service.clock.now().get();
-            let value = PgUnitOfWork::new(self.service.holding_pool.clone())
-                .run_once(
-                    erpx_platform_runtime_server::public::postgres::TransactionOptions::default(),
-                    move |connection| {
-                        let customer = customer.clone();
-                        let body = body.clone();
-                        let id = id.clone();
-                        let key = key.clone();
-                        Box::pin(async move {
-                            let mut portal = PgTicketPortal::new(connection, "{}", now);
-                            portal.lock_sources().await?;
-                            let value = acknowledge(&mut portal, &customer, &id, &body, &key)
-                                .await
-                                .map_err(Error::from)?;
-                            Ok(value)
-                        })
-                    },
-                )
+            let service = &self.service;
+            let mut control = service
+                .control
+                .raw()
+                .begin()
                 .await
+                .map_err(|_| unavailable())?;
+            let mut holding = service
+                .holding_pool
+                .raw()
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .map_err(|_| unavailable())?;
+            let now = service.clock.now().get();
+            let customer = service
+                .portal_customer(
+                    &mut control,
+                    &mut holding,
+                    request.host,
+                    request.headers,
+                    now,
+                )
+                .await?;
+            let mut portal = PgTicketPortal::new(&mut holding, "{}", now);
+            portal
+                .lock_sources()
+                .await
+                .map_err(Error::from)
                 .map_err(business)?;
-            acknowledgement_result(value)
+            let value = acknowledge(
+                &mut portal,
+                &customer,
+                request.binding_id,
+                request.body,
+                request.key.as_str(),
+            )
+            .await
+            .map_err(Error::from)
+            .map_err(business)?;
+            let result = acknowledgement_result(value)?;
+            holding.commit().await.map_err(|_| unavailable())?;
+            control.commit().await.map_err(|_| unavailable())?;
+            Ok(result)
         })
     }
 }

@@ -95,8 +95,8 @@ async fn ticket_portal_prepare_decide_respond_project_and_acknowledge() {
             ..preparer.clone()
         };
         let customer = PortalCustomer {
-            user_id: "portal-customer-1".into(),
-            email: "portal-customer@example.test".into(),
+            user_id: "fixture-a".into(),
+            email: "a@example.test".into(),
             holding_id: Some("h001".into()),
         };
         let authority = json!({"companyId":"company","kind":"synthetic-support-manager"}).to_string();
@@ -104,7 +104,7 @@ async fn ticket_portal_prepare_decide_respond_project_and_acknowledge() {
             "ticketId":"ticket-portal-1",
             "ticketVersion":3,
             "customerName":"Synthetic Portal Customer",
-            "email":"portal-customer@example.test",
+            "email":"a@example.test",
             "subject":"Reviewed customer portal update",
             "summary":"Only this reviewed summary leaves the internal Helpdesk.",
             "expiresAt":expires,
@@ -272,16 +272,22 @@ async fn acknowledge_as_enrolled_customer(
     use std::sync::Arc;
     use tower::ServiceExt;
 
+    // The fixture already recorded a read for this customer at the earlier tick.
+    let now = now + 1;
+    p.system
+        .scenario
+        .clock
+        .0
+        .store(now, std::sync::atomic::Ordering::SeqCst);
+
     // Existing installed Portal child credential format: raw session token,
     // exact audience host and an active device's linked Account parent.
     let control = p.system.control.raw();
     let pool = p.system.holdings[0].raw();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(r#"
-        INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES
-            ('portal-customer-1','Fixture Customer','portal-customer@example.test',1,0,0);
         INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","userId") VALUES
-            ('portal-parent',to_char(to_timestamp({expires}::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'fixture-parent-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','portal-customer-1'),
-            ('portal-child',to_char(to_timestamp({expires}::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'fixture-customer-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','portal-customer-1');
+            ('portal-parent',to_char(to_timestamp({expires}::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'fixture-parent-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','fixture-a'),
+            ('portal-child',to_char(to_timestamp({expires}::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'fixture-customer-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','fixture-a');
         INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES
             ('portal-parent','account','development',NULL,{now},{expires}),
             ('portal-child','acme.example.test','development','portal-parent',{now},{expires});
@@ -294,14 +300,20 @@ async fn acknowledge_as_enrolled_customer(
         INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,created_by,created_at,updated_at)
             VALUES('portal-order','company','quote','PORTAL-TEST','portal-party','THB','2026-11-01','2026-11-02','confirmed',0,0,'fixture-a',0,0);
         INSERT INTO customer_access_bindings(id,company_id,order_id,customer_id,email,expires_at,status,reason,created_by,approved_by,reviewed_at,version,created_at,updated_at)
-            VALUES('installed-portal-binding','company','portal-order','portal-party','portal-customer@example.test',{expires},'approved','Fixture purchase holder','fixture-a','fixture-b',{now},2,{now},{now});
+            VALUES('installed-portal-binding','company','portal-order','portal-party','a@example.test',{expires},'approved','Fixture purchase holder','fixture-a','fixture-b',{now},2,{now},{now});
         INSERT INTO customer_access_identities(binding_id,user_id,email,bound_at)
-            VALUES('installed-portal-binding','portal-customer-1','portal-customer@example.test',{now});
+            VALUES('installed-portal-binding','fixture-a','a@example.test',{now});
         INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at)
             VALUES('installed-portal-invite','customer.portal.invite','fixture-a',repeat('a',64),'installed-portal-binding','{{}}',{now});
         INSERT INTO customer_portal_invitations(id,binding_id,holding_slug,generation,email,token_hash,token_key_version,token_expires_at,state,attempts,next_attempt_at,created_by,created_at,accepted_at,accepted_user_id,command_id)
-            VALUES('installed-portal-invitation','installed-portal-binding','acme',1,'portal-customer@example.test',repeat('1',64),1,{expires},'accepted',1,{now},'fixture-a',{now},{now},'portal-customer-1','installed-portal-invite');
+            VALUES('installed-portal-invitation','installed-portal-binding','acme',1,'a@example.test',repeat('1',64),1,{expires},'accepted',1,{now},'fixture-a',{now},{now},'fixture-a','installed-portal-invite');
     "#))).execute(pool).await.unwrap();
+
+    let proof = review::account::login(&p.system, "a@example.test", None).await;
+    let modern = review::account::child(&p.system, &proof, review::account::ACME).await;
+    let other_holding = review::account::child(&p.system, &proof, review::account::NORTHSTAR).await;
+    let modern_cookie = format!("__Host-erpx-product={}", modern.token.expose());
+    let other_cookie = format!("__Host-erpx-product={}", other_holding.token.expose());
 
     let service = SupportWorkspaceService::new(
         Arc::new(review::account::fixture::account::policy()),
@@ -314,6 +326,7 @@ async fn acknowledge_as_enrolled_customer(
         ),
         p.system.control.clone(),
         p.system.holdings[0].clone(),
+        review::account::fixture::account::holding_registry(),
         p.system.scenario.clock.clone(),
     );
     let router = ticket_portal_http_router(vec![TicketPortalHttpTarget {
@@ -379,9 +392,42 @@ async fn acknowledge_as_enrolled_customer(
     let (status, body) = call("", origin, key, None, payload.to_string()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
 
+    let projection = router
+        .clone()
+        .oneshot(
+            Request::get("/api/customer-portal/acme/tickets")
+                .header("host", "acme.example.test")
+                .header("cookie", &modern_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (parts, body) = projection.into_parts();
+    let projection = to_bytes(body, 64 * 1024).await.unwrap();
+    assert_eq!(
+        parts.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&projection)
+    );
+    let projection: serde_json::Value = serde_json::from_slice(&projection).unwrap();
+    assert_eq!(
+        projection["data"]["items"][0]["id"],
+        "support-portal-portal-prepare-1"
+    );
+    assert_eq!(
+        projection["data"]["items"][0]["response"]["id"],
+        "support-portal-response-portal-respond-1"
+    );
+
+    let (status, body) = call("", origin, key, Some(&other_cookie), payload.to_string()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(body.get("data").is_none());
+
     let mut full = payload.to_string();
     full.push_str(&" ".repeat(50_000 - full.len()));
-    let (status, body) = call("", origin, key, cookie, full).await;
+    let (status, body) = call("", origin, key, Some(&modern_cookie), full).await;
     let expected = json!({"data": {
         "id":"support-portal-ack-portal-ack-1",
         "bindingId":"support-portal-portal-prepare-1",
@@ -394,9 +440,32 @@ async fn acknowledge_as_enrolled_customer(
         r#"{{"expectedBindingVersion":2.0,"responseId":" support-portal-response-portal-respond-1 ","responseVersion":1e0,"note":{}}}"#,
         serde_json::to_string(&format!("  {}  ", payload["note"].as_str().unwrap())).unwrap(),
     );
-    let (status, replay) = call("", origin, key, cookie, noisy).await;
+    let (status, replay) = call("", origin, key, Some(&modern_cookie), noisy).await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay, expected);
+    let (status, installed_replay) = call("", origin, key, cookie, payload.to_string()).await;
+    assert_eq!(status, StatusCode::OK, "{installed_replay}");
+    assert_eq!(installed_replay, expected);
+
+    sqlx::query("UPDATE account_device_browsers SET active_session_id=NULL WHERE active_session_id=(SELECT parent_session_id FROM sso_session_bindings WHERE session_id=$1)")
+        .bind(&modern.result.session_id)
+        .execute(control)
+        .await
+        .unwrap();
+    // A raw installed record must not revive this revoked modern credential.
+    sqlx::query("UPDATE session SET token=$1 WHERE id='portal-child'")
+        .bind(modern.token.expose())
+        .execute(control)
+        .await
+        .unwrap();
+    let (status, body) = call("", origin, key, Some(&modern_cookie), payload.to_string()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(body.get("data").is_none());
+
+    sqlx::query("UPDATE session SET token='fixture-customer-token' WHERE id='portal-child'")
+        .execute(control)
+        .await
+        .unwrap();
     sqlx::query(
         "UPDATE customer_access_bindings SET status='revoked' WHERE id='installed-portal-binding'",
     )

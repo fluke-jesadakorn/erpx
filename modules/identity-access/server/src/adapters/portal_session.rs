@@ -16,6 +16,60 @@ use erpx_platform_shared_server::public::BusinessError;
 use sqlx::PgConnection;
 use sqlx::Row;
 
+use crate::{
+    adapters::{
+        account_holding_bindings::ConfiguredHoldingRegistry,
+        account_inbound_http::parse_inbound_account_request,
+        account_sessions::{lock_session_reads, verify_session_in_transaction},
+    },
+    domain::account_auth::{AccountPolicy, OpaqueSecret},
+};
+use axum::http::HeaderMap;
+use erpx_platform_shared_server::public::HoldingId;
+
+/// Resolve the presented Holding cookie within the caller's Control transaction.
+pub async fn verify_holding_portal_session(
+    connection: &mut PgConnection,
+    request: &PortalSessionReadRequest<'_>,
+    headers: &HeaderMap,
+    policy: &AccountPolicy,
+    holdings: &ConfiguredHoldingRegistry,
+    holding: &HoldingId,
+    now: i64,
+) -> Result<Option<PortalSessionProof>, PgTransactionError<BusinessError>> {
+    let inbound = parse_inbound_account_request(policy, headers)?;
+    let expected = holdings.audience_for_holding(holding)?;
+    if request.audience != Some(inbound.host())
+        || request.environment != policy.environment
+        || inbound.audience() != &expected
+    {
+        return Ok(None);
+    }
+    // Native secrets have a distinct wire shape. A failed or revoked native
+    // credential must never retry against the installed raw-token namespace.
+    if OpaqueSecret::new(request.token.to_owned()).is_err() {
+        lock_session_reads(connection).await?;
+        return verify_portal_session(connection, request, now).await;
+    }
+    let session = verify_session_in_transaction(
+        connection,
+        &inbound.into_proof(),
+        &expected,
+        request.environment,
+        now,
+        holdings,
+    )
+    .await?;
+    Ok(session.map(|session| PortalSessionProof {
+        session_id: session.id,
+        user_id: session.user.id,
+        email: session.user.email,
+        email_verified: session.user.email_verified,
+        authenticated_at: session.authenticated_at,
+        expires_at: session.expires_at,
+    }))
+}
+
 /// Failure to observe the session is indistinguishable from no session at the
 /// business boundary. Malformed tokens and unknown audiences are rejected
 /// before SQL; a missing row remains `Ok(None)`.

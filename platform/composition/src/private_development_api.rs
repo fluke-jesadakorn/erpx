@@ -5162,6 +5162,7 @@ async fn assemble_checked(
                                 ),
                                 pools[0].clone(),
                                 pools[i + 1].clone(),
+                                config.configured_holdings(),
                                 Arc::new(SharedClock(clock.clone())),
                             )),
                         ));
