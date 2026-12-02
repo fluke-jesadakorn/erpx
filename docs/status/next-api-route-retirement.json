@@ -1,16 +1,16 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "cfbafeb41b72094b063e77fea20ef38d0ab32002",
- "generatedAt": "2026-12-02T19:06:21.324Z",
+ "sourceSha": "c2c791a53222395182822c935a5e399a75ad06e6",
+ "generatedAt": "2026-12-02T19:38:05.358Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 61,
-  "remaining": 189,
+  "retired": 63,
+  "remaining": 187,
   "deleteReady": 0,
   "catchAlls": 46,
-  "R3-ts-read": 159,
+  "R3-ts-read": 157,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
@@ -109,7 +109,7 @@
    "handlers": 7,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 6
+    "R3-ts-read": 4
    }
   },
   {
@@ -7408,24 +7408,15 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts"
    ],
-   "blockers": [
-    "R3: GET still runs TypeScript owner SQL in withAssetPurchasedRead/assetPurchaseControls before and after the native read; POST is native-only but shares the file",
-    "No tracked ERPX_DEV_NATIVE_PATHS entry proves acme.jesadakorn.com|GET|POST|/api/v1/holdings/{holding}/maintenance/plans is cut over to the native service",
-    "No test asserts this Next route file is gone while the native route returns the same payload",
-    "docs/status/capability-delivery-matrix.md and docs/status/business-acceptance-manifest.json still name this file as the API"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "acme.jesadakorn.com|GET|/api/v1/holdings/{holding}/maintenance/plans",
+    "acme.jesadakorn.com|HEAD|/api/v1/holdings/{holding}/maintenance/plans",
     "acme.jesadakorn.com|POST|/api/v1/holdings/{holding}/maintenance/plans"
    ],
-   "deletionPlan": [
-    "Move purchase admission and owner-option composition into the native Maintenance read/command backend",
-    "Verify or add exact host|method|template gateway entries for GET and POST",
-    "Add a route-absent/native-payload regression test",
-    "Delete handler, both app re-exports and update capability-delivery/business-acceptance registers"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L11",
@@ -7453,24 +7444,15 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/route.ts"
    ],
-   "blockers": [
-    "R3: both methods execute TS purchase-admission SQL via withAssetPurchasedRead/withAssetPurchasedCommand around the native owner call",
-    "tests/unit/assets/native-assets-transport.test.ts:180-191 asserts this exact route file and its owned adapter content",
-    "No tracked ERPX_DEV_NATIVE_PATHS entry proves host|method|template gateway cutover",
-    "No test asserts this Next route file is gone while the native route returns the same payload"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "acme.jesadakorn.com|GET|/api/v1/holdings/{holding}/maintenance",
+    "acme.jesadakorn.com|HEAD|/api/v1/holdings/{holding}/maintenance",
     "acme.jesadakorn.com|POST|/api/v1/holdings/{holding}/maintenance"
    ],
-   "deletionPlan": [
-    "Make the Rust Maintenance router own purchase admission and owner options",
-    "Verify or add exact host|method|template gateway entries for GET and POST",
-    "Rewrite tests/unit/assets/native-assets-transport.test.ts:180 to assert native cutover instead of route source",
-    "Delete handler and both app re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L11",
@@ -12865,16 +12847,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1025,
-  "app": 897,
-  "handlers": 128,
+  "current": 1019,
+  "app": 893,
+  "handlers": 126,
   "baseline": {
    "app": 1044,
    "handlers": 150,
    "total": 1194
   },
-  "retired": 169,
-  "retiredApp": 147,
-  "retiredHandlers": 22
+  "retired": 175,
+  "retiredApp": 151,
+  "retiredHandlers": 24
  }
 }
