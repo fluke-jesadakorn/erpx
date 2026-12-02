@@ -51,18 +51,8 @@ export type NativeAssetsReadInput = Readonly<{
     assignmentVersion: number;
   }>;
 }>;
-export type NativeAssetsCommandInput = Readonly<{
-  holdingSlug: string;
-  branchSlug?: string;
-  departmentSlug?: string;
-  expected?: NativeAssetsReadInput['expected'];
-  body: unknown;
-  idempotencyKey: string;
-  origin?: string;
-}>;
-export type NativeAssetsCommandResult = Readonly<{ id: string; version: number; status?: string }>;
 export type NativeAssetsTransport = (
-  method: 'GET' | 'POST',
+  method: 'GET',
   url: URL,
   headers: Headers,
   body: string | undefined,
@@ -283,23 +273,6 @@ function detail(value: unknown, actor: NativeAssetsPageContext, input: NativeAss
   };
 }
 
-function commandResult(value: unknown, actor: NativeAssetsPageContext, input: NativeAssetsCommandInput): NativeAssetsCommandResult {
-  if (!exact(value, ['data', 'context'])) return failure('NATIVE_ASSETS_RESPONSE_INVALID');
-  context(value.context, actor, input);
-  const data = value.data;
-  if (!exact(data, ['id', 'version']) && !exact(data, ['id', 'version', 'status']))
-    return failure('NATIVE_ASSETS_RESPONSE_INVALID');
-  const body = input.body !== null && typeof input.body === 'object' ? input.body as Record<string, unknown> : {};
-  const change = typeof body.id === 'string';
-  const hasStatus = Object.hasOwn(data, 'status');
-  const shape = change
-    ? hasStatus && identifier(data.status)
-    : !hasStatus || data.status === 'registered';
-  if (!shape || !identifier(data.id) || !integer(data.version, 1))
-    return failure('NATIVE_ASSETS_RESPONSE_INVALID');
-  return data as unknown as NativeAssetsCommandResult;
-}
-
 const reserved = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 
 function configuration(raw: NativeAssetsConfiguration) {
@@ -362,9 +335,6 @@ function transportCall(
   incoming: Pick<Headers, 'get'>,
   holdingSlug: string,
   input: NativeAssetsReadInput,
-  body: string | undefined,
-  idempotencyKey?: string,
-  origin?: string,
   signal?: AbortSignal,
 ): Promise<Response> {
   const host = incoming.get('host');
@@ -401,25 +371,6 @@ function transportCall(
     headers.set('x-erpx-context-revision', String(input.expected.revision));
     headers.set('x-erpx-context-assignment-version', String(input.expected.assignmentVersion));
   }
-  if (body !== undefined) {
-    if (new TextEncoder().encode(body).length > 64 * 1024)
-      return Promise.reject(new NativeAssetsError('NATIVE_ASSETS_REQUEST_INVALID'));
-    headers.set('content-type', 'application/json');
-    if (!idempotencyKey || !/^[A-Za-z0-9:_.-]{8,180}$/.test(idempotencyKey))
-      return Promise.reject(new NativeAssetsError('NATIVE_ASSETS_COMMAND_KEY_INVALID'));
-    headers.set('idempotency-key', idempotencyKey);
-    if (origin) {
-      let originUrl: URL;
-      try {
-        originUrl = new URL(origin);
-      } catch {
-        return Promise.reject(new NativeAssetsError('NATIVE_ASSETS_REQUEST_INVALID'));
-      }
-      if (origin !== originUrl.origin)
-        return Promise.reject(new NativeAssetsError('NATIVE_ASSETS_REQUEST_INVALID'));
-      headers.set('origin', origin);
-    }
-  }
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holdingSlug)}/assets`, base);
   if (input.id !== undefined) url.searchParams.set('id', input.id);
   const controller = new AbortController();
@@ -427,7 +378,7 @@ function transportCall(
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) controller.abort();
   const timer = setTimeout(cancel, 30000);
-  return transport(body === undefined ? 'GET' : 'POST', url, headers, body, controller.signal).finally(() => {
+  return transport('GET', url, headers, undefined, controller.signal).finally(() => {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
   });
@@ -505,9 +456,6 @@ export function createNativeAssetsClient(
     incoming: Pick<Headers, 'get'>,
     actor: NativeAssetsPageContext,
     input: NativeAssetsReadInput,
-    body: string | undefined,
-    idempotencyKey?: string,
-    origin?: string,
     signal?: AbortSignal,
   ) => {
     if (!actor.authority || !actor.iam || actor.holdingSlug !== input.holdingSlug)
@@ -519,9 +467,6 @@ export function createNativeAssetsClient(
       incoming,
       input.holdingSlug,
       input,
-      body,
-      idempotencyKey,
-      origin,
       signal,
     ).catch((error: unknown) => {
       if (error instanceof NativeAssetsError) throw error;
@@ -534,29 +479,15 @@ export function createNativeAssetsClient(
     input: NativeAssetsReadInput,
     signal?: AbortSignal,
   ): Promise<NativeAssetWorkspace> =>
-    workspace(await boundedJson(await request(incoming, actor, input, undefined, undefined, undefined, signal)), actor, input);
+    workspace(await boundedJson(await request(incoming, actor, input, signal)), actor, input);
   const detailRead = async (
     incoming: Pick<Headers, 'get'>,
     actor: NativeAssetsPageContext,
     input: NativeAssetsReadInput & { id: string },
     signal?: AbortSignal,
   ): Promise<NativeAssetDetail> =>
-    detail(await boundedJson(await request(incoming, actor, input, undefined, undefined, undefined, signal)), actor, input);
-  const command = async (
-    incoming: Pick<Headers, 'get'>,
-    actor: NativeAssetsPageContext,
-    input: NativeAssetsCommandInput,
-  ): Promise<NativeAssetsCommandResult> => {
-    const body = JSON.stringify(input.body);
-    return commandResult(
-      await boundedJson(
-        await request(incoming, actor, input, body, input.idempotencyKey, input.origin),
-      ),
-      actor,
-      input,
-    );
-  };
-  return { read, detail: detailRead, command };
+    detail(await boundedJson(await request(incoming, actor, input, signal)), actor, input);
+  return { read, detail: detailRead };
 }
 
 export function nativeAssetsConfiguration(raw: string): NativeAssetsConfiguration {

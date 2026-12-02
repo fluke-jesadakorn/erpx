@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {readFile} from 'node:fs/promises';
-import {readFileSync,readdirSync} from 'node:fs';
+import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {capabilityDelivery} from '../../../platform/catalogue/src/capability-delivery';
 vi.mock('server-only',()=>({}));
@@ -89,48 +89,6 @@ describe('native Assets transport',()=>{
   expect(result.asset).toEqual(asset);
  });
 
- it('sends one keyed command with origin and returns the owner acknowledgement',async()=>{
-  const transport=vi.fn().mockResolvedValue(ok({data:{id:'asset-1',version:2,status:'in_service'},context}));
-  const client=createNativeAssetsClient(JSON.parse(config()),transport);
-  const result=await client.command(incoming(),actor,{
-    holdingSlug:'acme',
-    body:{id:'asset-1',action:'condition',expectedVersion:1,condition:'degraded',reason:'Inspected'},
-    idempotencyKey:'asset-command-1',
-    origin:'https://acme.example.com',
-  });
-  expect(result).toEqual({id:'asset-1',version:2,status:'in_service'});
-  const [method,url,headers,body]=transport.mock.calls[0];
-  expect(method).toBe('POST');
-  expect(url.toString()).toBe('http://127.0.0.1:44991/api/v1/holdings/acme/assets');
-  expect(headers.get('origin')).toBe('https://acme.example.com');
-  expect(headers.get('idempotency-key')).toBe('asset-command-1');
-  expect(headers.get('content-type')).toBe('application/json');
-  expect(JSON.parse(body)).toMatchObject({id:'asset-1',action:'condition',expectedVersion:1});
- });
-
- it('accepts the retained create acknowledgement without fabricating a status',async()=>{
-  const transport=vi.fn().mockResolvedValue(ok({data:{id:'asset-create-1',version:1},context}));
-  const client=createNativeAssetsClient(JSON.parse(config()),transport);
-  await expect(client.command(incoming(),actor,{holdingSlug:'acme',body:{code:'A'},idempotencyKey:'asset-create-1'}))
-    .resolves.toEqual({id:'asset-create-1',version:1});
- });
-
- it('surfaces a bounded owner error with its status, code and message',async()=>{
-  const transport=vi.fn().mockResolvedValue(new Response(
-    JSON.stringify({error:{code:'ASSET_FINANCE_DISPOSAL_REQUIRED',message:'Finance must post the linked asset disposal before physical retirement can be approved.'}}),
-    {status:409,headers:{'content-type':'application/json'}},
-  ));
-  const client=createNativeAssetsClient(JSON.parse(config()),transport);
-  await expect(client.command(incoming(),actor,{
-    holdingSlug:'acme',body:{id:'asset-1',action:'retire-approve',expectedVersion:2,reason:'Approve'},
-    idempotencyKey:'asset-command-2',origin:'https://acme.example.com',
-  })).rejects.toMatchObject({
-    code:'ASSET_FINANCE_DISPOSAL_REQUIRED',
-    status:409,
-    message:'Finance must post the linked asset disposal before physical retirement can be approved.',
-  });
- });
-
  it('rejects an unconfigured host, a changed context and a malformed response before returning data',async()=>{
   const client=createNativeAssetsClient(JSON.parse(config()),vi.fn());
   await expect(client.read(incoming({host:'evil.example.com'}),actor,readInput))
@@ -147,27 +105,22 @@ describe('native Assets transport',()=>{
     .rejects.toMatchObject({code:'NATIVE_ASSETS_RESPONSE_INVALID'});
  });
 
- it('rejects reserved loopback ports, insecure Holding origins and an invalid command key',async()=>{
+ it('rejects reserved loopback ports and insecure Holding origins',async()=>{
   expect(()=>createNativeAssetsClient(JSON.parse(config({privateBaseUrl:'http://127.0.0.1:3100'})),vi.fn())).toThrow();
   expect(()=>createNativeAssetsClient(JSON.parse(config({privateBaseUrl:'http://10.0.0.1:44991'})),vi.fn())).toThrow();
   expect(()=>createNativeAssetsClient(JSON.parse(config({
     holdings:[{origin:'http://acme.example.com',holdingSlug:'acme',holdingId:'h001'}],
   })),vi.fn())).toThrow();
-  const transport=vi.fn();
-  const client=createNativeAssetsClient(JSON.parse(config()),transport);
-  await expect(client.command(incoming(),actor,{
-    holdingSlug:'acme',body:{},idempotencyKey:'short',origin:'https://acme.example.com',
-  })).rejects.toMatchObject({code:'NATIVE_ASSETS_COMMAND_KEY_INVALID'});
-  expect(transport).not.toHaveBeenCalled();
+
  });
 
  it('keeps the financial-assets accounting seam Finance-owned and outside the asset-register API',async()=>{
   const routeUrl=new URL('../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/route.ts',import.meta.url);
   const pathUrl=new URL('../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/[...path]/route.ts',import.meta.url);
-  const assetUrl=new URL('../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts',import.meta.url);
+  const assetUrl=new URL('../../../modules/assets/server/src/adapters/asset_http.rs',import.meta.url);
   const [route,pathRoute,assetRoute]=await Promise.all([routeUrl,pathUrl,assetUrl].map(url=>readFile(url,'utf8')));
-  expect(capabilityDelivery('assets','asset-register')?.api).toBe('modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts');
-  expect(assetRoute).toContain('ownedAssetCommand');
+  expect(capabilityDelivery('assets','asset-register')?.api).toBe('modules/assets/server/src/adapters/asset_http.rs');
+  expect(assetRoute).toContain('"/api/v1/holdings/{holding_slug}/assets"');
   expect(assetRoute).not.toContain('financial-assets');
   expect(route).toContain('Finance-owned Assets accounting seam');
   expect(route).toContain('@erpx/finance-server/public/assets-financial-workflow');
@@ -1070,25 +1023,15 @@ describe('Assets read-tail r31 permission-probe/projection-from head family',()=
 describe('Assets register keeps one POST entry and no public GET',()=>{
  const repo=(p:string)=>resolve(__dirname,'../../..',p);
  const read=(p:string)=>readFileSync(repo(p),'utf8');
- const shared='modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts';
- const entries=[
+ const retiredPaths=[
+  'modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts',
   'apps/assets/src/app/api/v1/holdings/[holdingSlug]/assets/route.ts',
   'apps/compat/src/app/api/v1/holdings/[holdingSlug]/assets/route.ts',
+  'modules/assets/ui/src/adapters/server/native-assets-owned.ts',
  ];
- it('exports POST only from the shared register route and both app entries',()=>{
-  for(const path of [shared,...entries]){
-   const text=read(path);
-   const exported=text.match(/^export .*$/gm)??[];
-   expect(exported,path).toHaveLength(1);
-   expect(exported.join('\n'),path).toContain('POST');
-   expect(exported.join('\n'),path).not.toMatch(/\bGET\b/);
-   expect(text,path).not.toContain('export async function GET');
-   expect(text,path).not.toMatch(/export\s*\{[^}]*\bGET\b/);
-  }
-  expect(read(shared)).toContain('export async function POST');
-  expect(read(shared)).toContain('ownedAssetCommand');
-  for(const path of entries){
-   expect(read(path)).toContain('export { POST } from "@erpx/assets-ui/routes/api/v1/holdings/[holdingSlug]/assets/route"');
+ it('retires all Next Assets register entries and the TypeScript command wrapper',()=>{
+  for(const path of retiredPaths){
+   expect(existsSync(repo(path)),path).toBe(false);
   }
  });
  it('keeps the native GET read on the owner router',()=>{

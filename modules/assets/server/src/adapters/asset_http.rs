@@ -274,6 +274,10 @@ async fn command(
     Path(slug): Path<String>,
     request: Request,
 ) -> Response {
+    let public = match unique_header(request.headers(), header::HeaderName::from_static("x-erpx-api-transport")) {
+        Ok(value) => value == Some("public"),
+        Err(error) => return error_response(error),
+    };
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
         if unique_header(request.headers(), header::ORIGIN)?
@@ -321,7 +325,29 @@ async fn command(
     }
     .await;
     match result {
+        Ok(reply) if public => bounded(&serde_json::json!({"data": reply.data})),
         Ok(reply) => bounded(&reply),
+        Err(error) if public => error_response(public_command_error(error)),
         Err(error) => error_response(error),
+    }
+}
+
+fn public_command_error(error: BusinessError) -> BusinessError {
+    match error.kind {
+        FailureKind::Unauthenticated => BusinessError::new(
+            error.kind, "UNAUTHENTICATED", "Sign in to continue.",
+        ),
+        FailureKind::NotFound if error.code != "ASSETS_SOURCE_NOT_FOUND" => BusinessError::new(
+            error.kind, "NOT_FOUND", "Asset not found in this scope.",
+        ),
+        FailureKind::Unavailable
+            if !matches!(error.code, "ASSET_REGISTRATION_MONEY_INTERNAL"
+                | "PACKAGE_ENFORCEMENT_CONFIGURATION" | "PACKAGE_ENFORCEMENT_ENVIRONMENT") =>
+        {
+            BusinessError::new(
+                error.kind, "NATIVE_ASSETS_UNAVAILABLE", "The native Assets service is unavailable.",
+            )
+        }
+        _ => error,
     }
 }

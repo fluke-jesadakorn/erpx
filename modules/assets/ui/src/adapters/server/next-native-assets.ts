@@ -1,9 +1,6 @@
 import 'server-only';
 import { headers } from 'next/headers';
-import type {
-  NativeAssetsCommandInput,
-  NativeAssetsReadInput,
-} from './native-assets';
+import type { NativeAssetsReadInput } from './native-assets';
 import type { NativeAssetDetail, NativeAssetWorkspace } from '../../lib/asset-view';
 
 /** One actual Next request snapshot. No preliminary session query or cached
@@ -28,16 +25,4 @@ export function createNextNativeAssetsDetailReader(
 ) {
   return async (input: NativeAssetsReadInput & { id: string }, signal?: AbortSignal) =>
     detail(await headers(), input, signal);
-}
-
-export function createNextNativeAssetsCommand(
-  command: (
-    incoming: Pick<Headers, 'get'>,
-    input: NativeAssetsCommandInput,
-  ) => Promise<{ id: string; version: number; status?: string }>,
-) {
-  return async (input: Omit<NativeAssetsCommandInput, 'origin'>) => {
-    const incoming = await headers();
-    return command(incoming, { ...input, origin: incoming.get('origin') ?? undefined });
-  };
 }

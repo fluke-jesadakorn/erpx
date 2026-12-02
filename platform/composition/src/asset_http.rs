@@ -10,7 +10,7 @@ use erpx_assets_server::public::asset_http::{
 };
 use erpx_assets_server::public::asset_http::{AssetHttpCommand, decode_asset_command};
 use erpx_assets_server::public::asset_register::{
-    AcquisitionCostProvider, AssetActor, AssetChangeResult, AssetCurrencyCatalogue,
+    AcquisitionCostProvider, AssetActor, AssetChangeResult, AssetCurrencyCatalogue, AssetRepository,
     NoCommandLedger, PgAssetRegister, asset_detail, asset_workspace, change_asset,
     create_asset_in_unit, validate_registration_currency,
 };
@@ -21,6 +21,13 @@ use erpx_assets_server::public::native_asset_read::{
 #[cfg(feature = "existing-business")]
 use erpx_assets_server::public::retirement_work::{
     AssetRetirementWorkEffect, AssetRetirementWorkSource,
+};
+use erpx_commercial_server::public::{
+    asset_package_mode::{ResolvedPackageEnvironment, resolve_assets_package_mode},
+    purchases::{
+        CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest,
+        current_package_catalogue, lock_purchase_read_sources,
+    },
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, RequestAudience,
@@ -136,6 +143,7 @@ impl HoldingWorkSourcePreparation for AssetSources {
 #[cfg(feature = "existing-business")]
 #[derive(Clone, Default)]
 struct AssetCommandSources {
+    purchase: bool,
     retirement: bool,
     locks: Arc<std::sync::Mutex<Option<Arc<MaintenanceAssetPurchaseLocks>>>>,
 }
@@ -147,6 +155,9 @@ impl HoldingWorkSourcePreparation for AssetCommandSources {
         connection: &'c mut PgConnection,
     ) -> PgWorkFuture<'c, (), BusinessError> {
         Box::pin(async move {
+            if self.purchase {
+                lock_purchase_read_sources(connection).await?;
+            }
             if !self.retirement {
                 return Ok(());
             }
@@ -672,8 +683,20 @@ impl<C: Clock + Send + Sync + 'static> AssetHttpService<C> {
         let clock = self.clock.clone();
         let cost = self.cost.clone();
         let parsed = decode_asset_command(&raw)?;
+        let mode = std::env::var_os("ERPX_ASSETS_PACKAGE_ENFORCEMENT");
+        let mode = resolve_assets_package_mode(
+            mode.as_deref().map(|value| value.to_str().unwrap_or("")),
+            || Ok(ResolvedPackageEnvironment::from_trusted_runtime(
+                std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
+            )),
+        )?;
+        let catalogue = (mode != PackageEnforcementMode::Disabled)
+            .then(|| current_package_catalogue().map(Arc::new))
+            .transpose()
+            .map_err(|_| unavailable())?;
         #[cfg(feature = "existing-business")]
         let sources = AssetCommandSources {
+            purchase: catalogue.is_some(),
             retirement: matches!(
                 &parsed,
                 AssetHttpCommand::Change { operation, .. } if operation == "asset.retire-request"
@@ -698,8 +721,10 @@ impl<C: Clock + Send + Sync + 'static> AssetHttpService<C> {
                     let company = company.clone();
                     let clock = clock.clone();
                     let cost = cost.clone();
+                    let catalogue = catalogue.clone();
                     let raw = raw.clone();
                     let key = key.clone();
+                    #[cfg(feature = "existing-business")]
                     let locks = Arc::clone(&sources_action.locks);
                     Box::pin(async move {
                         if current.holding_id() != &holding
@@ -721,6 +746,52 @@ impl<C: Clock + Send + Sync + 'static> AssetHttpService<C> {
                             AssetHttpCommand::Change { id, operation } => {
                                 (id.clone(), operation.clone())
                             }
+                        };
+                        let purchase = if let Some(catalogue) = &catalogue {
+                            let replay: bool = sqlx::query_scalar(
+                                "SELECT EXISTS(SELECT 1 FROM command_receipts WHERE command_id=$1 \
+                                 AND operation=$2 AND actor_id=$3 AND authority_json::jsonb->>'companyId'=$4)",
+                            )
+                            .bind(key.as_str())
+                            .bind(&operation)
+                            .bind(current.user_id().as_str())
+                            .bind(company.as_str())
+                            .fetch_one(&mut *connection)
+                            .await?;
+                            let (capability, purpose) = match operation.as_str() {
+                                "asset.create" => ("assets.register", CapabilityPurpose::NewWork),
+                                "asset.place" => ("assets.custody", CapabilityPurpose::NewWork),
+                                _ => ("assets.register", CapabilityPurpose::SettleExisting),
+                            };
+                            let mut reader = PgCompanyPurchaseReader::new(
+                                holding.clone(), company.clone(), connection, catalogue,
+                            );
+                            let inspection = reader.inspect(&PurchaseRequest {
+                                capabilities: vec![capability.to_owned()],
+                                purpose: if replay { CapabilityPurpose::History } else { purpose },
+                                mode,
+                            }, clock.now()).await?;
+                            let witness = inspection.require_allowed()?.clone();
+                            match operation.as_str() {
+                                "asset.link-finance" => current.require_permission("finance.write")?,
+                                "asset.retire-approve" => current.require_permission("records.review")?,
+                                _ => {}
+                            }
+                            if matches!(parsed, AssetHttpCommand::Change { .. })
+                                && PgAssetRegister::new(connection, actor.clone())
+                                    .asset(&record_id)
+                                    .await?
+                                    .is_none()
+                            {
+                                return Err(BusinessError::new(
+                                    FailureKind::NotFound,
+                                    "ASSETS_SOURCE_NOT_FOUND",
+                                    "The actual Assets or Maintenance source was not found in this workspace.",
+                                ).into());
+                            }
+                            Some((catalogue, witness))
+                        } else {
+                            None
                         };
                         if let Some(prior) = replay_asset_receipt(
                             &mut *connection,
@@ -810,6 +881,12 @@ impl<C: Clock + Send + Sync + 'static> AssetHttpService<C> {
                         #[cfg(feature = "existing-business")]
                         if let Some(effect) = retirement_effect {
                             effect.require_current(connection).await?;
+                        }
+                        if let Some((catalogue, witness)) = purchase {
+                            PgCompanyPurchaseReader::new(holding, company, connection, catalogue)
+                                .revalidate(&witness, clock.now())
+                                .await?
+                                .require_allowed()?;
                         }
                         Ok(AssetCommandResponse {
                             data: asset_result_value(&operation, &outcome.result),

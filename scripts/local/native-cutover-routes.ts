@@ -160,7 +160,7 @@ export function respondToBrandingBrowserMethod(response: ServerResponse, method:
   return true;
 }
 
-const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents'] as const;
+const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents', 'assets'] as const;
 export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw' | 'staff-work';
 
 function staffWorkPath(path: string): string | null | undefined {
@@ -207,13 +207,14 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
   if (resource === 'customer-reviews/counts') return app === 'sales';
   if (resource === 'finance') return app === 'finance' || app === 'compat';
   if (resource === 'agents') return app === 'admin' || app === 'compat';
+  if (resource === 'assets') return app === 'assets' || app === 'compat';
   if (resource === 'staff-work') return app === 'compat' || app === 'apps' || app === 'projects';
   if (resource === 'attachment-link-withdraw') return app === 'compat' || holdingSharedWriteAppAllowed(app);
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
 }
 
 export function respondToDirectHoldingResourceMethod(res: ServerResponse, method: string | undefined, resource: DirectHoldingResource): boolean {
-  if (resource === 'attachment-link-withdraw') {
+  if (resource === 'attachment-link-withdraw' || resource === 'assets') {
     if (method === 'POST') return false;
     if (method === 'OPTIONS') res.writeHead(204, { Allow: 'OPTIONS, POST' });
     else res.writeHead(405);

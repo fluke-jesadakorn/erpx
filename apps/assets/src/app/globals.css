@@ -72,7 +72,6 @@
 @source "../../../../modules/assets/server/src/public/metric-purchases.ts";
 @source "../../../../modules/assets/server/src/public/purchases.ts";
 @source "../../../../modules/assets/server/src/public/record-purchases.ts";
-@source "../../../../modules/assets/ui/src/adapters/server/native-assets-owned.ts";
 @source "../../../../modules/assets/ui/src/adapters/server/native-assets-page.ts";
 @source "../../../../modules/assets/ui/src/adapters/server/native-assets.ts";
 @source "../../../../modules/assets/ui/src/adapters/server/native-maintenance-owned.ts";
@@ -89,7 +88,6 @@
 @source "../../../../modules/assets/ui/src/public/native-assets.ts";
 @source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/[...path]/route.ts";
 @source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/route.ts";
-@source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts";
 @source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts";
 @source "../../../../modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/route.ts";
 @source "../../../../modules/assets/ui/src/routes/holdings/[holdingSlug]/@record/services/assets/accounting/[id]/page.tsx";

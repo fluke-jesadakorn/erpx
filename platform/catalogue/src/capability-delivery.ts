@@ -427,7 +427,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 4,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/assets/screen.tsx",
-    "api": "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts",
+    "api": "modules/assets/server/src/adapters/asset_http.rs",
     "service": "modules/assets/server/src/public/asset-maintenance.ts",
     "schema": "migrations/postgres/holding-write/0225_asset_maintenance.sql",
     "test": "tests/integration/assets/asset-maintenance.test.ts",

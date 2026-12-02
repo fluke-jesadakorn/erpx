@@ -452,6 +452,10 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const agentEvidence = '{"data":{"now":1764648000000,"invocations":[],"sessions":[]}}';
   const financeRootPath = '/api/v1/holdings/acme/finance';
   const financeRootResponse = '{"data":{"charts":[],"journals":[],"invoices":[],"payments":[],"report":{}}}';
+  const assetsPath = '/api/v1/holdings/acme/assets';
+  const assetCommand = '{"id":"asset-1","action":"place","expectedVersion":1}';
+  const assetResponse = '{"data":{"id":"asset-1","version":2,"status":"placed"}}';
+  const assetBodies: string[] = [];
   const salesReviewsResponse = '{"data":{"reviews":[{"kind":"identity","count":0},{"kind":"duplicates","count":3},{"kind":"access","count":2}]}}';
   let calendarContextRequests = 0;
   const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
@@ -536,6 +540,16 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     }
     if (req.url?.split('?', 1)[0] === financeRootPath) {
       res.end(financeRootResponse);
+      return;
+    }
+    if (req.url === assetsPath && req.method === 'POST') {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => {
+        assetBodies.push(body);
+        res.end(assetResponse);
+      });
       return;
     }
     if (req.url === salesReviewsPath) {
@@ -779,6 +793,50 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
       'x-erpx-workspace-department':'finance-ops', 'x-erpx-api-transport':'public'});
     expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
+    expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+    seen.length = 0;
+
+    assetBodies.length = 0;
+    const assetHeaders = {Cookie:cookie, 'Idempotency-Key':'asset-place-001',
+      'Content-Type':'text/plain', 'x-erpx-requested-company':'alternate-company'};
+    const scopedAssets = assetsPath.replace('/acme/', '/acme/branches/bangkok/departments/asset-ops/');
+    expect(await call('OPTIONS', assetsPath)).toEqual({status:204, allow:'OPTIONS, POST'});
+    for (const method of ['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE']) {
+      expect(await call(method, assetsPath, assetHeaders)).toEqual({status:405, allow:undefined});
+    }
+    expect(await call('POST', '/__erpx/finance' + assetsPath, assetHeaders, assetCommand))
+      .toMatchObject({status:404});
+    expect(await call('POST', assetsPath.replace('/acme/', '/northstar/'), assetHeaders, assetCommand))
+      .toMatchObject({status:404});
+    expect(await call('POST', assetsPath, {...assetHeaders, Origin:'https://unregistered.example'}, assetCommand))
+      .toEqual({status:403, allow:undefined, body:'{"error":{"code":"ORIGIN_FORBIDDEN","message":"Use the application origin."}}'});
+    expect(await call('POST', assetsPath, {}, assetCommand))
+      .toEqual({status:422, allow:undefined, body:'{"error":{"code":"COMMAND_KEY_REQUIRED","message":"Idempotency-Key is required."}}'});
+    expect(await call('POST', assetsPath, {'Idempotency-Key':'asset-place-001'}, assetCommand))
+      .toEqual({status:401, allow:undefined, body:'{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}'});
+    expect(await call('POST', assetsPath, {...assetHeaders, 'x-erpx-context-assignment':'stale'}, assetCommand))
+      .toMatchObject({status:409});
+    expect(seen).toHaveLength(0);
+    expect(await call('POST', '/__erpx/assets' + scopedAssets + '?legacy=ignored',
+      {...assetHeaders, Origin:origin, 'x-erpx-private':'forged', 'x-erpx-api-transport':'private'}, assetCommand))
+      .toEqual({status:200, allow:undefined, body:assetResponse});
+    expect(await call('POST', '/__erpx/compat' + assetsPath + '/', assetHeaders, assetCommand))
+      .toEqual({status:200, allow:undefined, body:assetResponse});
+    expect(await call('POST', assetsPath, assetHeaders, assetCommand))
+      .toEqual({status:200, allow:undefined, body:assetResponse});
+    expect(assetBodies).toEqual([assetCommand, assetCommand, assetCommand]);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['POST', assetsPath], ['POST', assetsPath], ['POST', assetsPath],
+    ]);
+    expect(seen[0]?.headers).toMatchObject({host,cookie,origin,
+      'idempotency-key':'asset-place-001', 'content-type':'application/json',
+      'x-erpx-context-company':'alternate-company', 'x-erpx-context-user':'reader',
+      'x-erpx-context-assignment':'assignment', 'x-erpx-context-revision':'3',
+      'x-erpx-context-assignment-version':'2', 'x-erpx-workspace-branch':'bangkok',
+      'x-erpx-workspace-department':'asset-ops', 'x-erpx-api-transport':'public'});
+    expect(seen[0]?.headers['x-erpx-private']).toBeUndefined();
+    expect(seen[0]?.headers['x-erpx-requested-company']).toBeUndefined();
+    expect(seen[1]?.headers.origin).toBeUndefined();
     expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
     seen.length = 0;
 

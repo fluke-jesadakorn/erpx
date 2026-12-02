@@ -1674,6 +1674,136 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
 }
 
 #[tokio::test]
+async fn mounted_public_assets_post_enforces_purchase_and_replays_once() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let db = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','asset-post-writer','Asset POST writer',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','asset-post-writer',1,'["records.read","records.write","module.assets.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='asset-post-writer',modules_json='["assets"]'
+                 WHERE id='finance-fixture-a';
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('asset-post-branch','branch','asset-post-branch','Asset branch','company','company','asset-post-branch','active');"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["assetsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let send = |key: &str, revision: &str, code: &str| {
+                router.clone().oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/holdings/acme/assets")
+                        .header("host", "acme.example.test")
+                        .header("origin", "https://acme.example.test")
+                        .header("content-type", "application/json")
+                        .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
+                        .header("idempotency-key", key)
+                        .header("x-erpx-api-transport", "public")
+                        .header("x-erpx-context-company", "company")
+                        .header("x-erpx-context-assignment", "finance-fixture-a")
+                        .header("x-erpx-context-revision", revision)
+                        .header("x-erpx-context-assignment-version", "3")
+                        .body(Body::from(json!({
+                            "branchId":"asset-post-branch", "code":code, "name":"Signed Asset",
+                            "category":"equipment", "currency":"USD", "costMinor":0,
+                            "acquiredDate":"2026-01-01"
+                        }).to_string()))
+                        .unwrap(),
+                )
+            };
+            async fn wire(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let body = serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap())
+                    .unwrap();
+                (status, body)
+            }
+
+            let enforced = std::env::var("ERPX_ASSETS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+            if enforced {
+                let (status, body) = wire(send("asset-post-without-purchase", "7", "NO-GRANT").await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
+
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                     VALUES('company','assets',1,'active',0,1,'Asset purchase fixture','synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'asset-post-grant-active','company','assets','fixture-a','fixture',NULL,
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id='assets';"#,
+            )
+            .execute(db.raw())
+            .await
+            .unwrap();
+
+            let (status, body) = wire(send("asset-post-stale-assignment", "6", "STALE").await.unwrap()).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "WORK_CONTEXT_CHANGED");
+
+            let created = send("asset-post-registration", "7", "REGISTERED").await.unwrap();
+            assert_eq!(created.headers()["cache-control"], "private, no-store");
+            let (status, body) = wire(created).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, json!({"data":{"id":"asset-asset-post-registration","version":1}}));
+
+            sqlx::raw_sql(
+                r#"UPDATE company_package_grants SET state='draining',version=2
+                     WHERE company_id='company' AND package_id='assets';
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'asset-post-grant-draining','company','assets','fixture-a','fixture',
+                       (SELECT after_json FROM company_package_grant_events WHERE id='asset-post-grant-active'),
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id='assets';"#,
+            )
+            .execute(db.raw())
+            .await
+            .unwrap();
+
+            let replay = wire(send("asset-post-registration", "7", "REGISTERED").await.unwrap()).await;
+            assert_eq!(replay, (StatusCode::OK, body));
+            if enforced {
+                let (status, body) = wire(send("asset-post-during-drain", "7", "DRAINING").await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_DRAINING");
+            }
+            let rows: (i64, i64, i64) = sqlx::query_as(
+                "SELECT
+                    (SELECT count(*) FROM operational_assets WHERE company_id='company'),
+                    (SELECT count(*) FROM command_receipts WHERE operation='asset.create'),
+                    (SELECT count(*) FROM outbox_events WHERE command_id='asset-post-registration')"
+            )
+            .fetch_one(db.raw())
+            .await
+            .unwrap();
+            assert_eq!(rows, (1, 1, 1));
+        })
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn mounted_shared_files_bind_applies_project_and_replays_once() {
     use serde_json::{Value, json};
 

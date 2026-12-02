@@ -5716,7 +5716,7 @@
             "modules/records/ui/src/components/record-drawer.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts",
+            "modules/assets/server/src/adapters/asset_http.rs",
             "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/route.ts",
             "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/[...path]/route.ts"
           ],
@@ -5772,7 +5772,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/assets/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts"
+            "modules/assets/server/src/adapters/asset_http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts"
@@ -5817,7 +5817,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/assets/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts"
+            "modules/assets/server/src/adapters/asset_http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts"
@@ -5863,7 +5863,7 @@
             "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/assets/screen.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts"
+            "modules/assets/server/src/adapters/asset_http.rs"
           ],
           "services": [
             "modules/assets/server/src/public/asset-maintenance.ts"
@@ -5912,7 +5912,7 @@
             "modules/assets/ui/src/components/asset-editor.tsx"
           ],
           "apis": [
-            "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/route.ts",
+            "modules/assets/server/src/adapters/asset_http.rs",
             "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/route.ts",
             "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/assets/financial-assets/[...path]/route.ts"
           ],
