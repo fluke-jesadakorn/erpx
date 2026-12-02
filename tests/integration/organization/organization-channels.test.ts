@@ -1,7 +1,7 @@
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { env,applyMigrations } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {messagingHistory,messagingFile,sendMessagingMessage,messageSchema,messagingGuard,manageMessaging} from '@erpx/collaboration-server/public/messaging';
+import {messagingFile,sendMessagingMessage,messageSchema,messagingGuard,manageMessaging} from '@erpx/collaboration-server/public/messaging';
 import { ensureOrganizationChannels } from '@erpx/organization-server/public/organization-channels';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import { executeCommand } from "@erpx/workflow-server/public/commands";
@@ -24,9 +24,10 @@ it("transfers revoke old history and file access immediately and expose new chan
   expect((await messagingFile(db,f.claimant,file)).room_id).toBe(old);
   await db.prepare("UPDATE hr_engagements SET department_id=? WHERE person_id=?").bind(f.accountsDepartment,`person-${f.claimant.userId}`).run();
   await db.prepare("INSERT INTO messaging_room_members(room_id,user_id) VALUES(?,?)").bind(old,f.claimant.userId).run();
-  await expect(messagingHistory(db,f.claimant,old)).rejects.toMatchObject({status:404});
+  await expect(messagingRoom(db,f.claimant,old)).rejects.toMatchObject({status:404});
   await expect(messagingFile(db,f.claimant,file)).rejects.toMatchObject({status:404});
-  expect((await messagingHistory(db,f.claimant,next)).messages[0].body).toBe("Earlier team history");
+  expect((await messagingRoom(db,f.claimant,next)).last_seq).toBe(1);
+  expect(await db.prepare("SELECT body FROM messaging_messages WHERE room_id=? AND seq=1").bind(next).first("body")).toBe("Earlier team history");
 });
 it("rejects a send after departure even with cached membership and retains messages",async()=>{
   await ensureOrganizationChannels(db,f.company);const room=`org-channel-${f.department}`,command=key();
@@ -34,6 +35,7 @@ it("rejects a send after departure even with cached membership and retains messa
   const guard=messagingGuard(db,f.claimant,command,room);
   await db.prepare("UPDATE hr_engagements SET status='ended' WHERE person_id=?").bind(`person-${f.claimant.userId}`).run();
   await expect(executeCommand(db,f.claimant,command,"messaging.test",{},room,1,{id:room},[guard])).rejects.toMatchObject({status:409});
-  await expect(messagingHistory(db,f.claimant,room)).rejects.toMatchObject({status:404});
-  expect((await messagingHistory(db,f.head,room)).messages[0].body).toBe("Recorded before departure");
+  await expect(messagingRoom(db,f.claimant,room)).rejects.toMatchObject({status:404});
+  expect((await messagingRoom(db,f.head,room)).last_seq).toBe(1);
+  expect(await db.prepare("SELECT body FROM messaging_messages WHERE room_id=? AND seq=1").bind(room).first("body")).toBe("Recorded before departure");
 });

@@ -98,16 +98,13 @@ async function readHeaders(incoming: Pick<Headers, 'get'>, holdingSlug: string, 
   return payload?.data;
 }
 
-/** Use the selected context resolved for the page, not browser-provided CAS
- * headers or the session's default branch. Both reads share this capture. */
-export async function nativeMessagingWorkspaceSSR(
+function selectedReadHeaders(
   actor: WorkContext,
-  roomId?: string,
-): Promise<{ overview: MessagingOverview; history?: MessagingHistory }> {
+  host: string | null,
+  cookie: string | null,
+): Headers {
   if (!actor.authority)
     throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before retrying.');
-  const [incoming, jar] = await Promise.all([headers(), cookies()]);
-  const host = incoming.get('host');
   if (!host)
     throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.');
   const selected = new Headers({
@@ -117,11 +114,21 @@ export async function nativeMessagingWorkspaceSSR(
     'x-erpx-context-revision': String(actor.authority.revision),
     'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
   });
-  const cookie = jar.toString();
   if (cookie) selected.set('cookie', cookie);
   if (actor.scope.kind !== 'holding' && actor.scope.branchSlug)
     selected.set('x-erpx-workspace-branch', actor.scope.branchSlug);
   if (actor.scope.kind === 'department') selected.set('x-erpx-workspace-department', actor.scope.departmentSlug);
+  return selected;
+}
+
+/** Use the selected context resolved for the page, not browser-provided CAS
+ * headers or the session's default branch. Both reads share this capture. */
+export async function nativeMessagingWorkspaceSSR(
+  actor: WorkContext,
+  roomId?: string,
+): Promise<{ overview: MessagingOverview; history?: MessagingHistory }> {
+  const [incoming, jar] = await Promise.all([headers(), cookies()]);
+  const selected = selectedReadHeaders(actor, incoming.get('host'), jar.toString());
   const overview = overviewPayload(await readHeaders(selected, actor.holdingSlug, ''));
   if (!roomId || !overview.rooms.some((room) => room.id === roomId)) return { overview };
   const history = historyPayload(await readHeaders(
@@ -250,7 +257,7 @@ async function commandHeaders(
 
 export async function nativeMessagingHistory(
   request: Request,
-  holdingSlug: string,
+  actor: WorkContext,
   roomId: string,
   before?: number,
   after?: number,
@@ -259,7 +266,10 @@ export async function nativeMessagingHistory(
   if (before !== undefined) query.set('before', String(before));
   if (after !== undefined) query.set('after', String(after));
   const suffix = query.size ? `?${query.toString()}` : '';
-  return historyPayload(await read(request, holdingSlug, `/rooms/${encodeURIComponent(roomId)}/messages${suffix}`));
+  const selected = selectedReadHeaders(actor, request.headers.get('host'), request.headers.get('cookie'));
+  return historyPayload(await readHeaders(
+    selected, actor.holdingSlug, `/rooms/${encodeURIComponent(roomId)}/messages${suffix}`,
+  ));
 }
 
 export function nativeCreateRoom(request: Request, holdingSlug: string, body: unknown, key: string) {

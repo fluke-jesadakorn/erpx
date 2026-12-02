@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type { MessagingPerson, MessagingRoom, MessagingTeam, MessagingMessage, MessagingFile } from "@erpx/collaboration-ui/lib/messaging";
+import type { MessagingPerson, MessagingRoom, MessagingTeam, MessagingFile } from "@erpx/collaboration-ui/lib/messaging";
 import { BusinessRuleError, type Clock } from '@erpx/platform-shared-server/index';
 import { roomSchema, teamSchema, channelSchema, manageSchema, messageSchema } from '@erpx/collaboration-server/domain/messaging';
 import type { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
@@ -34,14 +34,6 @@ export interface MessagingRepository<Effect> {
     rename(name: string, id: string, isTeam: boolean): Promise<Effect>;
     removeMembers(id: string, members: string[], isTeam: boolean): Promise<Effect>;
     removeChannelMembers(id: string, members: string[]): Promise<Effect>;
-    history(id: string, companyId: string, value: string[], value2: number[], before: number | undefined, after: number | undefined): Promise<{
-        results: MessagingMessage[];
-    }>;
-    files(companyId: string, value: string[], value2: string[]): Promise<{
-        results: (MessagingFile & {
-            message_id: string;
-        })[];
-    }>;
     unboundFiles(roomId: string, userId: string, files: string[]): Promise<{
         results: {
             id: string;
@@ -188,25 +180,6 @@ const{messagingRoom}=createMessagingRead(ports);
             steps.unshift(messagingGuard(actor, key, id));
         return ports.commands.commit(actor, key, "messaging.manage", { ...input, isTeam }, id, input.expectedVersion + 1, { id }, steps);
     }
-    async function messagingHistory(actor: WorkContext, id: string, before?: number, after?: number) {
-        const room = await messagingRoom(actor, id);
-        const rows = (await r.history(id, actor.companyId, accessArgs(actor), (before !== undefined
-            ? [before]
-            : after !== undefined
-                ? [after]
-                : []), before, after)).results;
-        const hasMore = rows.length > 50, messages = rows.slice(0, 50);
-        if (after === undefined)
-            messages.reverse();
-        for (const msg of messages)
-            msg.files = [];
-        if (messages.length) {
-            const files = (await r.files(actor.companyId, accessArgs(actor), messages.map((m) => m.id))).results;
-            for (const msg of messages)
-                msg.files = files.filter((f) => f.message_id === msg.id);
-        }
-        return { room, messages, hasMore };
-    }
     async function sendMessagingMessage(actor: WorkContext, roomId: string, input: z.infer<typeof messageSchema>, key: string) {
         const room = await messagingRoom(actor, roomId);
         const id = `message-${key}`;
@@ -258,7 +231,7 @@ const{messagingRoom}=createMessagingRead(ports);
         const file = await r.download(id, actor.companyId, accessArgs(actor), actor.userId);
         return file ?? missing();
     }
-    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, messagingMembers, manageMessaging, messagingHistory, sendMessagingMessage, readMessaging, messagingFile };
+    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, messagingMembers, manageMessaging, sendMessagingMessage, readMessaging, messagingFile };
 }
 
 export type createMessagingReadPorts<Effect>=Pick<MessagingPorts<Effect>,never>&{repository:Pick<MessagingRepository<Effect>,"room">};

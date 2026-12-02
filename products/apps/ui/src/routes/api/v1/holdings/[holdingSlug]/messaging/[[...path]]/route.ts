@@ -4,7 +4,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,messagingHistory,messagingMembers,readMessaging,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
+import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,messagingMembers,readMessaging,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
 import { nativeMessagingPeople } from '@erpx/collaboration-server/public/native-messaging-page';
 import { uploadMessagingFile,discardMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
 import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingAvailable, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
@@ -16,6 +16,12 @@ const cursor = z.coerce
   .int()
   .nonnegative()
   .max(Number.MAX_SAFE_INTEGER);
+function messagingResponse(data: unknown): Response {
+  return Response.json(canonicalDestinationLinks({ data }), {
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 async function handle(request: Request, context: Context) {
   try {
     if (request.method !== "GET") {
@@ -41,6 +47,19 @@ async function handle(request: Request, context: Context) {
         url.searchParams.get("variant") === "preview" ? "preview" : "original";
       return await nativeMessagingFileContent(request, holdingSlug, p[1], variant);
     }
+    if (request.method === "GET" && p[0] === "rooms" && p[2] === "messages" && p.length === 3) {
+      const before = url.searchParams.get("before");
+      const after = url.searchParams.get("after");
+      if (before !== null && after !== null)
+        throw new ApiError(422, "CURSOR_INVALID", "Choose one message cursor.");
+      return messagingResponse(await nativeMessagingHistory(
+        request,
+        actor,
+        p[1],
+        before === null ? undefined : cursor.parse(before),
+        after === null ? undefined : cursor.parse(after),
+      ));
+    }
     const { write: db, files } = await holdingResources(actor.holdingId);
     let data: unknown;
     if (request.method === "GET") {
@@ -59,31 +78,7 @@ async function handle(request: Request, context: Context) {
           (url.searchParams.get("q") ?? "").slice(0, 160),
           url.searchParams.get("team") ?? undefined,
         );
-      else if (p[0] === "rooms" && p[2] === "messages" && p.length === 3) {
-        const before = url.searchParams.get("before"),
-          after = url.searchParams.get("after");
-        if (before !== null && after !== null)
-          throw new ApiError(
-            422,
-            "CURSOR_INVALID",
-            "Choose one message cursor.",
-          );
-        data = nativeMessagingAvailable()
-          ? await nativeMessagingHistory(
-              request,
-              holdingSlug,
-              p[1],
-              before === null ? undefined : cursor.parse(before),
-              after === null ? undefined : cursor.parse(after),
-            )
-          : await messagingHistory(
-              db,
-              actor,
-              p[1],
-              before === null ? undefined : cursor.parse(before),
-              after === null ? undefined : cursor.parse(after),
-            );
-      } else if (
+      else if (
         ["rooms", "teams"].includes(p[0]) &&
         p[2] === "members" &&
         p.length === 3
@@ -173,10 +168,7 @@ async function handle(request: Request, context: Context) {
       else
         throw new ApiError(404, "NOT_FOUND", "Messaging endpoint not found.");
     } else throw new ApiError(405, "METHOD_NOT_ALLOWED", "Method not allowed.");
-    return Response.json(
-      canonicalDestinationLinks({ data }),
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
+    return messagingResponse(data);
   } catch (error) {
     return errorResponse(error);
   }

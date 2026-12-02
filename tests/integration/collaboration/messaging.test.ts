@@ -6,7 +6,7 @@ import {
   expenseDb as db,
   key,
 } from "../../support/helpers/expense-fixture";
-import {createMessagingRoom,createMessagingTeam,createMessagingChannel,manageMessaging,messagingHistory,messagingPeople,messagingFile,readMessaging,sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
+import {createMessagingRoom,createMessagingTeam,createMessagingChannel,manageMessaging,messagingPeople,messagingFile,readMessaging,sendMessagingMessage,messageSchema} from '@erpx/collaboration-server/public/messaging';
 import { messagingPurchaseControls } from '@erpx/collaboration-server/adapters/messaging-purchases';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import {createAttachmentSet,reserveAttachmentFile,completeAttachmentUpload,scanAttachmentNow} from '@erpx/files-server/public/attachments/service';
@@ -86,6 +86,12 @@ const direct = () =>
     key(),
   );
 
+async function persistedMessageBodies(roomId: string): Promise<string[]> {
+  const rows = await db.prepare("SELECT body FROM messaging_messages WHERE room_id=? ORDER BY seq")
+    .bind(roomId).all<{ body: string }>();
+  return rows.results.map(row => row.body);
+}
+
 it("uses real company accounts, reuses direct pairs, persists messages and tracks reading", async () => {
   expect((await messagingPeople(db, f.claimant)).map((p) => p.id)).toContain(
     f.head.userId,
@@ -106,37 +112,25 @@ it("uses real company accounts, reuses direct pairs, persists messages and track
   await expect(send(a.id, "Changed", f.claimant, id)).rejects.toMatchObject({
     status: 409,
   });
-  let history = await messagingHistory(db, f.head, a.id);
-  expect(history.messages.map((m) => m.body)).toEqual(["Hello"]);
+  expect(await persistedMessageBodies(a.id)).toEqual(["Hello"]);
   await readMessaging(db, f.head, a.id, 1);
   await readMessaging(db, f.head, a.id, 0);
   await send(a.id, "Hi back", f.head);
-  history = await messagingHistory(db, f.claimant, a.id, undefined, 1);
-  expect(history.messages[0].body).toBe("Hi back");
-  await expect(messagingHistory(db, f.owner, a.id)).rejects.toMatchObject({
+  expect(await persistedMessageBodies(a.id)).toEqual(["Hello", "Hi back"]);
+  await expect(messagingRoom(db, f.owner, a.id)).rejects.toMatchObject({
     status: 404,
   });
   await expect(
-    messagingHistory(db, { ...f.head, companyId: "another-company" }, a.id),
+    messagingRoom(db, { ...f.head, companyId: "another-company" }, a.id),
   ).rejects.toMatchObject({ status: 404 });
 });
 it("paginates without gaps and orders concurrent sends", async () => {
   const { id } = await direct();
   for (let i = 0; i < 54; i++) await send(id, `Message ${i}`);
   await Promise.all([send(id, "Concurrent A"), send(id, "Concurrent B")]);
-  const latest = await messagingHistory(db, f.head, id);
-  expect(latest.hasMore).toBe(true);
-  expect(latest.messages).toHaveLength(50);
-  const earlier = await messagingHistory(
-    db,
-    f.head,
-    id,
-    latest.messages[0].seq,
-  );
-  expect(earlier.messages).toHaveLength(6);
-  expect(
-    new Set([...earlier.messages, ...latest.messages].map((m) => m.seq)).size,
-  ).toBe(56);
+  const rows = (await db.prepare("SELECT seq FROM messaging_messages WHERE room_id=? ORDER BY seq")
+    .bind(id).all<{ seq: number }>()).results;
+  expect(rows.map(row => row.seq)).toEqual(Array.from({ length: 56 }, (_, i) => i + 1));
 });
 it("manages groups with owner and version checks; revoked users lose access", async () => {
   const { id } = await createMessagingRoom(
@@ -164,10 +158,9 @@ it("manages groups with owner and version checks; revoked users lose access", as
     { name: "Project", members: [f.reviewer.userId], expectedVersion: 1 },
     key(),
   );
-  expect((await messagingHistory(db, f.reviewer, id)).messages[0].body).toBe(
-    "History",
-  );
-  await expect(messagingHistory(db, f.head, id)).rejects.toMatchObject({
+  expect((await messagingRoom(db, f.reviewer, id)).last_seq).toBe(1);
+  expect(await persistedMessageBodies(id)).toEqual(["History"]);
+  await expect(messagingRoom(db, f.head, id)).rejects.toMatchObject({
     status: 404,
   });
   await expect(
@@ -195,7 +188,7 @@ it("creates General and isolates private channels; team removal also clears priv
     { name: "Engineering", members: [f.head.userId, f.reviewer.userId] },
     key(),
   );
-  expect((await messagingHistory(db, f.head, t.roomId)).room.name).toBe(
+  expect((await messagingRoom(db, f.head, t.roomId)).name).toBe(
     "General",
   );
   const channel = await createMessagingChannel(
@@ -207,7 +200,7 @@ it("creates General and isolates private channels; team removal also clears priv
   );
   await send(channel.id, "Private");
   await expect(
-    messagingHistory(db, f.reviewer, channel.id),
+    messagingRoom(db, f.reviewer, channel.id),
   ).rejects.toMatchObject({ status: 404 });
   await expect(
     createMessagingChannel(
@@ -226,10 +219,10 @@ it("creates General and isolates private channels; team removal also clears priv
     { name: "Engineering", members: [f.reviewer.userId], expectedVersion: 1 },
     key(),
   );
-  await expect(messagingHistory(db, f.head, channel.id)).rejects.toMatchObject({
+  await expect(messagingRoom(db, f.head, channel.id)).rejects.toMatchObject({
     status: 404,
   });
-  await expect(messagingHistory(db, f.head, t.roomId)).rejects.toMatchObject({
+  await expect(messagingRoom(db, f.head, t.roomId)).rejects.toMatchObject({
     status: 404,
   });
   await manageMessaging(
@@ -244,7 +237,7 @@ it("creates General and isolates private channels; team removal also clears priv
     },
     key(),
   );
-  await expect(messagingHistory(db, f.head, channel.id)).rejects.toMatchObject({
+  await expect(messagingRoom(db, f.head, channel.id)).rejects.toMatchObject({
     status: 404,
   });
   await manageMessaging(
@@ -255,9 +248,8 @@ it("creates General and isolates private channels; team removal also clears priv
     { name: "Planning", members: [f.head.userId], expectedVersion: 1 },
     key(),
   );
-  expect(
-    (await messagingHistory(db, f.head, channel.id)).messages[0].body,
-  ).toBe("Private");
+  expect((await messagingRoom(db, f.head, channel.id)).last_seq).toBe(1);
+  expect(await persistedMessageBodies(channel.id)).toEqual(["Private"]);
 });
 it("keeps draft files private, binds attachments once, and revokes downloads with membership", async () => {
   const previousGate = process.env.ERPX_ATTACHMENTS_V2;
@@ -300,9 +292,8 @@ it("keeps draft files private, binds attachments once, and revokes downloads wit
     send(t.roomId, "Stolen", f.head, key(), [id]),
   ).rejects.toMatchObject({ status: 409 });
   await send(t.roomId, "", f.claimant, key(), [id]);
-  expect(
-    (await messagingHistory(db, f.head, t.roomId)).messages[0].files[0].id,
-  ).toBe(id);
+  expect(await db.prepare("SELECT message_id FROM messaging_files WHERE id=?")
+    .bind(id).first("message_id")).toEqual(expect.any(String));
   const file = await messagingFile(db, f.head, id);
   expect(await (await env.H001_FILES.get(file.object_key))?.text()).toBe(
     "a,b\n1,2",
@@ -442,11 +433,11 @@ async function messagesGrant(packageId:'work'|'work-messages',state:'active'|'dr
  const previous=(await readCompanyPackageGrants(db,f.company)).find(row=>row.packageId===packageId);return packageGrantStore(db,{authorize:async()=>({userId:'isolated-messages-provider'}),obligations:async()=>{throw Error('MESSAGES_TEST_CANNOT_FABRICATE_WITHDRAWAL_ZERO');}}).apply({expectedVersion:previous?.version??0,idempotencyKey:key(),grant:{companyId:f.company,packageId,packageVersion:1,state,startsAt:0,endsAt:null,version:(previous?.version??0)+1,reason:'Actual original Messages owner fixture',evidence:'test:messages-owned-boundary'}});
 }
 it('purchasedMessages keeps the independent account picker and original module-empty conversations but requires actual Messages purchase for intake and current history',async()=>{
- const old=await direct();await send(old.id,'Retained original conversation');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');expect(f.claimant.modules).toEqual([]);expect((await messagingPeople(db,f.claimant)).map(row=>row.id)).toContain(f.head.userId);expect(await messagingPurchaseControls(db,f.claimant)).toMatchObject({newWork:false,history:false});await expect(messagingHistory(db,f.claimant,old.id)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});await expect(direct()).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
- await messagesGrant('work');await messagesGrant('work-messages');expect((await messagingHistory(db,f.claimant,old.id)).messages.map(row=>row.body)).toEqual(['Retained original conversation']);const messageKey=key(),input=messageSchema.parse({body:'Original exact Messages submission'}),result=await sendMessagingMessage(db,f.claimant,old.id,input,messageKey);await messagesGrant('work-messages','draining');await expect(send(old.id,'New draining communication')).rejects.toMatchObject({code:'PACKAGE_DRAINING'});await expect(createMessagingTeam(db,f.claimant,{name:'New draining team',members:[]},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});expect(await sendMessagingMessage(db,f.claimant,old.id,input,messageKey)).toEqual(result);await readMessaging(db,f.claimant,old.id,2);expect((await messagingHistory(db,f.claimant,old.id)).messages.map(row=>row.body)).toContain(input.body);await db.prepare('UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?').bind(f.claimant.assignmentId).run();await expect(sendMessagingMessage(db,f.claimant,old.id,input,messageKey)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});
+ const old=await direct();await send(old.id,'Retained original conversation');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');expect(f.claimant.modules).toEqual([]);expect((await messagingPeople(db,f.claimant)).map(row=>row.id)).toContain(f.head.userId);expect(await messagingPurchaseControls(db,f.claimant)).toMatchObject({newWork:false,history:false});await expect(messagingRoom(db,f.claimant,old.id)).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});await expect(direct()).rejects.toMatchObject({code:'PACKAGE_REQUIRED'});
+ await messagesGrant('work');await messagesGrant('work-messages');expect(await messagingPurchaseControls(db,f.claimant)).toMatchObject({newWork:true,history:true});expect(await persistedMessageBodies(old.id)).toEqual(['Retained original conversation']);const messageKey=key(),input=messageSchema.parse({body:'Original exact Messages submission'}),result=await sendMessagingMessage(db,f.claimant,old.id,input,messageKey);await messagesGrant('work-messages','draining');await expect(send(old.id,'New draining communication')).rejects.toMatchObject({code:'PACKAGE_DRAINING'});await expect(createMessagingTeam(db,f.claimant,{name:'New draining team',members:[]},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});expect(await sendMessagingMessage(db,f.claimant,old.id,input,messageKey)).toEqual(result);await readMessaging(db,f.claimant,old.id,2);expect(await messagingPurchaseControls(db,f.claimant)).toMatchObject({newWork:false,history:true});expect(await persistedMessageBodies(old.id)).toContain(input.body);await db.prepare('UPDATE assignments SET revoked_at=1,version=version+1 WHERE id=?').bind(f.claimant.assignmentId).run();await expect(sendMessagingMessage(db,f.claimant,old.id,input,messageKey)).rejects.toMatchObject({code:'QUEUED_AUTHORITY_CHANGED'});
 });
 it('purchasedMessages allows only original membership reductions while draining',async()=>{
- await messagesGrant('work');await messagesGrant('work-messages');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');const group=await createMessagingRoom(db,f.claimant,{kind:'group',name:'Retained group',members:[f.head.userId,f.owner.userId]},key());await messagesGrant('work-messages','draining');await expect(manageMessaging(db,f.claimant,group.id,false,{name:'Retained group',members:[f.head.userId,f.owner.userId,f.reviewer.userId],expectedVersion:1},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});await manageMessaging(db,f.claimant,group.id,false,{name:'Retained group',members:[f.head.userId],expectedVersion:1},key());await expect(messagingHistory(db,f.owner,group.id)).rejects.toMatchObject({code:'CHAT_NOT_FOUND'});expect(await messagingPurchaseControls(db,f.claimant)).toMatchObject({newWork:false,settleExisting:true,history:true});
+ await messagesGrant('work');await messagesGrant('work-messages');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');const group=await createMessagingRoom(db,f.claimant,{kind:'group',name:'Retained group',members:[f.head.userId,f.owner.userId]},key());await messagesGrant('work-messages','draining');await expect(manageMessaging(db,f.claimant,group.id,false,{name:'Retained group',members:[f.head.userId,f.owner.userId,f.reviewer.userId],expectedVersion:1},key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});await manageMessaging(db,f.claimant,group.id,false,{name:'Retained group',members:[f.head.userId],expectedVersion:1},key());await expect(messagingRoom(db,f.owner,group.id)).rejects.toMatchObject({code:'CHAT_NOT_FOUND'});expect(await messagingPurchaseControls(db,f.claimant)).toMatchObject({newWork:false,settleExisting:true,history:true});
 });
 it('purchasedMessages rolls complete messages back after deferred original source or current actor changes before unchanged retry',async()=>{
  await messagesGrant('work');await messagesGrant('work-messages');vi.stubEnv('ERPX_APPS_PACKAGE_ENFORCEMENT','enforced');const room=await direct();for(const kind of ['source','iam'] as const){const command=key(),body=messageSchema.parse({body:`Original private deferred ${kind} proof`}),fault=`message_final_${key().replaceAll('-','')}`,effect=kind==='source'?`DELETE FROM messaging_room_members WHERE room_id='${room.id}' AND user_id='${f.claimant.userId}'`:`UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='${f.claimant.assignmentId}'`;await db.exec(`CREATE FUNCTION ${fault}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${effect};RETURN NEW;END $$;CREATE CONSTRAINT TRIGGER ${fault} AFTER INSERT ON command_receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN(NEW.command_id='${command}') EXECUTE FUNCTION ${fault}()`);try{await expect(sendMessagingMessage(db,f.claimant,room.id,body,command)).rejects.toMatchObject({code:kind==='source'?'MESSAGING_SOURCE_CHANGED':'QUEUED_AUTHORITY_CHANGED'});}finally{await db.exec(`DROP TRIGGER ${fault} ON command_receipts;DROP FUNCTION ${fault}()`);}expect(await db.prepare('SELECT 1 FROM messaging_messages WHERE id=?').bind(`message-${command}`).first()).toBeNull();expect(await db.prepare('SELECT 1 FROM command_receipts WHERE command_id=?').bind(command).first()).toBeNull();expect(await db.prepare('SELECT revoked_at FROM assignments WHERE id=?').bind(f.claimant.assignmentId).first('revoked_at')).toBeNull();const saved=await sendMessagingMessage(db,f.claimant,room.id,body,command);expect(await sendMessagingMessage(db,f.claimant,room.id,body,command)).toEqual(saved);}

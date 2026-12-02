@@ -6909,6 +6909,46 @@ async fn mounted_messaging_workspace_preserves_selected_scope_and_purchase() {
             assert_eq!(call(get("/rooms/workspace-hidden-room/messages", "3")).await.0, StatusCode::NOT_FOUND);
 
             sqlx::raw_sql(
+                r#"INSERT INTO messaging_messages(id,room_id,seq,sender_id,sender_name,body,created_at)
+                     SELECT 'workspace-page-'||seq,'workspace-visible-room',seq,'fixture-b','Other actor',
+                       'Message '||seq,seq FROM generate_series(3,56) seq;
+                   UPDATE messaging_rooms SET last_seq=56 WHERE id='workspace-visible-room';
+                   INSERT INTO messaging_files(id,room_id,message_id,created_by,original_name,media_type,bytes,object_key,checksum,created_at)
+                     VALUES('workspace-bound-file','workspace-visible-room','workspace-team-message','fixture-b',
+                       'evidence.txt','text/plain',10,'workspace-bound-file','fixture',2),
+                       ('workspace-draft-file','workspace-visible-room',NULL,'fixture-b',
+                        'private.txt','text/plain',8,'workspace-draft-file','fixture',2);"#,
+            ).execute(db).await.unwrap();
+            let route = "/rooms/workspace-visible-room/messages";
+            let (status, latest) = call(get(route, "3")).await;
+            assert_eq!(status, StatusCode::OK, "{latest}");
+            assert_eq!(latest["data"]["hasMore"], true);
+            let sequences = |payload: &serde_json::Value| {
+                payload["data"]["messages"].as_array().unwrap().iter()
+                    .map(|item| item["seq"].as_i64().unwrap()).collect::<Vec<_>>()
+            };
+            assert_eq!(sequences(&latest), (7..=56).collect::<Vec<_>>());
+            let (status, earlier) = call(get(&format!("{route}?before=7"), "3")).await;
+            assert_eq!(status, StatusCode::OK, "{earlier}");
+            assert_eq!(earlier["data"]["hasMore"], false);
+            assert_eq!(sequences(&earlier), (1..=6).collect::<Vec<_>>());
+            assert_eq!(earlier["data"]["messages"][1]["files"], json!([{
+                "id":"workspace-bound-file", "message_id":"workspace-team-message",
+                "name":"evidence.txt", "type":"text/plain", "bytes":10, "created_at":2
+            }]));
+            let (status, following) = call(get(&format!("{route}?after=1"), "3")).await;
+            assert_eq!(status, StatusCode::OK, "{following}");
+            assert_eq!(following["data"]["hasMore"], true);
+            assert_eq!(sequences(&following), (2..=51).collect::<Vec<_>>());
+            let (status, invalid) = call(get(&format!("{route}?before=3&after=1"), "3")).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid}");
+            assert_eq!(invalid["error"]["code"], "CURSOR_INVALID");
+            assert_eq!(call(get(route, "999")).await.0, StatusCode::CONFLICT);
+            sqlx::query("DELETE FROM messaging_team_members WHERE team_id='workspace-visible-team' AND user_id='fixture-a'")
+                .execute(db).await.unwrap();
+            assert_eq!(call(get(route, "3")).await.0, StatusCode::NOT_FOUND);
+
+            sqlx::raw_sql(
                 r#"INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
                      VALUES('messaging-secondary','company','messaging-secondary','Messaging Secondary','messaging-secondary','active');
                    INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)

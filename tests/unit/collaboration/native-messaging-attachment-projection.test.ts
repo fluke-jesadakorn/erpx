@@ -1,4 +1,4 @@
-import { nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
+import { nativeMessagingHistory, nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -31,19 +31,24 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(213);
+    expect(total).toBe(211);
     expect(total).toBeLessThan(240);
   });
 });
 
-const { headers, cookies, nativeRequest } = vi.hoisted(() => ({
+const { headers, cookies, nativeRequest, requireWorkContext, holdingResources } = vi.hoisted(() => ({
   headers: vi.fn(),
   cookies: vi.fn(),
   nativeRequest: vi.fn(),
+  requireWorkContext: vi.fn(),
+  holdingResources: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ headers, cookies }));
 vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
+
+vi.mock('@erpx/identity-access-server/public/authorization', () => ({ requireWorkContext }));
+vi.mock('@erpx/platform-runtime-server/public/runtime', () => ({ holdingResources }));
 
 const actor = {
   holdingSlug: 'acme',
@@ -110,6 +115,63 @@ describe('Messaging SSR native transport', () => {
       sender_id: 'manager', sender_name: 'Manager', created_at: 10,
       files: [{ original_name: 'evidence.txt', media_type: 'text/plain' }],
     });
+  });
+
+  it('normalizes browser History cursors and binds them to the resolved assignment', async () => {
+    nativeRequest.mockImplementation(async () => Response.json({ data: history }));
+    const request = new Request('https://acme.example.test/messaging', {
+      headers: {
+        host: 'acme.example.test',
+        cookie: '__Host-erpx-product=session',
+        'x-erpx-context-company': 'forged-company',
+        'x-erpx-context-assignment-version': '999',
+        'x-erpx-workspace-department': 'forged-department',
+      },
+    });
+    expect(await nativeMessagingHistory(request, actor, 'r-1', 12)).toMatchObject({
+      room: { id: 'r-1' },
+      messages: [{ sender_id: 'manager', files: [{ original_name: 'evidence.txt', media_type: 'text/plain' }] }],
+      hasMore: false,
+    });
+    await nativeMessagingHistory(request, actor, 'r-1', undefined, 0);
+    expect(nativeRequest.mock.calls.map(([url]) => url.search)).toEqual(['?before=12', '?after=0']);
+    expect(nativeRequest.mock.calls[0][1].headers).toMatchObject({
+      'x-erpx-context-company': 'company-1',
+      'x-erpx-context-assignment-version': '20',
+      'x-erpx-workspace-department': 'support',
+    });
+  });
+
+  it('returns a service error when browser History has no native transport', async () => {
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
+    const request = new Request('https://acme.example.test/messaging', {
+      headers: { host: 'acme.example.test' },
+    });
+    await expect(nativeMessagingHistory(request, actor, 'r-1'))
+      .rejects.toMatchObject({ status: 503, code: 'NATIVE_COLLABORATION_UNAVAILABLE' });
+    expect(nativeRequest).not.toHaveBeenCalled();
+  });
+
+  it('serves the registered GET History branch without opening legacy Holding resources', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockImplementation(async () => Response.json({ data: history }));
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
+    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['rooms', 'r-1', 'messages'] }) };
+    const request = (query: string) => new Request(`https://acme.example.test/messaging${query}`, {
+      headers: { host: 'acme.example.test' },
+    });
+    const response = await GET(request('?after=0&unrelated=1'), context);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toMatchObject({ data: { messages: [{ id: 'm1' }] } });
+    expect(nativeRequest.mock.calls[0][0].search).toBe('?after=0');
+    const invalid = await GET(request('?before=1&after=2'), context);
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'CURSOR_INVALID' } });
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
+    expect((await GET(request(''), context)).status).toBe(503);
+    expect(nativeRequest).toHaveBeenCalledTimes(1);
+    expect(holdingResources).not.toHaveBeenCalled();
   });
 
   it('skips History when the Overview cannot see the room', async () => {
