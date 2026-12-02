@@ -1294,7 +1294,8 @@ fn sale_complete_consumes_stock_and_marks_the_bill_completed() {
     with_database(|pool| async move {
         setup(&pool).await;
         sqlx::raw_sql(
-            "INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-complete','company','branch','register','shift','POS-C','THB','2027-01-15','payment_pending',10000,0,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'retail',1);\
+            "INSERT INTO pos_tables(id,register_id,name,seats) VALUES('table','register','T1',2);\
+             INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,table_id,number,currency,business_date,state,subtotal_minor,tax_minor,discount_minor,total_minor,created_by,created_at,updated_at,accounts_json,service_mode,version) VALUES('sale-complete','company','branch','register','shift','table','POS-C','THB','2027-01-15','payment_pending',10000,0,0,10000,'cashier',0,0,(SELECT accounts_json FROM pos_settings WHERE company_id='company'),'retail',1);\
              INSERT INTO pos_payments(id,sale_id,company_id,method,amount_minor,tendered_minor,state,created_by,created_at,updated_at) VALUES('pay','sale-complete','company','cash',10000,10000,'succeeded','cashier',0,0);\
              INSERT INTO pos_fulfillments(id,company_id,branch_id,warehouse_id,product_id,quantity_milli,kind,station,recipe_json,accounts_json,currency,business_date,created_at,state,reserved) VALUES('complete-fulfilment','company','branch','warehouse','product',1000,'stock','Shop','[{\"productId\":\"product\",\"quantityMilli\":1000}]','{}','THB','2027-01-15',0,'draft',true);\
              INSERT INTO pos_reservations(fulfillment_id,warehouse_id,product_id,quantity_milli) VALUES('complete-fulfilment','warehouse','product',1000);\
@@ -1320,13 +1321,13 @@ fn sale_complete_consumes_stock_and_marks_the_bill_completed() {
             .unwrap();
         assert_eq!(result.id, "sale-complete");
         assert_eq!(result.version, Some(2));
-        let sale: (String, i64) = sqlx::query_as(
-            "SELECT state,version FROM pos_sales WHERE id='sale-complete'",
+        let sale: (String, i64, Option<String>) = sqlx::query_as(
+            "SELECT state,version,table_id FROM pos_sales WHERE id='sale-complete'",
         )
         .fetch_one(pool.raw())
         .await
         .unwrap();
-        assert_eq!(sale, ("completed".into(), 2));
+        assert_eq!(sale, ("completed".into(), 2, None));
         let fulfillment: (String, i64) = sqlx::query_as(
             "SELECT state,cost_minor FROM pos_fulfillments WHERE id='complete-fulfilment'",
         )

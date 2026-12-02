@@ -2572,7 +2572,7 @@ impl PosCommandRepository for PgPosCommandRepository<'_> {
     fn complete_sale<'a>(&'a mut self, sale_id: &'a str, now: TimestampMillis) -> Fut<'a, bool> {
         Box::pin(async move {
             self.ready().await?;
-            let rows = sqlx::query("UPDATE pos_sales SET state='completed',version=version+1,updated_at=$1 WHERE id=$2")
+            let rows = sqlx::query("UPDATE pos_sales SET state='completed',table_id=NULL,version=version+1,updated_at=$1 WHERE id=$2")
                 .bind(now.get())
                 .bind(sale_id)
                 .execute(&mut *self.connection)
