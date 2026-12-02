@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25556,
+    "revision": 25561,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T19:39:27.978Z",
-      "expiresAt": "2026-12-02T20:09:27.978Z",
+      "heartbeatAt": "2026-12-02T19:55:39.244Z",
+      "expiresAt": "2026-12-02T20:25:39.244Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274045,7 +274045,8 @@
         "status": "pending",
         "dependsOn": [
           "cutover.files.link-content-owner-selection",
-          "migrate.files.canonical-content-candidates"
+          "migrate.files.canonical-content-candidates",
+          "verify.files.project-link-local-bytes"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274079,7 +274080,55 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Start with the existing native Project/Field/Finance byte paths. Audit scoped owner authority, actual local byte store, original, preview/derivative content type, CSP, filename, range rejection and denial audit. Compose generic legacy byte owners incrementally under one native router; keep unresolved paths explicit and remove all 18 Next routes only after parity.",
+        "nextAction": "Project original/preview, checksum and audit passed with real LocalOriginalStore. Next compose Project bytes inside a signed shared Files link unit: keep Journal, Payment, Field precedence; identify scoped Project target before any fallthrough using Files project_attachment_link_target_id. Reuse exact Projects Company, selected records.read/module/actor, and the Holding project_store already provisioned by files-scan-worker. Declared Project denial or absent provider must not continue to generic. Use a distinct private method/path until the Field router collision is resolved. Prove a signed mounted provider on production-equivalent features, then remove the old Project TS byte handoff.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.project-link-local-bytes",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Prove Projects link content uses verified local bytes and audit",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.link-content-owner-selection"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/files/rust-project-attachment-read-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-project-link-local-bytes"
+        ],
+        "claim": null,
+        "baseSha": "c2c8c1290b2ee77b19901675ea7c9d4405207e63",
+        "implementedCommit": "d895c6e22a753e5b2d0374439489336d8b556bf5",
+        "lastPushedSha": "d895c6e22a753e5b2d0374439489336d8b556bf5",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-files-server --test project_attachment_read_postgres -- --exact link_selector_reads_real_local_objects_and_denies_corruption_without_success_audit",
+            "result": "passed",
+            "sourceSha": "d895c6e22a753e5b2d0374439489336d8b556bf5",
+            "note": "Disposable Postgres with actual LocalOriginalStore current.json/version files. Original and preview verified by link; same-size mutated preview refuses with FILE_ORIGINAL_STORAGE and no extra allowed audit."
+          },
+          {
+            "command": "cargo test --locked -p erpx-projects-server --test project_attachment_read_http",
+            "result": "passed",
+            "sourceSha": "d895c6e22a753e5b2d0374439489336d8b556bf5",
+            "note": "5/5 on actual Axum router contract. Header, response, route selection and bounded negative cases use mock backend."
+          },
+          {
+            "command": "git diff --cached --check; registered development health smoke",
+            "result": "passed",
+            "sourceSha": "d895c6e22a753e5b2d0374439489336d8b556bf5",
+            "note": "Three health HTTP 200, Projects page 307 to SSO, public content 401 without login. No actual user file involved."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Reuse actual local store and signed Project link authorization in the shared Files content flow. See cutover.files.link-content for the explicit runtime mount and parity work.",
         "blocker": null,
         "handoff": null
       }
@@ -274104,7 +274153,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T19:53:49.243Z",
+    "updatedAt": "2026-12-02T19:57:34.753Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
