@@ -97,10 +97,10 @@ struct FileVariant {
     media_type: Option<String>,
 }
 
-struct LinkSource {
+pub(crate) struct LinkSource {
     link_state: String,
     creator: String,
-    attachment_id: Option<String>,
+    pub(crate) attachment_id: Option<String>,
     source_state: Option<String>,
     revoked_at: Option<i64>,
     destroyed_at: Option<i64>,
@@ -109,10 +109,11 @@ struct LinkSource {
     preview: FileVariant,
 }
 
-async fn read_link(
+pub(crate) async fn read_link(
     connection: &mut PgConnection,
     company: &CompanyId,
     link_id: &str,
+    target_type: &str,
 ) -> Result<Option<LinkSource>, Error> {
     let row = sqlx::query(
         "SELECT l.state AS link_state,l.created_by, \
@@ -121,10 +122,11 @@ async fn read_link(
          a.preview_object_key,a.preview_bytes,a.preview_checksum_sha256,a.preview_media_type \
          FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id \
          LEFT JOIN attachments a ON a.id=l.attachment_id AND a.company_id=s.company_id \
-         WHERE l.id=$1 AND s.company_id=$2 AND s.target_type='supplier_bill'",
+         WHERE l.id=$1 AND s.company_id=$2 AND s.target_type=$3",
     )
     .bind(link_id)
     .bind(company.as_str())
+    .bind(target_type)
     .fetch_optional(connection)
     .await?;
     row.map(|row| {
@@ -161,7 +163,7 @@ fn changed() -> BusinessError {
     )
 }
 
-fn link_missing() -> BusinessError {
+pub(crate) fn link_missing() -> BusinessError {
     BusinessError::new(
         FailureKind::NotFound,
         "ATTACHMENT_LINK_NOT_FOUND",
@@ -177,7 +179,7 @@ fn file_unavailable() -> BusinessError {
     )
 }
 
-fn visible_link(
+pub(crate) fn visible_link(
     source: &LinkSource,
     current: &AuthorizedWorkContext,
     read_only: bool,
@@ -238,8 +240,8 @@ async fn authorize(
     .await
 }
 
-async fn read_bytes(
-    config: &SupplierBillAttachmentContentConfiguration,
+pub(crate) async fn read_bytes(
+    store: Option<&HoldingOriginalStore>,
     source: &LinkSource,
     variant: ContentVariant,
 ) -> Result<AttachmentContentHttpReply, BusinessError> {
@@ -266,7 +268,7 @@ async fn read_bytes(
             "A safe preview is not available.",
         )
     })?;
-    let store = config.store.as_deref().ok_or_else(file_unavailable)?;
+    let store = store.ok_or_else(file_unavailable)?;
     let size = selected
         .bytes
         .filter(|size| (1..=MAX_CONTENT_BYTES).contains(size))
@@ -309,7 +311,7 @@ pub(crate) async fn read_supplier_bill_link_content(
     if routing.route() != WithdrawLinkRoute::Generic {
         return Err(changed().into());
     }
-    let Some(source) = read_link(connection, company, link_id).await? else {
+    let Some(source) = read_link(connection, company, link_id, "supplier_bill").await? else {
         return Err(changed().into());
     };
     if let Some(expected) = expected_attachment
@@ -334,7 +336,7 @@ pub(crate) async fn read_supplier_bill_link_content(
             clock.now(),
         )
         .await?;
-        let bytes = read_bytes(config, &source, variant).await?;
+        let bytes = read_bytes(config.store.as_deref(), &source, variant).await?;
         Ok::<_, Error>((bytes, purchase))
     }
     .await;

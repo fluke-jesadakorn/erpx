@@ -3016,6 +3016,241 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
 
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
+async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
+    use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::{os::unix::fs::DirBuilderExt, path::PathBuf, time::Duration};
+
+    const ORIGINAL: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.input");
+    const PREVIEW: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.webp");
+    const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+    const ORIGINAL_KEY: &str = "mounted-message-original";
+    const PREVIEW_KEY: &str = "mounted-message-preview";
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let db = prepared.system.holdings[0].raw();
+        let clock = &prepared.system.scenario.clock;
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        let socket = required("ERPX_CLAMD_SOCKET");
+        let definitions = required("ERPX_CLAMAV_DATABASE_DIR");
+        let scanner = ClamAvScanner::new(ClamAvConfig {
+            socket: PathBuf::from(&socket),
+            database_directory: PathBuf::from(&definitions),
+            maximum_definition_age: Duration::from_secs(7 * 86400),
+            command_timeout: Duration::from_secs(5),
+            scan_timeout: Duration::from_secs(30),
+            concurrent_scans: 1,
+        }).unwrap();
+        let put = |key: &str, bytes: &[u8]| {
+            let directory = objects.join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+            let path = directory.join(VERSION);
+            std::fs::write(&path, bytes).unwrap();
+            std::fs::write(
+                directory.join("current.json"),
+                serde_json::to_vec(&json!({
+                    "key":key, "version":VERSION, "size":bytes.len(),
+                    "etag":hex::encode(Sha256::digest(bytes)),
+                })).unwrap(),
+            ).unwrap();
+            path
+        };
+        let original_scan = scanner.scan(ORIGINAL, clock.as_ref()).await.unwrap();
+        let preview_scan = scanner.scan(PREVIEW, clock.as_ref()).await.unwrap();
+        assert_eq!(original_scan.verdict, MalwareVerdict::Clean);
+        assert_eq!(preview_scan.verdict, MalwareVerdict::Clean);
+        let original_path = put(ORIGINAL_KEY, ORIGINAL);
+        put(PREVIEW_KEY, PREVIEW);
+
+        sqlx::raw_sql(
+            r#"INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,version,last_seq,created_at)
+                 VALUES('mounted-room','company','group','Original room','fixture-a',1,0,0);
+               INSERT INTO messaging_room_members(room_id,user_id) VALUES('mounted-room','fixture-a');
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,purpose_key,
+                 expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                 VALUES('mounted-message-set','company','messaging_room','mounted-room','message','mounted-file','message_attachment',
+                   1,1,'confidential','{}','draft','fixture-a',0,0),
+                   ('mounted-foreign-message-set','foreign','messaging_room','mounted-room','message','mounted-file','message_attachment',
+                   1,1,'confidential','{}','draft','fixture-a',0,0);
+               INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at)
+                 VALUES('mounted-foreign-message-link','mounted-foreign-message-set','draft','fixture-a',0,4102444800000);"#,
+        ).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+              declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+             VALUES('mounted-message-upload','company','messaging_room','mounted-room','message_attachment',
+               'message proof.png','image/png',$1,'mounted-message-staging','ready','fixture-a',4102444800000,0,0)",
+        ).bind(ORIGINAL.len() as i64).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+              original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+              source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+             VALUES('mounted-message-source','mounted-message-upload','messaging_room','mounted-room','message_attachment',
+               $1,1,'message proof.png','image/png',$2,$3,'fixture-a',0,'company','image/png',
+               'available',$4,$5,$6,$7,$8,'image/webp')",
+        )
+        .bind(ORIGINAL_KEY).bind(ORIGINAL.len() as i64).bind(hex::encode(Sha256::digest(ORIGINAL)))
+        .bind(clock.now().get()).bind(original_scan.readiness.definition_updated_at.get())
+        .bind(PREVIEW_KEY).bind(PREVIEW.len() as i64).bind(hex::encode(Sha256::digest(PREVIEW)))
+        .execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+             VALUES('mounted-message-link','mounted-message-set','mounted-message-source','draft','fixture-a',0,4102444800000)",
+        ).execute(db).await.unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects, "temporaryRoot":compute, "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":required("ERPX_HEIF_CONVERT"), "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":socket, "clamavDatabaseDirectory":definitions,
+            "maximumDefinitionAgeMs":604800000, "commandTimeoutMs":5000, "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let request = |link: &str, variant: &str, revision: &str, signed: bool, public: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-messaging-content?variant={variant}"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()));
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let selected = |variant| request("mounted-message-link", variant, "7", true, false);
+            let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
+                let actual = response.status();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, expected, "{}", String::from_utf8_lossy(&body));
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["error"]["code"], code, "{body}");
+            };
+            for link in ["mounted-foreign-message-link", "missing"] {
+                let response = router.clone().oneshot(request(link, "original", "7", true, false)).await.unwrap();
+                assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            }
+            for (revision, signed, public, expected) in [
+                ("7", false, false, StatusCode::UNAUTHORIZED),
+                ("6", true, false, StatusCode::CONFLICT),
+                ("7", true, true, StatusCode::NOT_FOUND),
+            ] {
+                let response = router.clone().oneshot(request("mounted-message-link", "original", revision, signed, public)).await.unwrap();
+                assert_eq!(response.status(), expected);
+            }
+
+            if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                    StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+            }
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','work',1,'active',0,1,'Messaging history fixture','Synthetic evidence',0),
+                         ('company','work-messages',1,'active',0,1,'Messaging history fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'mounted-message-grant-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id IN ('work','work-messages');"#,
+            ).execute(db).await.unwrap();
+            let mut drift = selected("original");
+            drift.headers_mut().insert("x-erpx-messaging-attachment-id",
+                axum::http::HeaderValue::from_static("different-source"));
+            check_error(router.clone().oneshot(drift).await.unwrap(), StatusCode::CONFLICT,
+                "MESSAGING_FILE_READ_CHANGED").await;
+            for (variant, media, disposition, expected) in [
+                ("original", "image/png", "attachment; filename*=UTF-8''message%20proof.png", ORIGINAL),
+                ("preview", "image/webp", "inline; filename*=UTF-8''preview-message%20proof.png", PREVIEW),
+            ] {
+                let mut read = selected(variant);
+                read.headers_mut().insert("x-erpx-messaging-attachment-id",
+                    axum::http::HeaderValue::from_static("mounted-message-source"));
+                let response = router.clone().oneshot(read).await.unwrap();
+                let status = response.status();
+                let headers = response.headers().clone();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                assert_eq!(body.as_ref(), expected);
+                assert_eq!(headers["content-type"], media);
+                assert_eq!(headers["content-disposition"], disposition);
+                assert_eq!(headers["cache-control"], "private, no-store");
+                assert_eq!(headers["x-content-type-options"], "nosniff");
+                assert_eq!(headers["accept-ranges"], "none");
+                assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+            }
+            let audit_count = || sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-message-link'"
+            ).fetch_one(db);
+            assert_eq!(audit_count().await.unwrap(), 2);
+            sqlx::query("DELETE FROM messaging_room_members WHERE room_id='mounted-room'")
+                .execute(db).await.unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
+            sqlx::query("INSERT INTO messaging_room_members(room_id,user_id) VALUES('mounted-room','fixture-a')")
+                .execute(db).await.unwrap();
+            std::fs::remove_file(&original_path).unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+            let denials: Vec<String> = sqlx::query_scalar(
+                "SELECT reason FROM attachment_access_events WHERE link_id='mounted-message-link'
+                 AND outcome='denied' AND actor_id='fixture-a' ORDER BY reason"
+            ).fetch_all(db).await.unwrap();
+            assert_eq!(denials, ["CHAT_NOT_FOUND", "FILE_UNAVAILABLE"]);
+            assert_eq!(audit_count().await.unwrap(), 4);
+
+            sqlx::raw_sql(
+                "CREATE FUNCTION mutate_mounted_message_room() RETURNS trigger LANGUAGE plpgsql AS $$
+                 BEGIN UPDATE messaging_rooms SET name='Changed room' WHERE id='mounted-room'; RETURN NEW; END $$;
+                 CREATE CONSTRAINT TRIGGER mutate_mounted_message_room
+                 AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED
+                 FOR EACH ROW WHEN (NEW.link_id='mounted-message-link')
+                 EXECUTE FUNCTION mutate_mounted_message_room();"
+            ).execute(db).await.unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::CONFLICT, "MESSAGING_FILE_READ_CHANGED").await;
+            std::fs::remove_file(&original_path).unwrap();
+            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+                StatusCode::CONFLICT, "MESSAGING_FILE_READ_CHANGED").await;
+            assert_eq!(audit_count().await.unwrap(), 4);
+            let room: String = sqlx::query_scalar("SELECT name FROM messaging_rooms WHERE id='mounted-room'")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(room, "Original room");
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
 async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() {
     use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
     use erpx_platform_shared_server::public::Clock;

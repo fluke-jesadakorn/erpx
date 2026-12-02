@@ -56,6 +56,11 @@ pub async fn lock_messaging_attachment_sources(
         .await?;
         lock_scheduled_release_sources(connection).await?;
         lock_scheduled_engineering_sources(connection).await?;
+        lock(
+            connection,
+            "LOCK TABLE company_business_acceptance,finance_charts,commerce_settings,pos_settings,pms_properties,hr_pay_groups IN SHARE MODE NOWAIT",
+        )
+        .await?;
     }
     Ok(())
 }

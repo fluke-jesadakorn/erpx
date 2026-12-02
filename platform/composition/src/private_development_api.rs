@@ -3792,6 +3792,20 @@ async fn assemble_checked(
                     .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
                 let read_only = std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true")
                     && std::env::var("ERPX_ATTACHMENTS_READ_ONLY").as_deref() == Ok("true");
+                let messaging_mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
+                    config.environment(),
+                );
+                files_service = files_service.with_messaging_content(
+                    crate::messaging_attachment_content::MessagingAttachmentContentConfiguration {
+                        store: store.clone(),
+                        catalogue: catalogue.clone(),
+                        mode: messaging_mode,
+                        scheduled_release: std::env::var("NODE_ENV")
+                            .map(|value| value == "production")
+                            .unwrap_or(config.environment != "development"),
+                        read_only,
+                    },
+                );
                 files_service = files_service.with_supplier_bill_content(
                     crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration {
                         store,

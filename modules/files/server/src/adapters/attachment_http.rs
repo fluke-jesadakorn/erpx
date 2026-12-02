@@ -168,6 +168,12 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
     ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
         Box::pin(async { Err(content_unavailable()) })
     }
+    fn shared_messaging_content<'a>(
+        &'a self,
+        _: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
     fn withdraw<'a>(
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
@@ -601,7 +607,7 @@ fn verified_content_response(reply: AttachmentContentHttpReply) -> Result<Respon
     Ok(response)
 }
 
-fn supplier_bill_content_response(
+fn verified_link_content_response(
     mut reply: AttachmentContentHttpReply,
     variant: &str,
 ) -> Result<Response, BusinessError> {
@@ -612,8 +618,7 @@ fn supplier_bill_content_response(
         reply.filename.insert_str(0, "preview-");
     }
     let mut response = verified_content_response(reply)?;
-    // Supplier Bill used the generic link response with its stored media type.
-    // Integrity remains checked internally and no private header reaches the client.
+    // Preserve the browser link response while keeping the integrity proof private.
     let headers = response.headers_mut();
     headers.remove("x-erpx-checksum-sha256");
     headers.remove(header::REFERRER_POLICY);
@@ -709,6 +714,9 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-supplier-bill-content",
             get(shared_supplier_bill_content),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-messaging-content",
+            get(shared_messaging_content),
         );
     }
     if reads {
@@ -1132,6 +1140,29 @@ async fn shared_supplier_bill_content(
     Path((slug, link_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    shared_private_content(state, slug, link_id, request, PrivateContentOwner::SupplierBill).await
+}
+
+async fn shared_messaging_content(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    shared_private_content(state, slug, link_id, request, PrivateContentOwner::Messaging).await
+}
+
+enum PrivateContentOwner {
+    SupplierBill,
+    Messaging,
+}
+
+async fn shared_private_content(
+    state: Arc<AttachmentReadHttpState>,
+    slug: String,
+    link_id: String,
+    request: Request,
+    owner: PrivateContentOwner,
+) -> Response {
     if request.headers().contains_key("x-erpx-api-transport") {
         return error_response(missing());
     }
@@ -1154,18 +1185,22 @@ async fn shared_supplier_bill_content(
             ));
         }
         ensure_empty_body(request).await?;
-        target
-            .backend
-            .shared_supplier_bill_content(AttachmentContentHttpByLinkRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                link_id: &link_id,
-                variant,
-                page: None,
-            })
-            .await?
-            .map(|reply| supplier_bill_content_response(reply, variant))
+        let request = AttachmentContentHttpByLinkRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            headers: &headers,
+            link_id: &link_id,
+            variant,
+            page: None,
+        };
+        let reply = match owner {
+            PrivateContentOwner::SupplierBill => {
+                target.backend.shared_supplier_bill_content(request).await
+            }
+            PrivateContentOwner::Messaging => target.backend.shared_messaging_content(request).await,
+        };
+        reply?
+            .map(|reply| verified_link_content_response(reply, variant))
             .transpose()
     }
     .await;
