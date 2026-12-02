@@ -265,16 +265,62 @@ where
 }
 
 #[cfg(feature = "existing-business")]
+use erpx_identity_access_server::public::{
+    effective_authority::AuthorizedWorkContext,
+    selected_command_authority::require_selected_actor_current,
+};
+#[cfg(feature = "existing-business")]
+use erpx_workflow_server::public::commands::CommandDisposition;
+
+#[cfg(feature = "existing-business")]
+struct Selected<'a, C> {
+    context: &'a AuthorizedWorkContext,
+    clock: &'a C,
+}
+
+#[cfg(feature = "existing-business")]
+impl<C: Clock + Sync> Selected<'_, C> {
+    async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
+        require_selected_actor_current(c, self.context, self.clock.now().get()).await
+    }
+}
+
+#[cfg(feature = "existing-business")]
+impl<C: Clock + Sync> PgCommandAuthority for Selected<'_, C> {
+    async fn lock_sources(
+        &mut self,
+        c: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<(), Error> {
+        self.require_current(c).await
+    }
+
+    async fn authorize(
+        &mut self,
+        c: &mut PgConnection,
+        _: &WorkflowRequest,
+    ) -> Result<CommandActor, Error> {
+        self.require_current(c).await?;
+        Ok(crate::brand_identity::command_actor(self.context)?)
+    }
+
+    async fn verify_command(
+        &mut self,
+        c: &mut PgConnection,
+        _: &CommandActor,
+        _: &WorkflowRequest,
+        _: CommandDisposition,
+    ) -> Result<(), Error> {
+        self.require_current(c).await
+    }
+}
+
+#[cfg(feature = "existing-business")]
 mod brand_publication {
     use super::*;
     use erpx_brand_server::public::branding::{
         BrandActor, BrandAttachmentAccess, BrandAttachmentTarget, PgBranding,
     };
-    use erpx_identity_access_server::public::{
-        effective_authority::AuthorizedWorkContext,
-        selected_command_authority::require_selected_actor_current,
-    };
-    use erpx_workflow_server::public::commands::CommandDisposition;
 
     // All three Brand source policies share version 1. The owner field is
     // intentionally closed to the existing publication purposes.
@@ -297,46 +343,6 @@ mod brand_publication {
                 "ATTACHMENT_POLICY_UNKNOWN",
                 "This file purpose is not registered for the selected record and context.",
             )),
-        }
-    }
-
-    struct Selected<'a, C> {
-        context: &'a AuthorizedWorkContext,
-        clock: &'a C,
-    }
-
-    impl<C: Clock + Sync> Selected<'_, C> {
-        async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
-            require_selected_actor_current(c, self.context, self.clock.now().get()).await
-        }
-    }
-
-    impl<C: Clock + Sync> PgCommandAuthority for Selected<'_, C> {
-        async fn lock_sources(
-            &mut self,
-            c: &mut PgConnection,
-            _: &WorkflowRequest,
-        ) -> Result<(), Error> {
-            self.require_current(c).await
-        }
-
-        async fn authorize(
-            &mut self,
-            c: &mut PgConnection,
-            _: &WorkflowRequest,
-        ) -> Result<CommandActor, Error> {
-            self.require_current(c).await?;
-            Ok(crate::brand_identity::command_actor(self.context)?)
-        }
-
-        async fn verify_command(
-            &mut self,
-            c: &mut PgConnection,
-            _: &CommandActor,
-            _: &WorkflowRequest,
-            _: CommandDisposition,
-        ) -> Result<(), Error> {
-            self.require_current(c).await
         }
     }
 
@@ -476,3 +482,198 @@ mod brand_publication {
 
 #[cfg(feature = "existing-business")]
 pub use brand_publication::bind_brand_publication_in_unit;
+
+#[cfg(feature = "existing-business")]
+mod pms_record {
+    use super::*;
+    use erpx_commercial_server::public::purchases::{
+        CapabilityPurpose, CommercialCatalogue, PackageEnforcementMode, PgCompanyPurchaseReader,
+        PurchaseRequest, require_commercial_authority_sources_held,
+    };
+    use erpx_pms_server::public::{PmsAttachmentRecord, PmsAttachmentRecordKind};
+
+    fn target_changed() -> Error {
+        BusinessError::new(
+            FailureKind::Conflict,
+            "ATTACHMENT_TARGET_CHANGED",
+            "The record changed before evidence was bound.",
+        )
+        .into()
+    }
+
+    pub struct PmsAttachmentPurchases<'a> {
+        pub catalogue: &'a CommercialCatalogue,
+        pub mode: PackageEnforcementMode,
+    }
+
+    struct Owner<'a, C> {
+        context: &'a AuthorizedWorkContext,
+        clock: &'a C,
+        purchases: PmsAttachmentPurchases<'a>,
+    }
+
+    impl<C: Clock + Sync> Owner<'_, C> {
+        async fn record(
+            &self,
+            c: &mut PgConnection,
+            set: &FieldBindSet,
+            read: bool,
+        ) -> Result<PmsAttachmentRecord, Error> {
+            if set.component_kind != "record" {
+                return Err(changed());
+            }
+            let kind = PmsAttachmentRecordKind::from_policy(&set.target_type, &set.purpose_key)
+                .ok_or_else(|| {
+                    BusinessError::invalid(
+                        "ATTACHMENT_POLICY_UNKNOWN",
+                        "This file purpose is not registered for the selected record and context.",
+                    )
+                })?;
+            let permission = if read {
+                "pms.read"
+            } else {
+                kind.bind_permission()
+            };
+            if !self.context.has_permission(permission) {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ATTACHMENT_FORBIDDEN",
+                    "Your current assignment cannot access files for this record.",
+                )
+                .into());
+            }
+            let workspace = self.context.selection().workspace();
+            PgCompanyPurchaseReader::new(
+                self.context.holding_id().clone(),
+                workspace.company_id.clone(),
+                c,
+                self.purchases.catalogue,
+            )
+            .inspect(
+                &PurchaseRequest {
+                    capabilities: vec![kind.capability().into()],
+                    purpose: if read {
+                        CapabilityPurpose::History
+                    } else {
+                        CapabilityPurpose::SettleExisting
+                    },
+                    mode: self.purchases.mode,
+                },
+                self.clock.now(),
+            )
+            .await?
+            .require_allowed()?;
+            PmsAttachmentRecord::lock(
+                c,
+                workspace.company_id.as_str(),
+                workspace.branch_id.as_ref().map(|id| id.as_str()),
+                &set.target_id,
+                kind,
+            )
+            .await
+        }
+    }
+
+    impl<C: Clock + Sync> GenericBindOwner for Owner<'_, C> {
+        fn require_sources<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move { require_commercial_authority_sources_held(c).await })
+        }
+        fn prepare<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a FieldBindSet,
+            expected: i64,
+        ) -> PgWorkFuture<'a, i64, BusinessError> {
+            Box::pin(async move {
+                if self.record(c, set, false).await?.version() != expected {
+                    return Err(target_changed());
+                }
+                Ok(1)
+            })
+        }
+        fn step<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a FieldBindSet,
+            expected: i64,
+            next: i64,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                let record = self.record(c, set, false).await?;
+                if record.step(c, expected, self.clock.now().get()).await? != next {
+                    return Err(changed());
+                }
+                Ok(())
+            })
+        }
+        fn retain<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a FieldBindSet,
+            version: i64,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                if self.record(c, set, false).await?.version() != version {
+                    return Err(changed());
+                }
+                Ok(())
+            })
+        }
+        fn verify_replay<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            set: &'a FieldBindSet,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                self.record(c, set, true).await?;
+                Ok(())
+            })
+        }
+    }
+
+    /// Call on the selected serializable write unit with Commercial's
+    /// authority sources locked before selecting the actor.
+    pub async fn bind_pms_record_in_unit<C: Clock + Sync, I: IdentifierSource>(
+        c: &mut PgConnection,
+        current: &AuthorizedWorkContext,
+        clock: &C,
+        identifiers: &mut I,
+        purchases: PmsAttachmentPurchases<'_>,
+        set_id: &str,
+        key: &str,
+        expected: i64,
+    ) -> Result<GenericBindResult, Error> {
+        let mut authority = Selected {
+            context: current,
+            clock,
+        };
+        authority.require_current(c).await?;
+        let mut owner = Owner {
+            context: current,
+            clock,
+            purchases,
+        };
+        bind_in_unit(
+            c,
+            &mut authority,
+            clock,
+            identifiers,
+            &mut owner,
+            &current.selection().workspace().company_id,
+            current.user_id().as_str(),
+            set_id,
+            key,
+            expected,
+        )
+        .await
+    }
+}
+
+#[cfg(feature = "existing-business")]
+pub use pms_record::{PmsAttachmentPurchases, bind_pms_record_in_unit};

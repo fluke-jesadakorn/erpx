@@ -2464,3 +2464,111 @@ async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
         assert_eq!(version_and_writes, ("attachment.publication-source.bind".to_owned(), 1, 1));
     }).await
 }
+
+#[tokio::test]
+async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step() {
+    use erpx_commercial_server::public::purchases::{
+        PackageEnforcementMode, current_package_catalogue, lock_commercial_authority_sources,
+    };
+    use erpx_identity_access_server::public::effective_authority::{
+        HoldingWorkSourcePreparation, WorkAuthorizationRequest,
+    };
+    use erpx_platform_composition::generic_attachment_bind::{
+        PmsAttachmentPurchases, bind_pms_record_in_unit,
+    };
+    use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
+    use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
+    use sqlx::PgConnection;
+
+    #[derive(Clone)]
+    struct Sources;
+    impl HoldingWorkSourcePreparation for Sources {
+        fn prepare<'c>(&'c self, c: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+            Box::pin(lock_commercial_authority_sources(c))
+        }
+    }
+    struct Ids;
+    impl IdentifierSource for Ids {
+        fn next(&mut self) -> RecordId {
+            RecordId::new(uuid::Uuid::new_v4().to_string()).unwrap()
+        }
+    }
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let pool = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES ('*','custom_pms_files','PMS attachment fixture',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+               VALUES ('*','custom_pms_files',1,'["pms.read","pms.reservations"]','[]','["holding"]','fixture',0);
+               UPDATE assignments SET role='custom_pms_files', modules_json='["pms"]' WHERE id='finance-fixture-a';
+               INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,version,created_by,updated_at)
+               VALUES ('files-property','company','files-branch','Fixture','2026-12-02','open','{}',1,'fixture-a',1);
+               INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at)
+               VALUES ('files-reservation','files-property','reservation','{}',1,1);
+               INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,
+                   staging_key,status,created_by,expires_at,created_at,updated_at)
+               VALUES ('pms-files-upload','pms_reservation','files-reservation','voucher','voucher.pdf','application/pdf',10,
+                   'pms-files-staging','ready','fixture-a',10000,1000,1000);
+               INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,
+                   media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+                   source_state,scanned_at,scanner_definition_at)
+               VALUES ('pms-files-source','pms-files-upload','pms_reservation','files-reservation','voucher',
+                   'pms-files-original',1,'voucher.pdf','application/pdf',10,repeat('a',64),'fixture-a',
+                   1000,'company','application/pdf','available',1100,1100);
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,
+                   expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,
+                   created_by,created_at,updated_at)
+               VALUES ('pms-files-set','company','pms_reservation','files-reservation','record','voucher',
+                   1,1,'confidential','[]',1,10,'draft','fixture-a',1000,1000);
+               INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+               VALUES ('pms-files-link','pms-files-set','pms-files-source','draft','fixture-a',1000,10000);"#,
+        ).execute(pool.raw()).await.unwrap();
+        let catalogue = Arc::new(current_package_catalogue().unwrap());
+        let mut outputs = Vec::new();
+        for mode in [PackageEnforcementMode::Enforced, PackageEnforcementMode::Disabled, PackageEnforcementMode::Disabled] {
+            let input = prepared.maker_selection.clone();
+            let clock = prepared.system.scenario.clock.clone();
+            let catalogue = catalogue.clone();
+            let result = prepared.authorizer.execute_with_selected_ingress_deferred(
+                "acme.example.test",
+                prepared.maker.clone(),
+                move || Ok(input),
+                (WorkAuthorizationRequest {
+                    permission: "pms.read".into(), module: None,
+                    destination: "pms".into(), api: true,
+                }, Sources),
+                |_| Ok::<_, BusinessError>(()),
+                move |c, actor, ()| {
+                    let clock = clock.clone();
+                    let catalogue = catalogue.clone();
+                    Box::pin(async move {
+                        bind_pms_record_in_unit(
+                            c, actor, clock.as_ref(), &mut Ids, PmsAttachmentPurchases { catalogue: &catalogue, mode },
+                            "pms-files-set", "pms-files-reservation-bind", 1,
+                        ).await
+                    })
+                },
+            ).await;
+            if mode == PackageEnforcementMode::Enforced {
+                let Err(erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error)) = result else {
+                    panic!("expected purchased-capability denial, got {result:?}");
+                };
+                assert_eq!(error.kind, erpx_platform_shared_server::public::FailureKind::Forbidden);
+            } else {
+                let output = result.unwrap().unwrap();
+                assert_eq!(output.version, 2);
+                assert_eq!(output.manifest[0].source_id, "pms-files-source");
+                outputs.push(output);
+            }
+        }
+        assert_eq!(outputs[0], outputs[1]);
+        let writes: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT version FROM pms_records WHERE id='files-reservation'),
+                    (SELECT count(*) FROM command_receipts WHERE command_id='pms-files-reservation-bind'),
+                    (SELECT count(*) FROM attachment_events WHERE set_id='pms-files-set' AND action='set.bound')",
+        ).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(writes, (2, 1, 1));
+    }).await;
+}
