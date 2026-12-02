@@ -4072,7 +4072,7 @@
         "modules/billing/server/src/public/beta-billing.ts",
         "modules/billing/server/src/public/billing-api.ts",
         "modules/billing/server/src/public/billing-attachments.ts",
-        "modules/billing/server/src/public/billing-forecast.ts",
+        "modules/billing/server/src/public/forecast_read.rs",
         "modules/billing/server/src/public/billing-jobs.ts",
         "modules/billing/server/src/public/billing-stripe.ts",
         "modules/billing/server/src/public/billing-target-rollout.ts",
@@ -4107,7 +4107,7 @@
             "modules/billing/server/src/adapters/billing-attachments.ts",
             "modules/billing/server/src/adapters/billing-jobs.ts",
             "modules/billing/server/src/adapters/billing-stripe.ts",
-            "modules/billing/server/src/adapters/billing-forecast.ts",
+            "modules/billing/server/src/adapters/forecast_read.rs",
             "modules/billing/server/src/adapters/billing-target.ts",
             "modules/billing/server/src/adapters/billing-target-rollout.ts",
             "modules/billing/server/src/adapters/beta-billing.ts"

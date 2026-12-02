@@ -700,9 +700,8 @@ fn forecast_baseline_reads_control_projection_and_matches_typescript() {
         assert_eq!(baseline.storage.observed_at, Some(1234));
         assert_eq!(baseline.storage.coverage, "partial");
         // Actual TypeScript application with the same projection rows.
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
-        let application = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../modules/billing/server/src/application/forecast.ts");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let application = root.join("modules/billing/server/src/application/forecast.ts");
         let script = r#"const {readSeatForecastBaseline}=await import(process.argv[1]);
 const rows={current:{rows:[{id:'forecast-current-2026-10',effective_month:'2026-10',base_monthly_satang:'0',included_original_bytes:'20000000000',storage_satang_per_gb_month:'500',ai_markup_percent:10,seat_terms_status:'defined',included_seats:0,seat_monthly_satang:'49900',storage_allowance_mode:'per_paid_seat_time',rating_enabled:true}],rowCount:1},future:{rows:[],rowCount:0},snapshot:{rows:[{snapshot_id:'snap-1',refreshed_at:'1234',source_count:2,storage_coverage:'partial',active_seat_count:282,active_seat_observed_at:'1200'}],rowCount:1},totals:{rows:[{row_count:'2',active_original_bytes:'2636112'}],rowCount:1}};
 const repository={currentPrice:async()=>rows.current,futurePrice:async()=>rows.future,usageSnapshot:async()=>rows.snapshot,retainedStorageTotals:async()=>rows.totals};
@@ -722,6 +721,15 @@ process.stdout.write(JSON.stringify(await readSeatForecastBaseline(repository,'h
         );
         let ts: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(baseline.to_wire().unwrap(), ts);
+        let created: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM billing_target_assignments WHERE holding_id=$1),
+                    (SELECT COUNT(*) FROM billing_target_rated_periods WHERE holding_id=$1)",
+        )
+        .bind(holding.as_str())
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+        assert_eq!(created, (0, 0));
         // A source-count mismatch makes storage unavailable but keeps seats.
         sqlx::query("UPDATE billing_usage_snapshots SET source_count=3 WHERE holding_id='h001' AND month='2026-09'").execute(pool.raw()).await.unwrap();
         let mismatch = read_seat_forecast_baseline(&mut c, &holding, now)
