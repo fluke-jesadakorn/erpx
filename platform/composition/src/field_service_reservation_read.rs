@@ -2583,3 +2583,16 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
   })}).await
     }
 }
+
+/// Field source fences used by shared withdrawal, excluding the Commercial
+/// and Files fences that the shared dispatcher acquires in its own lock order.
+pub(crate) async fn lock_shared_withdraw_field_sources(c: &mut PgConnection) -> Result<(), Error> {
+    erpx_finance_server::public::field_service_workspace::lock_service_workspace_customers(c)
+        .await?;
+    erpx_support_server::public::field_service_workspace::lock_service_workspace_tickets(c).await?;
+    erpx_assets_server::public::field_service_workspace::lock_service_workspace_assets(c).await?;
+    erpx_people_payroll_server::public::field_service_workspace::lock_service_workspace_people(c)
+        .await?;
+    erpx_identity_access_server::public::field_service_workspace::lock_service_workspace_authority_fenced(c).await?;
+    erpx_field_service_server::public::file_source::lock_field_file_sources(c).await
+}

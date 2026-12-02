@@ -4,5 +4,5 @@ pub use crate::adapters::attachment_http::{
     AttachmentContentHttpByLinkRequest, AttachmentContentHttpReply, AttachmentReadHttpBackend,
     AttachmentReadHttpFuture, AttachmentReadHttpListRequest, AttachmentReadHttpReply,
     AttachmentReadHttpStatusRequest, AttachmentReadHttpTarget, attachment_read_router,
-    content_http_reply,
+    attachment_read_router_without_withdraw, attachment_withdraw_router, content_http_reply,
 };

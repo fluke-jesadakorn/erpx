@@ -1657,3 +1657,333 @@ async fn files_withdraw_lineage_keeps_exact_owner_and_current_scope() {
     })
     .await;
 }
+
+#[allow(dead_code, unused_imports)]
+#[path = "../../support/field_service/parts.rs"]
+mod files_field_facts;
+
+#[tokio::test]
+async fn mounted_files_withdraw_dispatches_signed_generic_and_protects_specialized_links() {
+    exercise_mounted_files_withdraw(false).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
+async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() {
+    exercise_mounted_files_withdraw(true).await;
+}
+
+async fn exercise_mounted_files_withdraw(finance_provider: bool) {
+    use serde_json::{Value, json};
+
+    files_field_facts::account::with_system(move |system| async move {
+        if finance_provider {
+            let wall = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64;
+            system.scenario.clock.0.store(wall, std::sync::atomic::Ordering::SeqCst);
+        }
+        let field = files_field_facts::setup_workspace(system).await;
+        let real_journal = if finance_provider {
+            let key = "public-files-withdraw-journal-origin";
+            field.issue(key).await.unwrap();
+            Some(field.journal(key).await)
+        } else {
+            None
+        };
+        let prepared = &field.review;
+        let system = &prepared.system;
+        let db = &system.holdings[0];
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                VALUES('company','files-fixture-writer','Files fixture writer',false,1,'active');
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,
+                                          scopes_json,created_by,created_at)
+                VALUES('company','files-fixture-writer',1,'[\"records.read\",\"records.write\",\"module.finance.read\",\"finance.read\",\"finance.write\"]','[]',
+                       '[\"holding\"]','fixture-a',0);
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                SELECT 'files-fixture-a',user_id,'files-fixture-writer','[\"files\",\"field_service\",\"finance\"]',company_id,valid_from,
+                       valid_until,version,scope_kind FROM assignments WHERE id='finance-fixture-a';
+             UPDATE active_work_contexts SET assignment_id='files-fixture-a',revision=9 WHERE user_id='fixture-a';
+             INSERT INTO finance_journals(
+                id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,
+                source_id,created_by,created_at,updated_at
+             ) VALUES('http-withdraw-journal','company','chart','period','HWJ','2026-01-01','THB',
+                      'field_service_parts','issue-order','fixture-a',0,0);
+             INSERT INTO finance_invoices(
+                id,company_id,party_id,kind,invoice_number,invoice_date,due_date,currency,
+                subtotal_minor,tax_minor,total_minor,outstanding_minor,debit_account_id,credit_account_id,
+                source_type,source_id,created_by,created_at,updated_at
+             ) VALUES('http-withdraw-invoice','company','customer','receivable','HWI','2026-01-01',
+                      '2026-01-02','THB',1,0,1,1,'cash','sales','field_service','issue-order',
+                      'fixture-a',0,0);
+             INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at)
+                 VALUES('http-withdraw-payment-origin','finance.payment.create','fixture-a','fixture',
+                        'http-withdraw-payment','{\"settlementInvoiceId\":\"http-withdraw-invoice\"}',0);
+             INSERT INTO attachment_sets(
+                 id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,
+                 policy_version,classification,audience_json,state,created_by,created_at,updated_at
+             ) VALUES
+                ('http-withdraw-generic-set','company','asset','asset-http-withdraw','record','manual',1,
+                 1,'internal','{}','draft','fixture-a',0,0),
+                ('http-withdraw-foreign-set','foreign','asset','asset-http-withdraw','record','manual',1,
+                 1,'internal','{}','draft','fixture-a',0,0),
+                ('http-withdraw-field-set','company','field_service_visit','issue-order','record','site_photo',3,
+                 1,'internal','{}','draft','fixture-a',0,0),
+                ('http-withdraw-journal-set','company','finance_journal','http-withdraw-journal','record','receipt',1,
+                 1,'internal','{}','draft','fixture-a',0,0),
+                ('http-withdraw-payment-set','company','finance_payment','http-withdraw-payment','record','receipt',1,
+                 1,'internal','{}','draft','fixture-a',0,0);
+             INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at)
+                VALUES
+                ('http-withdraw-generic','http-withdraw-generic-set','draft','fixture-a',0,4102444800000),
+                ('http-withdraw-foreign','http-withdraw-foreign-set','draft','fixture-a',0,4102444800000),
+                ('http-withdraw-field','http-withdraw-field-set','draft','fixture-a',0,4102444800000),
+                ('http-withdraw-journal','http-withdraw-journal-set','draft','fixture-a',0,4102444800000),
+                ('http-withdraw-payment','http-withdraw-payment-set','draft','fixture-a',0,4102444800000);",
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = fixture::document(&system.control, &system.holdings).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        #[cfg(feature = "files-scan-worker")]
+        let _provider_root = if finance_provider {
+            use std::os::unix::fs::DirBuilderExt;
+            let root = tempfile::tempdir().unwrap();
+            let objects = root.path().join("objects");
+            let compute = root.path().join("compute");
+            std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+            std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+            let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+            config["fieldFilesProviders"] = json!({"targets":[{
+                "holdingId":"h001",
+                "companyId":"company",
+                "filesBinding":"HOLDING_H001_FILES",
+                "filesRoot":objects,
+                "temporaryRoot":compute,
+                "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+                "heifConvert":required("ERPX_HEIF_CONVERT"),
+                "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+                "clamavSocket":required("ERPX_CLAMD_SOCKET"),
+                "clamavDatabaseDirectory":required("ERPX_CLAMAV_DATABASE_DIR"),
+                "maximumDefinitionAgeMs":604800000,
+                "commandTimeoutMs":5000,
+                "scanTimeoutMs":30000,
+                "concurrentScans":1
+            }]});
+            config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+            config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+            Some(root)
+        } else {
+            None
+        };
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        let send = |holding: &str,
+                    link: &str,
+                    signed: bool,
+                    revision: &str,
+                    key: Option<&str>,
+                    reason: &str,
+                    rendered: bool| {
+            let mut request = Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/holdings/{holding}/attachment-links/{link}/withdraw"))
+                .header("host", "acme.example.test")
+                .header("origin", "https://acme.example.test")
+                .header("content-type", "application/json")
+                .header("x-erpx-api-transport", "public")
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "files-fixture-a")
+                .header("x-erpx-context-revision", revision)
+                .header("x-erpx-context-assignment-version", "3");
+            if signed {
+                request = request.header(
+                    "cookie",
+                    format!("__Host-erpx-product={}; erpx_company_h001=company", prepared.maker_token.expose()),
+                );
+            }
+            if let Some(key) = key {
+                request = request.header("idempotency-key", key);
+            }
+            if rendered {
+                request = request.header("x-erpx-withdraw-rendered", "1");
+            }
+            router.clone().oneshot(
+                request
+                    .body(Body::from(json!({"reason":reason}).to_string()))
+                    .unwrap(),
+            )
+        };
+        check_and_close(runtime, async {
+            let key = Some("files-withdraw:key-001");
+            for (holding, link, signed, revision, key, expected) in [
+                ("acme", "http-withdraw-generic", false, "9", key, StatusCode::UNAUTHORIZED),
+                ("acme", "http-withdraw-generic", true, "8", key, StatusCode::CONFLICT),
+                ("acme", "http-withdraw-generic", true, "9", None, StatusCode::UNPROCESSABLE_ENTITY),
+                ("northstar", "http-withdraw-generic", true, "9", key, StatusCode::NOT_FOUND),
+                ("acme", "http-withdraw-foreign", true, "9", key, StatusCode::NOT_FOUND),
+                ("acme", "http-withdraw-field", true, "9", key, StatusCode::CONFLICT),
+            ] {
+                let response = send(holding, link, signed, revision, key, "Duplicate evidence", false).await.unwrap();
+                let actual = response.status();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, expected, "{holding}/{link}: {}", String::from_utf8_lossy(&bytes));
+            }
+
+            let response = send("acme", "http-withdraw-generic", true, "9", key, "  x  ", false)
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+            let error: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(error["error"]["code"], "VALIDATION_FAILED");
+
+            if let Some(journal) = real_journal.as_ref() {
+                let version: i64 = sqlx::query_scalar("SELECT version FROM finance_journals WHERE id=$1")
+                    .bind(journal)
+                    .fetch_one(db.raw())
+                    .await
+                    .unwrap();
+                let journal_post = |path: &str, key: &str, body: Value| {
+                    router.clone().oneshot(Request::builder()
+                        .method("POST")
+                        .uri(path)
+                        .header("host", "acme.example.test")
+                        .header("origin", "https://acme.example.test")
+                        .header("content-type", "application/json")
+                        .header("cookie", format!("__Host-erpx-product={}; erpx_company_h001=company", prepared.maker_token.expose()))
+                        .header("x-erpx-context-company", "company")
+                        .header("x-erpx-context-assignment", "files-fixture-a")
+                        .header("x-erpx-context-revision", "9")
+                        .header("x-erpx-context-assignment-version", "3")
+                        .header("idempotency-key", key)
+                        .body(Body::from(body.to_string()))
+                        .unwrap())
+                };
+                const JOURNAL_BASE: &str = "/api/v1/holdings/acme/finance/journal-files/attachment-sets";
+                let created = journal_post(JOURNAL_BASE, "journal-withdraw:set-001", json!({
+                    "targetType":"finance_journal", "targetId":journal, "componentKind":"record",
+                    "purposeKey":"journal_support", "expectedTargetVersion":version
+                })).await.unwrap();
+                let status = created.status();
+                let bytes = to_bytes(created.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::CREATED, "journal set: {}", String::from_utf8_lossy(&bytes));
+                let created: Value = serde_json::from_slice(&bytes).unwrap();
+                let set = created["data"]["id"].as_str().unwrap();
+                let reserved = journal_post(&format!("{JOURNAL_BASE}/{set}/files"), "journal-withdraw:reserve-001",
+                    json!({"filename":"proof.pdf", "mediaType":"application/pdf", "bytes":10}))
+                    .await.unwrap();
+                let status = reserved.status();
+                let bytes = to_bytes(reserved.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::CREATED, "journal file: {}", String::from_utf8_lossy(&bytes));
+                let reserved: Value = serde_json::from_slice(&bytes).unwrap();
+                let link = reserved["data"]["attachmentLinkId"].as_str().unwrap();
+                let mut replies = Vec::new();
+                for _ in 0..2 {
+                    let response = send(
+                        "acme", link, true, "9", Some("journal-withdraw:key-001"),
+                        "Duplicate evidence", true,
+                    ).await.unwrap();
+                    let status = response.status();
+                    let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{link}: {}", String::from_utf8_lossy(&bytes));
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert!(body.get("context").is_none());
+                    assert_eq!(body["data"]["linkId"], link);
+                    assert_eq!(body["data"]["linkState"], "withdrawn");
+                    replies.push(body);
+                }
+                assert_eq!(replies[0], replies[1]);
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM attachment_events WHERE link_id=$1 AND action='link.withdrawn'",
+                ).bind(link).fetch_one(db.raw()).await.unwrap();
+                assert_eq!(count, 1);
+            }
+
+            for link in ["http-withdraw-journal", "http-withdraw-payment"] {
+                if finance_provider && link == "http-withdraw-journal" {
+                    continue;
+                }
+                let response = send("acme", link, true, "9", key, "Duplicate evidence", true)
+                    .await
+                    .unwrap();
+                let actual = response.status();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, StatusCode::SERVICE_UNAVAILABLE, "{link}: {}", String::from_utf8_lossy(&bytes));
+                let state: String = sqlx::query_scalar("SELECT state FROM attachment_links WHERE id=$1")
+                    .bind(link)
+                    .fetch_one(db.raw())
+                    .await
+                    .unwrap();
+                assert_eq!(state, "draft");
+            }
+
+            let mut responses = Vec::new();
+            for _ in 0..2 {
+                let response = send("acme", "http-withdraw-generic", true, "9", key, "Duplicate evidence", false).await.unwrap();
+                let actual = response.status();
+                let cache = response.headers().get("cache-control").cloned();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                assert_eq!(cache.unwrap(), "private, no-store");
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert!(body.get("context").is_none());
+                assert_eq!(body["data"]["linkId"], "http-withdraw-generic");
+                assert_eq!(body["data"]["linkState"], "withdrawn");
+                responses.push(body);
+            }
+            assert_eq!(responses[0], responses[1]);
+            let event_count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM attachment_events WHERE link_id='http-withdraw-generic' AND action='link.withdrawn'",
+            )
+            .fetch_one(db.raw())
+            .await
+            .unwrap();
+            assert_eq!(event_count, 1);
+            let mut field_responses = Vec::new();
+            for _ in 0..2 {
+                let response = send(
+                    "acme", "http-withdraw-field", true, "9",
+                    Some("field-withdraw:key-001"), "Duplicate evidence", true,
+                ).await.unwrap();
+                let actual = response.status();
+                let cache = response.headers().get("cache-control").cloned();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+                assert_eq!(cache.unwrap(), "private, no-store");
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert!(body.get("context").is_none());
+                assert_eq!(body["data"]["linkId"], "http-withdraw-field");
+                assert_eq!(body["data"]["linkState"], "withdrawn");
+                field_responses.push(body);
+            }
+            assert_eq!(field_responses[0], field_responses[1]);
+            let field_event_count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM attachment_events WHERE link_id='http-withdraw-field' AND action='link.withdrawn'",
+            )
+            .fetch_one(db.raw())
+            .await
+            .unwrap();
+            assert_eq!(field_event_count, 1);
+            let foreign_state: String = sqlx::query_scalar(
+                "SELECT state FROM attachment_links WHERE id='http-withdraw-foreign'",
+            )
+            .fetch_one(db.raw())
+            .await
+            .unwrap();
+            assert_eq!(foreign_state, "draft");
+        }).await;
+    }).await;
+}

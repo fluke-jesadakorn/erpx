@@ -113,6 +113,10 @@ impl AttachmentReadHttpReply {
 }
 
 pub trait AttachmentReadHttpBackend: Send + Sync {
+    fn uses_field_withdrawal_alias(&self) -> bool {
+        false
+    }
+
     fn list<'a>(
         &'a self,
         request: AttachmentReadHttpListRequest<'a>,
@@ -528,6 +532,27 @@ fn content_response(
 pub fn attachment_read_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
+    routes(targets, true, true, false)
+}
+
+pub fn attachment_read_router_without_withdraw(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, true, false, false)
+}
+
+pub fn attachment_withdraw_router(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, false, true, true)
+}
+
+fn routes(
+    targets: Vec<AttachmentReadHttpTarget>,
+    reads: bool,
+    withdraw: bool,
+    public_withdrawal: bool,
+) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
         if target.host.is_empty()
@@ -540,15 +565,21 @@ pub fn attachment_read_router(
             return Err(configuration_invalid());
         }
     }
-    Ok(Router::new()
+    let mut router = Router::new();
+    if withdraw {
+        let path = "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/withdraw";
+        router = if public_withdrawal {
+            router.route(path, post(withdraw_public_link))
+        } else {
+            router.route(path, post(withdraw_link))
+        };
+    }
+    if reads {
+        router = router
         .route("/api/v1/holdings/{holding_slug}/attachment-sets", get(list))
         .route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/status",
             get(status_of_link),
-        )
-        .route(
-            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/withdraw",
-            post(withdraw_link),
         )
         .route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/content",
@@ -557,10 +588,9 @@ pub fn attachment_read_router(
         .route(
             "/api/v1/holdings/{holding_slug}/attachments/{attachment_id}/content",
             get(content_by_attachment),
-        )
-        .with_state(Arc::new(AttachmentReadHttpState {
-            targets: configured,
-        })))
+        );
+    }
+    Ok(router.with_state(Arc::new(AttachmentReadHttpState { targets: configured })))
 }
 
 async fn list(
@@ -673,42 +703,77 @@ async fn withdraw_link(
     Path((slug, link_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
+    withdraw_response(state, slug, link_id, request, false).await
+}
+
+async fn withdraw_public_link(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    withdraw_response(state, slug, link_id, request, true).await
+}
+
+async fn withdraw_response(
+    state: Arc<AttachmentReadHttpState>,
+    slug: String,
+    link_id: String,
+    request: Request,
+    public: bool,
+) -> Response {
     let headers = request.headers().clone();
+    let dedicated = public;
+    let public = match unique_header(&headers, HeaderName::from_static("x-erpx-api-transport")) {
+        Ok(value) => public && value == Some("public"),
+        Err(error) => return error_response(error),
+    };
     let result = async move {
         let target = target(&state, &headers, &slug)?;
-        if request.uri().query().is_some_and(|value| !value.is_empty()) {
+        let legacy_field = dedicated && !public && target.backend.uses_field_withdrawal_alias();
+        if !legacy_field && request.uri().query().is_some_and(|value| !value.is_empty()) {
             return Err(malformed());
         }
-        if !valid_link_id(&link_id) {
+        if if public || legacy_field { link_id.is_empty() || link_id.len() > 2 * 1024 * 1024 || link_id.contains('\0') } else { !valid_link_id(&link_id) } {
             return Err(BusinessError::new(
                 FailureKind::NotFound,
                 "ATTACHMENT_LINK_NOT_FOUND",
                 "File link not found.",
             ));
         }
-        let origin = unique_header(&headers, header::ORIGIN)?.ok_or_else(|| {
-            BusinessError::new(
-                FailureKind::Forbidden,
-                "ORIGIN_FORBIDDEN",
-                "Use the application origin.",
-            )
-        })?;
-        if origin != target.origin {
+        let origin = unique_header(&headers, header::ORIGIN)?;
+        if origin.is_some_and(|origin| origin != target.origin) || (!public && !legacy_field && origin.is_none()) {
             return Err(BusinessError::new(
                 FailureKind::Forbidden,
                 "ORIGIN_FORBIDDEN",
                 "Use the application origin.",
             ));
         }
-        json_content_type(&headers)?;
+        if !legacy_field {
+            json_content_type(&headers)?;
+        }
         let key = command_key(&headers)?;
-        let bytes = to_bytes(request.into_body(), COMMAND_BODY_LIMIT)
-            .await
-            .map_err(|_| malformed())?;
+        let bytes = match to_bytes(
+            request.into_body(),
+            if public || legacy_field { 2 * 1024 * 1024 } else { COMMAND_BODY_LIMIT },
+        ).await {
+            Ok(bytes) => bytes,
+            Err(_) if public => return Err(BusinessError::invalid("JSON_BODY_LIMIT", "The request body is too large.")),
+            Err(_) => return Err(malformed()),
+        };
         if bytes.is_empty() {
             return Err(malformed());
         }
-        let body: WithdrawBody = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+        let reason = if public || legacy_field {
+            let body: Value = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
+            body.get("reason")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| (3..=1000).contains(&value.encode_utf16().count()))
+                .ok_or_else(|| BusinessError::invalid("VALIDATION_FAILED", "A withdrawal reason is required."))?
+                .to_owned()
+        } else {
+            serde_json::from_slice::<WithdrawBody>(&bytes).map_err(|_| malformed())?.reason
+        };
         target
             .backend
             .withdraw(AttachmentCommandHttpWithdrawRequest {
@@ -716,14 +781,20 @@ async fn withdraw_link(
                 holding_slug: &target.holding_slug,
                 headers: &headers,
                 link_id: &link_id,
-                reason: &body.reason,
+                reason: &reason,
                 command_key: &key,
             })
             .await
     }
     .await;
     match result {
+        Ok(reply) if public && reply.context.is_null() => bounded(serde_json::json!({ "data": reply.data })),
         Ok(reply) => bounded(reply.value()),
+        Err(error) if error.code == "JSON_BODY_LIMIT" => {
+            let mut response = error_response(error);
+            *response.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+            response
+        }
         Err(error) => error_response(error),
     }
 }

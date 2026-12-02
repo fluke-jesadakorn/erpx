@@ -69,6 +69,25 @@ pub fn field_service_reservation_read_router<C: Clock + Send + Sync + 'static>(
     scopes: Arc<dyn BusinessScopeSlugs>,
     targets: Vec<FieldServiceReservationReadTarget<C>>,
 ) -> Result<Router, BusinessError> {
+    reservation_read_router(policy, registry, scopes, targets, true)
+}
+
+pub(crate) fn field_service_reservation_read_router_without_shared_withdraw<C: Clock + Send + Sync + 'static>(
+    policy: Arc<AccountPolicy>,
+    registry: Arc<ConfiguredHoldingRegistry>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    targets: Vec<FieldServiceReservationReadTarget<C>>,
+) -> Result<Router, BusinessError> {
+    reservation_read_router(policy, registry, scopes, targets, false)
+}
+
+fn reservation_read_router<C: Clock + Send + Sync + 'static>(
+    policy: Arc<AccountPolicy>,
+    registry: Arc<ConfiguredHoldingRegistry>,
+    scopes: Arc<dyn BusinessScopeSlugs>,
+    targets: Vec<FieldServiceReservationReadTarget<C>>,
+    mount_shared_withdraw: bool,
+) -> Result<Router, BusinessError> {
     policy.validate()?;
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -94,13 +113,18 @@ pub fn field_service_reservation_read_router<C: Clock + Send + Sync + 'static>(
             ));
         }
     }
-    Ok(Router::new()
+    let router = Router::new();
+    let router = if mount_shared_withdraw {
+        router.route("/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/withdraw", post(attachment_withdraw::<C>))
+    } else {
+        router
+    };
+    Ok(router
         .route("/api/v1/holdings/{holding_slug}/field-service/{order_id}/reservations/{reservation_id}",get(read::<C>))
         .route("/api/v1/holdings/{holding_slug}/field-service/{order_id}/issues/{key}",get(read_issue::<C>))
         .route("/api/v1/holdings/{holding_slug}/field-service/visits/{key}",get(read_visit::<C>))
         .route("/api/v1/holdings/{holding_slug}/attachment-sets/{set_id}/bind",post(attachment_bind::<C>))
         .route("/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/status",get(attachment_status::<C>))
-        .route("/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/withdraw",post(attachment_withdraw::<C>))
         .route("/api/v1/holdings/{holding_slug}/field-service/workspace",get(read_workspace::<C>))
         .route("/api/v1/holdings/{holding_slug}/field-service/operations",get(read_operations_workspace::<C>).post(write_operations_root::<C>))
         .route("/api/v1/holdings/{holding_slug}/field-service/operations/{id}",get(read_field_operations::<C>).post(write_field_operations::<C>))

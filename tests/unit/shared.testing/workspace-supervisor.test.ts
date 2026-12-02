@@ -439,6 +439,9 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const calendarPath = '/api/v1/holdings/acme/leave/calendar';
   const directoryPath = '/api/v1/holdings/acme/people-public-directory';
   const salesReviewsPath = '/api/v1/holdings/acme/customer-reviews/counts';
+  const withdrawalPath = '/api/v1/holdings/acme/attachment-links/evidence%201/withdraw';
+  const withdrawalBody = '{"reason":"Duplicate evidence"}';
+  const withdrawalReply = '{"data":{"id":"evidence 1","status":"withdrawn"}}';
   const agentPath = '/api/v1/holdings/acme/agents';
   const agentCommand = '{"entity":"agent","action":"retire","id":"agent-1"}';
   const agentBodies: string[] = [];
@@ -492,6 +495,13 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.url === withdrawalPath && req.method === 'POST') {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => res.end(body === withdrawalBody ? withdrawalReply : '{}'));
       return;
     }
     if (req.url?.split('?', 1)[0] === agentPath) {
@@ -784,6 +794,35 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-workspace-department':'admin-ops', 'x-erpx-api-transport':'public'});
     expect(seen[2]?.headers).toMatchObject({host, cookie, origin, 'idempotency-key':'agent-key-001'});
     expect(seen[2]?.headers['x-erpx-requested-company']).toBeUndefined();
+    seen.length = 0;
+
+    const withdrawHeaders = {Cookie:cookie, Origin:origin, 'Content-Type':'application/json',
+      'Idempotency-Key':'files-withdraw:001', 'x-erpx-requested-company':'alternate-company'};
+    const scopedWithdrawal = withdrawalPath.replace('/acme/', '/acme/branches/bangkok/departments/admin-ops/');
+    expect(await call('OPTIONS', withdrawalPath)).toEqual({status:204, allow:'OPTIONS, POST'});
+    expect((await call('GET', withdrawalPath)).status).toBe(405);
+    expect((await call('POST', withdrawalPath, {Cookie:cookie}, withdrawalBody)).status).toBe(422);
+    expect((await call('POST', withdrawalPath, {...withdrawHeaders, Origin:'https://unregistered.example'}, withdrawalBody)).status).toBe(403);
+    expect((await call('POST', withdrawalPath, {'Idempotency-Key':'files-withdraw:001'}, withdrawalBody)).status).toBe(401);
+    expect((await call('POST', '/__erpx/booking' + withdrawalPath, withdrawHeaders, withdrawalBody)).status).toBe(404);
+    expect((await call('POST', withdrawalPath.replace('/acme/', '/northstar/'), withdrawHeaders, withdrawalBody)).status).toBe(404);
+    expect((await call('POST', withdrawalPath, {...withdrawHeaders, 'x-erpx-context-company':'forged'}, withdrawalBody)).status).toBe(409);
+    expect(await call('POST', '/__erpx/pms' + scopedWithdrawal + '?ignored=1',
+      {...withdrawHeaders, 'Content-Type':'text/plain', 'x-erpx-withdraw-rendered':'1'}, withdrawalBody)).toEqual({
+      status:200, allow:undefined, body:withdrawalReply,
+    });
+    expect(await call('POST', '/__erpx/pms' + scopedWithdrawal, {...withdrawHeaders,
+      'x-erpx-context-company':'alternate-company','x-erpx-context-assignment':'assignment',
+      'x-erpx-context-revision':'3','x-erpx-context-assignment-version':'2'}, withdrawalBody)).toEqual({
+      status:200, allow:undefined, body:withdrawalReply,
+    });
+    expect(seen.map(({method,url}) => [method,url])).toEqual([['POST', withdrawalPath],['POST', withdrawalPath]]);
+    expect(seen[0]?.headers['x-erpx-withdraw-rendered']).toBeUndefined();
+    expect(seen[1]?.headers['x-erpx-withdraw-rendered']).toBe('1');
+    expect(seen[0]?.headers).toMatchObject({host,cookie,origin,
+      'idempotency-key':'files-withdraw:001','content-type':'application/json',
+      'x-erpx-context-company':'alternate-company',
+      'x-erpx-workspace-branch':'bangkok','x-erpx-workspace-department':'admin-ops','x-erpx-api-transport':'public'});
     seen.length = 0;
 
     const portalCookie = 'erpx_session=portal-fixture';

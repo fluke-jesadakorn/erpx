@@ -90,6 +90,41 @@ impl HoldingWorkSourcePreparation for FilesSources {
     }
 }
 
+#[cfg(feature = "existing-business")]
+pub(crate) trait WithdrawalOwners: Send + Sync {
+    fn generic_company_allowed(&self, holding: &HoldingId, company: &CompanyId) -> bool;
+
+    fn legacy_field_alias(&self, holding: &HoldingId) -> bool;
+
+    fn legacy_generic_company_allowed(&self, holding: &HoldingId, company: &CompanyId) -> bool;
+
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection)
+        -> PgWorkFuture<'a, (), BusinessError>;
+
+    fn withdraw<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a AuthorizedWorkContext,
+        route: crate::field_attachment_link_routing::WithdrawLinkRoute,
+        link_id: &'a str,
+        key: &'a str,
+        reason: &'a str,
+    ) -> PgWorkFuture<'a, AttachmentReadHttpReply, BusinessError>;
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone)]
+struct WithdrawalSources(Arc<dyn WithdrawalOwners>);
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for WithdrawalSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection)
+        -> PgWorkFuture<'a, (), BusinessError>
+    {
+        self.0.prepare(connection)
+    }
+}
+
 #[derive(Clone)]
 pub struct FilesConfiguration {
     holding: HoldingId,
@@ -738,6 +773,97 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             .await
     }
 
+    #[cfg(feature = "existing-business")]
+    async fn withdraw_public(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        selection: HoldingWorkspaceRequest,
+        request: AttachmentCommandHttpWithdrawRequest<'_>,
+        owners: Arc<dyn WithdrawalOwners>,
+        rendered: bool,
+        legacy_field: bool,
+    ) -> Result<AttachmentReadHttpReply, Error> {
+        use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+        use erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement;
+
+        let holding = self.configuration.holding.clone();
+        let company = selection.company_id.clone();
+        let clock = self.clock.clone();
+        let link_id = request.link_id.to_owned();
+        let reason = request.reason.to_owned();
+        let key = request.command_key.to_owned();
+        self.authorizer
+            .execute_with_sources_deferred(
+                host,
+                proof,
+                move || Ok(selection),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::AnyOf(vec![
+                        "records.write".into(),
+                        "module.finance.read".into(),
+                    ]),
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                WithdrawalSources(owners.clone()),
+                move |connection, current| {
+                    let (holding, company, clock, owners, link_id, key, reason) =
+                        (holding.clone(), company.clone(), clock.clone(), owners.clone(),
+                            link_id.clone(), key.clone(), reason.clone());
+                    Box::pin(async move {
+                        if current.holding_id() != &holding
+                            || current.selection().workspace().company_id != company
+                        {
+                            return Err(scope().into());
+                        }
+                        if legacy_field {
+                            return owners.withdraw(connection, current, WithdrawLinkRoute::Field,
+                                &link_id, &key, &reason).await;
+                        }
+                        let lineage = inspect_withdraw_link_routing(connection, &company, &link_id).await?;
+                        lineage.require_current(connection).await?;
+                        let mut reply = match lineage.route() {
+                            WithdrawLinkRoute::Generic => {
+                                if !owners.generic_company_allowed(&holding, &company) {
+                                    return Err(not_found().into());
+                                }
+                                if !current.modules().iter().any(|module| module == "files") {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Forbidden, "MODULE_UNAVAILABLE",
+                                        "This module is unavailable for the current role.",
+                                    ).into());
+                                }
+                                let mut reply = withdraw_generic(
+                                    connection, current, &link_id, &reason, &key, clock.as_ref(),
+                                ).await?;
+                                reply.context = Value::Null;
+                                reply
+                            }
+                            route => {
+                                if !rendered {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Conflict, "WORK_CONTEXT_CHANGED",
+                                        "Your work role changed. Reload before withdrawing files.",
+                                    ).into());
+                                }
+                                let mut reply = owners.withdraw(connection, current, route, &link_id, &key, &reason).await?;
+                                if route == WithdrawLinkRoute::Field {
+                                    reply.context = Value::Null;
+                                }
+                                reply
+                            }
+                        };
+                        lineage.require_current(connection).await?;
+                        erpx_work_projection_server::public::work_navigation_http::canonical_destination_links(&mut reply.data);
+                        Ok(reply)
+                    })
+                },
+            )
+            .await
+    }
+
     fn portal_cookie_token(headers: &HeaderMap) -> Result<String, BusinessError> {
         let raw = headers
             .get("cookie")
@@ -1069,6 +1195,8 @@ pub struct FilesBackend<C> {
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
     service: Arc<FilesService<C>>,
+    #[cfg(feature = "existing-business")]
+    withdrawal_owners: Option<Arc<dyn WithdrawalOwners>>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesBackend<C> {
@@ -1081,7 +1209,15 @@ impl<C: Clock + Send + Sync + 'static> FilesBackend<C> {
             policy,
             scopes,
             service,
+            #[cfg(feature = "existing-business")]
+            withdrawal_owners: None,
         }
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_withdrawal_owners(mut self, owners: Arc<dyn WithdrawalOwners>) -> Self {
+        self.withdrawal_owners = Some(owners);
+        self
     }
 
     fn context(
@@ -1153,6 +1289,13 @@ impl<C: Clock + Send + Sync + 'static> FilesBackend<C> {
 }
 
 impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBackend<C> {
+    #[cfg(feature = "existing-business")]
+    fn uses_field_withdrawal_alias(&self) -> bool {
+        self.withdrawal_owners.as_ref().is_some_and(|owners| {
+            owners.legacy_field_alias(self.service.configuration.holding())
+        })
+    }
+
     fn list<'a>(
         &'a self,
         request: AttachmentReadHttpListRequest<'a>,
@@ -1195,7 +1338,32 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
         request: AttachmentCommandHttpWithdrawRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
         Box::pin(async move {
+            #[cfg(feature = "existing-business")]
+            if let Some(owners) = self.withdrawal_owners.clone()
+                && (unique_request_header(request.headers, "x-erpx-api-transport")? == Some("public")
+                    || self.uses_field_withdrawal_alias())
+            {
+                let legacy_field = unique_request_header(request.headers, "x-erpx-api-transport")? != Some("public");
+                let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+                if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                    return Err(not_found());
+                }
+                let (branch, department) = self.scopes.slugs(request.headers)?;
+                let selection = erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation::capture(
+                    request.headers, branch, department,
+                ).resolve()?;
+                let rendered = unique_request_header(request.headers, "x-erpx-withdraw-rendered")? == Some("1");
+                return self.service.withdraw_public(
+                    request.host, inbound.into_proof(), selection, request, owners, rendered, legacy_field,
+                ).await.map_err(business);
+            }
             let (proof, selection) = self.mutation_context(request.headers)?;
+            #[cfg(feature = "existing-business")]
+            if self.withdrawal_owners.as_ref().is_some_and(|owners| {
+                !owners.legacy_generic_company_allowed(self.service.configuration.holding(), &selection.company_id)
+            }) {
+                return Err(not_found());
+            }
             self.service
                 .withdraw(
                     request.host,

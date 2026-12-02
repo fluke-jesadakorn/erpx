@@ -176,6 +176,8 @@ export function nativeHoldingRouteUnavailable(res: ServerResponse, resource: Dir
     return nativeApiError(res, 503, "CUSTOMER_SALES_REVIEW_COUNTS_UNAVAILABLE", "The native sales customer review counts read is unavailable.");
   if (resource === 'finance')
     return nativeApiError(res, 503, "NATIVE_FINANCE_UNAVAILABLE", "The native Finance workspace is unavailable.");
+  if (resource === 'attachment-link-withdraw')
+    return nativeApiError(res, 503, "NATIVE_ATTACHMENT_WRITER_UNAVAILABLE", "The native file writer is unavailable.");
   if (resource === 'agents')
     return nativeApiError(res, 503, "NATIVE_AGENT_UNAVAILABLE", "The native Agent service is unavailable.");
   nativeApiError(res, 503, "PEOPLE_PAYROLL_HOLDING_DIRECTORY_UNAVAILABLE", "The native People Payroll directory is unavailable.");
@@ -212,7 +214,15 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const url = options.url ?? req.url ?? "/";
   const queryStart = url.indexOf("?");
   const directHoldingResource = options.directHoldingResource;
-  const signedDirectRoute = directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
+  const withdrawal = directHoldingResource === "attachment-link-withdraw";
+  const signedDirectRoute = withdrawal || directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
+  if (withdrawal) {
+    if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
+      return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
+    const key = req.headers["idempotency-key"];
+    if (typeof key !== "string" || !/^[a-zA-Z0-9:_.-]{8,180}$/.test(key))
+      return nativeApiError(res, 422, "COMMAND_KEY_REQUIRED", "A valid Idempotency-Key is required.");
+  }
   if (recordAction && (Buffer.byteLength(req.headers.cookie ?? "") > 8192 ||
       recordRequestHeaders.some(name => Buffer.byteLength(String(req.headers[name] ?? "")) > 1024))) {
     return nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry service is unavailable.");
@@ -221,7 +231,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     return nativeApiError(res, 422, "RECORDS_REGISTRY_REQUEST_INVALID", "Choose a bounded Records query.");
   const guidedIntake = contextGuard === "guided-intake";
   const memberProfile = contextGuard === "member-profile";
-  const target = queryStart !== -1 && (guidedIntake || memberProfile || (recordAction && req.method !== "DELETE"))
+  const target = queryStart !== -1 && (withdrawal || guidedIntake || memberProfile || (recordAction && req.method !== "DELETE"))
     ? url.slice(0, queryStart) : url;
   if ((qualityCommand || memberProfile) && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
@@ -301,6 +311,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
+        ...(withdrawal ? { "content-type": "application/json" } : {}),
+        ...(withdrawal && renderedSelectionHeaders.every(name => req.headers[name] === context[name])
+          ? { "x-erpx-withdraw-rendered": "1" } : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),
         "x-erpx-api-transport": "public" },
     }, response => {

@@ -17,6 +17,24 @@ pub async fn lock_field_visit_link_sources(c: &mut PgConnection) -> Result<(), E
         .await?;
     Ok(())
 }
+
+/// Acquire the same writer fences during composed pre-snapshot preparation.
+/// A competing lock must retry the whole unit instead of waiting while the
+/// caller holds Workflow and other owner routing fences.
+pub async fn lock_field_visit_link_sources_nowait(c: &mut PgConnection) -> Result<(), Error> {
+    if !c.is_in_transaction() {
+        return Err(PersistenceError::new("FILES_TRANSACTION_REQUIRED").into());
+    }
+    sqlx::query("LOCK TABLE attachment_links, attachment_sets IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+        .execute(&mut *c)
+        .await
+        .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    sqlx::query("LOCK TABLE attachments, attachment_scan_attempts IN SHARE MODE NOWAIT")
+        .execute(c)
+        .await
+        .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    Ok(())
+}
 /// Require the already acquired Files fence without obtaining or upgrading it.
 /// It proves neither snapshot timing nor authority to read a target.
 pub async fn require_field_visit_link_sources_held(c: &mut PgConnection) -> Result<(), Error> {

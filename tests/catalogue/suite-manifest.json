@@ -134391,7 +134391,6 @@
       "verificationInputs": [
         "modules/files/server/src/adapters/attachments/native-field-attachment.ts",
         "modules/files/server/src/public/attachments/native-field-attachment.ts",
-        "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
         "platform/contracts/src/field-attachment.generated.ts",
         "scripts/docs/export-field-attachment-contracts.rs",
         "scripts/docs/generate-field-attachment-contracts.ts",

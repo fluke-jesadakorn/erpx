@@ -50,6 +50,12 @@ impl FieldIntakeProviderReadiness for HoldingReadiness {
         })
     }
 }
+#[derive(Default)]
+pub(super) struct FinanceWithdrawalBindings {
+    pub(super) payment: Vec<crate::finance_journal_create::FinanceJournalCreateConfiguration>,
+    pub(super) journal: Vec<crate::finance_journal_create::FinanceJournalCreateConfiguration>,
+}
+
 pub(super) async fn assemble(
     config: &DevelopmentApiConfiguration,
     pools: &[DatabasePool],
@@ -60,11 +66,12 @@ pub(super) async fn assemble(
         Vec<NativeFilesScanWorker<SharedClock>>,
         BTreeSet<(String, String)>,
         BTreeMap<HoldingId, Arc<LocalFieldQuarantineWriter>>,
+        FinanceWithdrawalBindings,
     ),
     &'static str,
 > {
     let Some(raw) = &config.field_files_providers else {
-        return Ok((Router::new(), Vec::new(), BTreeSet::new(), BTreeMap::new()));
+        return Ok((Router::new(), Vec::new(), BTreeSet::new(), BTreeMap::new(), FinanceWithdrawalBindings::default()));
     };
     if pools.len() != config.holdings.len() + 1 {
         return Err("FIELD_FILES_DATABASES_INVALID");
@@ -294,6 +301,13 @@ pub(super) async fn assemble(
         .map_err(|_| "FIELD_FILES_ROUTER_INVALID")?;
         let router = a.merge(b);
         #[cfg(feature = "finance-field-write")]
+        let withdrawal = FinanceWithdrawalBindings {
+            payment: finance_configurations.clone(),
+            journal: journal_configurations.clone(),
+        };
+        #[cfg(not(feature = "finance-field-write"))]
+        let withdrawal = FinanceWithdrawalBindings::default();
+        #[cfg(feature = "finance-field-write")]
         let router = if finance_uploads.is_empty() {
             router
         } else {
@@ -324,10 +338,10 @@ pub(super) async fn assemble(
                 .map_err(|_| "FIELD_FILES_ROUTER_INVALID")?,
             )
         };
-        Ok((router, mounted, writers))
+        Ok((router, mounted, writers, withdrawal))
     })();
     match result {
-        Ok((router, mounted, writers)) => Ok((router, workers, mounted, writers)),
+        Ok((router, mounted, writers, withdrawal)) => Ok((router, workers, mounted, writers, withdrawal)),
         Err(error) => {
             for w in workers {
                 w.close().await;
@@ -363,7 +377,7 @@ pub(super) async fn run_workers(
     }
     let result = assemble(&config, &pools, Arc::new(SystemAccountClock)).await;
     match result {
-        Ok((_router, workers, _mounted, _writers)) => {
+        Ok((_router, workers, _mounted, _writers, _withdrawal)) => {
             let cleanup_result = (|| {
                 let raw = config
                     .field_files_providers

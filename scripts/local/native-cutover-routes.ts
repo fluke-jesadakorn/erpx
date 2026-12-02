@@ -136,7 +136,7 @@ export function normalizeHoldingNativePath(url: string, holdingSlug: string): { 
 }
 
 const directHoldingResources = ['leave/calendar', 'people-public-directory', 'customer-reviews/counts', 'finance', 'agents'] as const;
-export type DirectHoldingResource = (typeof directHoldingResources)[number];
+export type DirectHoldingResource = (typeof directHoldingResources)[number] | 'attachment-link-withdraw';
 
 export function directHoldingResourceRoute(url: string) {
   const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
@@ -144,6 +144,8 @@ export function directHoldingResourceRoute(url: string) {
   const route = normalizeHoldingNativePath(url, holdingSlug);
   const path = route.url.split('?', 1)[0]!;
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
+  if (/^attachment-links\/[^/]+\/withdraw\/?$/.test(path.slice(prefix.length)))
+    return { ...route, url: path.replace(/\/$/, '') + route.url.slice(path.length), holdingSlug, resource: 'attachment-link-withdraw' as const };
   const resource = directHoldingResources.find(resource =>
     path === prefix + resource || path === prefix + resource + '/');
   if (resource)
@@ -155,10 +157,18 @@ export function directHoldingResourceAppAllowed(resource: DirectHoldingResource,
   if (resource === 'customer-reviews/counts') return app === 'sales';
   if (resource === 'finance') return app === 'finance' || app === 'compat';
   if (resource === 'agents') return app === 'admin' || app === 'compat';
+  if (resource === 'attachment-link-withdraw') return app === 'compat' || holdingSharedWriteAppAllowed(app);
   return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
 }
 
 export function respondToDirectHoldingResourceMethod(res: ServerResponse, method: string | undefined, resource: DirectHoldingResource): boolean {
+  if (resource === 'attachment-link-withdraw') {
+    if (method === 'POST') return false;
+    if (method === 'OPTIONS') res.writeHead(204, { Allow: 'OPTIONS, POST' });
+    else res.writeHead(405);
+    res.end();
+    return true;
+  }
   if (method === 'GET' || method === 'HEAD' || (resource === 'agents' && method === 'POST')) return false;
   if (resource !== 'leave/calendar') {
     if (method === 'OPTIONS') res.writeHead(204, { Allow: resource === 'agents' ? 'GET, HEAD, OPTIONS, POST' : 'GET, HEAD, OPTIONS' });

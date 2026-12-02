@@ -26,7 +26,6 @@ use crate::{
     },
     field_service_reservation_read_http::{
         FieldServiceReadScopeHeaders, FieldServiceReservationReadTarget,
-        field_service_reservation_read_router,
     },
     inventory_availability_http::{
         InventoryAvailabilityHttpTarget, inventory_availability_http_router,
@@ -3111,6 +3110,10 @@ async fn assemble_checked(
     let mut service_stock_setup_targets = BTreeSet::new();
     let mut service_initial_count_targets = BTreeSet::new();
     let mut field_attachment_targets = BTreeSet::new();
+    let mut withdrawal_field_configs: BTreeMap<
+        HoldingId,
+        BTreeMap<CompanyId, FieldServiceReservationReadConfiguration>,
+    > = BTreeMap::new();
     let mut field_attachment_bind_targets = BTreeSet::new();
     let mut service_work_targets = BTreeSet::new();
     let mut service_source_record_targets = BTreeSet::new();
@@ -9134,7 +9137,7 @@ async fn assemble_checked(
             || !config.field_attachment_binds.is_empty();
         if !files_targets.is_empty() && !field_files_router_owned {
             router = router.merge(
-                erpx_files_server::public::attachment_http::attachment_read_router(files_targets)
+                erpx_files_server::public::attachment_http::attachment_read_router_without_withdraw(files_targets)
                     .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
             );
         }
@@ -9600,6 +9603,16 @@ async fn assemble_checked(
                 } else {
                     read_configuration
                 };
+                let withdrawal_companies = config
+                    .field_files_companies
+                    .get(&holding.registration.holding_id)
+                    .cloned()
+                    .unwrap_or_else(|| BTreeSet::from([company.clone()]));
+                let by_company = withdrawal_field_configs
+                    .entry(holding.registration.holding_id.clone()).or_default();
+                for selected_company in withdrawal_companies {
+                    by_company.entry(selected_company).or_insert_with(|| read_configuration.clone());
+                }
                 reads.push(FieldServiceReservationReadTarget {
                     host: target.0.clone(),
                     holding_slug: target.1.clone(),
@@ -9719,7 +9732,7 @@ async fn assemble_checked(
             }
         }
         router = router.merge(
-            field_service_reservation_read_router(
+            crate::field_service_reservation_read_http::field_service_reservation_read_router_without_shared_withdraw(
                 config.policy.clone(),
                 config.holdings_registry.clone(),
                 Arc::new(FieldServiceReadScopeHeaders),
@@ -10454,10 +10467,91 @@ async fn assemble_checked(
         );
     }
     #[cfg(feature = "files-scan-worker")]
-    let (files_router, files_workers, field_files_targets, field_file_writers) =
+    let (files_router, files_workers, field_files_targets, field_file_writers, finance_withdrawal) =
         field_files::assemble(config, pools, clock.clone()).await?;
     #[cfg(feature = "files-scan-worker")]
     let files_workers = Arc::new(tokio::sync::Mutex::new(files_workers));
+    #[cfg(feature = "files-scan-worker")]
+    let mut payment_withdrawal = group_finance_withdrawal_bindings(finance_withdrawal.payment);
+    #[cfg(feature = "files-scan-worker")]
+    let mut journal_withdrawal = group_finance_withdrawal_bindings(finance_withdrawal.journal);
+    #[cfg(not(feature = "files-scan-worker"))]
+    let mut payment_withdrawal = BTreeMap::<HoldingId, BTreeMap<CompanyId, _>>::new();
+    #[cfg(not(feature = "files-scan-worker"))]
+    let mut journal_withdrawal = BTreeMap::<HoldingId, BTreeMap<CompanyId, _>>::new();
+    #[cfg(feature = "files-scan-worker")]
+    let has_field_files_providers = config.field_files_providers.is_some();
+    #[cfg(not(feature = "files-scan-worker"))]
+    let has_field_files_providers = false;
+    #[cfg(feature = "files-scan-worker")]
+    let withdrawal_policy = config.field_files_policy;
+    #[cfg(not(feature = "files-scan-worker"))]
+    let withdrawal_policy = crate::field_attachment_intake_http::FieldIntakePolicy {
+        mode: crate::field_attachment_intake_http::FieldIntakeMode::Disabled,
+        uploads_frozen: false,
+    };
+    let legacy_generic_withdrawal = !(
+        has_field_files_providers
+            || !config.field_service_reads.is_empty()
+            || !config.field_attachment_links.is_empty()
+            || !config.field_attachment_binds.is_empty()
+    );
+    let mut withdrawal_targets = Vec::new();
+    let mut withdrawal_targets_keys = BTreeSet::new();
+    for (index, holding) in config.holdings.iter().enumerate() {
+        let holding_id = &holding.registration.holding_id;
+        let generic_companies = config.finance_journal_reads.get(holding_id).cloned().unwrap_or_default();
+        let field = withdrawal_field_configs.remove(holding_id).unwrap_or_default();
+        let payment = payment_withdrawal.remove(holding_id).unwrap_or_default();
+        let journal = journal_withdrawal.remove(holding_id).unwrap_or_default();
+        let Some(company) = generic_companies.first()
+            .or_else(|| field.keys().next())
+            .or_else(|| payment.keys().next())
+            .or_else(|| journal.keys().next()).cloned() else {
+            continue;
+        };
+        let authorizer = Arc::new(HoldingWorkAuthorizer::new(
+            pools[0].clone(),
+            pools[index + 1].clone(),
+            holding_id.clone(),
+            (*config.policy).clone(),
+            clock.clone(),
+            config.holdings_registry.clone(),
+        ).map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?);
+        let clock = Arc::new(SharedClock(clock.clone()));
+        let service = Arc::new(crate::files::FilesService::new(
+            authorizer,
+            crate::files::FilesConfiguration::new(holding_id.clone(), holding.registration.slug.clone(), company),
+            clock.clone(),
+        ));
+        let owners = crate::field_upload_http::WithdrawalOwnerBindings {
+            holding: holding_id.clone(),
+            generic_companies,
+            legacy_generic: legacy_generic_withdrawal,
+            field,
+            payment,
+            journal,
+            policy: withdrawal_policy,
+            clock,
+        };
+        let backend = crate::files::FilesBackend::new(
+            config.policy.clone(),
+            Arc::new(FieldServiceReadScopeHeaders),
+            service,
+        ).with_withdrawal_owners(Arc::new(owners));
+        withdrawal_targets_keys.insert((holding.host.clone(), holding.registration.slug.clone()));
+        withdrawal_targets.push(erpx_files_server::public::attachment_http::AttachmentReadHttpTarget {
+            host: holding.host.clone(),
+            holding_slug: holding.registration.slug.clone(),
+            origin: format!("https://{}", holding.host),
+            backend: Arc::new(backend),
+        });
+    }
+    if !withdrawal_targets.is_empty() {
+        router = router.merge(erpx_files_server::public::attachment_http::attachment_withdraw_router(withdrawal_targets)
+            .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?);
+    }
+
     #[cfg(feature = "files-scan-worker")]
     {
         router = router.merge(files_router);
@@ -10575,6 +10669,7 @@ async fn assemble_checked(
     };
     let state = Arc::new(Boundary {
         field_files_targets,
+        withdrawal_targets: withdrawal_targets_keys,
         service_package_provider_host,
         account_mfa: config.account_security_keys.is_some(),
         policy: config.policy.clone(),
@@ -11004,6 +11099,7 @@ struct Boundary {
     service_stock_setup_targets: BTreeSet<(String, String)>,
     service_initial_count_targets: BTreeSet<(String, String)>,
     field_files_targets: BTreeSet<(String, String)>,
+    withdrawal_targets: BTreeSet<(String, String)>,
     field_attachment_targets: BTreeSet<(String, String)>,
     field_attachment_bind_targets: BTreeSet<(String, String)>,
     service_work_targets: BTreeSet<(String, String)>,
@@ -11139,6 +11235,10 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
             )
         );
     let path_segments = path.split('/').collect::<Vec<_>>();
+    let attachment_withdrawal = request.method() == axum::http::Method::POST
+        && matches!(path_segments.as_slice(), ["", "api", "v1", "holdings", slug, "attachment-links", id, "withdraw"]
+            if !id.is_empty() && state.withdrawal_targets.contains(&(host.to_owned(), (*slug).to_owned())));
+
     let finance_workspace = match path_segments.as_slice() {
         ["", "api", "v1", "holdings", slug, "finance"]
             if matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD) =>
@@ -14288,6 +14388,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || payroll
         || holding_people_read
         || agents_root
+        || attachment_withdrawal
         || quality
         || quality_work_context
         || pms
@@ -15140,6 +15241,17 @@ async fn run_outbox_worker_file(
     .await
     .map_err(|_| "COUNT_WORKER_CLOSE_TIMEOUT")?;
     result
+}
+
+#[cfg(feature = "files-scan-worker")]
+fn group_finance_withdrawal_bindings(
+    configs: Vec<crate::finance_journal_create::FinanceJournalCreateConfiguration>,
+) -> BTreeMap<HoldingId, BTreeMap<CompanyId, crate::finance_journal_create::FinanceJournalCreateConfiguration>> {
+    let mut grouped = BTreeMap::<HoldingId, BTreeMap<CompanyId, _>>::new();
+    for config in configs {
+        grouped.entry(config.holding.clone()).or_default().insert(config.company.clone(), config);
+    }
+    grouped
 }
 
 #[cfg(feature = "files-scan-worker")]

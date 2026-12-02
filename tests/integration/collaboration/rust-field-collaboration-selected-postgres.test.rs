@@ -1420,8 +1420,7 @@ async fn actual_payment_proof(
     p:&Parts,device:erpx_identity_access_server::public::DeviceProof,
     selected:erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest,
     config:erpx_platform_composition::finance_journal_create::FinanceJournalCreateConfiguration,
-    cookie:&str,router:axum::Router,clock:Arc<review::TestClock>,payment:&str,directory:tempfile::TempDir,
-)->(String,String,erpx_files_server::public::attachment_scan::LocalSanitizationStore,tempfile::TempDir,erpx_platform_composition::field_files_cleanup_worker::FieldFilesCleanupWorker<review::TestClock>) {
+    cookie:&str,router:axum::Router,clock:Arc<review::TestClock>,payment:&str,directory:tempfile::TempDir,public_withdrawal:bool,)->(String,String,erpx_files_server::public::attachment_scan::LocalSanitizationStore,tempfile::TempDir,erpx_platform_composition::field_files_cleanup_worker::FieldFilesCleanupWorker<review::TestClock>) {
  use erpx_files_server::public::{field_visit_intake::*,field_visit_upload::*,attachment_scan::*,preview::PreviewToolConfiguration,malware_scanner::ClamAvConfig};
  use erpx_identity_access_server::public::effective_authority::WorkAuthorizationRequest;
  use erpx_platform_composition::{finance_service_receipt_files::{FinancePaymentIntakeSources,FinancePaymentIntakeAuthority},files_scan_native::*,files_system_scan::DevelopmentFilesScanConfiguration};
@@ -1494,6 +1493,25 @@ async fn actual_payment_proof(
  // through the same native current Finance source. No underlying data is deleted.
  let spare=router.clone().oneshot(req("POST",&reservation_path,"native-payment-proof-spare",raw.clone())).await.unwrap();assert_eq!(spare.status(),StatusCode::CREATED);let spare:serde_json::Value=serde_json::from_slice(&to_bytes(spare.into_body(),65536).await.unwrap()).unwrap();let spare_id=spare["data"]["attachmentLinkId"].as_str().unwrap();
  let withdraw_path=format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{spare_id}/withdraw");
+ if public_withdrawal {
+     let public_path = format!("/api/v1/holdings/acme/attachment-links/{spare_id}/withdraw");
+     let mut public_request = req(
+         "POST",
+         &public_path,
+         "native-proof-withdraw",
+         br#"{"reason":"Withdraw mistaken duplicate proof"}"#.to_vec(),
+     );
+     public_request.headers_mut().insert("x-erpx-api-transport", "public".parse().unwrap());
+     public_request.headers_mut().insert("x-erpx-withdraw-rendered", "1".parse().unwrap());
+     let response = router.clone().oneshot(public_request).await.unwrap();
+     let status = response.status();
+     let public_bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&public_bytes));
+     let public_reply: serde_json::Value = serde_json::from_slice(&public_bytes).unwrap();
+     assert_eq!(public_reply["data"]["linkState"], "withdrawn");
+     assert!(public_reply.get("context").is_none());
+     // The dedicated Finance route must replay the same already-committed public command.
+ }
  for _ in 0..2 {
   let r=router.clone().oneshot(req("POST",&withdraw_path,"native-proof-withdraw",br#"{"reason":"Withdraw mistaken duplicate proof"}"#.to_vec())).await.unwrap();let status=r.status();let body=to_bytes(r.into_body(),65536).await.unwrap();assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&body));let body:serde_json::Value=serde_json::from_slice(&body).unwrap();assert_eq!(body["data"]["linkState"],"withdrawn");
  }
@@ -1623,6 +1641,12 @@ async fn finance_service_invoice_workspace_optional_evidence_http_confirmation()
 async fn finance_service_invoice_workspace_rejects_foreign_field_billing() {
     receipt_workspace_case(false,false,true,false,false).await;
 }
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
+async fn finance_payment_file_withdrawal_dispatches_through_public_route() {
+    receipt_workspace_case_with_withdrawal_checkpoint(false, false, false, true, false, true).await;
+}
+
 #[cfg(feature="files-scan-worker")]
 #[tokio::test]
 async fn finance_service_invoice_workspace_actual_payment_files() {
@@ -2680,6 +2704,10 @@ async fn assert_committed_field_finance_history_oracle(db:&sqlx::PgPool,receipt_
 }
 
 async fn receipt_workspace_case(secondary_book: bool, http_confirmation: bool, foreign_billing: bool, actual_files: bool,zero_demand:bool) {
+    receipt_workspace_case_with_withdrawal_checkpoint(secondary_book, http_confirmation, foreign_billing, actual_files, zero_demand, false).await;
+}
+
+async fn receipt_workspace_case_with_withdrawal_checkpoint(secondary_book: bool, http_confirmation: bool, foreign_billing: bool, actual_files: bool, zero_demand: bool, withdrawal_only: bool) {
     use erpx_platform_shared_server::public::Clock;
     account::with_system(move |system| Box::pin(async move {
         let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
@@ -2976,9 +3004,13 @@ async fn receipt_workspace_case(secondary_book: bool, http_confirmation: bool, f
             sqlx::raw_sql("INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES('receipt-secondary','company','Receipt secondary','THB','fixture',0,0);INSERT INTO finance_accounts SELECT (jsonb_populate_record(NULL::finance_accounts,to_jsonb(a)||jsonb_build_object('id','receipt-secondary-'||a.id,'chart_id','receipt-secondary'))).* FROM finance_accounts a WHERE a.company_id='company' AND a.chart_id='chart';INSERT INTO finance_book_rules(id,company_id,primary_chart_id,secondary_chart_id,effective_date,prepared_by,reason,opening_json,opening_hash,created_at) VALUES('receipt-book-rule','company','chart','receipt-secondary','2020-01-01','author','Synthetic reviewed rule','{}','synthetic-hash',0);INSERT INTO finance_book_account_mappings(rule_id,primary_account_id,secondary_account_id) SELECT 'receipt-book-rule',a.id,'receipt-secondary-'||a.id FROM finance_accounts a WHERE a.company_id='company' AND a.chart_id='chart';UPDATE finance_book_rules SET status='approved',reviewed_by='reviewer' WHERE id='receipt-book-rule'").execute(db).await.unwrap();
         }
         #[cfg(feature="files-scan-worker")]
-        let mut actual_file=if actual_files {Some(actual_payment_proof(&p,device_c.clone(),selection_c.clone(),post_config.clone(),&cookie_c,runtime.router(),clock.clone(),receipt_id,native_directory.take().unwrap()).await)}else{None};
+        let mut actual_file=if actual_files {Some(actual_payment_proof(&p,device_c.clone(),selection_c.clone(),post_config.clone(),&cookie_c,runtime.router(),clock.clone(),receipt_id,native_directory.take().unwrap(),withdrawal_only).await)}else{None};
         #[cfg(not(feature="files-scan-worker"))]
         assert!(!actual_files,"actual payment Files requires provider feature");
+        if withdrawal_only {
+            runtime.close().await;
+            return;
+        }
         let proof_set_id=if actual_files {
             #[cfg(feature="files-scan-worker")]
             {actual_file.as_ref().unwrap().0.clone()}

@@ -1358,3 +1358,162 @@ async fn content<C: Clock + Send + Sync + 'static>(
         _ => json_output(Err(unavailable().into()), false),
     }
 }
+
+/// Exact owner bindings for the shared browser route. The configured Company
+/// maps are derived from the same validated targets as the dedicated routes.
+#[cfg(feature = "existing-business")]
+pub(crate) struct WithdrawalOwnerBindings<C> {
+    pub(crate) holding: erpx_platform_shared_server::public::HoldingId,
+    pub(crate) legacy_generic: bool,
+    pub(crate) generic_companies: std::collections::BTreeSet<CompanyId>,
+    pub(crate) field: BTreeMap<
+        CompanyId,
+        crate::field_service_reservation_read::FieldServiceReservationReadConfiguration,
+    >,
+    pub(crate) payment:
+        BTreeMap<CompanyId, crate::finance_journal_create::FinanceJournalCreateConfiguration>,
+    pub(crate) journal:
+        BTreeMap<CompanyId, crate::finance_journal_create::FinanceJournalCreateConfiguration>,
+    pub(crate) policy: crate::field_attachment_intake_http::FieldIntakePolicy,
+    pub(crate) clock: Arc<C>,
+}
+
+#[cfg(feature = "existing-business")]
+impl<C: Clock + Send + Sync + 'static> crate::files::WithdrawalOwners
+    for WithdrawalOwnerBindings<C>
+{
+    fn generic_company_allowed(
+        &self,
+        holding: &erpx_platform_shared_server::public::HoldingId,
+        company: &CompanyId,
+    ) -> bool {
+        holding == &self.holding && self.generic_companies.contains(company)
+    }
+
+    fn legacy_generic_company_allowed(
+        &self,
+        holding: &erpx_platform_shared_server::public::HoldingId,
+        company: &CompanyId,
+    ) -> bool {
+        self.legacy_generic && self.generic_company_allowed(holding, company)
+    }
+
+    fn legacy_field_alias(&self, holding: &erpx_platform_shared_server::public::HoldingId) -> bool {
+        holding == &self.holding && !self.field.is_empty()
+    }
+
+    fn prepare<'a>(&'a self, c: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            if !self.field.is_empty() || !self.payment.is_empty() || !self.journal.is_empty() {
+                // Acquire the strongest Commercial fence before any owner
+                // locking. No source witness binds a snapshot at this stage.
+                erpx_commercial_server::public::purchases::lock_purchase_write_sources(c).await?;
+            }
+            crate::field_attachment_link_routing::lock_withdraw_link_owner_routing_sources(c)
+                .await?;
+            if !self.field.is_empty() {
+                crate::field_service_reservation_read::lock_shared_withdraw_field_sources(c)
+                    .await?;
+            }
+            if !self.journal.is_empty() {
+                crate::finance_field_journal_history::lock_field_journal_history_sources_without_commercial(c).await?;
+            }
+            if !self.payment.is_empty() {
+                crate::finance_service_receipt_create::ReceiptSources
+                    .prepare(c)
+                    .await?;
+            }
+            // The owner updates links and sets, so take the write-capable
+            // fence before acquiring the classifier's weaker Files fence.
+            erpx_files_server::public::field_visit_link::lock_field_visit_link_sources_nowait(c)
+                .await?;
+            erpx_files_server::public::field_attachment_routing::lock_field_attachment_routing_sources(c).await?;
+            if !self.journal.is_empty() {
+                erpx_manage_erpx_server::public::lock_beta_policy_sources(c).await?;
+            }
+            Ok(())
+        })
+    }
+
+    fn withdraw<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        actor: &'a AuthorizedWorkContext,
+        route: crate::field_attachment_link_routing::WithdrawLinkRoute,
+        link_id: &'a str,
+        key: &'a str,
+        reason: &'a str,
+    ) -> PgWorkFuture<
+        'a,
+        erpx_files_server::public::attachment_http::AttachmentReadHttpReply,
+        BusinessError,
+    > {
+        Box::pin(async move {
+            use crate::field_attachment_link_routing::WithdrawLinkRoute;
+            use erpx_files_server::public::attachment_http::AttachmentReadHttpReply;
+            use serde_json::Value;
+
+            let company = &actor.selection().workspace().company_id;
+            let clock = self.clock.as_ref();
+            let value = match route {
+                WithdrawLinkRoute::Field => {
+                    let config = self.field.get(company).ok_or_else(unavailable)?;
+                    crate::field_service_reservation_read::withdraw_field_attachment_in_unit(
+                        c, actor, config, clock, link_id, key, reason,
+                    )
+                    .await?;
+                    let status = crate::field_service_reservation_read::read_field_attachment_status_in_unit(
+                        c, actor, config, clock, link_id,
+                    ).await?;
+                    return Ok(AttachmentReadHttpReply {
+                        data: serde_json::to_value(status.data).map_err(|_| unavailable())?,
+                        context: serde_json::to_value(status.context).map_err(|_| unavailable())?,
+                    });
+                }
+                WithdrawLinkRoute::FinancePayment => {
+                    let config = self.payment.get(company).ok_or_else(unavailable)?;
+                    self.policy.require_create()?;
+                    let authority = crate::finance_service_receipt_files::FinancePaymentIntakeAuthority::for_read(actor, config, clock);
+                    withdraw_finance_file_in_unit(
+                        c, &authority, actor, link_id, key, reason, clock,
+                    )
+                    .await?;
+                    read_owner_file_status_in_unit(
+                        c,
+                        &authority,
+                        actor,
+                        link_id,
+                        false,
+                        clock.now().get(),
+                    )
+                    .await?
+                }
+                WithdrawLinkRoute::FinanceJournal => {
+                    let config = self.journal.get(company).ok_or_else(unavailable)?;
+                    self.policy.require_create()?;
+                    let authority = crate::finance_field_journal_files::FinanceFieldJournalIntakeAuthority::for_read(actor, config, clock);
+                    withdraw_finance_file_in_unit(
+                        c, &authority, actor, link_id, key, reason, clock,
+                    )
+                    .await?;
+                    read_owner_file_status_in_unit(
+                        c,
+                        &authority,
+                        actor,
+                        link_id,
+                        false,
+                        clock.now().get(),
+                    )
+                    .await?
+                }
+                WithdrawLinkRoute::Generic => return Err(unavailable().into()),
+            };
+            // Finance's dedicated withdrawal endpoint wraps this checked
+            // status as {data}; only journal binding includes a context.
+            Ok(AttachmentReadHttpReply {
+                data: value,
+                context: Value::Null,
+            })
+        })
+    }
+}
