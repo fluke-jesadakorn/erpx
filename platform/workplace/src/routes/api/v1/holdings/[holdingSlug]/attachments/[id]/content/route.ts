@@ -7,10 +7,11 @@ import { attachmentContent } from "@erpx/files-server/public/attachments/service
 import {
   createNativeAttachmentReadClient,
   nativeAttachmentReadConfiguration,
+  NativeMessagingLinkContentError,
   NativeSupplierBillLinkContentError,
 } from "@erpx/files-server/public/native-attachments";
 
-function supplierBillUnavailable() {
+function ownerUnavailable() {
   return new ApiError(503, "ATTACHMENT_OWNER_UNAVAILABLE", "File evidence ownership is unavailable.");
 }
 
@@ -29,28 +30,33 @@ export async function GET(
       const variant = preview ? "preview" : "original";
       let denial:unknown;
       for(const link of canonicalLinks)try{
-        if (link.target_type === "supplier_bill") {
+        const messaging = link.target_type === "messaging_room";
+        if (messaging || link.target_type === "supplier_bill") {
           const raw = process.env.ERPX_NATIVE_ATTACHMENT_COMMAND_CONFIG ?? process.env.ERPX_NATIVE_FILES_CONFIG;
-          if (!raw) throw supplierBillUnavailable();
+          if (!raw) throw ownerUnavailable();
           if (!actor.authority || !actor.iam)
             throw new ApiError(409, "WORK_CONTEXT_CHANGED", "Your work role changed. Reload and review before retrying.");
           const rendered = { ...actor, holdingId: String(actor.holdingId), authority: actor.authority, iam: actor.iam };
-          let native: Response | undefined | null;
+          let native: Response | null;
           try {
             const client = createNativeAttachmentReadClient(nativeAttachmentReadConfiguration(raw));
-            native = await client.supplierBillLinkContent(request.headers, rendered, holdingSlug, link.id, variant, id);
+            const readNative = messaging ? client.messagingLinkContent : client.supplierBillLinkContent;
+            native = await readNative(request.headers, rendered, holdingSlug, link.id, variant, id);
           } catch (error) {
-            if (error instanceof NativeSupplierBillLinkContentError && error.status !== undefined)
+            if ((error instanceof NativeSupplierBillLinkContentError ||
+                 error instanceof NativeMessagingLinkContentError) && error.status !== undefined)
               throw new ApiError(error.status, error.code, error.message);
-            throw supplierBillUnavailable();
+            throw ownerUnavailable();
           }
           if (!native)
-            throw new ApiError(409, "SUPPLIER_BILL_FILE_READ_CHANGED", "The private file routing changed while it was being read.");
+            throw messaging
+              ? new ApiError(409, "MESSAGING_FILE_READ_CHANGED", "The original private conversation file route changed.")
+              : new ApiError(409, "SUPPLIER_BILL_FILE_READ_CHANGED", "The private file routing changed while it was being read.");
           const headers = new Headers(native.headers);
           if (preview) {
             const disposition = headers.get("Content-Disposition");
             const prefix = "inline; filename*=UTF-8''";
-            if (!disposition?.startsWith(`${prefix}preview-`)) throw supplierBillUnavailable();
+            if (!disposition?.startsWith(`${prefix}preview-`)) throw ownerUnavailable();
             headers.set("Content-Disposition", prefix + disposition.slice(prefix.length + "preview-".length));
           }
           headers.set("Content-Security-Policy", "default-src 'none'; sandbox");

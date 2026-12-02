@@ -64,23 +64,6 @@ fn expected_attachment_id_is_decoded_exactly_once() {
     }
 }
 
-/// Classify ownership only, using the selected Company scope under the
-/// attachment routing relation leases. The reader still authorizes the file.
-pub(crate) async fn is_supplier_bill_link(
-    connection: &mut PgConnection,
-    company: &CompanyId,
-    link_id: &str,
-) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM attachment_links l JOIN attachment_sets s ON s.id=l.set_id \
-         WHERE l.id=$1 AND s.company_id=$2 AND s.target_type='supplier_bill')",
-    )
-    .bind(link_id)
-    .bind(company.as_str())
-    .fetch_one(connection)
-    .await?)
-}
-
 #[derive(Clone)]
 pub(crate) struct SupplierBillAttachmentContentConfiguration {
     pub(crate) store: Option<Arc<HoldingOriginalStore>>,

@@ -172,7 +172,6 @@
 @source "../../../../modules/collaboration/server/src/adapters/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/collaboration/server/src/adapters/inbox.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts";
-@source "../../../../modules/collaboration/server/src/adapters/messaging-attachment-read.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-owner-projections.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-purchases.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-read.ts";
@@ -304,7 +303,6 @@
 @source "../../../../modules/collaboration/server/src/public/hospitality-owner-projection-sources.ts";
 @source "../../../../modules/collaboration/server/src/public/inbox.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging-attachment-purchases.ts";
-@source "../../../../modules/collaboration/server/src/public/messaging-attachment-read.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging-owner-projections.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging-read.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging.ts";

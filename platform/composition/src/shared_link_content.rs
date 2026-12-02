@@ -14,7 +14,9 @@ const MISSING_CONTEXT: &str = "x-erpx-project-context-missing";
 const SPECIALIZED_ORIGIN_OVER_LIMIT: &str = "x-erpx-specialized-origin-over-limit";
 const CONTENT_OWNER: &str = "x-erpx-link-content-owner";
 const SUPPLIER_BILL_LINK_DISABLED: &str = "x-erpx-supplier-bill-link-disabled";
+const MESSAGING_LINK_DISABLED: &str = "x-erpx-messaging-link-disabled";
 const SUPPLIER_BILL_ATTACHMENT_ID: &str = "x-erpx-supplier-bill-attachment-id";
+const MESSAGING_ATTACHMENT_ID: &str = "x-erpx-messaging-attachment-id";
 const OWNER_REPLY_LIMIT: usize = 2 * 1024 * 1024;
 const SPECIALIZED_UNAVAILABLE: &str = "Field visit files are unavailable.";
 
@@ -43,12 +45,13 @@ enum Owner {
     FinancePayment,
     #[serde(rename = "supplier-bill")]
     SupplierBill,
+    Messaging,
 }
 
 impl Owner {
     fn specialized(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::Generic | Self::SupplierBill => None,
+            Self::Generic | Self::SupplierBill | Self::Messaging => None,
             Self::Field => Some(("field-service", "field")),
             Self::FinanceJournal => Some(("finance/journal-files", "financeJournal")),
             Self::FinancePayment => Some(("finance/payment-files", "financePayment")),
@@ -163,16 +166,29 @@ async fn content(
                 .insert(CONTENT_OWNER, HeaderValue::from_static(label));
             response
         }
-        None if matches!(owner, Owner::SupplierBill) => {
-            let mut disabled = parts.headers.get_all(SUPPLIER_BILL_LINK_DISABLED).iter();
+        None if matches!(owner, Owner::SupplierBill | Owner::Messaging) => {
+            let (label, path, disabled_header, changed_code, changed_message) = match owner {
+                Owner::Messaging => (
+                    "messaging", "shared-messaging-content", MESSAGING_LINK_DISABLED,
+                    "MESSAGING_FILE_READ_CHANGED",
+                    "The original private conversation file route changed.",
+                ),
+                _ => (
+                    "supplier-bill", "shared-supplier-bill-content", SUPPLIER_BILL_LINK_DISABLED,
+                    "SUPPLIER_BILL_FILE_READ_CHANGED",
+                    "The actual payable invoice identity, original supplier or receipt, private evidence or selected authority changed during its read.",
+                ),
+            };
+            let mut disabled = parts.headers.get_all(disabled_header).iter();
             let mut response = match (disabled.next(), disabled.next()) {
                 (None, None) => {
                     let mut headers = parts.headers.clone();
                     headers.remove(SUPPLIER_BILL_ATTACHMENT_ID);
+                    headers.remove(MESSAGING_ATTACHMENT_ID);
                     dispatch(
                         routers.core,
                         &headers,
-                        format!("{link}/shared-supplier-bill-content?variant={variant}"),
+                        format!("{link}/{path}?variant={variant}"),
                     )
                     .await
                 }
@@ -186,13 +202,13 @@ async fn content(
             if response.status() == StatusCode::NO_CONTENT {
                 response = error(
                     StatusCode::CONFLICT,
-                    "SUPPLIER_BILL_FILE_READ_CHANGED",
-                    "The actual payable invoice identity, original supplier or receipt, private evidence or selected authority changed during its read.",
+                    changed_code,
+                    changed_message,
                 );
             }
             response
                 .headers_mut()
-                .insert(CONTENT_OWNER, HeaderValue::from_static("supplier-bill"));
+                .insert(CONTENT_OWNER, HeaderValue::from_static(label));
             response
         }
         None => {

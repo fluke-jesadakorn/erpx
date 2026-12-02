@@ -1736,12 +1736,19 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                             WithdrawLinkRoute::FinancePayment => "financePayment",
                             WithdrawLinkRoute::Field => "field",
                             WithdrawLinkRoute::Generic => {
-                                if crate::supplier_bill_attachment_content::is_supplier_bill_link(
-                                    connection, company, &link_id,
-                                ).await? {
-                                    "supplier-bill"
-                                } else {
-                                    "generic"
+                                let target_type: Option<String> = sqlx::query_scalar(
+                                    "SELECT s.target_type FROM attachment_links l \
+                                     JOIN attachment_sets s ON s.id=l.set_id \
+                                     WHERE l.id=$1 AND s.company_id=$2",
+                                )
+                                .bind(&link_id)
+                                .bind(company.as_str())
+                                .fetch_optional(connection)
+                                .await?;
+                                match target_type.as_deref() {
+                                    Some("supplier_bill") => "supplier-bill",
+                                    Some("messaging_room") => "messaging",
+                                    _ => "generic",
                                 }
                             }
                         };

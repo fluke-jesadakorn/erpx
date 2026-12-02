@@ -4,11 +4,10 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,messagingFile,messagingHistory,messagingMembers,readMessaging,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
+import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,messagingHistory,messagingMembers,readMessaging,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
 import { nativeMessagingPeople } from '@erpx/collaboration-server/public/native-messaging-page';
 import { uploadMessagingFile,discardMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
 import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingAvailable, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
-import { attachmentContent } from "@erpx/files-server/public/attachments/service";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
@@ -30,8 +29,19 @@ async function handle(request: Request, context: Context) {
     }
     const { holdingSlug, path: p = [] } = await context.params,
       actor = await requireWorkContext(holdingSlug);
-    const { write: db, files } = await holdingResources(actor.holdingId),
-      url = new URL(request.url);
+    const url = new URL(request.url);
+    if (request.method === "GET" && p[0] === "files" && p.length === 2) {
+      if (!nativeMessagingAvailable())
+        throw new ApiError(
+          503,
+          "NATIVE_COLLABORATION_UNAVAILABLE",
+          "The native Collaboration service is unavailable.",
+        );
+      const variant =
+        url.searchParams.get("variant") === "preview" ? "preview" : "original";
+      return await nativeMessagingFileContent(request, holdingSlug, p[1], variant);
+    }
+    const { write: db, files } = await holdingResources(actor.holdingId);
     let data: unknown;
     if (request.method === "GET") {
       if (!p.length) {
@@ -93,42 +103,6 @@ async function handle(request: Request, context: Context) {
         } else {
           data = await messagingMembers(db, actor, p[1], p[0] === "teams");
         }
-      } else if (p[0] === "files" && p.length === 2) {
-        const variant =
-          url.searchParams.get("variant") === "preview"
-            ? "preview"
-            : "original";
-        if (nativeMessagingAvailable())
-          return await nativeMessagingFileContent(
-            request,
-            holdingSlug,
-            p[1],
-            variant,
-          );
-        const file = await messagingFile(db, actor, p[1]);
-        if (!file.attachment_link_id)
-          throw new ApiError(
-            404,
-            "FILE_NOT_FOUND",
-            "This message file has not been migrated to the current attachment lifecycle.",
-          );
-        const content = await attachmentContent(
-          db,
-          files,
-          actor,
-          file.attachment_link_id,
-          variant,
-          {compatibilityAdapter:true},
-        );
-        return new Response(content.object.body, {
-          headers: {
-            "Content-Type": content.mediaType,
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; sandbox",
-            "Content-Disposition": `${variant === "preview" ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(content.filename)}`,
-          },
-        });
       } else
         throw new ApiError(404, "NOT_FOUND", "Messaging endpoint not found.");
     } else if (

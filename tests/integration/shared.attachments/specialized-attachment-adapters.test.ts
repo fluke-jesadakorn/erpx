@@ -401,23 +401,8 @@ describe("specialized canonical attachment adapters", () => {
     expect((await messagingFile(db, fixture.head, clean.fileId)).id).toBe(
       clean.fileId,
     );
-    const download = await attachmentContent(
-      db,
-      env.H001_FILES,
-      fixture.head,
-      clean.linkId,
-      "original",
-    );
-    expect(await download.object.text()).toBe("a,b\n1,2\n");
-    await expect(
-      attachmentContent(
-        db,
-        env.H001_FILES,
-        fixture.owner,
-        clean.linkId,
-        "original",
-      ),
-    ).rejects.toMatchObject({ status: 404 });
+    await expect(attachmentContent(db, env.H001_FILES, fixture.head, clean.linkId, "original"))
+      .rejects.toMatchObject({ status: 503, code: "MESSAGING_FILES_NATIVE_REQUIRED" });
     await expect(
       attachmentContent(
         db,
@@ -430,16 +415,7 @@ describe("specialized canonical attachment adapters", () => {
       status: 404,
       code: "ATTACHMENT_LINK_NOT_FOUND",
     });
-    expect(
-      Number(
-        await db
-          .prepare(
-            "SELECT count(*) FROM attachment_access_events WHERE link_id=? AND outcome='denied'",
-          )
-          .bind(clean.linkId)
-          .first("count"),
-      ),
-    ).toBe(1);
+
   });
 
   it("counts only clean bound Expense CSV evidence", async () => {

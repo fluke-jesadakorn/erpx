@@ -14,7 +14,6 @@ const shared = src('read-tail-sql.ts');
 const purchases = src('work-social-purchases.ts');
 const handover = src('operations-handover-facts.ts');
 const attachPurchases = src('messaging-attachment-purchases.ts');
-const attachRead = src('messaging-attachment-read.ts');
 const messaging = src('messaging-purchases.ts');
 
 // Exact pre-r43 fragments at HEAD. Tails, the handover newline gap, aliases,
@@ -84,20 +83,16 @@ describe('Collaboration read-tail r43 messaging team image family', () => {
 
   test('all three attachment/messaging call sites keep their team references', () => {
     expect(attachPurchases).toContain("${messagingTeamImage('r.team_id','r.company_id',true)}");
-    expect(attachRead).toContain("${messagingTeamImage('r.team_id','r.company_id')}");
     expect(messaging).toContain("${messagingTeamImage(team?'?':messagingRoomTeamId,'?')}");
     expect(attachPurchases.match(/messagingTeamImage\(/g) ?? []).toHaveLength(1);
-    expect(attachRead.match(/messagingTeamImage\(/g) ?? []).toHaveLength(1);
     expect(messaging.match(/messagingTeamImage\(/g) ?? []).toHaveLength(1);
     // The witness head/tail are owner-planned; the three aggregates remain.
     expect(sha(line(attachPurchases, 'const source='))).toBe('20b7c7a0f8a437613acc9e132c77fe3544dd37753e16f9cfc8a55c972c53b6c5');
     // The image head is now an owner-planned fragment ending in 'members',
     // so the team aggregates and binds remain at this call site unchanged.
-    expect(sha(line(attachRead, 'async function image('))).toBe('ea8a5f346cea3aa6eddd892cb8791dd4341f0e7491e20ec7ff87df99bbb63a1b');
     expect(sha(line(messaging, 'async function image('))).toBe('8108ac3f43724d472ad398fa8e0e2db5795b252b065a0a0ff4633e1c672d1916');
     expect(sha(fixed('adapters/messaging-purchases.ts'))).toBe('90a483b93806e2e6fa28e2c4cb0788598a145df2702ce080941209c0e98e3763');
     expect(attachPurchases).not.toContain("(SELECT to_jsonb(t)-'version' FROM messaging_teams t");
-    expect(attachRead).not.toContain('(SELECT to_jsonb(t) FROM messaging_teams t');
   });
 });
 

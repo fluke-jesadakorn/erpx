@@ -77,7 +77,6 @@
 @source "../../../../modules/collaboration/server/src/adapters/attachments-service-facts.ts";
 @source "../../../../modules/collaboration/server/src/adapters/final-root-owner-projection-sources.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-attachment-purchases.ts";
-@source "../../../../modules/collaboration/server/src/adapters/messaging-attachment-read.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-owner-projections.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-purchases.ts";
 @source "../../../../modules/collaboration/server/src/adapters/messaging-read.ts";
@@ -119,7 +118,6 @@
 @source "../../../../modules/collaboration/server/src/public/attachments-service-facts.ts";
 @source "../../../../modules/collaboration/server/src/public/final-root-owner-projection-sources.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging-attachment-purchases.ts";
-@source "../../../../modules/collaboration/server/src/public/messaging-attachment-read.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging-owner-projections.ts";
 @source "../../../../modules/collaboration/server/src/public/messaging-read.ts";
 @source "../../../../modules/collaboration/server/src/public/organization-channels.ts";

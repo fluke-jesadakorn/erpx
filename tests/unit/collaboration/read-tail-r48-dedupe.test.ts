@@ -88,17 +88,13 @@ describe('Collaboration read-tail r48 member-aggregate family', () => {
   test('consumers keep their original imports, calls and bind arrays', () => {
     const purchase = src('messaging-attachment-purchases.ts');
     const msgPurchase = src('messaging-purchases.ts');
-    const read = src('messaging-attachment-read.ts');
     expect(purchase).toContain("import {messagingRoomMembersAgg,messagingTeamImage,messagingTeamMembersAgg,workforceActorScopeExists} from './read-tail-sql';");
     // The purchase witness head is owner-planned; the three aggregates and
     // bind order stay at this call site.
     expect(purchase).toContain("${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_head')}${messagingRoomMembersAgg},'team',${messagingTeamImage('r.team_id','r.company_id',true)},'teamMembers',${messagingTeamMembersAgg('r.team_id')}${await nativeInboxSqlFragment(companyId,'messaging_attachment_witness_tail')}");
     expect(msgPurchase).toContain("'teamMembers',${messagingTeamMembersAgg(team?'?':messagingRoomTeamId)}");
     expect(msgPurchase).toContain("'members',${messagingRoomMembersAgg}");
-    // The private attachment read composes the owner-planned head (which ends
-    // in 'members',) with the same three aggregates and bind order.
-    expect(read).toContain("${await nativeInboxSqlFragment(actor.companyId,'messaging_attachment_image_head')}${messagingRoomMembersAgg},'team',${messagingTeamImage('r.team_id','r.company_id')},'teamMembers',${messagingTeamMembersAgg('r.team_id')}");
-    for (const body of [purchase, msgPurchase, read]) {
+    for (const body of [purchase, msgPurchase]) {
       expect(body).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_room_members');
       expect(body).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM messaging_team_members');
     }

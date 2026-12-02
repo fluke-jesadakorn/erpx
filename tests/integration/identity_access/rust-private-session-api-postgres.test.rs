@@ -3097,7 +3097,7 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
               source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
              VALUES('mounted-message-source','mounted-message-upload','messaging_room','mounted-room','message_attachment',
                $1,1,'message proof.png','image/png',$2,$3,'fixture-a',0,'company','image/png',
-               'available',$4,$5,$6,$7,$8,'image/webp')",
+               'quarantined',$4,$5,$6,$7,$8,'image/webp')",
         )
         .bind(ORIGINAL_KEY).bind(ORIGINAL.len() as i64).bind(hex::encode(Sha256::digest(ORIGINAL)))
         .bind(clock.now().get()).bind(original_scan.readiness.definition_updated_at.get())
@@ -3129,9 +3129,12 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
         ).await.unwrap();
         let router = runtime.router();
         check_and_close(runtime, async {
-            let request = |link: &str, variant: &str, revision: &str, signed: bool, public: bool| {
+            const DIRECT: &str = "shared-messaging-content";
+            const SHARED: &str = "shared-link-content";
+            const OWNER_HEADER: &str = "x-erpx-link-content-owner";
+            let request = |route: &str, link: &str, variant: &str, revision: &str, signed: bool, public: bool| {
                 let mut request = Request::builder()
-                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-messaging-content?variant={variant}"))
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/{route}?variant={variant}"))
                     .header("host", "acme.example.test")
                     .header("x-erpx-context-company", "company")
                     .header("x-erpx-context-assignment", "finance-fixture-a")
@@ -3145,7 +3148,7 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
                 }
                 request.body(Body::empty()).unwrap()
             };
-            let selected = |variant| request("mounted-message-link", variant, "7", true, false);
+            let selected = |route, variant| request(route, "mounted-message-link", variant, "7", true, false);
             let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
                 let actual = response.status();
                 let body = to_bytes(response.into_body(), 65536).await.unwrap();
@@ -3153,22 +3156,33 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(body["error"]["code"], code, "{body}");
             };
-            for link in ["mounted-foreign-message-link", "missing"] {
-                let response = router.clone().oneshot(request(link, "original", "7", true, false)).await.unwrap();
-                assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            for route in [DIRECT, SHARED] {
+                for link in ["mounted-foreign-message-link", "missing"] {
+                    let response = router.clone().oneshot(request(route, link, "original", "7", true, false)).await.unwrap();
+                    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
+                for (revision, signed, public, expected) in [
+                    ("7", false, false, StatusCode::UNAUTHORIZED),
+                    ("6", true, false, StatusCode::CONFLICT),
+                    ("7", true, true, StatusCode::NOT_FOUND),
+                ] {
+                    let response = router.clone().oneshot(request(route, "mounted-message-link", "original", revision, signed, public)).await.unwrap();
+                    assert_eq!(response.status(), expected);
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
             }
-            for (revision, signed, public, expected) in [
-                ("7", false, false, StatusCode::UNAUTHORIZED),
-                ("6", true, false, StatusCode::CONFLICT),
-                ("7", true, true, StatusCode::NOT_FOUND),
-            ] {
-                let response = router.clone().oneshot(request("mounted-message-link", "original", revision, signed, public)).await.unwrap();
-                assert_eq!(response.status(), expected);
-            }
+            let mut disabled = selected(SHARED, "original");
+            disabled.headers_mut().insert("x-erpx-messaging-link-disabled",
+                axum::http::HeaderValue::from_static("1"));
+            let response = router.clone().oneshot(disabled).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "messaging");
+            check_error(response, StatusCode::NOT_FOUND, "ATTACHMENTS_DISABLED").await;
 
             if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
-                check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                    StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
+                let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+                assert_eq!(response.headers()[OWNER_HEADER], "messaging");
+                check_error(response, StatusCode::FORBIDDEN, "PACKAGE_REQUIRED").await;
             }
             sqlx::raw_sql(
                 r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
@@ -3182,51 +3196,97 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
                       'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
                    FROM company_package_grants WHERE company_id='company' AND package_id IN ('work','work-messages');"#,
             ).execute(db).await.unwrap();
-            let mut drift = selected("original");
+            let mut drift = selected(DIRECT, "original");
             drift.headers_mut().insert("x-erpx-messaging-attachment-id",
                 axum::http::HeaderValue::from_static("different-source"));
             check_error(router.clone().oneshot(drift).await.unwrap(), StatusCode::CONFLICT,
                 "MESSAGING_FILE_READ_CHANGED").await;
+            std::fs::remove_file(&original_path).unwrap();
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "messaging");
+            check_error(response, StatusCode::LOCKED, "ATTACHMENT_NOT_AVAILABLE").await;
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+            sqlx::raw_sql(
+                "UPDATE attachments SET source_state='scanning' WHERE id='mounted-message-source';
+                 UPDATE attachments SET source_state='available',legal_hold=1 WHERE id='mounted-message-source';"
+            ).execute(db).await.unwrap();
+            sqlx::raw_sql(
+                r#"UPDATE company_package_grants SET state='draining',version=2
+                     WHERE company_id='company' AND package_id='work-messages';
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'mounted-message-grant-draining',company_id,package_id,'fixture-a','fixture',
+                       (SELECT after_json FROM company_package_grant_events WHERE id='mounted-message-grant-work-messages'),
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),1
+                     FROM company_package_grants WHERE company_id='company' AND package_id='work-messages';"#,
+            ).execute(db).await.unwrap();
             for (variant, media, disposition, expected) in [
                 ("original", "image/png", "attachment; filename*=UTF-8''message%20proof.png", ORIGINAL),
                 ("preview", "image/webp", "inline; filename*=UTF-8''preview-message%20proof.png", PREVIEW),
             ] {
-                let mut read = selected(variant);
-                read.headers_mut().insert("x-erpx-messaging-attachment-id",
-                    axum::http::HeaderValue::from_static("mounted-message-source"));
-                let response = router.clone().oneshot(read).await.unwrap();
-                let status = response.status();
-                let headers = response.headers().clone();
-                let body = to_bytes(response.into_body(), 65536).await.unwrap();
-                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-                assert_eq!(body.as_ref(), expected);
-                assert_eq!(headers["content-type"], media);
-                assert_eq!(headers["content-disposition"], disposition);
-                assert_eq!(headers["cache-control"], "private, no-store");
-                assert_eq!(headers["x-content-type-options"], "nosniff");
-                assert_eq!(headers["accept-ranges"], "none");
-                assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+                for route in [DIRECT, SHARED] {
+                    let mut read = selected(route, variant);
+                    let attachment = if route == DIRECT { "mounted-message-source" } else { "forged-source" };
+                    read.headers_mut().insert("x-erpx-messaging-attachment-id",
+                        axum::http::HeaderValue::from_static(attachment));
+                    let response = router.clone().oneshot(read).await.unwrap();
+                    let status = response.status();
+                    let headers = response.headers().clone();
+                    let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                    assert_eq!(body.as_ref(), expected);
+                    assert_eq!(headers.get(OWNER_HEADER).map(|value| value.to_str().unwrap()),
+                        (route == SHARED).then_some("messaging"));
+                    assert_eq!(headers["content-type"], media);
+                    assert_eq!(headers["content-disposition"], disposition);
+                    assert_eq!(headers["cache-control"], "private, no-store");
+                    assert_eq!(headers["x-content-type-options"], "nosniff");
+                    assert_eq!(headers["accept-ranges"], "none");
+                    assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+                }
             }
             let audit_count = || sqlx::query_scalar::<_, i64>(
                 "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-message-link'"
             ).fetch_one(db);
-            assert_eq!(audit_count().await.unwrap(), 2);
+            assert_eq!(audit_count().await.unwrap(), 5);
             sqlx::query("DELETE FROM messaging_room_members WHERE room_id='mounted-room'")
                 .execute(db).await.unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
+            sqlx::raw_sql(
+                "CREATE FUNCTION revoke_mounted_message_assignment() RETURNS trigger LANGUAGE plpgsql AS $$
+                 BEGIN UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='finance-fixture-a'; RETURN NEW; END $$;
+                 CREATE CONSTRAINT TRIGGER revoke_mounted_message_assignment
+                 AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED
+                 FOR EACH ROW WHEN (NEW.link_id='mounted-message-link' AND NEW.outcome='denied')
+                 EXECUTE FUNCTION revoke_mounted_message_assignment();"
+            ).execute(db).await.unwrap();
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "messaging");
+            check_error(response, StatusCode::CONFLICT, "ATTACHMENT_FILE_READ_CHANGED").await;
+            assert_eq!(audit_count().await.unwrap(), 5);
+            let assignment: (Option<i64>, i64) = sqlx::query_as(
+                "SELECT revoked_at,version FROM assignments WHERE id='finance-fixture-a'"
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(assignment, (None, 3));
+            sqlx::raw_sql(
+                "DROP TRIGGER revoke_mounted_message_assignment ON attachment_access_events;
+                 DROP FUNCTION revoke_mounted_message_assignment();"
+            ).execute(db).await.unwrap();
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "messaging");
+            check_error(response, StatusCode::NOT_FOUND, "CHAT_NOT_FOUND").await;
             sqlx::query("INSERT INTO messaging_room_members(room_id,user_id) VALUES('mounted-room','fixture-a')")
                 .execute(db).await.unwrap();
             std::fs::remove_file(&original_path).unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
-                StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
+            let response = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "messaging");
+            check_error(response, StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
             std::fs::write(&original_path, ORIGINAL).unwrap();
             let denials: Vec<String> = sqlx::query_scalar(
                 "SELECT reason FROM attachment_access_events WHERE link_id='mounted-message-link'
                  AND outcome='denied' AND actor_id='fixture-a' ORDER BY reason"
             ).fetch_all(db).await.unwrap();
-            assert_eq!(denials, ["CHAT_NOT_FOUND", "FILE_UNAVAILABLE"]);
-            assert_eq!(audit_count().await.unwrap(), 4);
+            assert_eq!(denials, ["ATTACHMENT_NOT_AVAILABLE", "CHAT_NOT_FOUND", "FILE_UNAVAILABLE"]);
+            assert_eq!(audit_count().await.unwrap(), 7);
 
             sqlx::raw_sql(
                 "CREATE FUNCTION mutate_mounted_message_room() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -3236,15 +3296,45 @@ async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {
                  FOR EACH ROW WHEN (NEW.link_id='mounted-message-link')
                  EXECUTE FUNCTION mutate_mounted_message_room();"
             ).execute(db).await.unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+            check_error(router.clone().oneshot(selected(SHARED, "original")).await.unwrap(),
                 StatusCode::CONFLICT, "MESSAGING_FILE_READ_CHANGED").await;
             std::fs::remove_file(&original_path).unwrap();
-            check_error(router.clone().oneshot(selected("original")).await.unwrap(),
+            check_error(router.clone().oneshot(selected(SHARED, "original")).await.unwrap(),
                 StatusCode::CONFLICT, "MESSAGING_FILE_READ_CHANGED").await;
-            assert_eq!(audit_count().await.unwrap(), 4);
+            assert_eq!(audit_count().await.unwrap(), 7);
             let room: String = sqlx::query_scalar("SELECT name FROM messaging_rooms WHERE id='mounted-room'")
                 .fetch_one(db).await.unwrap();
             assert_eq!(room, "Original room");
+            sqlx::raw_sql(
+                "DROP TRIGGER mutate_mounted_message_room ON attachment_access_events;
+                 DROP FUNCTION mutate_mounted_message_room();"
+            ).execute(db).await.unwrap();
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+            let recovered = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(recovered.status(), StatusCode::OK);
+            assert_eq!(recovered.headers()[OWNER_HEADER], "messaging");
+            assert_eq!(to_bytes(recovered.into_body(), 65536).await.unwrap().as_ref(), ORIGINAL);
+            assert_eq!(audit_count().await.unwrap(), 8);
+            let held: (i64, Option<i64>) = sqlx::query_as(
+                "SELECT legal_hold,revoked_at FROM attachments WHERE id='mounted-message-source'"
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(held, (1, None));
+            sqlx::query(
+                "UPDATE attachment_links SET state='withdrawn',withdrawn_by=created_by,
+                 withdrawn_at=1,withdrawal_reason='Fixture committed withdrawal' WHERE id='mounted-message-link'"
+            ).execute(db).await.unwrap();
+            let withdrawn = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert_eq!(withdrawn.headers()[OWNER_HEADER], "messaging");
+            check_error(withdrawn, StatusCode::NOT_FOUND, "ATTACHMENT_LINK_NOT_FOUND").await;
+            let after_withdrawal = audit_count().await.unwrap();
+            sqlx::query("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='finance-fixture-a'")
+                .execute(db).await.unwrap();
+            let revoked = router.clone().oneshot(selected(SHARED, "original")).await.unwrap();
+            assert!(matches!(revoked.status(), StatusCode::FORBIDDEN | StatusCode::CONFLICT));
+            assert!(revoked.headers().get(OWNER_HEADER).is_none());
+            assert_eq!(audit_count().await.unwrap(), after_withdrawal);
+
+
         }).await;
     }).await;
 }

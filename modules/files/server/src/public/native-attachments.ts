@@ -127,6 +127,7 @@ export class NativeAttachmentReadError extends Error {
 
 export class NativeProjectLinkContentError extends NativeAttachmentReadError {}
 export class NativeSupplierBillLinkContentError extends NativeAttachmentReadError {}
+export class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
 
 const failure = (code: string, status?: number, message?: string): never => {
   throw new NativeAttachmentReadError(code, status, message);
@@ -511,6 +512,12 @@ async function boundedJson(response: Response, preserveFreeze = false): Promise<
   }
 }
 
+type DirectLinkContent = {
+  owner: 'supplier-bill' | 'messaging';
+  expectedAttachmentId: string;
+};
+type LinkContentRoute = { owner: 'shared' } | DirectLinkContent;
+
 function outgoing(
   transport: NativeAttachmentReadTransport,
   config: ReturnType<typeof configuration>,
@@ -520,8 +527,7 @@ function outgoing(
   path: string,
   timeout: number,
   signal?: AbortSignal,
-  sharedLinkContent = false,
-  expectedAttachmentId?: string,
+  linkContent?: LinkContentRoute,
 ): Promise<Response> {
   const host = incoming.get('host');
   const holding = host ? config.holdings.get(host) : undefined;
@@ -539,16 +545,19 @@ function outgoing(
     'cache-control': 'no-cache',
     ...captured,
   });
-  if (sharedLinkContent) {
-    if (!attachmentsV2Readable()) headers.set('x-erpx-supplier-bill-link-disabled', '1');
+  if (linkContent?.owner === 'shared') {
+    if (!attachmentsV2Readable()) {
+      headers.set('x-erpx-supplier-bill-link-disabled', '1');
+      headers.set('x-erpx-messaging-link-disabled', '1');
+    }
     if (Object.entries(captured).some(([name, value]) => incoming.get(name) !== value))
       headers.set('x-erpx-project-context-missing', '1');
     const origin = incoming.get('origin');
     if (origin && Buffer.byteLength(origin) > 8192) headers.set('x-erpx-specialized-origin-over-limit', '1');
     else if (origin) headers.set('origin', origin);
+  } else if (linkContent) {
+    headers.set(`x-erpx-${linkContent.owner}-attachment-id`, encodeURIComponent(linkContent.expectedAttachmentId));
   }
-  if (expectedAttachmentId !== undefined)
-    headers.set('x-erpx-supplier-bill-attachment-id', encodeURIComponent(expectedAttachmentId));
   const cookie = incoming.get('cookie');
   if (cookie) {
     if (new TextEncoder().encode(cookie).length > 8192)
@@ -686,23 +695,36 @@ export function createNativeAttachmentReadClient(
     holdingSlug: string,
     linkId: string,
     variant: NativeAttachmentContentVariant,
-    shared: boolean,
+    selection: LinkContentRoute,
     signal?: AbortSignal,
-    expectedAttachmentId?: string,
   ) => {
     if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
       return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
     if (!linkId || linkId.includes('\0'))
       return failure('ATTACHMENT_NOT_FOUND', 404, 'File evidence not found.');
-    const route = shared ? 'shared-link-content' : 'shared-supplier-bill-content';
+    const route = selection.owner === 'shared' ? 'shared-link-content' : `shared-${selection.owner}-content`;
     const path = `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/${route}?variant=${variant}`;
     return outgoing(
-      transport, config, incoming, actor, holdingSlug, path, config.timeout, signal, shared,
-      expectedAttachmentId,
+      transport, config, incoming, actor, holdingSlug, path, config.timeout, signal, selection,
     ).catch((error: unknown) => {
       if (error instanceof NativeAttachmentReadError) throw error;
       return failure('NATIVE_ATTACHMENT_READ_UNAVAILABLE');
     });
+  };
+  const directLinkContent = async (
+    incoming: Pick<Headers, 'get'>,
+    actor: NativeAttachmentPageContext,
+    holdingSlug: string,
+    linkId: string,
+    variant: NativeAttachmentContentVariant,
+    selection: DirectLinkContent,
+    OwnerError: typeof NativeAttachmentReadError,
+  ): Promise<Response | null> => {
+    const response = await requestLinkContent(incoming, actor, holdingSlug, linkId, variant, selection);
+    if (response.redirected || response.headers.has('x-erpx-link-content-owner'))
+      return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
+    if (response.status === 204) return null;
+    return verifiedOwnerLinkContent(response, OwnerError);
   };
   return {
     list: (
@@ -753,7 +775,9 @@ export function createNativeAttachmentReadClient(
       variant: NativeAttachmentContentVariant,
       signal?: AbortSignal,
     ): Promise<Response | undefined> => {
-      const response = await requestLinkContent(incoming, actor, holdingSlug, linkId, variant, true, signal);
+      const response = await requestLinkContent(
+        incoming, actor, holdingSlug, linkId, variant, { owner: 'shared' }, signal,
+      );
       const owner = response.headers.get('x-erpx-link-content-owner');
       if (response.redirected) return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       if (response.status === 204 && owner === null) return undefined;
@@ -766,27 +790,34 @@ export function createNativeAttachmentReadClient(
         const body = await readContentBytes(response, CONTENT_BODY_LIMIT, projectResponseLimit);
         return publicLinkContentResponse(response, body);
       }
-      if (owner === 'supplier-bill') return supplierBillContent(response);
+      if (owner === 'supplier-bill') return verifiedOwnerLinkContent(response, NativeSupplierBillLinkContentError);
+      if (owner === 'messaging') return verifiedOwnerLinkContent(response, NativeMessagingLinkContentError);
       if (!oneOf(owner, ['field', 'financeJournal', 'financePayment'] as const))
         return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       return specializedContent(response, variant);
     },
-    supplierBillLinkContent: async (
+    supplierBillLinkContent: (
       incoming: Pick<Headers, 'get'>,
       actor: NativeAttachmentPageContext,
       holdingSlug: string,
       linkId: string,
       variant: NativeAttachmentContentVariant,
       expectedAttachmentId: string,
-    ): Promise<Response | null> => {
-      const response = await requestLinkContent(
-        incoming, actor, holdingSlug, linkId, variant, false, undefined, expectedAttachmentId,
-      );
-      if (response.redirected || response.headers.has('x-erpx-link-content-owner'))
-        return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
-      if (response.status === 204) return null;
-      return supplierBillContent(response);
-    },
+    ) => directLinkContent(
+      incoming, actor, holdingSlug, linkId, variant,
+      { owner: 'supplier-bill', expectedAttachmentId }, NativeSupplierBillLinkContentError,
+    ),
+    messagingLinkContent: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      linkId: string,
+      variant: NativeAttachmentContentVariant,
+      expectedAttachmentId: string,
+    ) => directLinkContent(
+      incoming, actor, holdingSlug, linkId, variant,
+      { owner: 'messaging', expectedAttachmentId }, NativeMessagingLinkContentError,
+    ),
     status: (
       incoming: Pick<Headers, 'get'>,
       actor: NativeAttachmentPageContext,
@@ -1366,7 +1397,10 @@ function publicLinkContentResponse(response: Response, body: Uint8Array): Respon
   return new Response(body as BodyInit, { headers });
 }
 
-async function supplierBillContent(response: Response): Promise<Response> {
+async function verifiedOwnerLinkContent(
+  response: Response,
+  OwnerError: typeof NativeAttachmentReadError,
+): Promise<Response> {
   const invalid = () => failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
   if (response.status === 200) {
     const bytes = await readContentBytes(response, CONTENT_BODY_LIMIT, invalid);
@@ -1388,7 +1422,7 @@ async function supplierBillContent(response: Response): Promise<Response> {
   if (!record(value) || !record(value.error) || !text(value.error.code, 200) ||
       !text(value.error.message, 2000))
     return invalid();
-  throw new NativeSupplierBillLinkContentError(value.error.code, response.status, value.error.message);
+  throw new OwnerError(value.error.code, response.status, value.error.message);
 }
 
 async function specializedContent(

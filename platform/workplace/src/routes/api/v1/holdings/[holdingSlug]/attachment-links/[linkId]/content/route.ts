@@ -3,6 +3,7 @@ import {
   nativeAttachmentReadConfiguration,
   nativeAttachmentReadFailure,
   NativeAttachmentReadError,
+  NativeMessagingLinkContentError,
   NativeProjectLinkContentError,
   NativeSupplierBillLinkContentError,
 } from '@erpx/files-server/public/native-attachments';
@@ -36,7 +37,8 @@ export async function GET(
       const content = await client.sharedLinkContent(request.headers, rendered, holdingSlug, linkId, variant);
       if (content) return content;
     } catch (error) {
-      if (error instanceof NativeSupplierBillLinkContentError && error.status !== undefined) {
+      if ((error instanceof NativeSupplierBillLinkContentError ||
+           error instanceof NativeMessagingLinkContentError) && error.status !== undefined) {
         throw new ApiError(error.status, error.code, error.message);
       }
       if (error instanceof NativeProjectLinkContentError) {

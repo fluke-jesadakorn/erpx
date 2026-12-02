@@ -6,7 +6,6 @@ import {withPortalAttachmentContentRead} from "@erpx/customer-authority-server/p
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {withEcommerceAttachmentContentRead} from "@erpx/ecommerce-server/public/attachment-read";
 import {withFinanceTaxSignatureAttachmentContentRead} from "@erpx/finance-server/public/tax-signature-attachment-read";
-import {withMessagingAttachmentContentRead} from "@erpx/collaboration-server/public/messaging-attachment-read";
 import {withSupportAttachmentContentRead} from "@erpx/support-server/public/attachment-read";
 import {withSupportIncidentAttachmentContentRead} from "@erpx/support-server/public/incident-attachment-read";
 import {isPeopleAttachmentReadTarget} from '@erpx/people-payroll-server/public/attachment-read-sources';
@@ -405,7 +404,9 @@ export async function attachmentContent(db: SqlDatabase, files: FileStore, actor
     if(selected?.targetType==='customer_access_binding')return withPortalAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected?.targetType==='ecommerce_listing')return withEcommerceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected?.targetType==='finance_tax_identity')return withFinanceTaxSignatureAttachmentContentRead(db,actor,linkId,selected,read,authorize);
-    if(selected?.targetType==='messaging_room')return withMessagingAttachmentContentRead(db,actor,linkId,selected,read,authorize);
+    if (selected?.targetType === "messaging_room") {
+        throw new ApiError(503, "MESSAGING_FILES_NATIVE_REQUIRED", "Messaging files require their signed native reader.");
+    }
     if(selected?.targetType==='legal_item')return withLegalCanonicalAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&hasLegalEvidenceAttachmentReadParent(db))return withLegalEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isSocialAttachmentReadTarget(selected.targetType))return withSocialAttachmentContentRead(db,actor,linkId,selected,read,authorize);

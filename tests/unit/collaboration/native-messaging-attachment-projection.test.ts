@@ -1,32 +1,20 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
-const src = (f: string) => readFileSync(resolve(root, 'adapters', f), 'utf8');
-const adapter = src('messaging-attachment-read.ts');
-const planner = src('notification_statement.rs');
 
-describe('Private messaging attachment image projection', () => {
-  it('owner owns the head and files SQL spans byte for byte', () => {
-    expect(planner).toContain('"messaging_attachment_image_head" => "SELECT jsonb_build_object(\'room\',to_jsonb(r),\'members\',"');
-    expect(planner).toContain('"messaging_attachment_files" =>');
-    expect(planner).toContain(",'file',(SELECT jsonb_agg(jsonb_build_object('file',to_jsonb(f)");
-    expect(planner).toContain('FROM messaging_files f WHERE f.room_id=r.id AND f.attachment_link_id=?))::text image FROM messaging_rooms r WHERE r.id=? AND r.company_id=?"');
-  });
+describe('Private Messaging attachment reader retirement', () => {
+  it('removes both TypeScript entrypoints, package exports and plan-only kinds', () => {
+    for (const directory of ['adapters', 'public'])
+      expect(existsSync(resolve(root, directory, 'messaging-attachment-read.ts'))).toBe(false);
 
-  it('adapter composes owner bytes around the registered member/team aggregates', () => {
-    expect(adapter.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(adapter).toContain('${await nativeInboxSqlFragment(actor.companyId,\'messaging_attachment_image_head\')}${messagingRoomMembersAgg}');
-    expect(adapter).toContain(",'team',${messagingTeamImage('r.team_id','r.company_id')},'teamMembers',${messagingTeamMembersAgg('r.team_id')}");
-    expect(adapter).toContain('${await nativeInboxSqlFragment(actor.companyId,\'messaging_attachment_files\')}');
-    expect(adapter).toContain('.bind(linkId,id,actor.companyId)');
-  });
-
-  it('keeps the transaction and purchase gates untouched', () => {
-    expect(adapter).toContain('isTransactionalSqlDatabase(owner)');
-    expect(adapter).toContain('requireMessagingPurchase(database,actor,\'history\')');
-    expect(adapter).toContain('attachmentDeniedReadAudits(database,actor,linkId)');
+    const exports = JSON.parse(readFileSync(resolve(root, '../package.json'), 'utf8')).exports;
+    expect(exports).not.toHaveProperty('./adapters/messaging-attachment-read');
+    expect(exports).not.toHaveProperty('./public/messaging-attachment-read');
+    const planner = readFileSync(resolve(root, 'adapters/notification_statement.rs'), 'utf8');
+    expect(planner).not.toContain('"messaging_attachment_image_head" =>');
+    expect(planner).not.toContain('"messaging_attachment_files" =>');
   });
 });
 
