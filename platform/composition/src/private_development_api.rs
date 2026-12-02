@@ -3802,12 +3802,15 @@ async fn assemble_checked(
         );
     }
     #[cfg(feature = "existing-business")]
-    if !pms_record_bind_targets.is_empty() {
-        router = router.merge(
-            erpx_files_server::public::attachment_http::pms_record_bind_router(pms_record_bind_targets)
-                .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
-        );
-    }
+    let shared_content_core = if pms_record_bind_targets.is_empty() {
+        None
+    } else {
+        let core = erpx_files_server::public::attachment_http::pms_record_bind_router(
+            pms_record_bind_targets,
+        ).map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?;
+        router = router.merge(core.clone());
+        Some(core)
+    };
     if !staff_work_targets.is_empty() {
         router = router.merge(
             erpx_operations_server::public::staff_work_http::staff_work_router(staff_work_targets)
@@ -10649,6 +10652,14 @@ async fn assemble_checked(
             .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?);
     }
 
+    #[cfg(feature = "existing-business")]
+    if let Some(core) = shared_content_core {
+        #[cfg(feature = "files-scan-worker")]
+        let specialized = files_router.clone();
+        #[cfg(not(feature = "files-scan-worker"))]
+        let specialized = Router::new();
+        router = router.merge(crate::shared_link_content::shared_link_content_router(core, specialized));
+    }
     #[cfg(feature = "files-scan-worker")]
     {
         router = router.merge(files_router);

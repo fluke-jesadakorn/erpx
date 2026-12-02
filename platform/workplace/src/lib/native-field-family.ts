@@ -1,6 +1,5 @@
 import 'server-only';
 import {Agent,request as httpRequest} from 'node:http';
-import {createHash} from 'node:crypto';
 import type {FieldIntakeSet,FieldIntakeLink,FieldFileStatusData,FieldFileReservationData,FieldFileUploadData} from '@erpx/platform-contracts/field-service-attachment-intake';
 import {contributorExactOrigin} from '@erpx/platform-contracts/holding-hosts';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -10,7 +9,7 @@ import {allowedPrivateLoopbackPort} from '@erpx/platform-native-sdk/loopback';
 
 type Target={origin:string;holdingSlug:string;holdingId:string;fieldFamily?:boolean};
 type Config={privateBaseUrl:string;timeoutMs:number;holdings:Target[];production?:boolean};
-type Input={route:FinanceJournalFilesRoute;body?:Uint8Array;contentType?:string;key?:string};
+type Input={route:Exclude<FinanceJournalFilesRoute,{kind:'content'}>;body?:Uint8Array;contentType?:string;key?:string};
 type Family='visit'|'finance-payment'|'finance-journal';
 type Reply={status:number;headers:Headers;body:Uint8Array};
 type Transport=(url:URL,method:string,headers:Headers,body:Uint8Array|undefined,timeout:number,limit:number)=>Promise<Reply>;
@@ -31,11 +30,6 @@ function validSet(v:unknown,family:Family):v is FieldIntakeSet{return object(v)&
 function validStatus(v:unknown,id:string):v is FieldFileStatusData {if(!object(v)||!exact(v,['linkId','setId','sourceId','sourceState','linkState','scan','previewAvailable','bindable','expiresAt','boundAt','withdrawnAt'])||v.linkId!==id||!text(v.setId)||!nullableString(v.sourceId)||!(v.sourceState===null||oneOf(v.sourceState,sources))||!oneOf(v.linkState,states)||!object(v.scan)||!exact(v.scan,['attempts','lastResult','lastError','signature','definitionUpdatedAt','scannedAt']))return false;const scan=v.scan;return integer(scan.attempts)&&nullableString(scan.lastResult)&&nullableString(scan.lastError)&&nullableString(scan.signature)&&nullableInt(scan.definitionUpdatedAt)&&nullableInt(scan.scannedAt)&&typeof v.previewAvailable==='boolean'&&typeof v.bindable==='boolean'&&integer(v.expiresAt,1)&&nullableInt(v.boundAt)&&nullableInt(v.withdrawnAt);}
 function validReservation(v:unknown):v is FieldFileReservationData{return object(v)&&exact(v,['uploadIntentId','attachmentLinkId','uploadUrl','expiresAt'])&&text(v.uploadIntentId)&&text(v.attachmentLinkId)&&text(v.uploadUrl)&&integer(v.expiresAt,1);}
 function validUpload(v:unknown,id:string):v is FieldFileUploadData{return object(v)&&exact(v,['uploadIntentId','attachmentLinkId','sourceId','state','status'])&&v.uploadIntentId===id&&text(v.attachmentLinkId)&&text(v.sourceId)&&oneOf(v.state,sources)&&v.status==='scan_pending';}
-function safeDisposition(value:string,expected:'inline'|'attachment'):boolean {
- const prefix=`${expected}; filename*=UTF-8''`;if(!value.startsWith(prefix))return false;
- const encoded=value.slice(prefix.length);if(!encoded||encoded.length>2303||!/^(?:[A-Za-z0-9!#$&+.^_`|~-]|%[0-9A-Fa-f]{2})+$/.test(encoded))return false;
- try{const decoded=decodeURIComponent(encoded);return decoded.length>0&&decoded.length<=(expected==='inline'?263:255)&&!/[\x00-\x1f\x7f]/.test(decoded);}catch{return false;}
-}
 function config(raw:string):Config {
  if(Buffer.byteLength(raw)>2*1024*1024)return fail(503,'NATIVE_ATTACHMENT_CONFIGURATION_INVALID');let x:unknown;try{x=JSON.parse(raw);}catch{return fail(503,'NATIVE_ATTACHMENT_CONFIGURATION_INVALID');}
  if(!object(x)||(x.production!==undefined&&typeof x.production!=='boolean')||!text(x.privateBaseUrl)||!Number.isSafeInteger(x.timeoutMs)||Number(x.timeoutMs)<250||Number(x.timeoutMs)>30000||!Array.isArray(x.holdings)||!x.holdings.length||x.holdings.length>64)return fail(503,'NATIVE_ATTACHMENT_CONFIGURATION_INVALID');
@@ -50,22 +44,15 @@ export function createFieldFamilyBridge(raw:string,transport:Transport=direct,fa
  if(request.headers.get('host')!==new URL(h.origin).host||actor.holdingId!==h.holdingId||!actor.authority||!actor.iam)return fail(403,'NATIVE_ATTACHMENT_AUTHORITY_INVALID');
  const captured={'x-erpx-context-company':actor.companyId,'x-erpx-context-assignment':actor.assignmentId,'x-erpx-context-revision':String(actor.authority.revision),'x-erpx-context-assignment-version':String(actor.authority.assignmentVersion)};
  if(Object.entries(captured).some(([name,value])=>request.headers.get(name)!==value))return fail(409,'WORK_CONTEXT_CHANGED');
- const headers=new Headers({host:new URL(h.origin).host,accept:input.route.kind==='content'?'*/*':'application/json',...captured});
+ const headers=new Headers({host:new URL(h.origin).host,accept:'application/json',...captured});
  for(const name of ['cookie','origin']){const value=request.headers.get(name);if(value){if(Buffer.byteLength(value)>8192)return fail(503,'NATIVE_ATTACHMENT_HEADER_LIMIT');headers.set(name,value);}}
  if(actor.scope.kind!=='holding'&&actor.scope.branchSlug)headers.set('x-erpx-workspace-branch',actor.scope.branchSlug);if(actor.scope.kind==='department')headers.set('x-erpx-workspace-department',actor.scope.departmentSlug);
  if(input.key)headers.set('idempotency-key',input.key);if(input.contentType)headers.set('content-type',input.contentType);
- const route=family==='finance-journal'?financeJournalFilesRoute(actor.holdingSlug,input.route):input.route.kind==='bind'?fail(503,'NATIVE_ATTACHMENT_REQUEST_INVALID'):family==='finance-payment'?financePaymentFilesRoute(actor.holdingSlug,input.route):input.route.kind==='withdraw'?fail(503,'NATIVE_ATTACHMENT_REQUEST_INVALID'):fieldFilesRoute(actor.holdingSlug,input.route),url=new URL(route.path,settings.privateBaseUrl),limit=input.route.kind==='content'?10*1024*1024:2*1024*1024;
+ const route=family==='finance-journal'?financeJournalFilesRoute(actor.holdingSlug,input.route):input.route.kind==='bind'?fail(503,'NATIVE_ATTACHMENT_REQUEST_INVALID'):family==='finance-payment'?financePaymentFilesRoute(actor.holdingSlug,input.route):input.route.kind==='withdraw'?fail(503,'NATIVE_ATTACHMENT_REQUEST_INVALID'):fieldFilesRoute(actor.holdingSlug,input.route),url=new URL(route.path,settings.privateBaseUrl);
  if(input.body&&input.body.byteLength>(input.route.kind==='upload'?10*1024*1024:2*1024*1024))return fail(413,'NATIVE_ATTACHMENT_BODY_LIMIT');
- let result:Reply;try{result=await transport(url,route.method,headers,input.body,settings.timeoutMs,limit);}catch{return fail(503,'NATIVE_ATTACHMENT_UNAVAILABLE');}
+ let result:Reply;try{result=await transport(url,route.method,headers,input.body,settings.timeoutMs,2*1024*1024);}catch{return fail(503,'NATIVE_ATTACHMENT_UNAVAILABLE');}
  if(result.status>=300&&result.status<400)return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');
  if(result.status>=400){let v:unknown;try{v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(result.body));}catch{return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');}if(!object(v)||!object(v.error)||!text(v.error.code)||!text(v.error.message))return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');return Response.json(v,{status:result.status,headers:{'Cache-Control':'private, no-store'}});}
- if(input.route.kind==='content'){
-  const type=result.headers.get('content-type'),disposition=result.headers.get('content-disposition'),checksum=result.headers.get('x-erpx-checksum-sha256');
-  const allowed=input.route.variant==='preview'?['image/jpeg','image/webp']:['image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf'];
-  const expected=input.route.variant==='preview'?'inline':'attachment';
-  if(result.status!==200||!type||!allowed.includes(type)||!disposition||!safeDisposition(disposition,expected)||!checksum||!/^[a-f0-9]{64}$/.test(checksum)||result.body.length===0||result.body.length>limit||createHash('sha256').update(result.body).digest('hex')!==checksum)return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');
-  const out=new Headers({'Content-Type':type,'Content-Disposition':disposition,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Accept-Ranges':'none'});if(input.route.variant==='preview')out.set('Content-Security-Policy',"sandbox; default-src 'none'");return new Response(result.body as BodyInit,{headers:out});
- }
  if(result.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');let v:unknown;try{v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(result.body));}catch{return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');}if(!object(v)||!exact(v,input.route.kind==='bind'?['data','context']:['data']))return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');
  if(input.route.kind==='bind'){
   if(family!=='finance-journal'||result.status!==200||!object(v.context)||!object(v.data)||!exact(v,['data','context']))return fail(503,'NATIVE_ATTACHMENT_RESPONSE_INVALID');

@@ -1415,6 +1415,88 @@ fn payment_files_provider_paths() -> PaymentFilesProviderPaths {
     PaymentFilesProviderPaths { preview,heif,pdf,socket,definitions }
 }
 
+    // Shared specialized-link content cutover fixture.
+    #[cfg(feature = "files-scan-worker")]
+    async fn assert_shared_specialized_link_content(
+        router: axum::Router,
+        db: &sqlx::PgPool,
+        owner: &str,
+        owner_path: &str,
+        link: &str,
+        original: &[u8],
+        request: impl Fn(&str) -> Request<Body>,
+    ) {
+        let shared = format!("/api/v1/holdings/acme/attachment-links/{link}/shared-link-content");
+        let audit = |variant| {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM attachment_access_events \
+                 WHERE company_id='company' AND link_id=$1 AND variant=$2 AND outcome='allowed'",
+            )
+            .bind(link)
+            .bind(variant)
+            .fetch_one(db)
+        };
+        for (variant, media_type) in [("original", "image/png"), ("preview", "image/webp")] {
+            let before = audit(variant).await.unwrap();
+            let exact = format!(
+                "/api/v1/holdings/acme/{owner_path}/attachment-links/{link}/content?variant={variant}"
+            );
+            let alias = format!("{shared}?variant={variant}");
+            let exact = router.clone().oneshot(request(&exact)).await.unwrap();
+            let shared = router.clone().oneshot(request(&alias)).await.unwrap();
+            assert_eq!(exact.status(), StatusCode::OK, "{owner}/{variant}");
+            assert_eq!(shared.status(), exact.status(), "{owner}/{variant}");
+            for name in [
+                "content-type",
+                "content-length",
+                "content-disposition",
+                "cache-control",
+                "x-content-type-options",
+            ] {
+                assert_eq!(
+                    shared.headers().get(name),
+                    exact.headers().get(name),
+                    "{owner}/{variant}: {name}"
+                );
+            }
+            assert_eq!(shared.headers()["content-type"], media_type);
+            assert_eq!(shared.headers()["x-erpx-link-content-owner"], owner);
+            assert_eq!(audit(variant).await.unwrap(), before + 2);
+            let exact = to_bytes(exact.into_body(), 10 * 1024 * 1024).await.unwrap();
+            let shared = to_bytes(shared.into_body(), 10 * 1024 * 1024).await.unwrap();
+            assert_eq!(shared, exact, "{owner}/{variant}");
+            if variant == "original" {
+                assert_eq!(shared.as_ref(), original);
+            } else {
+                assert!(shared.starts_with(b"RIFF"));
+                assert_eq!(&shared[8..12], b"WEBP");
+            }
+        }
+        let original_path = format!("{shared}?variant=original");
+        let mut missing = request(&original_path);
+        missing.headers_mut().insert(
+            "x-erpx-project-context-missing",
+            axum::http::HeaderValue::from_static("1"),
+        );
+        let before = audit("original").await.unwrap();
+        let denied = router.clone().oneshot(missing).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::CONFLICT);
+        assert_eq!(denied.headers()["x-erpx-link-content-owner"], owner);
+        let error: serde_json::Value =
+            serde_json::from_slice(&to_bytes(denied.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(error["error"]["code"], "WORK_CONTEXT_CHANGED");
+        let mut public = request(&original_path);
+        public.headers_mut().insert(
+            "x-erpx-api-transport",
+            axum::http::HeaderValue::from_static("public"),
+        );
+        assert_eq!(
+            router.oneshot(public).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(audit("original").await.unwrap(), before);
+    }
+
 #[cfg(feature="files-scan-worker")]
 async fn actual_payment_proof(
     p:&Parts,device:erpx_identity_access_server::public::DeviceProof,
@@ -1551,6 +1633,17 @@ async fn actual_payment_proof(
  let r=router.clone().oneshot(req("GET",&status_path,"ignored",vec![])).await.unwrap();assert_eq!(r.status(),StatusCode::OK);let status:serde_json::Value=serde_json::from_slice(&to_bytes(r.into_body(),65536).await.unwrap()).unwrap();assert_eq!(status["data"]["sourceState"],"available");assert_eq!(status["data"]["previewAvailable"],true);
  let content_path=format!("/api/v1/holdings/acme/finance/payment-files/attachment-links/{link}/content");
  let r=router.clone().oneshot(req("GET",&content_path,"ignored",vec![])).await.unwrap();assert_eq!(r.status(),StatusCode::OK);assert_eq!(r.headers()["content-type"],"image/png");assert_eq!(to_bytes(r.into_body(),10485760).await.unwrap().as_ref(),bytes.as_slice());
+        // Shared specialized-link content cutover assertion.
+        Box::pin(assert_shared_specialized_link_content(
+            router.clone(),
+            p.pool().raw(),
+            "financePayment",
+            "finance/payment-files",
+            &link,
+            &bytes,
+            |path| req("GET", path, "ignored", vec![]),
+        ))
+        .await;
  drop(router);
  worker.shutdown_and_drain().await;Arc::try_unwrap(worker).ok().expect("owned worker clones released").close().await;
  let transactions=erpx_platform_composition::files_system_scan::assemble_development_files_scan(db(),clock.clone()).await.unwrap();

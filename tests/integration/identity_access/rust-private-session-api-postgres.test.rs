@@ -3111,6 +3111,66 @@ async fn mounted_shared_project_attachment_reads_verified_local_bytes_and_audit(
     .await;
 }
 
+#[cfg(feature = "files-scan-worker")]
+async fn verify_mounted_specialized_content(
+    router: axum::Router,
+    db: &sqlx::PgPool,
+    request: impl Fn(&str, &str, &str, &str, Body) -> Request<Body>,
+    owner: &str,
+    owner_path: &str,
+    link: &str,
+    original: &[u8],
+) {
+    let shared = format!("/api/v1/holdings/acme/attachment-links/{link}/shared-link-content");
+    let audit = |variant| {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM attachment_access_events WHERE company_id='company' AND
+             link_id=$1 AND variant=$2 AND outcome='allowed'",
+        )
+        .bind(link)
+        .bind(variant)
+        .fetch_one(db)
+    };
+    for (variant, media_type) in [("original", "image/png"), ("preview", "image/webp")] {
+        let before = audit(variant).await.unwrap();
+        let exact = format!("/api/v1/holdings/acme/{owner_path}/attachment-links/{link}/content?variant={variant}");
+        let alias = format!("{shared}?variant={variant}");
+        let direct = router.clone().oneshot(request("GET", &exact, "", "", Body::empty())).await.unwrap();
+        let proxied = router.clone().oneshot(request("GET", &alias, "", "", Body::empty())).await.unwrap();
+        assert_eq!(direct.status(), StatusCode::OK, "{owner}/{variant}");
+        assert_eq!(proxied.status(), direct.status(), "{owner}/{variant}");
+        assert_eq!(proxied.headers()["x-erpx-link-content-owner"], owner);
+        assert_eq!(proxied.headers()["content-type"], media_type);
+        assert!(proxied.headers()["cache-control"].to_str().unwrap().split(',')
+            .any(|directive| directive.trim() == "no-store"));
+        assert_eq!(proxied.headers()["x-content-type-options"], "nosniff");
+        for header in ["x-erpx-checksum-sha256", "content-type", "content-length", "content-disposition", "cache-control", "x-content-type-options"] {
+            assert_eq!(proxied.headers().get(header), direct.headers().get(header), "{owner}/{variant}: {header}");
+        }
+        let direct = to_bytes(direct.into_body(), 2 * 1024 * 1024).await.unwrap();
+        let proxied = to_bytes(proxied.into_body(), 2 * 1024 * 1024).await.unwrap();
+        assert_eq!(proxied, direct);
+        assert_eq!(audit(variant).await.unwrap(), before + 2);
+        if variant == "original" {
+            assert_eq!(proxied.as_ref(), original);
+        } else {
+            assert!(proxied.starts_with(b"RIFF"));
+            assert_eq!(&proxied[8..12], b"WEBP");
+        }
+    }
+    let before = audit("original").await.unwrap();
+    for (header, value, status) in [
+        ("x-erpx-api-transport", "public", StatusCode::NOT_FOUND),
+        ("x-erpx-project-context-missing", "1", StatusCode::CONFLICT),
+        ("x-erpx-context-revision", "8", StatusCode::CONFLICT),
+    ] {
+        let mut denied = request("GET", &shared, "", "", Body::empty());
+        denied.headers_mut().insert(header, axum::http::HeaderValue::from_static(value));
+        assert_eq!(router.clone().oneshot(denied).await.unwrap().status(), status, "{owner}/{header}");
+    }
+    assert_eq!(audit("original").await.unwrap(), before);
+}
+
 async fn exercise_mounted_files_withdraw(finance_provider: bool) {
     use serde_json::{Value, json};
 
@@ -3195,7 +3255,7 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
         config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
         config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
         #[cfg(feature = "files-scan-worker")]
-        let _provider_root = if finance_provider {
+        let provider_root = if finance_provider {
             use std::os::unix::fs::DirBuilderExt;
             let root = tempfile::tempdir().unwrap();
             let objects = root.path().join("objects");
@@ -3384,46 +3444,128 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
             let error: Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(error["error"]["code"], "VALIDATION_FAILED");
 
+            #[cfg(feature = "files-scan-worker")]
             if let Some(journal) = real_journal.as_ref() {
+                use erpx_files_server::public::{
+                    attachment_scan::{AttachmentScanRunOutcome, AttachmentScanScope},
+                    malware_scanner::ClamAvConfig, preview::PreviewToolConfiguration,
+                };
+                use erpx_platform_composition::{
+                    files_scan_native::{NativeFilesScanConfiguration, assemble_native_field_files_scan},
+                    files_system_scan::DevelopmentFilesScanConfiguration,
+                };
+                use erpx_platform_runtime_server::public::postgres::LeasedDevelopmentDatabase;
+                use erpx_platform_shared_server::public::{CompanyId, HoldingId};
+                use std::{collections::BTreeMap, path::PathBuf, time::Duration};
+
+                let lease = |database: &Value| {
+                    LeasedDevelopmentDatabase::parse(
+                        database["url"].as_str().unwrap(),
+                        database["leaseToken"].as_str().unwrap(),
+                    ).unwrap()
+                };
+                let databases = DevelopmentFilesScanConfiguration::new(
+                    lease(&config["control"]),
+                    config["holdings"].as_array().unwrap().iter().map(|holding| (
+                        holding["writeBinding"].as_str().unwrap().to_owned(),
+                        lease(&holding["database"]),
+                    )).collect(),
+                    files_field_facts::account::fixture::account::holding_registry(),
+                    AttachmentScanScope {
+                        holding_id: HoldingId::new("h001").unwrap(),
+                        company_id: CompanyId::new("company").unwrap(),
+                    },
+                ).unwrap();
+                let root = provider_root.as_ref().unwrap().path();
+                let provider = |name: &str| PathBuf::from(std::env::var_os(name).unwrap());
+                let worker = Box::pin(assemble_native_field_files_scan(
+                    databases,
+                    NativeFilesScanConfiguration {
+                        files_roots: BTreeMap::from([("HOLDING_H001_FILES".into(), root.join("objects"))]),
+                        temporary_root: root.join("compute"),
+                        preview_binary: provider("ERPX_FILES_PREVIEW_BIN"),
+                        preview_tools: PreviewToolConfiguration::new(
+                            &provider("ERPX_HEIF_CONVERT"), &provider("ERPX_PDFTOPPM_BIN"),
+                        ).unwrap(),
+                        scanner: ClamAvConfig {
+                            socket: provider("ERPX_CLAMD_SOCKET"),
+                            database_directory: provider("ERPX_CLAMAV_DATABASE_DIR"),
+                            maximum_definition_age: Duration::from_secs(7 * 86400),
+                            command_timeout: Duration::from_secs(5),
+                            scan_timeout: Duration::from_secs(30),
+                            concurrent_scans: 1,
+                        },
+                    },
+                    system.scenario.clock.clone(),
+                )).await.unwrap();
                 let version: i64 = sqlx::query_scalar("SELECT version FROM finance_journals WHERE id=$1")
                     .bind(journal)
                     .fetch_one(db.raw())
                     .await
                     .unwrap();
-                let journal_post = |path: &str, key: &str, body: Value| {
-                    router.clone().oneshot(Request::builder()
-                        .method("POST")
+                let request = |method: &str, path: &str, key: &str, media: &str, body: Body| {
+                    Request::builder()
+                        .method(method)
                         .uri(path)
                         .header("host", "acme.example.test")
                         .header("origin", "https://acme.example.test")
-                        .header("content-type", "application/json")
+                        .header("content-type", media)
                         .header("cookie", format!("__Host-erpx-product={}; erpx_company_h001=company", prepared.maker_token.expose()))
                         .header("x-erpx-context-company", "company")
                         .header("x-erpx-context-assignment", "files-fixture-a")
                         .header("x-erpx-context-revision", "9")
                         .header("x-erpx-context-assignment-version", "3")
                         .header("idempotency-key", key)
-                        .body(Body::from(body.to_string()))
-                        .unwrap())
+                        .body(body)
+                        .unwrap()
                 };
-                const JOURNAL_BASE: &str = "/api/v1/holdings/acme/finance/journal-files/attachment-sets";
-                let created = journal_post(JOURNAL_BASE, "journal-withdraw:set-001", json!({
-                    "targetType":"finance_journal", "targetId":journal, "componentKind":"record",
-                    "purposeKey":"journal_support", "expectedTargetVersion":version
-                })).await.unwrap();
-                let status = created.status();
-                let bytes = to_bytes(created.into_body(), 65536).await.unwrap();
-                assert_eq!(status, StatusCode::CREATED, "journal set: {}", String::from_utf8_lossy(&bytes));
-                let created: Value = serde_json::from_slice(&bytes).unwrap();
-                let set = created["data"]["id"].as_str().unwrap();
-                let reserved = journal_post(&format!("{JOURNAL_BASE}/{set}/files"), "journal-withdraw:reserve-001",
-                    json!({"filename":"proof.pdf", "mediaType":"application/pdf", "bytes":10}))
-                    .await.unwrap();
-                let status = reserved.status();
-                let bytes = to_bytes(reserved.into_body(), 65536).await.unwrap();
-                assert_eq!(status, StatusCode::CREATED, "journal file: {}", String::from_utf8_lossy(&bytes));
-                let reserved: Value = serde_json::from_slice(&bytes).unwrap();
-                let link = reserved["data"]["attachmentLinkId"].as_str().unwrap();
+                let original = include_bytes!("../../../fixtures/files/preview/png-alpha.input");
+                let field_version: i64 = sqlx::query_scalar("SELECT version FROM field_service_orders WHERE id='issue-order'")
+                    .fetch_one(db.raw()).await.unwrap();
+                let mut journal_link = None;
+                for (owner, owner_path, target, id, purpose, version) in [
+                    ("financeJournal", "finance/journal-files", "finance_journal", journal.as_str(), "journal_support", version),
+                    ("field", "field-service", "field_service_visit", "issue-order", "technician_report", field_version),
+                ] {
+                    let json_response = |method: &str, path: &str, key: &str, media: &str, body: Body, expected| {
+                        let request = request(method, path, key, media, body);
+                        let router = router.clone();
+                        async move {
+                            let response = router.oneshot(request).await.unwrap();
+                            let status = response.status();
+                            let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                            assert_eq!(status, expected, "{owner}: {}", String::from_utf8_lossy(&bytes));
+                            serde_json::from_slice::<Value>(&bytes).unwrap()
+                        }
+                    };
+                    let base = format!("/api/v1/holdings/acme/{owner_path}/attachment-sets");
+                    let created = json_response("POST", &base, &format!("shared-content:{owner}:set"), "application/json",
+                        Body::from(json!({"targetType":target,"targetId":id,"componentKind":"record","purposeKey":purpose,"expectedTargetVersion":version}).to_string()),
+                        StatusCode::CREATED).await;
+                    let set = created["data"]["id"].as_str().unwrap();
+                    let reserved = json_response("POST", &format!("{base}/{set}/files"), &format!("shared-content:{owner}:reserve"), "application/json",
+                        Body::from(json!({"filename":"proof.png","mediaType":"image/png","bytes":original.len()}).to_string()),
+                        StatusCode::CREATED).await;
+                    let link = reserved["data"]["attachmentLinkId"].as_str().unwrap();
+                    let uploaded = json_response("PUT", reserved["data"]["uploadUrl"].as_str().unwrap(), "", "image/png",
+                        Body::from(original.as_slice()), StatusCode::ACCEPTED).await;
+                    let source = uploaded["data"]["sourceId"].as_str().unwrap();
+                    let candidate = worker.next_field_candidate().await.unwrap().unwrap();
+                    assert_eq!(candidate.as_str(), source);
+                    assert!(matches!(
+                        Box::pin(worker.run_next(Some(&candidate))).await.unwrap(),
+                        AttachmentScanRunOutcome::Settled(_)
+                    ));
+                    Box::pin(verify_mounted_specialized_content(
+                        router.clone(), db.raw(), request, owner, owner_path, link, original,
+                    )).await;
+                    if owner == "financeJournal" {
+                        journal_link = Some(link.to_owned());
+                    }
+                }
+                worker.close().await;
+                let journal_link = journal_link.unwrap();
+                let link = journal_link.as_str();
                 let mut replies = Vec::new();
                 for _ in 0..2 {
                     let response = send(

@@ -124,6 +124,8 @@ export class NativeAttachmentReadError extends Error {
   }
 }
 
+export class NativeProjectLinkContentError extends NativeAttachmentReadError {}
+
 const failure = (code: string, status?: number, message?: string): never => {
   throw new NativeAttachmentReadError(code, status, message);
 };
@@ -516,7 +518,7 @@ function outgoing(
   path: string,
   timeout: number,
   signal?: AbortSignal,
-  requireRenderedProjectContext = false,
+  sharedLinkContent = false,
 ): Promise<Response> {
   const host = incoming.get('host');
   const holding = host ? config.holdings.get(host) : undefined;
@@ -534,9 +536,13 @@ function outgoing(
     'cache-control': 'no-cache',
     ...captured,
   });
-  if (requireRenderedProjectContext &&
-      Object.entries(captured).some(([name, value]) => incoming.get(name) !== value))
-    headers.set('x-erpx-project-context-missing', '1');
+  if (sharedLinkContent) {
+    if (Object.entries(captured).some(([name, value]) => incoming.get(name) !== value))
+      headers.set('x-erpx-project-context-missing', '1');
+    const origin = incoming.get('origin');
+    if (origin && Buffer.byteLength(origin) > 8192) headers.set('x-erpx-specialized-origin-over-limit', '1');
+    else if (origin) headers.set('origin', origin);
+  }
   const cookie = incoming.get('cookie');
   if (cookie) {
     if (new TextEncoder().encode(cookie).length > 8192)
@@ -709,25 +715,7 @@ export function createNativeAttachmentReadClient(
         },
       ) as Promise<NativeAttachmentSetRow[]>;
     },
-    contentOwner: (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeAttachmentPageContext,
-      holdingSlug: string,
-      linkId: string,
-      signal?: AbortSignal,
-    ) => {
-      if (!linkId || linkId.includes('\0'))
-        return Promise.reject(new NativeAttachmentReadError('ATTACHMENT_NOT_FOUND', 404, 'File evidence not found.'));
-      return run(incoming, actor, holdingSlug,
-        `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/content-owner`,
-        signal, (value) => {
-          if (!exact(value, ['route']) || !oneOf(value.route, ['financeJournal', 'financePayment', 'field', 'generic'] as const))
-            return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
-          return value.route;
-        }, true,
-      ) as Promise<'financeJournal' | 'financePayment' | 'field' | 'generic'>;
-    },
-    sharedProjectContent: async (
+    sharedLinkContent: async (
       incoming: Pick<Headers, 'get'>,
       actor: NativeAttachmentPageContext,
       holdingSlug: string,
@@ -736,24 +724,39 @@ export function createNativeAttachmentReadClient(
       signal?: AbortSignal,
     ): Promise<Response | undefined> => {
       if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
-        return failure('NATIVE_PROJECTS_CONTEXT_CHANGED');
-      const path = `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/shared-project-content?variant=${variant}`;
+        return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
+      if (!linkId || linkId.includes('\0'))
+        return failure('ATTACHMENT_NOT_FOUND', 404, 'File evidence not found.');
+      const path = `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/shared-link-content?variant=${variant}`;
       const response = await outgoing(
         transport, config, incoming, actor, holdingSlug, path, config.timeout, signal, true,
-      ).catch(() => failure('NATIVE_PROJECTS_UNAVAILABLE', 503));
-      if (response.redirected) return failure('NATIVE_PROJECTS_UNAVAILABLE', 503);
-      if (response.status === 204) return undefined;
-      if (response.status !== 200) return sharedProjectError(response);
-      const body = await readContentBytes(response, CONTENT_BODY_LIMIT, projectResponseLimit);
-      const headers = new Headers();
-      for (const name of [
-        'content-type', 'content-disposition', 'cache-control', 'x-content-type-options',
-        'content-security-policy', 'accept-ranges',
-      ]) {
-        const value = response.headers.get(name);
-        if (value) headers.set(name, value);
+      ).catch((error: unknown) => {
+        if (error instanceof NativeAttachmentReadError) throw error;
+        return failure('NATIVE_ATTACHMENT_READ_UNAVAILABLE');
+      });
+      const owner = response.headers.get('x-erpx-link-content-owner');
+      if (response.redirected) return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
+      if (response.status === 204 && owner === null) return undefined;
+      if (owner === null) {
+        if (response.status !== 200) await boundedJson(response, true);
+        return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       }
-      return new Response(body as BodyInit, { headers });
+      if (owner === 'project') {
+        if (response.status !== 200) return sharedProjectError(response);
+        const body = await readContentBytes(response, CONTENT_BODY_LIMIT, projectResponseLimit);
+        const headers = new Headers();
+        for (const name of [
+          'content-type', 'content-disposition', 'cache-control', 'x-content-type-options',
+          'content-security-policy', 'accept-ranges',
+        ]) {
+          const value = response.headers.get(name);
+          if (value) headers.set(name, value);
+        }
+        return new Response(body as BodyInit, { headers });
+      }
+      if (!oneOf(owner, ['field', 'financeJournal', 'financePayment'] as const))
+        return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
+      return specializedContent(response, variant);
     },
     status: (
       incoming: Pick<Headers, 'get'>,
@@ -1268,16 +1271,19 @@ const unavailable = (): never =>
 const checksummed = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
-function contentDisposition(value: string | null, expected: 'inline' | 'attachment'): boolean {
+function contentDisposition(value: string | null, expected: 'inline' | 'attachment', specialized = false): boolean {
   if (!value) return false;
   const prefix = `${expected}; filename*=UTF-8''`;
   if (!value.startsWith(prefix)) return false;
   const encoded = value.slice(prefix.length);
-  if (!encoded || encoded.length > 2303 || !/^(?:[A-Za-z0-9!#$&+.^_`|~'()-]|%[0-9A-Fa-f]{2})+$/.test(encoded))
+  const valid = specialized
+    ? /^(?:[A-Za-z0-9!#$&+.^_`|~-]|%[0-9A-Fa-f]{2})+$/
+    : /^(?:[A-Za-z0-9!#$&+.^_`|~'()-]|%[0-9A-Fa-f]{2})+$/;
+  if (!encoded || encoded.length > 2303 || !valid.test(encoded))
     return false;
   try {
     const decoded = decodeURIComponent(encoded);
-    return decoded.length > 0 && decoded.length <= 255 && !/[\x00-\x1f\x7f]/.test(decoded);
+    return decoded.length > 0 && decoded.length <= (specialized && expected === 'inline' ? 263 : 255) && !/[\x00-\x1f\x7f]/.test(decoded);
   } catch {
     return false;
   }
@@ -1315,7 +1321,46 @@ async function readContentBytes(
   return bytes;
 }
 
-const projectResponseLimit = () => failure('NATIVE_PROJECTS_RESPONSE_LIMIT');
+const projectResponseLimit = (): never => {
+  throw new NativeProjectLinkContentError('NATIVE_PROJECTS_RESPONSE_LIMIT');
+};
+
+async function specializedContent(
+  response: Response,
+  variant: NativeAttachmentContentVariant,
+): Promise<Response> {
+  const invalid = (): never => contentError(503, 'NATIVE_ATTACHMENT_RESPONSE_INVALID', 'Field visit files are unavailable.');
+  const body = await readContentBytes(response, CONTENT_BODY_LIMIT, invalid);
+  if (response.status >= 400) {
+    let value: unknown;
+    try {
+      value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+    } catch {
+      return invalid();
+    }
+    if (!record(value) || !record(value.error) ||
+        typeof value.error.code !== 'string' || !value.error.code ||
+        typeof value.error.message !== 'string' || !value.error.message)
+      return invalid();
+    return Response.json(value, { status: response.status, headers: { 'Cache-Control': 'private, no-store' } });
+  }
+  const mediaType = response.headers.get('content-type');
+  const disposition = response.headers.get('content-disposition');
+  const checksum = response.headers.get('x-erpx-checksum-sha256');
+  if (response.status !== 200 || !mediaType || !contentMediaTypes[variant].includes(mediaType) ||
+      !contentDisposition(disposition, variant === 'preview' ? 'inline' : 'attachment', true) ||
+      !checksummed(checksum) || body.length === 0 || createHash('sha256').update(body).digest('hex') !== checksum)
+    return invalid();
+  const headers = new Headers({
+    'Content-Type': mediaType,
+    'Content-Disposition': disposition!,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'none',
+  });
+  if (variant === 'preview') headers.set('Content-Security-Policy', "sandbox; default-src 'none'");
+  return new Response(body as BodyInit, { headers });
+}
 
 async function sharedProjectError(response: Response): Promise<never> {
   const body = await readContentBytes(response, 64 * 1024, projectResponseLimit);
@@ -1332,7 +1377,7 @@ async function sharedProjectError(response: Response): Promise<never> {
       // Preserve the old bounded owner error for malformed replies.
     }
   }
-  return failure(code, response.status, message);
+  throw new NativeProjectLinkContentError(code, response.status, message);
 }
 
 async function nativeContent(

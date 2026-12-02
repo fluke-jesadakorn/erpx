@@ -50,6 +50,8 @@ pub mod native_lane_mounts;
 pub mod platform_layouts_r3;
 #[cfg(feature = "private-field-api")]
 pub mod private_development_api;
+#[cfg(all(feature = "private-field-api", feature = "existing-business"))]
+mod shared_link_content;
 #[cfg(feature = "private-field-api")]
 mod records_search;
 

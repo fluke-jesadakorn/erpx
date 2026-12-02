@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { createHash } from 'node:crypto';
 vi.mock('server-only', () => ({}));
 
 import {
@@ -575,26 +576,7 @@ describe('native Customer portal Files command transport', () => {
 });
 
 
-it('selects the private content owner on the exact signed Holding context', async () => {
-  const transport = vi.fn()
-    .mockResolvedValueOnce(ok({ data: { route: 'financePayment' }, context }))
-    .mockResolvedValueOnce(ok({ data: { route: 'unexpected' }, context }))
-    .mockResolvedValueOnce(ok({ data: { route: 'generic' }, context: { ...context, revision: 999 } }));
-  const client = createNativeAttachmentReadClient(parsed(), transport);
-  await expect(client.contentOwner(incoming(), actor, 'acme', 'link/opaque')).resolves.toBe('financePayment');
-  const [method, url, headers, body] = transport.mock.calls[0]!;
-  expect(method).toBe('GET');
-  expect(url.pathname).toBe('/api/v1/holdings/acme/attachment-links/link%2Fopaque/content-owner');
-  expect(headers.get('x-erpx-context-company')).toBe(actor.companyId);
-  expect(headers.get('x-erpx-context-assignment')).toBe(actor.assignmentId);
-  expect(body).toBeUndefined();
-  await expect(client.contentOwner(incoming(), actor, 'acme', 'link'))
-    .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_READ_RESPONSE_INVALID' });
-  await expect(client.contentOwner(incoming(), actor, 'acme', 'link'))
-    .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED' });
-});
-
-describe('shared Files Project content transport', () => {
+describe('shared Files link content transport', () => {
   const rendered = {
     'x-erpx-context-company': actor.companyId,
     'x-erpx-context-assignment': actor.assignmentId,
@@ -613,18 +595,19 @@ describe('shared Files Project content transport', () => {
     };
     const bytes = Uint8Array.of(0, 22, 254);
     const transport = vi.fn().mockResolvedValue(new Response(bytes, {
-      headers: { ...headers, 'x-erpx-checksum-sha256': 'private', 'referrer-policy': 'no-referrer' },
+      headers: { ...headers, 'x-erpx-checksum-sha256': 'private', 'referrer-policy': 'no-referrer', 'x-erpx-link-content-owner': 'project' },
     }));
     const client = createNativeAttachmentReadClient(parsed(), transport);
-    const response = await client.sharedProjectContent(incoming({
-      ...rendered, 'x-erpx-project-context-missing': '1',
+    const response = await client.sharedLinkContent(incoming({
+      ...rendered, 'x-erpx-project-context-missing': '1', origin: 'https://acme.example.com',
     }), actor, 'acme', 'link/opaque', 'preview');
     expect(new Uint8Array(await response!.arrayBuffer())).toEqual(bytes);
     expect(Object.fromEntries(response!.headers)).toEqual(headers);
     const [method, url, privateHeaders, body] = transport.mock.calls[0]!;
     expect(method).toBe('GET');
-    expect(url.pathname + url.search).toBe('/api/v1/holdings/acme/attachment-links/link%2Fopaque/shared-project-content?variant=preview');
+    expect(url.pathname + url.search).toBe('/api/v1/holdings/acme/attachment-links/link%2Fopaque/shared-link-content?variant=preview');
     expect(privateHeaders.get('cookie')).toBe('__Host-erpx-product=session');
+    expect(privateHeaders.get('origin')).toBe('https://acme.example.com');
     expect(privateHeaders.get('x-erpx-project-context-missing')).toBeNull();
     for (const [name, value] of Object.entries(rendered))
       expect(privateHeaders.get(name)).toBe(value);
@@ -634,22 +617,83 @@ describe('shared Files Project content transport', () => {
   it('allows fallback only for 204 and captures missing or stale rendered context', async () => {
     const transport = vi.fn()
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(Response.json({ error: { code: 'ATTACHMENT_LINK_NOT_FOUND', message: 'File link not found.' } }, { status: 404 }))
-      .mockResolvedValueOnce(Response.json({ error: { code: 'NATIVE_PROJECTS_CONTEXT_CHANGED', message: 'Work context changed.' } }, { status: 409 }));
+      .mockResolvedValueOnce(Response.json({ error: { code: 'ATTACHMENT_LINK_NOT_FOUND', message: 'File link not found.' } }, { status: 404, headers: { 'x-erpx-link-content-owner': 'project' } }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 'NATIVE_PROJECTS_CONTEXT_CHANGED', message: 'Work context changed.' } }, { status: 409, headers: { 'x-erpx-link-content-owner': 'project' } }));
     const client = createNativeAttachmentReadClient(parsed(), transport);
-    await expect(client.sharedProjectContent(incoming(), actor, 'acme', 'generic', 'original')).resolves.toBeUndefined();
-    await expect(client.sharedProjectContent(incoming(rendered), actor, 'acme', 'project', 'original'))
+    await expect(client.sharedLinkContent(incoming(), actor, 'acme', 'generic', 'original')).resolves.toBeUndefined();
+    await expect(client.sharedLinkContent(incoming(rendered), actor, 'acme', 'project', 'original'))
       .rejects.toMatchObject({ code: 'ATTACHMENT_LINK_NOT_FOUND', status: 404 });
-    await expect(client.sharedProjectContent(incoming({ ...rendered, 'x-erpx-context-revision': '6' }), actor, 'acme', 'project', 'original'))
+    await expect(client.sharedLinkContent(incoming({ ...rendered, 'x-erpx-context-revision': '6' }), actor, 'acme', 'project', 'original'))
       .rejects.toMatchObject({ code: 'NATIVE_PROJECTS_CONTEXT_CHANGED', status: 409 });
     expect(transport.mock.calls.map(([, , headers]) => headers.get('x-erpx-project-context-missing')))
       .toEqual(['1', null, '1']);
   });
 
   it('rejects Project bodies larger than 10 MiB', async () => {
-    const transport = vi.fn().mockResolvedValue(new Response(new Uint8Array(10 * 1024 * 1024 + 1)));
+    const transport = vi.fn().mockResolvedValue(new Response(new Uint8Array(10 * 1024 * 1024 + 1), { headers: { 'x-erpx-link-content-owner': 'project' } }));
     const client = createNativeAttachmentReadClient(parsed(), transport);
-    await expect(client.sharedProjectContent(incoming(rendered), actor, 'acme', 'project', 'original'))
+    await expect(client.sharedLinkContent(incoming(rendered), actor, 'acme', 'project', 'original'))
       .rejects.toMatchObject({ code: 'NATIVE_PROJECTS_RESPONSE_LIMIT' });
+  });
+  it('passes selected Field and Finance errors through while keeping selection errors typed', async () => {
+    const error = { error: { code: 'ATTACHMENT_NOT_FOUND', message: 'Evidence not found.' } };
+    const transport = vi.fn()
+      .mockResolvedValueOnce(Response.json(error, { status: 404, headers: { 'x-erpx-link-content-owner': 'financeJournal' } }))
+      .mockResolvedValueOnce(Response.json(error, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: { 'x-erpx-link-content-owner': 'field' } }));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    const response = await client.sharedLinkContent(incoming(rendered), actor, 'acme', 'journal', 'original');
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get('x-erpx-link-content-owner')).toBeNull();
+    expect(await response?.json()).toEqual(error);
+    await expect(client.sharedLinkContent(incoming(rendered), actor, 'acme', 'unknown', 'original'))
+      .rejects.toMatchObject({ code: 'ATTACHMENT_NOT_FOUND', status: 404 });
+    await expect(client.sharedLinkContent(incoming(rendered), actor, 'acme', 'field', 'original'))
+      .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_RESPONSE_INVALID', status: 503 });
+  });
+
+  it('sends only the private limit marker for oversized Origin', async () => {
+    const transport = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    await expect(client.sharedLinkContent(incoming({
+      ...rendered, origin: 'a'.repeat(8193), 'x-erpx-link-content-owner': 'field',
+    }), actor, 'acme', 'generic', 'original')).resolves.toBeUndefined();
+    const [, , headers] = transport.mock.calls[0]!;
+    expect(headers.get('origin')).toBeNull();
+    expect(headers.get('x-erpx-specialized-origin-over-limit')).toBe('1');
+    expect(headers.get('x-erpx-link-content-owner')).toBeNull();
+  });
+
+  it('verifies specialized bytes, media type, and UTF-8 filename for every native owner', async () => {
+    const bytes = Uint8Array.of(0, 22, 254);
+    const checksum = createHash('sha256').update(bytes).digest('hex');
+    const disposition = `inline; filename*=UTF-8''preview-${encodeURIComponent('งาน'.repeat(85))}`;
+    const wire = {
+      'content-type': 'image/webp',
+      'content-disposition': disposition,
+      'x-erpx-checksum-sha256': checksum,
+    };
+    const transport = vi.fn();
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    for (const owner of ['field', 'financeJournal', 'financePayment']) {
+      transport.mockResolvedValueOnce(new Response(bytes, { headers: { ...wire, 'x-erpx-link-content-owner': owner } }));
+      const response = await client.sharedLinkContent(incoming(rendered), actor, 'acme', 'link', 'preview');
+      expect(new Uint8Array(await response!.arrayBuffer())).toEqual(bytes);
+      expect(response?.headers.get('content-disposition')).toBe(disposition);
+      expect(response?.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+      expect(response?.headers.get('x-erpx-checksum-sha256')).toBeNull();
+    }
+    for (const invalid of [
+      { 'content-type': 'text/html' },
+      { 'content-disposition': "inline; filename*=UTF-8''unsafe%0D.webp" },
+      { 'content-disposition': "inline; filename*=UTF-8''unsafe%FF.webp" },
+      { 'content-disposition': "inline; filename*=UTF-8''unsafe%ZZ.webp" },
+      { 'content-disposition': "attachment; filename*=UTF-8''file.webp" },
+      { 'x-erpx-checksum-sha256': '0'.repeat(64) },
+    ]) {
+      transport.mockResolvedValueOnce(new Response(bytes, { headers: { ...wire, ...invalid, 'x-erpx-link-content-owner': 'field' } }));
+      await expect(client.sharedLinkContent(incoming(rendered), actor, 'acme', 'link', 'preview'))
+        .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_RESPONSE_INVALID', status: 503 });
+    }
   });
 });
