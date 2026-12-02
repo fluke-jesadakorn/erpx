@@ -1085,170 +1085,141 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                     let clock = clock.clone();
                     let catalogue = catalogue.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
-                        {
-                            return Err(scope().into());
-                        }
-                        current.require_permission("records.write")?;
-                        let key = CommandKey::new(key)?;
-                        let now = clock.now();
-                        let active_staff = people_staff_facts::active_staff(
+                        Self::bind_project_attachment_in_unit(
                             connection,
-                            company.as_str(),
-                            current.user_id().as_str(),
-                        )
-                        .await?
-                        .is_some();
-                        // Retained project attachment writes require the current
-                        // `projects.wbs` new-work capability for the `project`
-                        // target (`authorizeProjectAttachmentPurchase`).
-                        let wbs_purchased = purchase_allowed(
-                            connection,
+                            current,
                             &holding,
                             &company,
                             &catalogue,
-                            "projects.wbs",
-                            CapabilityPurpose::NewWork,
-                            now,
-                        )
-                        .await;
-                        let actor = ProjectAttachmentActor {
-                            user_id: current.user_id().as_str().to_owned(),
-                            company_id: company.clone(),
-                            branch_id: current.selection().workspace().branch_id.clone(),
-                            department_id: current.selection().workspace().department_id.clone(),
-                            permissions: current.command_iam_metadata().permissions.clone(),
-                            modules: current.modules().to_vec(),
-                            expires_at: current.expires_at(),
-                            active_staff,
-                            wbs_purchased,
-                        };
-                        let facts =
-                            project_attachment_set_facts(connection, company.as_str(), &set_id)
-                                .await?
-                                .ok_or_else(attachment_set_not_found)?;
-                        if facts.company_id != company.as_str() {
-                            return Err(attachment_set_not_found().into());
-                        }
-                        if facts.target_type != "project" {
-                            return Err(BusinessError::invalid(
-                                "ATTACHMENT_TARGET_UNSUPPORTED",
-                                "This attachment target has no native Projects policy.",
-                            )
-                            .into());
-                        }
-                        if facts.component_kind != "record" {
-                            return Err(BusinessError::invalid(
-                                "ACTION_EVIDENCE_DOMAIN_BIND_REQUIRED",
-                                "Action, line and event evidence must bind inside its domain command.",
-                            )
-                            .into());
-                        }
-                        if !PROJECT_ATTACHMENT_PURPOSES.contains(&facts.purpose_key.as_str()) {
-                            return Err(attachment_invalid().into());
-                        }
-                        // The Projects receipt is the replay authority. Check it
-                        // before reading the now-bound draft links or stepping the
-                        // project version a second time.
-                        let stored = {
-                            let mut receipts =
-                                PgProjectAttachmentCommandReceipts::new(connection);
-                            receipts.stored_receipt(key.as_str()).await?
-                        };
-                        if let Some(receipt) = replay_project_attachment_binding(
-                            stored,
-                            &actor,
+                            clock.as_ref(),
                             &set_id,
                             expected_version,
-                        )? {
-                            let manifest = project_attachment_bound_manifest(
-                                connection,
-                                company.as_str(),
-                                &set_id,
-                                &facts.target_id,
-                            )
-                            .await?;
-                            let data = attachment_response_data(&receipt, &manifest)?;
-                            return Ok(ProjectAttachmentHttpResponse {
-                                data,
-                                context: context(current),
-                            });
-                        }
-                        if facts.expected_target_version != expected_version {
-                            return Err(attachment_set_changed().into());
-                        }
-                        if facts.state != "draft" {
-                            return Err(attachment_set_locked().into());
-                        }
-                        let link_ids =
-                            project_attachment_link_ids(connection, company.as_str(), &set_id)
-                                .await?;
-                        if link_ids.is_empty() {
-                            return Err(attachment_set_empty().into());
-                        }
-                        let command = ProjectAttachmentBindingCommand {
-                            target_type: "project".into(),
-                            target_id: facts.target_id.clone(),
-                            expected_version: facts.expected_target_version,
-                            // Retained project-target writes authorize `new-work`
-                            // and the exact `projects.wbs` capability.
-                            purpose: "new-work".into(),
-                            link_ids,
-                            caption: None,
-                        };
-                        let binding = bind_project_attachment_with_current_facts(
-                            connection,
-                            &actor,
-                            &command,
-                            now,
+                            &key,
                         )
-                        .await?;
-                        let manifest = project_attachment_bound_manifest(
-                            connection,
-                            company.as_str(),
-                            &set_id,
-                            &facts.target_id,
-                        )
-                        .await?;
-                        let bound = manifest
-                            .iter()
-                            .map(|item| ProjectAttachmentBoundLink {
-                                link_id: item.link_id.clone(),
-                                source_id: item.source_id.clone(),
-                            })
-                            .collect::<Vec<_>>();
-                        let receipt =
-                            project_attachment_command_receipt(&binding, &bound)?;
-                        let plan = ProjectAttachmentReceiptPlan {
-                            key: key.as_str().to_owned(),
-                            operation:
-                                PROJECT_ATTACHMENT_BIND_OPERATION
-                                    .to_owned(),
-                            company_id: company.as_str().to_owned(),
-                            actor_id: actor.user_id.clone(),
-                            request_fingerprint: project_attachment_fingerprint(
-                                &actor,
-                                &set_id,
-                                expected_version,
-                            )?,
-                            set_id: set_id.clone(),
-                            receipt: receipt.clone(),
-                            authority_json: project_attachment_authority_json(&actor)?,
-                            now: now.get(),
-                        };
-                        let mut receipts =
-                            PgProjectAttachmentCommandReceipts::new(connection);
-                        receipts.record_receipt(&plan).await?;
-                        let data = attachment_response_data(&receipt, &manifest)?;
-                        Ok(ProjectAttachmentHttpResponse {
-                            data,
-                            context: context(current),
-                        })
+                        .await
                     })
                 },
             )
             .await
+    }
+
+    /// Bind and record the result on the caller's selected Holding write transaction.
+    /// The caller enforces route availability and Projects command access
+    /// (records.write, the projects module, and the projects destination).
+    /// The caller must roll back the unit on an error, including receipt write failure.
+    pub(crate) async fn bind_project_attachment_in_unit(
+        connection: &mut PgConnection,
+        current: &AuthorizedWorkContext,
+        holding: &HoldingId,
+        company: &CompanyId,
+        catalogue: &CommercialCatalogue,
+        clock: &C,
+        set_id: &str,
+        expected_version: i64,
+        key: &str,
+    ) -> Result<ProjectAttachmentHttpResponse, Error> {
+        if current.holding_id() != holding || &current.selection().workspace().company_id != company
+        {
+            return Err(scope().into());
+        }
+        current.require_permission("records.write")?;
+        let key = CommandKey::new(key.to_owned())?;
+        let now = clock.now();
+        let actor =
+            Self::attachment_actor_at(connection, current, holding, company, catalogue, now).await?;
+        let facts = project_attachment_set_facts(connection, company.as_str(), set_id)
+            .await?
+            .ok_or_else(attachment_set_not_found)?;
+        if facts.company_id != company.as_str() {
+            return Err(attachment_set_not_found().into());
+        }
+        if facts.target_type != "project" {
+            return Err(BusinessError::invalid(
+                "ATTACHMENT_TARGET_UNSUPPORTED",
+                "This attachment target has no native Projects policy.",
+            )
+            .into());
+        }
+        if facts.component_kind != "record" {
+            return Err(BusinessError::invalid(
+                "ACTION_EVIDENCE_DOMAIN_BIND_REQUIRED",
+                "Action, line and event evidence must bind inside its domain command.",
+            )
+            .into());
+        }
+        if !PROJECT_ATTACHMENT_PURPOSES.contains(&facts.purpose_key.as_str()) {
+            return Err(attachment_invalid().into());
+        }
+        // The Projects receipt is the replay authority. Check it
+        // before reading the now-bound draft links or stepping the
+        // project version a second time.
+        let stored = {
+            let mut receipts = PgProjectAttachmentCommandReceipts::new(connection);
+            receipts.stored_receipt(key.as_str()).await?
+        };
+        if let Some(receipt) =
+            replay_project_attachment_binding(stored, &actor, set_id, expected_version)?
+        {
+            let manifest =
+                project_attachment_bound_manifest(connection, company.as_str(), set_id, &facts.target_id)
+                    .await?;
+            let data = attachment_response_data(&receipt, &manifest)?;
+            return Ok(ProjectAttachmentHttpResponse {
+                data,
+                context: context(current),
+            });
+        }
+        if facts.expected_target_version != expected_version {
+            return Err(attachment_set_changed().into());
+        }
+        if facts.state != "draft" {
+            return Err(attachment_set_locked().into());
+        }
+        let link_ids = project_attachment_link_ids(connection, company.as_str(), set_id).await?;
+        if link_ids.is_empty() {
+            return Err(attachment_set_empty().into());
+        }
+        let command = ProjectAttachmentBindingCommand {
+            target_type: "project".into(),
+            target_id: facts.target_id.clone(),
+            expected_version: facts.expected_target_version,
+            // Retained project-target writes authorize `new-work`
+            // and the exact `projects.wbs` capability.
+            purpose: "new-work".into(),
+            link_ids,
+            caption: None,
+        };
+        let binding =
+            bind_project_attachment_with_current_facts(connection, &actor, &command, now).await?;
+        let manifest =
+            project_attachment_bound_manifest(connection, company.as_str(), set_id, &facts.target_id)
+                .await?;
+        let bound = manifest
+            .iter()
+            .map(|item| ProjectAttachmentBoundLink {
+                link_id: item.link_id.clone(),
+                source_id: item.source_id.clone(),
+            })
+            .collect::<Vec<_>>();
+        let receipt = project_attachment_command_receipt(&binding, &bound)?;
+        let plan = ProjectAttachmentReceiptPlan {
+            key: key.as_str().to_owned(),
+            operation: PROJECT_ATTACHMENT_BIND_OPERATION.to_owned(),
+            company_id: company.as_str().to_owned(),
+            actor_id: actor.user_id.clone(),
+            request_fingerprint: project_attachment_fingerprint(&actor, set_id, expected_version)?,
+            set_id: set_id.to_owned(),
+            receipt: receipt.clone(),
+            authority_json: project_attachment_authority_json(&actor)?,
+            now: now.get(),
+        };
+        let mut receipts = PgProjectAttachmentCommandReceipts::new(connection);
+        receipts.record_receipt(&plan).await?;
+        let data = attachment_response_data(&receipt, &manifest)?;
+        Ok(ProjectAttachmentHttpResponse {
+            data,
+            context: context(current),
+        })
     }
 
     async fn attachment_actor_at(
