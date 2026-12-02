@@ -867,7 +867,9 @@ async fn overview_includes_organization_channel_for_node_members_only() {
              INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at) VALUES ('team-org','company','Org','org-user',1700000000000); \
              INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,private,version,last_seq,created_at,organization_node_id) VALUES \
              ('room-org','company','channel','Announcements','org-user','team-org',false,1,0,1700000000000,'node-1'), \
-             ('room-suspended','company','channel','Suspended','org-user','team-org',false,1,0,1700000000000,'node-2');",
+             ('room-suspended','company','channel','Suspended','org-user','team-org',false,1,0,1700000000000,'node-2'); \
+             INSERT INTO messaging_room_members(room_id,user_id) VALUES ('room-org','revoked-user'),('room-suspended','org-user'); \
+             INSERT INTO messaging_team_members(team_id,user_id) VALUES ('team-org','revoked-user'),('team-org','org-user');",
         )
         .execute(&mut *c)
         .await
@@ -878,6 +880,7 @@ async fn overview_includes_organization_channel_for_node_members_only() {
             .unwrap();
         assert_eq!(overview.len(), 1);
         assert_eq!(overview[0].id, "room-org");
+        assert_eq!(overview[0].organization_node_id.as_deref(), Some("node-1"));
         assert_eq!(overview[0].private, false);
         assert_eq!(overview[0].preview, None);
         assert_eq!(overview[0].updated_at, Some(1700000000000));
@@ -893,6 +896,7 @@ async fn overview_includes_organization_channel_for_node_members_only() {
             .await
             .unwrap();
         assert!(revoked.is_empty());
+        assert!(read_history(&mut tx, &actor("revoked-user", "company"), "room-org", None, None, 50).await.is_err());
         tx.rollback().await.unwrap();
     })
     .await;

@@ -1099,6 +1099,7 @@ mod tests {
                     MessagingReadKind::TeamChannels { team_id } => {
                         MessagingHttpReadReply::Channels(Box::new(MessagingChannelsData {
                             team: TeamSnapshot {
+                                organization_managed: false,
                                 id: team_id,
                                 company_id: "company".into(),
                                 name: "Team".into(),
@@ -1239,6 +1240,7 @@ mod tests {
 
     fn room_view() -> RoomView {
         RoomView {
+            organization_node_id: None,
             id: "room-1".into(),
             kind: "group".into(),
             name: "Team".into(),

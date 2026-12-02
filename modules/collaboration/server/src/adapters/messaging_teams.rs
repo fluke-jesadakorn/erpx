@@ -71,7 +71,7 @@ pub async fn read_teams(
     company: &CompanyId,
 ) -> Result<Vec<TeamSnapshot>, Error> {
     let rows = sqlx::query(
-        "SELECT id,company_id,name,owner_id,version,created_at FROM messaging_teams WHERE company_id=$1 ORDER BY name,id LIMIT 200",
+        "SELECT id,company_id,name,owner_id,version,created_at,organization_managed FROM messaging_teams WHERE company_id=$1 ORDER BY name,id LIMIT 200",
     )
     .bind(company.as_str())
     .fetch_all(&mut *c)
@@ -87,6 +87,7 @@ pub async fn read_teams(
             version: row.try_get(4)?,
             members: team_members(c, &id).await?,
             created_at: row.try_get(5)?,
+            organization_managed: row.try_get(6)?,
         });
     }
     Ok(teams)
@@ -98,7 +99,7 @@ pub async fn read_team(
     id: &str,
 ) -> Result<Option<TeamSnapshot>, Error> {
     let row = sqlx::query(
-        "SELECT id,company_id,name,owner_id,version,created_at FROM messaging_teams WHERE id=$1 AND company_id=$2",
+        "SELECT id,company_id,name,owner_id,version,created_at,organization_managed FROM messaging_teams WHERE id=$1 AND company_id=$2",
     )
     .bind(id)
     .bind(company.as_str())
@@ -115,6 +116,7 @@ pub async fn read_team(
         version: row.try_get(4)?,
         members: team_members(c, id).await?,
         created_at: row.try_get(5)?,
+            organization_managed: row.try_get(6)?,
     }))
 }
 

@@ -1,6 +1,8 @@
+import { nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
 
@@ -29,7 +31,104 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(218);
+    expect(total).toBe(213);
     expect(total).toBeLessThan(240);
+  });
+});
+
+const { headers, cookies, nativeRequest } = vi.hoisted(() => ({
+  headers: vi.fn(),
+  cookies: vi.fn(),
+  nativeRequest: vi.fn(),
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('next/headers', () => ({ headers, cookies }));
+vi.mock('@erpx/platform-runtime-server/public/native-http', () => ({ nativeRequest }));
+
+const actor = {
+  holdingSlug: 'acme',
+  companyId: 'company-1',
+  assignmentId: 'selected-assignment',
+  authority: { revision: 14, assignmentVersion: 20 },
+  scope: { kind: 'department', branchSlug: 'main', departmentSlug: 'support' },
+} as WorkContext;
+const room = {
+  id: 'r-1', name: 'Sales', kind: 'channel', organizationNodeId: 'node',
+  teamId: 't-1', ownerId: 'manager', private: false, version: 2,
+  lastSeq: 1, unread: 0, preview: 'Hello', updatedAt: 10,
+};
+const overview = {
+  rooms: [room],
+  teams: [{ id: 't-1', name: 'Business', ownerId: 'manager', organizationManaged: true, version: 1 }],
+  purchase: { newWork: false, settleExisting: true, history: true, revision: 'r9' },
+};
+const history = {
+  room,
+  messages: [{
+    id: 'm1', seq: 1, senderId: 'manager', senderName: 'Manager',
+    body: 'Hello', createdAt: 10,
+    files: [{ id: 'f1', name: 'evidence.txt', type: 'text/plain', bytes: 10 }],
+  }],
+  hasMore: false,
+};
+
+describe('Messaging SSR native transport', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', JSON.stringify({
+      privateBaseUrl: 'http://127.0.0.1:41705', timeoutMs: 1200,
+    }));
+    headers.mockResolvedValue(new Headers({
+      host: 'acme.example.test',
+      'x-erpx-context-assignment': 'untrusted-assignment',
+      'x-erpx-workspace-branch': 'untrusted-branch',
+    }));
+    cookies.mockResolvedValue({ toString: () => '__Host-erpx-product=session' });
+  });
+
+  it('captures one selected scope for the Overview and visible History and maps the native DTO', async () => {
+    nativeRequest.mockResolvedValueOnce(Response.json({ data: overview }));
+    nativeRequest.mockResolvedValueOnce(Response.json({ data: history }));
+    const result = await nativeMessagingWorkspaceSSR(actor, 'r-1');
+    const forwarded = {
+      accept: 'application/json', host: 'acme.example.test', cookie: '__Host-erpx-product=session',
+      'x-erpx-context-company': 'company-1', 'x-erpx-context-assignment': 'selected-assignment',
+      'x-erpx-context-revision': '14', 'x-erpx-context-assignment-version': '20',
+      'x-erpx-workspace-branch': 'main', 'x-erpx-workspace-department': 'support',
+    };
+    expect(nativeRequest.mock.calls.map(([url, init, timeout]) => [url.pathname, init, timeout])).toEqual([
+      ['/api/v1/holdings/acme/messaging', { method: 'GET', headers: forwarded }, 1200],
+      ['/api/v1/holdings/acme/messaging/rooms/r-1/messages', { method: 'GET', headers: forwarded }, 1200],
+    ]);
+    expect(result.overview).toMatchObject({
+      rooms: [{ organization_node_id: 'node', owner_id: 'manager', team_id: 't-1' }],
+      teams: [{ organization_managed: true, owner_id: 'manager' }],
+      purchase: overview.purchase,
+    });
+    expect(result.history?.messages[0]).toMatchObject({
+      sender_id: 'manager', sender_name: 'Manager', created_at: 10,
+      files: [{ original_name: 'evidence.txt', media_type: 'text/plain' }],
+    });
+  });
+
+  it('skips History when the Overview cannot see the room', async () => {
+    nativeRequest.mockResolvedValueOnce(Response.json({ data: { ...overview, rooms: [] } }));
+    expect((await nativeMessagingWorkspaceSSR(actor, 'other-room')).history).toBeUndefined();
+    expect(nativeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed on unconfigured, unselected or malformed reads', async () => {
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
+    await expect(nativeMessagingWorkspaceSSR(actor)).rejects.toMatchObject({ status: 503 });
+    await expect(nativeMessagingWorkspaceSSR({ ...actor, authority: undefined }))
+      .rejects.toMatchObject({ status: 409, code: 'WORK_CONTEXT_CHANGED' });
+    expect(nativeRequest).not.toHaveBeenCalled();
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', JSON.stringify({
+      privateBaseUrl: 'http://127.0.0.1:41705', timeoutMs: 1200,
+    }));
+    nativeRequest.mockResolvedValueOnce(Response.json({ data: { rooms: [null], teams: [] } }));
+    await expect(nativeMessagingWorkspaceSSR(actor))
+      .rejects.toMatchObject({ status: 503, code: 'NATIVE_COLLABORATION_FAILED' });
   });
 });

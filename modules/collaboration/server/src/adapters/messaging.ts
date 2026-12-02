@@ -7,12 +7,11 @@ import { z } from 'zod';
 import { roomSchema, teamSchema, channelSchema, manageSchema, messageSchema } from '@erpx/collaboration-server/domain/messaging';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
-import type { MessagingRoom, MessagingTeam, MessagingMessage, MessagingFile } from "@erpx/collaboration-ui/lib/messaging";
+import type { MessagingTeam, MessagingMessage, MessagingFile } from "@erpx/collaboration-ui/lib/messaging";
 import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
 import { prepareAttachmentBinding } from '@erpx/files-server/public/attachments/service';
-import { ensureOrganizationChannels } from '@erpx/organization-server/public/organization-channels';
 import { collaborationMessagingSources as organization } from '@erpx/organization-server/public/collaboration-messaging-sources';
 import { messagingAccountNames } from '@erpx/identity-access-server/public/collaboration-messaging-accounts';
 import { runtimeEnv } from '../../../../../platform/runtime/server/src/public/runtime';
@@ -21,8 +20,8 @@ import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { createMessagingApplication, type MessagingRepository } from '@erpx/collaboration-server/application/messaging';
 import { nativeOwnerWrite } from '@erpx/collaboration-server/adapters/native-owner-write';
-import {messagingPurchaseControls,requireMessagingCurrentAccount,requireMessagingPurchase,withMessagingPurchasedCommand} from '@erpx/collaboration-server/adapters/messaging-purchases';
-import {messagingMemberIds,messagingOwnerGuard,messagingTeamAccessSql,messagingRoomByIdSql,messagingTeamMemberGuard,messagingLatestMessage} from './read-tail-sql';
+import {requireMessagingCurrentAccount,requireMessagingPurchase,withMessagingPurchasedCommand} from '@erpx/collaboration-server/adapters/messaging-purchases';
+import {messagingMemberIds,messagingOwnerGuard,messagingTeamAccessSql,messagingRoomByIdSql,messagingTeamMemberGuard} from './read-tail-sql';
 async function inward<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -45,7 +44,7 @@ async function exposed<T>(action: () => Promise<T>) {
 }
 import {messagingRoomAccessSql} from '@erpx/collaboration-server/adapters/messaging-source-policy';
 const access=messagingRoomAccessSql();
-function application(db: SqlDatabase, actor: WorkContext, allowProvision=true) {
+function application(db: SqlDatabase, actor: WorkContext) {
     const write = (kind: string, values: unknown[], key: string, fragments?: { target?: 'room' | 'team'; predicate?: string }) =>
         nativeOwnerWrite(db, actor, kind, values, key, Date.now(), fragments);
     const repository: MessagingRepository<SqlStatement> = { guardAccess(key: string, value: "messaging-access", roomId: string, companyId: string, value2: string[]) {
@@ -82,28 +81,6 @@ function application(db: SqlDatabase, actor: WorkContext, allowProvision=true) {
             return write('msg_remove_members', [id, ...members], `msg-remove-members:${id}:${members.length}`, { target: isTeam ? 'team' : 'room' });
         }, removeChannelMembers(id: string, members: string[]) {
             return write('msg_remove_channel_members', [id, ...members], `msg-remove-channel-members:${id}:${members.length}`);
-        }, async teams(companyId: string, userId: string, userId2: string) {
-            return db
-                .prepare(messagingTeamAccessSql('',messagingManagedTeamSql("t", "?"),' ORDER BY t.name,t.id'))
-                .bind(companyId, userId, userId2)
-                .all<MessagingTeam>();
-        }, async rooms(userId: string, userId2: string, companyId: string, value: string[]) {
-            return db
-                .prepare(`SELECT r.*,
-    (SELECT count(*) FROM messaging_messages msg WHERE msg.room_id=r.id AND msg.sender_id<>? AND msg.seq>COALESCE((SELECT rd.seq FROM messaging_reads rd WHERE rd.room_id=r.id AND rd.user_id=?),0)) unread,
-    ${messagingLatestMessage("CASE WHEN msg.body='' THEN 'Attachment' ELSE left(msg.body,160) END")} preview,
-    COALESCE(${messagingLatestMessage('msg.created_at')},r.created_at) updated_at
-    FROM messaging_rooms r WHERE r.company_id=? AND ${access} ORDER BY updated_at DESC,r.id`)
-                .bind(userId, userId2, companyId, ...value)
-                .all<MessagingRoom>();
-        }, async directMembers(value: string[], userId: string) {
-            return db
-                .prepare(`SELECT room_id,user_id FROM messaging_room_members WHERE room_id IN (${value.map(() => "?").join(",")}) AND user_id<>?`)
-                .bind(...value, userId)
-                .all<{
-                room_id: string;
-                user_id: string;
-            }>();
         }, async history(id: string, companyId: string, value: string[], value2: number[], before: number | undefined, after: number | undefined) {
             return db
                 .prepare(`SELECT msg.* FROM messaging_messages msg JOIN messaging_rooms r ON r.id=msg.room_id WHERE r.id=? AND r.company_id=? AND ${access} ${before !== undefined ? "AND msg.seq<?" : after !== undefined ? "AND msg.seq>?" : ""} ORDER BY msg.seq ${after !== undefined ? "ASC" : "DESC"} LIMIT 51`)
@@ -148,7 +125,7 @@ function application(db: SqlDatabase, actor: WorkContext, allowProvision=true) {
                 attachment_source_id: string | null;
             }>();
         }, ...organization(db) };
-    return createMessagingApplication({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, digest: sha256, accountNames: async (ids) => messagingAccountNames((await runtimeEnv()).CONTROL_DB, ids), ensureOrganizationChannels: company => allowProvision?ensureOrganizationChannels(db, company):Promise.resolve(), memberBinding(kind, id, user) { return write('msg_member_bind', [id, user], `msg-member:${kind}:${id}:${user}`, { target: kind }); }, prepareAttachmentBinding: (...args) => inward(() => prepareAttachmentBinding(db, ...args)) });
+    return createMessagingApplication({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, digest: sha256, accountNames: async (ids) => messagingAccountNames((await runtimeEnv()).CONTROL_DB, ids), memberBinding(kind, id, user) { return write('msg_member_bind', [id, user], `msg-member:${kind}:${id}:${user}`, { target: kind }); }, prepareAttachmentBinding: (...args) => inward(() => prepareAttachmentBinding(db, ...args)) });
 }
 export function messagingGuard(db: SqlDatabase, actor: WorkContext, key: string, roomId: string) { return application(db, actor).messagingGuard(actor, key, roomId); }
 
@@ -160,7 +137,6 @@ export async function createMessagingTeam(db:SqlDatabase,actor:WorkContext,input
 export async function createMessagingChannel(db:SqlDatabase,actor:WorkContext,teamId:string,input:z.infer<typeof channelSchema>,key:string){return withMessagingPurchasedCommand(db,actor,{key,operation:'messaging.channel-create',id:`channel-${key}`,purpose:'new-work'},tx=>exposed(()=>application(tx, actor).createMessagingChannel(actor,teamId,input,key)));}
 export async function messagingMembers(db:SqlDatabase,actor:WorkContext,id:string,isTeam:boolean){await requireMessagingPurchase(db,actor,'history');return exposed(()=>application(db, actor).messagingMembers(actor,id,isTeam));}
 export async function manageMessaging(db:SqlDatabase,actor:WorkContext,id:string,isTeam:boolean,input:z.infer<typeof manageSchema>,key:string){return withMessagingPurchasedCommand(db,actor,{key,operation:'messaging.manage',id,team:isTeam,purpose:async tx=>{const original=await tx.prepare(`SELECT name FROM ${isTeam?'messaging_teams':'messaging_rooms'} WHERE id=? AND company_id=?`).bind(id,actor.companyId).first<{name:string}>(),members=(await tx.prepare(messagingMemberIds(isTeam?'messaging_team_members':'messaging_room_members',isTeam?'team_id':'room_id')).bind(id).all<{user_id:string}>()).results.map(row=>row.user_id);return original?.name===input.name&&input.members.every(user=>members.includes(user))?'settle-existing':'new-work';}},tx=>exposed(()=>application(tx, actor).manageMessaging(actor,id,isTeam,input,key)));}
-export async function messagingOverview(db:SqlDatabase,actor:WorkContext){const purchase=await messagingPurchaseControls(db,actor);if(purchase&&!purchase.history)return {teams:[],rooms:[],purchase};return withMessagingPurchasedCommand(db,actor,{key:`messages-overview:${crypto.randomUUID()}`,operation:'messaging.overview',id:actor.companyId,companyScope:true,purpose:purchase?.newWork===true?'new-work':'history'},async tx=>({...await exposed(()=>application(tx, actor, purchase?.newWork!==false).messagingOverview(actor)),...(purchase?{purchase}:{})}));}
 export async function messagingHistory(db:SqlDatabase,actor:WorkContext,id:string,before?:number,after?:number){await requireMessagingPurchase(db,actor,'history');return exposed(()=>application(db, actor).messagingHistory(actor,id,before,after));}
 export async function sendMessagingMessage(db:SqlDatabase,actor:WorkContext,roomId:string,input:z.infer<typeof messageSchema>,key:string){return withMessagingPurchasedCommand(db,actor,{key,operation:'messaging.send',id:roomId,privateFiles:input.files.length>0,purpose:'new-work'},tx=>exposed(()=>application(tx, actor).sendMessagingMessage(actor,roomId,input,key)));}
 export async function readMessaging(db:SqlDatabase,actor:WorkContext,roomId:string,seq:number){return withMessagingPurchasedCommand(db,actor,{key:`messages-read:${crypto.randomUUID()}`,operation:'messaging.read',id:roomId,purpose:'history'},tx=>exposed(()=>application(tx, actor).readMessaging(actor,roomId,seq)));}

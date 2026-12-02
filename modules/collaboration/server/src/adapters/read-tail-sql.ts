@@ -186,11 +186,6 @@ export const socialPmsSourceFactExists=(rows:string,alias:string,sourceRef:strin
  * column list varies; the fixed `id=? AND company_id=? AND <access>` predicate,
  * bind order and lock semantics stay unchanged. */
 export const messagingRoomByIdSql=(cols:string,access:string)=>`SELECT ${cols} FROM messaging_rooms r WHERE r.id=? AND r.company_id=? AND ${access}`;
-/** Byte-identical latest-message tail shared by the overview preview and updated-at
- * projections in messaging.ts. Only the projected expression varies; the fixed
- * table head, room reference, ordering, limit and lock semantics stay unchanged,
- * and the caller's COALESCE wrapper stays at the call site. */
-export const messagingLatestMessage=(projection:string)=>`(SELECT ${projection} FROM messaging_messages msg WHERE msg.room_id=r.id ORDER BY msg.seq DESC LIMIT 1)`;
 /** Byte-identical Social agent-reply identity read shared by the request and
  * retry readers in social-agent.ts. Only the projected column list varies; the
  * fixed `id=? AND company_id=? AND actor_id=?` prefix, bind order and lock

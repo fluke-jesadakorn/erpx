@@ -163,14 +163,22 @@ pub async fn read_history(
     after: Option<HistoryCursor>,
     limit: usize,
 ) -> Result<Vec<MessageRow>, Error> {
-    let room = read_room(c, &CompanyId::new(actor.company_id.clone())?, room_id)
-        .await?
-        .ok_or_else(room_not_found)?;
-    require_member(actor, &room)?;
+    let visible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS(SELECT 1 FROM messaging_rooms r WHERE r.company_id=$1 AND r.id=$3 AND {})",
+        messaging_read_audience(),
+    )))
+    .bind(&actor.company_id)
+    .bind(&actor.user_id)
+    .bind(room_id)
+    .fetch_one(&mut *c)
+    .await?;
+    if !visible {
+        return Err(room_not_found().into());
+    }
     if before.is_some() && after.is_some() {
         return Err(BusinessError::invalid("CURSOR_INVALID", "Choose one message cursor.").into());
     }
-    let limit = limit.clamp(1, 100) as i64;
+    let limit = limit.clamp(1, 101) as i64;
     let reverse = after.is_none();
     let mut rows = if let Some(before) = before {
         sqlx::query(
@@ -212,6 +220,7 @@ pub async fn read_history(
 #[serde(rename_all = "camelCase")]
 pub struct RoomView {
     pub id: String,
+    pub organization_node_id: Option<String>,
     pub kind: String,
     pub name: String,
     pub owner_id: String,
@@ -226,27 +235,35 @@ pub struct RoomView {
     pub updated_at: Option<i64>,
 }
 
+fn messaging_read_audience() -> String {
+    format!(
+        "((r.organization_node_id IS NULL AND (
+            (r.kind IN ('direct','group') AND EXISTS(
+               SELECT 1 FROM messaging_room_members m WHERE m.room_id=r.id AND m.user_id=$2))
+            OR (r.kind='channel' AND EXISTS(
+               SELECT 1 FROM messaging_team_members m WHERE m.team_id=r.team_id AND m.user_id=$2)
+               AND (NOT r.private OR EXISTS(
+               SELECT 1 FROM messaging_room_members m WHERE m.room_id=r.id AND m.user_id=$2)))
+         )) OR (r.organization_node_id IS NOT NULL AND {}))",
+        messaging_room_organization_sql("r", "$2")
+    )
+}
+
 pub async fn read_overview(
     c: &mut PgConnection,
     actor: &MessagingActor,
 ) -> Result<Vec<RoomView>, Error> {
-    let access = format!(
-        "r.company_id=$1 AND ( \
-           EXISTS(SELECT 1 FROM messaging_room_members rm WHERE rm.room_id=r.id AND rm.user_id=$2) \
-           OR (r.kind='channel' AND r.private=false AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=r.team_id AND tm.user_id=$2)) \
-           OR (r.organization_node_id IS NOT NULL AND {}) \
-         )",
-        messaging_room_organization_sql("r", "$2")
-    );
+    let access = messaging_read_audience();
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT r.id,r.kind,r.name,r.owner_id,r.team_id,r.private,r.version,r.last_seq,
            (SELECT count(*) FROM messaging_messages m WHERE m.room_id=r.id AND m.sender_id<>$2 AND m.seq>COALESCE((SELECT mr.seq FROM messaging_reads mr WHERE mr.room_id=r.id AND mr.user_id=$2),0)) unread,
-           (SELECT CASE WHEN m.body='' THEN 'Attachment' ELSE left(m.body,160) END FROM messaging_messages m WHERE m.room_id=r.id ORDER BY m.seq DESC LIMIT 1) preview,
+           (SELECT CASE WHEN msg.body='' THEN 'Attachment' ELSE left(msg.body,160) END FROM messaging_messages msg WHERE msg.room_id=r.id ORDER BY msg.seq DESC LIMIT 1) preview,
            (SELECT max(m.created_at) FROM messaging_messages m WHERE m.room_id=r.id) last_message_at,
-           COALESCE((SELECT max(m.created_at) FROM messaging_messages m WHERE m.room_id=r.id),r.created_at) updated_at
+           COALESCE((SELECT msg.created_at FROM messaging_messages msg WHERE msg.room_id=r.id ORDER BY msg.seq DESC LIMIT 1),r.created_at) updated_at,
+           r.organization_node_id
          FROM messaging_rooms r
-         WHERE {access}
-         ORDER BY COALESCE((SELECT max(m.created_at) FROM messaging_messages m WHERE m.room_id=r.id),r.created_at) DESC,r.id LIMIT 100"
+         WHERE r.company_id=$1 AND {access}
+         ORDER BY updated_at DESC,r.id"
         )))
     .bind(&actor.company_id)
     .bind(&actor.user_id)
@@ -269,6 +286,7 @@ pub async fn read_overview(
             preview: row.try_get(9)?,
             last_message_at: row.try_get(10)?,
             updated_at: row.try_get(11)?,
+            organization_node_id: row.try_get(12)?,
         });
     }
     Ok(rooms)

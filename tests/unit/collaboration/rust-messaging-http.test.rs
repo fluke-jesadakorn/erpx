@@ -32,6 +32,7 @@ struct Probe {
 
 fn room() -> RoomView {
     RoomView {
+        organization_node_id: None,
         id: "room-1".into(),
         kind: "group".into(),
         name: "Team".into(),
@@ -50,6 +51,7 @@ fn room() -> RoomView {
 
 fn team() -> TeamSnapshot {
     TeamSnapshot {
+        organization_managed: true,
         id: "team-1".into(),
         company_id: "company".into(),
         name: "Team".into(),
@@ -287,6 +289,8 @@ async fn overview_history_and_members_bind_the_exact_holding() {
     assert_eq!(value["data"]["rooms"][0]["preview"], "Hello");
     assert_eq!(value["data"]["rooms"][0]["updatedAt"], 1);
     assert_eq!(value["data"]["teams"][0]["id"], "team-1");
+    assert_eq!(value["data"]["teams"][0]["organizationManaged"], true);
+    assert_eq!(value["data"]["rooms"][0]["organizationNodeId"], Value::Null);
 
     let response = read_history(
         State(state.clone()),

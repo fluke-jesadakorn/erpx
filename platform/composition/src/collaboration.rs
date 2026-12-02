@@ -951,6 +951,7 @@ fn messaging_scope(
 
 fn room_view(room: &erpx_collaboration_server::public::messaging_native::RoomSnapshot) -> RoomView {
     RoomView {
+        organization_node_id: None,
         id: room.id.clone(),
         kind: room.kind.as_str().to_owned(),
         name: room.name.clone(),
@@ -1033,6 +1034,37 @@ async fn decorate_direct_room_names(
     Ok(rooms)
 }
 
+async fn messaging_overview_teams(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    user_id: &str,
+) -> Result<Vec<erpx_collaboration_server::public::messaging_teams::TeamSnapshot>, Error> {
+    let managed = erpx_organization_server::public::organization_nodes::messaging_team_organization_sql("t", "$2");
+    let rows: Vec<(String, String, String, String, i64, Vec<String>, i64, bool)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT t.id,t.company_id,t.name,t.owner_id,t.version,
+                    ARRAY(SELECT m.user_id FROM messaging_team_members m WHERE m.team_id=t.id ORDER BY m.user_id),
+                    t.created_at,t.organization_managed
+             FROM messaging_teams t WHERE t.company_id=$1
+               AND ((NOT t.organization_managed AND EXISTS(
+                   SELECT 1 FROM messaging_team_members m WHERE m.team_id=t.id AND m.user_id=$2))
+                    OR (t.organization_managed AND {managed}))
+             ORDER BY t.name,t.id"
+        )))
+        .bind(company.as_str())
+        .bind(user_id)
+        .fetch_all(connection)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, company_id, name, owner_id, version, members, created_at, organization_managed)| {
+            erpx_collaboration_server::public::messaging_teams::TeamSnapshot {
+                id, company_id, name, owner_id, version, members, created_at, organization_managed,
+            }
+        })
+        .collect())
+}
+
 /// Native mirror of the retained TypeScript `messagingPurchaseControls` read gate.
 ///
 /// Returns `None` when package enforcement is disabled (the TypeScript path
@@ -1040,46 +1072,24 @@ async fn decorate_direct_room_names(
 /// grants/history through the commercial capability port for `work.messages`
 /// and folds the Company release into the flags exactly like TypeScript:
 /// unreleased companies see empty rooms with the draining paywall payload.
-/// Release is always true wherever this private development service runs
-/// (the TypeScript predicate returns TRUE outside production and this router
-/// is mounted only on the private development API); a production value would
-/// fail closed to empty rooms rather than bypass the paywall.
 async fn messaging_purchase_access(
     connection: &mut PgConnection,
-    company: &CompanyId,
+    current: &AuthorizedWorkContext,
     now: i64,
-) -> Result<Option<PurchasedAccess>, BusinessError> {
-    let mode = match std::env::var("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
-        .unwrap_or_else(|_| "disabled".to_owned())
-        .as_str()
-    {
-        "disabled" => PackageEnforcementMode::Disabled,
-        "shadow" => PackageEnforcementMode::Shadow,
-        "enforced" => {
-            if std::env::var("ERPX_ENVIRONMENT").ok().as_deref() != Some("local") {
-                return Err(BusinessError::new(
-                    FailureKind::Unavailable,
-                    "PACKAGE_ENFORCEMENT_CONFIGURATION",
-                    "Package enforcement is unavailable.",
-                ));
-            }
-            PackageEnforcementMode::Enforced
-        }
-        _ => {
-            return Err(BusinessError::new(
-                FailureKind::Unavailable,
-                "PACKAGE_ENFORCEMENT_CONFIGURATION",
-                "Package enforcement is unavailable.",
-            ))
-        }
+) -> Result<Option<PurchasedAccess>, Error> {
+    use crate::messaging_attachment_history::{
+        messaging_attachment_package_mode, scheduled_pilot_module_released,
     };
+    let mode = messaging_attachment_package_mode(&std::env::var("ERPX_ENVIRONMENT").unwrap_or_default())?;
     if mode == PackageEnforcementMode::Disabled {
         return Ok(None);
     }
+    require_selected_actor_current(connection, current, now).await?;
+    let company = &current.selection().workspace().company_id;
     let catalogue = current_package_catalogue()?;
     let mut reader =
         PgCapabilityDecisionReader::new(company.clone(), connection, &catalogue);
-    let facts = reader.facts().await.map_err(business)?;
+    let facts = reader.facts().await?;
     let mut access = purchased_access(
         &catalogue,
         &facts,
@@ -1088,7 +1098,10 @@ async fn messaging_purchase_access(
         mode,
         TimestampMillis::new(now),
     )?;
-    let released = std::env::var("NODE_ENV").map(|v| v != "production").unwrap_or(true);
+    let released = std::env::var("NODE_ENV").as_deref() != Ok("production")
+        || scheduled_pilot_module_released(
+            connection, company, "collaboration", TimestampMillis::new(now),
+        ).await?;
     if !released {
         access.new_work = false;
         access.settle_existing = false;
@@ -1135,21 +1148,26 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
         let clock = self.clock.clone();
         let control = self.control.clone();
         let expected = company.clone();
+        let page_read = matches!(&kind, MessagingReadKind::Overview | MessagingReadKind::History { .. });
         self.authorizer
             .execute_with_sources_deferred(
                 host,
                 proof,
                 move || {
                     let mut request = selection;
-                    if request.company_id != expected {
+                    if !page_read && request.company_id != expected {
                         return Err(scope_error());
                     }
                     request.mutation = false;
                     Ok(request)
                 },
                 WorkAuthorizationRequest {
-                    permission: "records.read".into(),
-                    module: Some("collaboration".into()),
+                    permission: if page_read {
+                        erpx_identity_access_server::public::effective_authority::WorkPermissionRequirement::SelectedAssignment
+                    } else {
+                        "records.read".into()
+                    },
+                    module: (!page_read).then(|| "collaboration".into()),
                     destination: "messaging".into(),
                     api: true,
                 },
@@ -1161,11 +1179,11 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                     let kind = kind.clone();
                     let control = control.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &holding
-                            || current.selection().workspace().company_id != company
-                        {
+                        let selected_company = &current.selection().workspace().company_id;
+                        if current.holding_id() != &holding || (!page_read && selected_company != &company) {
                             return Err(scope_error().into());
                         }
+                        let company = selected_company.clone();
                         let now = clock.now().get();
                         let name =
                             display_name(connection, &company, current.user_id().as_str()).await;
@@ -1173,7 +1191,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                         Ok(match kind {
                             MessagingReadKind::Overview => {
                                 let purchase =
-                                    messaging_purchase_access(connection, &company, now).await?;
+                                    messaging_purchase_access(connection, current, now).await?;
                                 if purchase.as_ref().is_some_and(|access| !access.history) {
                                     return Ok(MessagingHttpReadReply::Overview(Box::new(
                                         MessagingOverviewData {
@@ -1183,12 +1201,12 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                                         },
                                     )));
                                 }
-                                erpx_organization_server::public::organization_nodes::ensure_organization_channels(
-                                    connection,
-                                    &company,
-                                    now,
-                                )
-                                .await?;
+                                if purchase.as_ref().is_none_or(|access| access.new_work) {
+                                    erpx_organization_server::public::organization_nodes::ensure_organization_channels(
+                                        connection, &company, now,
+                                    )
+                                    .await?;
+                                }
                                 let mut rooms =
                                     PgMessagingUnit::read_only(connection, scope.clone());
                                 let rooms = rooms.overview().await?;
@@ -1198,8 +1216,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                                     rooms,
                                 )
                                 .await?;
-                                let mut teams = PgMessagingTeamUnit::read_only(connection, scope);
-                                let teams = teams.teams().await?;
+                                let teams = messaging_overview_teams(connection, &company, current.user_id().as_str()).await?;
                                 MessagingHttpReadReply::Overview(Box::new(MessagingOverviewData {
                                     teams,
                                     rooms,
@@ -1212,10 +1229,38 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                                 after,
                                 limit,
                             } => {
+                                let mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
+                                    &std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
+                                )?;
+                                if mode != PackageEnforcementMode::Disabled {
+                                    require_selected_actor_current(connection, current, now).await?;
+                                    if std::env::var("NODE_ENV").as_deref() == Ok("production")
+                                        && !crate::messaging_attachment_history::scheduled_pilot_module_released(
+                                            connection, &company, "collaboration", TimestampMillis::new(now),
+                                        ).await?
+                                    {
+                                        return Err(BusinessError::new(
+                                            FailureKind::Forbidden, "FEATURE_COMING_SOON",
+                                            "Messages is not released for this Company.",
+                                        ).into());
+                                    }
+                                    let catalogue = current_package_catalogue()?;
+                                    PgCapabilityDecisionReader::new(company.clone(), connection, &catalogue)
+                                        .require("work.messages", CapabilityPurpose::History, mode, TimestampMillis::new(now))
+                                        .await?;
+                                }
                                 let mut unit = PgMessagingUnit::read_only(connection, scope);
                                 let room = unit.room(&room_id).await?.map(|room| room_view(&room));
-                                let messages = unit.history(&room_id, before, after, limit).await?;
-                                let has_more = messages.len() >= limit;
+                                let following = after.is_some();
+                                let mut messages = unit.history(&room_id, before, after, limit + 1).await?;
+                                let has_more = messages.len() > limit;
+                                if has_more {
+                                    if following {
+                                        messages.truncate(limit);
+                                    } else {
+                                        messages.remove(0);
+                                    }
+                                }
                                 let ids: Vec<String> =
                                     messages.iter().map(|message| message.id.clone()).collect();
                                 let files = unit.files_for_messages(&ids).await?;
@@ -1379,7 +1424,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                         let now = clock.now().get();
                         if team_id.is_some() {
                             let purchase =
-                                messaging_purchase_access(connection, &company, now).await?;
+                                messaging_purchase_access(connection, current, now).await?;
                             if let Some(access) = purchase {
                                 if !access.history {
                                     return Err(BusinessError::new(
@@ -1597,22 +1642,31 @@ impl<C: Clock + Send + Sync + 'static> MessagingBackend<C> {
     fn context(
         &self,
         headers: &HeaderMap,
+        page_read: bool,
     ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
         let inbound = parse_inbound_account_request(&self.policy, headers)?;
         if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
             return Err(not_found());
         }
         let (branch, department) = self.scopes.slugs(headers)?;
-        Ok((
-            inbound.into_proof(),
+        let company = self.service.company().clone();
+        let selected = if page_read {
+            let captured = CapturedHoldingMutation::capture(headers, branch, department);
+            if headers.contains_key("x-erpx-context-company") {
+                captured.resolve_rendered_read()?
+            } else {
+                captured.resolve_read(company)?
+            }
+        } else {
             HoldingWorkspaceRequest {
-                company_id: self.service.company().clone(),
+                company_id: company,
                 branch_slug: branch,
                 department_slug: department,
                 expected: None,
                 mutation: false,
-            },
-        ))
+            }
+        };
+        Ok((inbound.into_proof(), selected))
     }
 
     fn mutation_context(
@@ -1670,7 +1724,8 @@ impl<C: Clock + Send + Sync + 'static> MessagingHttpBackend for MessagingBackend
         request: MessagingHttpReadRequest<'a>,
     ) -> MessagingHttpFuture<'a, MessagingHttpReadReply> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            let page_read = matches!(&request.kind, MessagingReadKind::Overview | MessagingReadKind::History { .. });
+            let (proof, selection) = self.context(request.headers, page_read)?;
             self.service
                 .read(request.host, proof, selection, request.kind)
                 .await
@@ -1683,7 +1738,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingHttpBackend for MessagingBackend
         request: MessagingPeopleRequest<'a>,
     ) -> MessagingHttpFuture<'a, Vec<Person>> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            let (proof, selection) = self.context(request.headers, false)?;
             self.service
                 .people(
                     request.host,
@@ -1702,7 +1757,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingHttpBackend for MessagingBackend
         request: MessagingHttpCommandRequest<'a>,
     ) -> MessagingHttpFuture<'a, MessagingHttpReceipt> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            let (proof, selection) = self.context(request.headers, false)?;
             self.service
                 .command(request.host, proof, selection, request.command, request.key)
                 .await

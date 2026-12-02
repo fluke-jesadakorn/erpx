@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { absentSocialPostGuard, messagingLatestMessage, socialHandoverAckJoin } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
+import { absentSocialPostGuard, socialHandoverAckJoin } from '../../../modules/collaboration/server/src/adapters/read-tail-sql';
 
 const srcRoot = resolve(__dirname, '../../../modules/collaboration/server/src');
 const adapters = resolve(srcRoot, 'adapters');
@@ -12,6 +12,7 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const line = (body: string, marker: string) => body.split('\n').find(l => l.startsWith(marker))!;
 const shared = src('read-tail-sql.ts');
 const messaging = src('messaging.ts');
+const nativeMessaging = src('messaging_native.rs');
 const obligations = src('work-package-obligations.ts');
 const receipts = src('handover-receipts.ts');
 const purchases = src('work-social-purchases.ts');
@@ -39,8 +40,6 @@ const ACK_COUNT_LINE = ` ${ACK_COUNT} "acknowledgedCount"`;
 // so the byte oracle covers the rendered SQL rather than only the helper output.
 const render = (value: string) => {
   const substitutions: Array<[string, string]> = [
-    [`\${messagingLatestMessage("CASE WHEN msg.body='' THEN 'Attachment' ELSE left(msg.body,160) END")}`, PREVIEW],
-    ["\${messagingLatestMessage('msg.created_at')}", UPDATED],
     ["\${absentSocialPostGuard('n.source_id','n.company_id')}", ABSENT_NOTICE],
     ["\${absentSocialPostGuard('reply.post_id','reply.company_id')}", ABSENT_REPLY],
     ["\${socialHandoverAckJoin('1',' AND ack.user_id=? AND recipient.user_id<>p.author_id')}", socialHandoverAckJoin('1', ' AND ack.user_id=? AND recipient.user_id<>p.author_id')],
@@ -79,27 +78,14 @@ describe('Collaboration read-tail r44 byte oracles', () => {
   });
 });
 
-describe('Collaboration read-tail r44 latest-message family', () => {
-  test('one parameterized tail reproduces both previews with the COALESCE wrapper left local', () => {
-    expect(messagingLatestMessage("CASE WHEN msg.body='' THEN 'Attachment' ELSE left(msg.body,160) END")).toBe(PREVIEW);
-    expect(messagingLatestMessage('msg.created_at')).toBe(UPDATED);
-    expect(`COALESCE(${messagingLatestMessage('msg.created_at')},r.created_at) updated_at`).toBe(UPDATED_LINE.slice(4));
-    expect(UPDATED.match(/SELECT /g)).toHaveLength(1);
-    expect(shared.match(/export const messagingLatestMessage=/g) ?? []).toHaveLength(1);
-    expect(shared).toContain('projection:string');
-    expect(sha(line(shared, 'export const messagingLatestMessage='))).toBe('03274a5e1842dc1bff51d3b688d8d1fdbdd6acb56202ed8c80a0ef7e7908a422');
-  });
-
-  test('the overview reader keeps both projections, bind order and ORDER BY tail', () => {
-    expect(render(line(messaging, '    ${messagingLatestMessage('))).toBe(PREVIEW_LINE);
-    expect(render(line(messaging, '    COALESCE(${messagingLatestMessage('))).toBe(UPDATED_LINE);
-    expect(messaging.match(/messagingLatestMessage\(/g) ?? []).toHaveLength(2);
-    expect(sha(line(messaging, '    ${messagingLatestMessage('))).toBe('5c805a21f1d03105d39cac7bf6e4479a9e9551ef9c5d2b0c15022ff00a1cd4fa');
-    expect(sha(line(messaging, '    COALESCE(${messagingLatestMessage('))).toBe('ac3172ed69db7134e92865fd7280f0de0981e75f5b5e4caebd076f52d165f524');
-    expect(messaging).toContain('.bind(userId, userId2, companyId, ...value)');
-    expect(messaging).toContain('ORDER BY updated_at DESC,r.id');
-    expect(messaging).not.toContain("(SELECT CASE WHEN msg.body='' THEN 'Attachment'");
-    expect(messaging).not.toContain('(SELECT msg.created_at FROM messaging_messages msg');
+describe('Collaboration native Messaging latest-message projections', () => {
+  test('the SQLx Overview retains the preview, latest sequence and sender-excluded unread', () => {
+    expect(shared).not.toContain('messagingLatestMessage');
+    expect(messaging).not.toContain('messagingOverview');
+    expect(nativeMessaging).toContain(PREVIEW_LINE.trim());
+    expect(nativeMessaging).toContain(UPDATED_LINE.trim());
+    expect(nativeMessaging).toContain('m.sender_id<>$2');
+    expect(nativeMessaging).toContain('ORDER BY updated_at DESC,r.id');
   });
 });
 
@@ -154,7 +140,6 @@ describe('Collaboration read-tail r44 handover acknowledgement join family', () 
 describe('Collaboration read-tail r44 protected SQL isolation', () => {
   test('new renderers add no lock, write or notification statement', () => {
     for (const marker of [
-      'export const messagingLatestMessage=',
       'export const absentSocialPostGuard=',
       'export const socialHandoverAckJoin=',
     ]) {
@@ -196,7 +181,7 @@ describe('Collaboration read-tail r44 KPI pins', () => {
     // Latest-message tail 2->1 (-1), absent-social-post guard 2->1 (-1) and
     // handover ack join 2->1 (-1): 344 -> 341. Prior exact pins were refreshed
     // only where 341 replaced 344; locks and notification targets were untouched.
-    expect(total).toBe(218);
+    expect(total).toBe(213);
     expect(total).toBeLessThan(344);
   });
 });

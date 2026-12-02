@@ -17,16 +17,16 @@ const messagingPurchases = src('messaging-purchases.ts');
 const MANAGED = 'MANAGED_SQL';
 const TEAM_MEMBER = messagingMemberExists('messaging_team_members','team_id','t.id');
 const TEAM_BY_ID = 'SELECT t.* FROM messaging_teams t WHERE t.id=? AND t.company_id=? AND ((NOT t.organization_managed AND ' + TEAM_MEMBER + ') OR (t.organization_managed AND MANAGED_SQL))';
-const TEAM_LIST = 'SELECT t.* FROM messaging_teams t WHERE t.company_id=? AND ((NOT t.organization_managed AND ' + TEAM_MEMBER + ') OR (t.organization_managed AND MANAGED_SQL)) ORDER BY t.name,t.id';
 
 describe('Collaboration read-tail r31 parameterized family', () => {
-  test('messagingTeamAccessSql renders both readers byte-identically', () => {
+  test('retains the scoped Team point reader and moves the Overview list to Axum', () => {
     expect(messagingTeamAccessSql('t.id=? AND ', MANAGED, '')).toBe(TEAM_BY_ID);
-    expect(messagingTeamAccessSql('', MANAGED, ' ORDER BY t.name,t.id')).toBe(TEAM_LIST);
     expect(shared.match(/export const messagingTeamAccessSql=/g) ?? []).toHaveLength(1);
     expect(messaging).toContain("messagingTeamAccessSql('t.id=? AND ',messagingManagedTeamSql(\"t\", \"?\"),'')");
-    expect(messaging).toContain("messagingTeamAccessSql('',messagingManagedTeamSql(\"t\", \"?\"),' ORDER BY t.name,t.id')");
-    expect((messaging.match(/messagingTeamAccessSql\(/g) ?? []).length).toBe(2);
+    expect((messaging.match(/messagingTeamAccessSql\(/g) ?? []).length).toBe(1);
+    const native = readFileSync(resolve(__dirname, "../../../platform/composition/src/collaboration.rs"), "utf8");
+    expect(native).toContain("messaging_team_organization_sql");
+    expect(native).toContain("m.team_id=t.id AND m.user_id=$2");
     expect(messaging).not.toContain('SELECT t.* FROM messaging_teams t WHERE t.id=?');
     expect(messaging).not.toContain('SELECT t.* FROM messaging_teams t WHERE t.company_id=?');
   });

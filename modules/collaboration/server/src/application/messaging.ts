@@ -34,18 +34,6 @@ export interface MessagingRepository<Effect> {
     rename(name: string, id: string, isTeam: boolean): Promise<Effect>;
     removeMembers(id: string, members: string[], isTeam: boolean): Promise<Effect>;
     removeChannelMembers(id: string, members: string[]): Promise<Effect>;
-    teams(companyId: string, userId: string, userId2: string): Promise<{
-        results: MessagingTeam[];
-    }>;
-    rooms(userId: string, userId2: string, companyId: string, value: string[]): Promise<{
-        results: MessagingRoom[];
-    }>;
-    directMembers(value: string[], userId: string): Promise<{
-        results: {
-            room_id: string;
-            user_id: string;
-        }[];
-    }>;
     history(id: string, companyId: string, value: string[], value2: number[], before: number | undefined, after: number | undefined): Promise<{
         results: MessagingMessage[];
     }>;
@@ -83,7 +71,6 @@ export interface MessagingPorts<Effect> {
     clock: Clock;
     digest(value: string): Promise<string>;
     accountNames(ids: string[]): Promise<MessagingPerson[]>;
-    ensureOrganizationChannels(company: string): Promise<unknown>;
     memberBinding(kind: 'room' | 'team', id: string, user: string): Promise<Effect>;
     prepareAttachmentBinding(actor: WorkContext, input: Parameters<typeof prepareAttachmentBinding>[2], options: {
         compatibilityAdapter: true;
@@ -201,22 +188,6 @@ const{messagingRoom}=createMessagingRead(ports);
             steps.unshift(messagingGuard(actor, key, id));
         return ports.commands.commit(actor, key, "messaging.manage", { ...input, isTeam }, id, input.expectedVersion + 1, { id }, steps);
     }
-    async function messagingOverview(actor: WorkContext) {
-        await ports.ensureOrganizationChannels(actor.companyId);
-        const teams = (await r.teams(actor.companyId, actor.userId, actor.userId)).results;
-        const rooms = (await r.rooms(actor.userId, actor.userId, actor.companyId, accessArgs(actor))).results;
-        const directRooms = rooms.filter((r) => r.kind === "direct");
-        if (directRooms.length) {
-            const members = (await r.directMembers(directRooms.map((r) => r.id), actor.userId)).results;
-            const people = await ports.accountNames([
-                ...new Set(members.map((m) => m.user_id)),
-            ]);
-            for (const room of directRooms)
-                room.name =
-                    people.find((p) => p.id === members.find((m) => m.room_id === room.id)?.user_id)?.name ?? "Former member";
-        }
-        return { teams, rooms };
-    }
     async function messagingHistory(actor: WorkContext, id: string, before?: number, after?: number) {
         const room = await messagingRoom(actor, id);
         const rows = (await r.history(id, actor.companyId, accessArgs(actor), (before !== undefined
@@ -287,7 +258,7 @@ const{messagingRoom}=createMessagingRead(ports);
         const file = await r.download(id, actor.companyId, accessArgs(actor), actor.userId);
         return file ?? missing();
     }
-    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, messagingMembers, manageMessaging, messagingOverview, messagingHistory, sendMessagingMessage, readMessaging, messagingFile };
+    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, messagingMembers, manageMessaging, messagingHistory, sendMessagingMessage, readMessaging, messagingFile };
 }
 
 export type createMessagingReadPorts<Effect>=Pick<MessagingPorts<Effect>,never>&{repository:Pick<MessagingRepository<Effect>,"room">};

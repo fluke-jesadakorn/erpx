@@ -5,7 +5,7 @@ import { handbookEditorOptions } from "@erpx/platform-runtime-server/public/hand
 import { handbookAccess } from "@erpx/platform-runtime-server/public/handbook";
 import { handbookArticle } from "@erpx/platform-runtime-server/public/handbook";
 import { nativeInboxSummarySSR } from "@erpx/collaboration-server/public/native-inbox-page";
-import {messagingOverview,messagingHistory} from '@erpx/collaboration-server/public/messaging';
+import { nativeMessagingWorkspaceSSR } from '@erpx/collaboration-server/public/native-messaging-page';
 import {createHash} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 
@@ -23,7 +23,7 @@ export async function collaborationPresentationQueries(holdingId: string) {
      * missing native transport fails closed (503) in the owner client. */
     inboxSummary: async (actor: WorkContext) => nativeInboxSummarySSR(actor.holdingSlug),
     messagingWorkspace:async(actor:WorkContext,roomId?:string)=>{
-      const overview=await messagingOverview(write,actor),history=roomId&&overview.rooms.some(room=>room.id===roomId)?await messagingHistory(write,actor,roomId):undefined;
+      const { overview, history } = await nativeMessagingWorkspaceSSR(actor, roomId);
       const context=createHash('sha256').update(JSON.stringify([actor.userId,actor.companyId,actor.branchId,actor.departmentId,actor.assignmentId,actor.role,actor.authority??null,actor.iam??null])).digest('hex');
       return {overview,history,context};
     },

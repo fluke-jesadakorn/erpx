@@ -6785,3 +6785,154 @@ async fn shared_files_bind_witness_rechecks_scoped_compatibility_event() {
         tx.rollback().await.unwrap();
     }).await;
 }
+#[cfg(feature = "existing-business")]
+#[tokio::test]
+async fn mounted_messaging_workspace_preserves_selected_scope_and_purchase() {
+    use serde_json::json;
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        let db = system.holdings[0].raw();
+        sqlx::raw_sql(
+            r#"UPDATE assignments SET modules_json='[]' WHERE id='finance-fixture-a';
+               INSERT INTO messaging_teams(id,company_id,name,owner_id,created_at)
+                 VALUES('workspace-visible-team','company','Visible team','fixture-a',1),
+                       ('workspace-hidden-team','company','Hidden team','fixture-b',1);
+               INSERT INTO messaging_team_members(team_id,user_id)
+                 VALUES('workspace-visible-team','fixture-a');
+               INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,private,last_seq,created_at)
+                 VALUES('workspace-visible-room','company','channel','Visible room','fixture-a','workspace-visible-team',false,2,1),
+                       ('workspace-hidden-room','company','channel','Hidden room','fixture-b','workspace-hidden-team',false,0,1),
+                       ('workspace-private-room','company','channel','Private room','fixture-b','workspace-visible-team',true,0,1);
+               INSERT INTO messaging_room_members(room_id,user_id)
+                 VALUES('workspace-hidden-room','fixture-a');
+               INSERT INTO messaging_messages(id,room_id,seq,sender_id,sender_name,body,created_at)
+                 VALUES('workspace-own-message','workspace-visible-room',1,'fixture-a','Original actor','My message',1),
+                       ('workspace-team-message','workspace-visible-room',2,'fixture-b','Other actor','Team message',2);"#,
+        ).execute(db).await.unwrap();
+
+        let mut config = document(system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        let get = |tail: &str, version: &str| {
+            Request::builder().uri(format!("/api/v1/holdings/acme/messaging{tail}"))
+                .header("host", "acme.example.test")
+                .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "finance-fixture-a")
+                .header("x-erpx-context-revision", "7")
+                .header("x-erpx-context-assignment-version", version)
+                .body(Body::empty()).unwrap()
+        };
+        let call = |request: Request<Body>| {
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+                let value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)));
+                (status, value)
+            }
+        };
+        let enforce = std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced");
+        check_and_close(runtime, async {
+            let (status, stale) = call(get("", "999")).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+            if enforce {
+                let (status, empty) = call(get("", "3")).await;
+                assert_eq!(status, StatusCode::OK, "{empty}");
+                assert_eq!(empty["data"]["rooms"], json!([]));
+                assert_eq!(empty["data"]["purchase"]["history"], false);
+                let (status, denied) = call(get("/rooms/workspace-visible-room/messages", "3")).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+                assert_eq!(denied["error"]["code"], "PACKAGE_REQUIRED");
+                sqlx::raw_sql(
+                    r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                      VALUES('company','work',1,'active',0,1,'Messaging overview fixture','Synthetic evidence',0),
+                            ('company','work-messages',1,'active',0,1,'Messaging overview fixture','Synthetic evidence',0);
+                      INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                      SELECT 'messaging-read-grant-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                        jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                        'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                      FROM company_package_grants WHERE company_id='company' AND package_id IN ('work','work-messages');"#,
+                ).execute(db).await.unwrap();
+            }
+            let (status, overview) = call(get("", "3")).await;
+            assert_eq!(status, StatusCode::OK, "{overview}");
+            let rooms = overview["data"]["rooms"].as_array().unwrap();
+            assert_eq!(rooms.iter().find(|room| room["id"] == "workspace-visible-room").unwrap()["unread"], 1);
+            assert!(!rooms.iter().any(|room| room["id"] == "workspace-hidden-room" || room["id"] == "workspace-private-room"));
+            assert!(!overview["data"]["teams"].as_array().unwrap().iter().any(|team| team["id"] == "workspace-hidden-team"));
+            let ensured: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM messaging_rooms WHERE id='org-channel-company')")
+                .fetch_one(db).await.unwrap();
+            assert!(ensured);
+            if enforce {
+                sqlx::raw_sql(
+                    r#"INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                          VALUES('messaging-later-branch','branch','messaging-later','Later branch','company','company',NULL,'active');
+                       WITH before AS MATERIALIZED (
+                         SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,
+                           'packageVersion',package_version,'state',state,'startsAt',starts_at,
+                           'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence) image
+                         FROM company_package_grants
+                         WHERE company_id='company' AND package_id='work-messages'
+                       ), changed AS (
+                         UPDATE company_package_grants SET state='draining',version=2,updated_at=1
+                         WHERE company_id='company' AND package_id='work-messages' RETURNING *
+                       )
+                       INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                       SELECT 'messaging-read-grant-draining',company_id,package_id,'fixture-a','fixture',before.image,
+                         jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                           'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),1
+                       FROM changed CROSS JOIN before;"#,
+                ).execute(db).await.unwrap();
+                let (status, draining) = call(get("", "3")).await;
+                assert_eq!(status, StatusCode::OK, "{draining}");
+                assert_eq!(draining["data"]["purchase"]["newWork"], false);
+                assert_eq!(draining["data"]["purchase"]["history"], true);
+                let provisioned: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM messaging_rooms WHERE id='org-channel-messaging-later-branch')",
+                ).fetch_one(db).await.unwrap();
+                assert!(!provisioned);
+            }
+            let (status, history) = call(get("/rooms/workspace-visible-room/messages?limit=1", "3")).await;
+            assert_eq!(status, StatusCode::OK, "{history}");
+            assert_eq!(history["data"]["hasMore"], true);
+            assert_eq!(history["data"]["messages"][0]["senderId"], "fixture-b");
+            assert_eq!(call(get("/rooms/workspace-hidden-room/messages", "3")).await.0, StatusCode::NOT_FOUND);
+
+            sqlx::raw_sql(
+                r#"INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+                     VALUES('messaging-secondary','company','messaging-secondary','Messaging Secondary','messaging-secondary','active');
+                   INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                     SELECT 'messaging-secondary-a',user_id,role,modules_json,'messaging-secondary',valid_from,valid_until,version,scope_kind
+                     FROM assignments WHERE id='finance-fixture-a';
+                   UPDATE active_work_contexts SET company_id='messaging-secondary',assignment_id='messaging-secondary-a',revision=8
+                     WHERE user_id='fixture-a';"#,
+            ).execute(db).await.unwrap();
+            let secondary = Request::builder()
+                .uri("/api/v1/holdings/acme/messaging")
+                .header("host", "acme.example.test")
+                .header("cookie", format!("__Host-erpx-product={}", prepared.maker_token.expose()))
+                .header("x-erpx-context-company", "messaging-secondary")
+                .header("x-erpx-context-assignment", "messaging-secondary-a")
+                .header("x-erpx-context-revision", "8")
+                .header("x-erpx-context-assignment-version", "3")
+                .body(Body::empty()).unwrap();
+            let (status, payload) = call(secondary).await;
+            assert_eq!(status, StatusCode::OK, "{payload}");
+            assert!(!payload["data"]["rooms"].as_array().unwrap().iter().any(|room| room["id"] == "workspace-visible-room"));
+            if enforce {
+                assert_eq!(payload["data"]["purchase"]["history"], false);
+            }
+            assert_eq!(call(get("", "3")).await.0, StatusCode::CONFLICT);
+        }).await;
+    }).await;
+}

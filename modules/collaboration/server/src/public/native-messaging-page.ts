@@ -1,6 +1,10 @@
 import 'server-only';
+import { cookies, headers } from 'next/headers';
+import type { MessagingHistory, MessagingOverview } from '@erpx/collaboration-ui/lib/messaging';
+import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { z } from 'zod';
 
 /** Strict owner transport for the native Collaboration messaging reads. */
 export type NativeMessagingConfiguration = Readonly<{
@@ -49,13 +53,17 @@ export function nativeMessagingAvailable(): boolean {
 }
 
 async function read(request: Request, holdingSlug: string, path: string): Promise<unknown> {
+  return readHeaders(request.headers, holdingSlug, path);
+}
+
+async function readHeaders(incoming: Pick<Headers, 'get'>, holdingSlug: string, path: string): Promise<unknown> {
   const config = configuration();
   const headers = new Headers({ accept: 'application/json' });
-  const host = request.headers.get('host');
-  const origin = request.headers.get('origin');
+  const host = incoming.get('host');
+  const origin = incoming.get('origin');
   if (host) headers.set('host', host);
   if (origin) headers.set('origin', origin);
-  const cookie = request.headers.get('cookie');
+  const cookie = incoming.get('cookie');
   if (cookie) headers.set('cookie', cookie);
   for (const name of [
     'x-erpx-context-company',
@@ -65,7 +73,7 @@ async function read(request: Request, holdingSlug: string, path: string): Promis
     'x-erpx-workspace-branch',
     'x-erpx-workspace-department',
   ]) {
-    const value = request.headers.get(name);
+    const value = incoming.get(name);
     if (value) headers.set(name, value);
   }
   let response: Response;
@@ -88,6 +96,93 @@ async function read(request: Request, holdingSlug: string, path: string): Promis
       payload?.error?.message ?? 'The Collaboration request failed.',
     );
   return payload?.data;
+}
+
+/** Use the selected context resolved for the page, not browser-provided CAS
+ * headers or the session's default branch. Both reads share this capture. */
+export async function nativeMessagingWorkspaceSSR(
+  actor: WorkContext,
+  roomId?: string,
+): Promise<{ overview: MessagingOverview; history?: MessagingHistory }> {
+  if (!actor.authority)
+    throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload and review before retrying.');
+  const [incoming, jar] = await Promise.all([headers(), cookies()]);
+  const host = incoming.get('host');
+  if (!host)
+    throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.');
+  const selected = new Headers({
+    host,
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(actor.authority.revision),
+    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
+  });
+  const cookie = jar.toString();
+  if (cookie) selected.set('cookie', cookie);
+  if (actor.scope.kind !== 'holding' && actor.scope.branchSlug)
+    selected.set('x-erpx-workspace-branch', actor.scope.branchSlug);
+  if (actor.scope.kind === 'department') selected.set('x-erpx-workspace-department', actor.scope.departmentSlug);
+  const overview = overviewPayload(await readHeaders(selected, actor.holdingSlug, ''));
+  if (!roomId || !overview.rooms.some((room) => room.id === roomId)) return { overview };
+  const history = historyPayload(await readHeaders(
+    selected, actor.holdingSlug, `/rooms/${encodeURIComponent(roomId)}/messages`,
+  ));
+  if (history.room.id !== roomId) throw invalidReadPayload();
+  return { overview, history };
+}
+
+const overviewRoom = z.object({
+  id: z.string(), name: z.string(), kind: z.enum(['direct', 'group', 'channel']),
+  organizationNodeId: z.string().nullable().optional(),
+  teamId: z.string().nullable(), ownerId: z.string(), private: z.boolean(),
+  version: z.number(), lastSeq: z.number(), unread: z.number(),
+  preview: z.string().nullable(), updatedAt: z.number(),
+}).transform(({ organizationNodeId, teamId, ownerId, lastSeq, updatedAt, ...room }) => ({
+  ...room, organization_node_id: organizationNodeId, team_id: teamId,
+  owner_id: ownerId, last_seq: lastSeq, updated_at: updatedAt,
+}));
+
+const overviewSchema = z.object({
+  rooms: z.array(overviewRoom),
+  teams: z.array(z.object({
+    id: z.string(), name: z.string(), ownerId: z.string(),
+    organizationManaged: z.boolean(), version: z.number(),
+  }).transform(({ ownerId, organizationManaged, ...team }) => ({
+    ...team, owner_id: ownerId, organization_managed: organizationManaged,
+  }))),
+  purchase: z.object({
+    newWork: z.boolean(), settleExisting: z.boolean(), history: z.boolean(), revision: z.string(),
+  }).optional(),
+});
+
+const historySchema = z.object({
+  room: overviewRoom,
+  hasMore: z.boolean(),
+  messages: z.array(z.object({
+    id: z.string(), body: z.string(), seq: z.number(), senderId: z.string(),
+    senderName: z.string(), createdAt: z.number(),
+    files: z.array(z.object({
+      id: z.string(), name: z.string(), type: z.string(), bytes: z.number(),
+    }).transform(({ name, type, ...file }) => ({ ...file, original_name: name, media_type: type }))),
+  }).transform(({ senderId, senderName, createdAt, ...message }) => ({
+    ...message, sender_id: senderId, sender_name: senderName, created_at: createdAt,
+  }))),
+});
+
+function invalidReadPayload(): ApiError {
+  return new ApiError(503, 'NATIVE_COLLABORATION_FAILED', 'The Collaboration request failed.');
+}
+
+function overviewPayload(data: unknown): MessagingOverview {
+  const parsed = overviewSchema.safeParse(data);
+  if (!parsed.success) throw invalidReadPayload();
+  return parsed.data;
+}
+
+function historyPayload(data: unknown): MessagingHistory {
+  const parsed = historySchema.safeParse(data);
+  if (!parsed.success) throw invalidReadPayload();
+  return parsed.data;
 }
 
 async function command(
@@ -153,7 +248,7 @@ async function commandHeaders(
   return payload?.data;
 }
 
-export function nativeMessagingHistory(
+export async function nativeMessagingHistory(
   request: Request,
   holdingSlug: string,
   roomId: string,
@@ -164,7 +259,7 @@ export function nativeMessagingHistory(
   if (before !== undefined) query.set('before', String(before));
   if (after !== undefined) query.set('after', String(after));
   const suffix = query.size ? `?${query.toString()}` : '';
-  return read(request, holdingSlug, `/rooms/${encodeURIComponent(roomId)}/messages${suffix}`);
+  return historyPayload(await read(request, holdingSlug, `/rooms/${encodeURIComponent(roomId)}/messages${suffix}`));
 }
 
 export function nativeCreateRoom(request: Request, holdingSlug: string, body: unknown, key: string) {
@@ -298,8 +393,8 @@ export async function nativeMessagingFileContent(
   return new Response(await response.arrayBuffer(), { headers: outgoing });
 }
 
-export function nativeMessagingOverview(request: Request, holdingSlug: string) {
-  return read(request, holdingSlug, '');
+export async function nativeMessagingOverview(request: Request, holdingSlug: string) {
+  return overviewPayload(await read(request, holdingSlug, ''));
 }
 
 export type MessagingPerson = { id: string; name: string; email: string };

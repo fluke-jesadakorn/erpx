@@ -8,6 +8,7 @@ use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind
 #[serde(rename_all = "camelCase")]
 pub struct TeamSnapshot {
     pub id: String,
+    pub organization_managed: bool,
     pub company_id: String,
     pub name: String,
     pub owner_id: String,
@@ -211,6 +212,7 @@ mod tests {
 
     fn team() -> TeamSnapshot {
         TeamSnapshot {
+            organization_managed: false,
             id: "team-1".into(),
             company_id: "company".into(),
             name: "Team".into(),

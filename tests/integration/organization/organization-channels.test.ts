@@ -1,7 +1,8 @@
 import { beforeAll,beforeEach,expect,it,vi } from "vitest";
 import { env,applyMigrations } from "../../support/runtime-env";
 import { expenseFixture,expenseDb as db,key } from "../../support/helpers/expense-fixture";
-import {messagingOverview,messagingHistory,messagingFile,sendMessagingMessage,messageSchema,messagingGuard,manageMessaging} from '@erpx/collaboration-server/public/messaging';
+import {messagingHistory,messagingFile,sendMessagingMessage,messageSchema,messagingGuard,manageMessaging} from '@erpx/collaboration-server/public/messaging';
+import { ensureOrganizationChannels } from '@erpx/organization-server/public/organization-channels';
 import {messagingRoom} from '@erpx/collaboration-server/public/messaging-read';
 import { executeCommand } from "@erpx/workflow-server/public/commands";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:db,files:env.H001_FILES}),runtimeEnv:async()=>env}));
@@ -9,14 +10,15 @@ let f:Awaited<ReturnType<typeof expenseFixture>>;
 beforeAll(async()=>{await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);await applyMigrations(env.CONTROL_DB,env.CONTROL_TEST_MIGRATIONS);});
 beforeEach(async()=>{f=await expenseFixture();});
 it("derives company, branch and department channels from placement without owner privilege",async()=>{
-  const data=await messagingOverview(db,f.claimant);
-  expect(data.rooms.filter(r=>r.organization_node_id).map(r=>r.organization_node_id).sort()).toEqual([f.company,f.branch,f.department].sort());
-  await messagingOverview(db,f.owner);
+  await ensureOrganizationChannels(db,f.company);
+  for (const id of [f.company,f.branch,f.department])
+    expect((await messagingRoom(db,f.claimant,`org-channel-${id}`)).organization_node_id).toBe(id);
+  await expect(messagingRoom(db,f.claimant,`org-channel-${f.accountsDepartment}`)).rejects.toMatchObject({status:404});
   await expect(messagingRoom(db,f.owner,`org-channel-${f.department}`)).rejects.toMatchObject({status:404});
   await expect(manageMessaging(db,f.claimant,`org-channel-${f.department}`,false,{name:"Hijack",members:[],expectedVersion:1},key())).rejects.toMatchObject({status:403});
 });
 it("transfers revoke old history and file access immediately and expose new channel history",async()=>{
-  await messagingOverview(db,f.claimant);const old=`org-channel-${f.department}`,next=`org-channel-${f.accountsDepartment}`;
+  await ensureOrganizationChannels(db,f.company);const old=`org-channel-${f.department}`,next=`org-channel-${f.accountsDepartment}`;
   await sendMessagingMessage(db,f.owner,next,messageSchema.parse({body:"Earlier team history"}),key());
   const file=key();await db.prepare("INSERT INTO messaging_files(id,room_id,created_by,original_name,media_type,bytes,object_key,checksum,created_at) VALUES(?,?,?,'note.png','image/png',8,?,'test',1)").bind(file,old,f.claimant.userId,key()).run();
   expect((await messagingFile(db,f.claimant,file)).room_id).toBe(old);
@@ -27,7 +29,7 @@ it("transfers revoke old history and file access immediately and expose new chan
   expect((await messagingHistory(db,f.claimant,next)).messages[0].body).toBe("Earlier team history");
 });
 it("rejects a send after departure even with cached membership and retains messages",async()=>{
-  await messagingOverview(db,f.claimant);const room=`org-channel-${f.department}`,command=key();
+  await ensureOrganizationChannels(db,f.company);const room=`org-channel-${f.department}`,command=key();
   await sendMessagingMessage(db,f.claimant,room,messageSchema.parse({body:"Recorded before departure"}),key());
   const guard=messagingGuard(db,f.claimant,command,room);
   await db.prepare("UPDATE hr_engagements SET status='ended' WHERE person_id=?").bind(`person-${f.claimant.userId}`).run();

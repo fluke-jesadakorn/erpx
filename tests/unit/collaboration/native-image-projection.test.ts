@@ -62,7 +62,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(218);
+    expect(total).toBe(213);
     expect(total).toBeLessThan(272);
   });
 });
