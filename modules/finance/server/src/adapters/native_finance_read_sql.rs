@@ -613,6 +613,24 @@ const READ_REPORT_CHART_EXISTS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+pub const RD_REPORT_EXISTING_CLOSING: &str = "finance_rd_report_existing_closing";
+const SQL_RD_REPORT_EXISTING_CLOSING: &str = "SELECT id FROM finance_year_closings WHERE company_id=? AND chart_id=? AND start_date=? AND end_date=? AND status IN ('draft','posted')";
+const READ_REPORT_EXISTING_CLOSING: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_EXISTING_CLOSING,
+    sql: SQL_RD_REPORT_EXISTING_CLOSING,
+    bind_count: 4,
+    scope: "holding",
+};
+
+pub const RD_REPORT_PERIOD: &str = "finance_rd_report_period";
+const SQL_RD_REPORT_PERIOD: &str = "SELECT id,start_date,end_date,state FROM finance_periods WHERE id=? AND company_id=?";
+const READ_REPORT_PERIOD: NativeReadStatement = NativeReadStatement {
+    kind: RD_REPORT_PERIOD,
+    sql: SQL_RD_REPORT_PERIOD,
+    bind_count: 2,
+    scope: "holding",
+};
+
 /// Native successors of the static `finance-withholding` point/list reads.
 /// Assertion guards and lock-bearing owner statements stay in the caller's
 /// transaction; only these byte-identical read plans cross the boundary.
@@ -1489,6 +1507,8 @@ const READS: &[NativeReadStatement] = &[
     READ_REPORT_NEXT_EDITION,
     READ_REPORT_CHART,
     READ_REPORT_CHART_EXISTS,
+    READ_REPORT_EXISTING_CLOSING,
+    READ_REPORT_PERIOD,
     READ_WITHHOLDING_BANK_ACCOUNT,
     READ_WITHHOLDING_LIABILITY_ACCOUNT,
     READ_WITHHOLDING_INVOICE,
@@ -1650,6 +1670,8 @@ mod tests {
             RD_REPORT_NEXT_EDITION,
             RD_REPORT_CHART,
             RD_REPORT_CHART_EXISTS,
+            RD_REPORT_EXISTING_CLOSING,
+            RD_REPORT_PERIOD,
             RD_WITHHOLDING_BANK_ACCOUNT,
             RD_WITHHOLDING_LIABILITY_ACCOUNT,
             RD_WITHHOLDING_INVOICE,
@@ -1751,7 +1773,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 142);
+        assert_eq!(READS.len(), 144);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
