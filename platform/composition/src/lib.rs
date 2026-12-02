@@ -56,6 +56,9 @@ mod shared_link_content;
 mod records_search;
 
 #[cfg(feature = "existing-business")]
+mod files_object_store;
+
+#[cfg(feature = "existing-business")]
 pub mod approval_oversight;
 mod asset_command_wire;
 pub mod asset_http;
