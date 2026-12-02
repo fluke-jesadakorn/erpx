@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25529,
+    "revision": 25536,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T19:08:22.143Z",
-      "expiresAt": "2026-12-02T19:38:22.143Z",
+      "heartbeatAt": "2026-12-02T19:12:22.728Z",
+      "expiresAt": "2026-12-02T19:42:22.728Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -273571,7 +273571,8 @@
         "dependsOn": [
           "exec.maintenance.routes",
           "cutover.assets.public-post",
-          "cutover.maintenance.transition-purchase-preflight"
+          "cutover.maintenance.transition-purchase-preflight",
+          "cutover.maintenance.plans-post"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -273594,7 +273595,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Start with Plans POST: add signed gateway passthrough for POST only, preserve GET and HEAD temporarily, keep OPTIONS Allow GET, HEAD, OPTIONS, POST, compare exact public data/error envelope to the retained TS, then remove three Next POST exports and private TS Plan command adapter. For GET, move history admission and purchase controls plus existing native owner options into one selected Rust read unit; prove root/detail/Plans parity and remove six Next route files.",
+        "nextAction": "Plans POST is signed Axum and its three Next POST entries are retired. Before deleting all six files, compose the TS History gate for assets.preventive and assets.maintenance, assetPurchaseControls and reusable native OwnerOption read into the existing selected MaintenanceService workspace/detail/plan_detail transaction. GET list needs History only. Compare exact public data and scoped filters; finish gateway GET/HEAD and Maintenance root POST, then remove bridge/export/fixtures.",
         "blocker": null,
         "handoff": null
       },
@@ -273687,6 +273688,108 @@
           "reason": "released with work preserved",
           "nextAction": "Prove native Transition and Issue Part use identical Commercial capability/purpose and current source, delete the last TS purchase command preflight, and retain read/attachment helpers with live consumers."
         }
+      },
+      {
+        "id": "cutover.maintenance.plans-post",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Retire three Maintenance Plans POST Next handlers",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.maintenance.transition-purchase-preflight"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+          "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+          "modules/assets/ui/src/adapters/server/native-maintenance-page.ts",
+          "modules/assets/ui/src/adapters/server/native-maintenance.ts",
+          "modules/maintenance/server/src/adapters/http.rs",
+          "scripts/local/native-cutover-routes.ts",
+          "scripts/local/native-api-proxy.ts",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/compiled-workspace-gateway.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts",
+          "tests/unit/maintenance/native-maintenance-transport.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:maintenance-plans-post"
+        ],
+        "claim": null,
+        "baseSha": "b2aee4825250575c622c8637b75c001caea82063",
+        "implementedCommit": "3f138e289d643ab7e2fe49b45c0842792511448c",
+        "lastPushedSha": "3f138e289d643ab7e2fe49b45c0842792511448c",
+        "checks": [
+          {
+            "command": "retirement:ts-writes:maintenance.plans-post-entrypoints",
+            "result": "passed",
+            "sourceSha": "3f138e289d643ab7e2fe49b45c0842792511448c",
+            "before": 3,
+            "after": 0,
+            "removedEntrypoints": [
+              "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts#POST",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts#POST",
+              "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts#POST"
+            ],
+            "note": "One TS POST implementation and two re-exports gone; 50 product TypeScript lines removed net. All three files still serve GET, so no whole-file delta."
+          },
+          {
+            "command": "retirement:ts-writes:maintenance.plans-post-legacy-client",
+            "result": "passed",
+            "sourceSha": "3f138e289d643ab7e2fe49b45c0842792511448c",
+            "before": 1,
+            "after": 0,
+            "note": "Removed the exclusive TS plan POST page wrapper and client method."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_public_maintenance_plan_post_preserves_envelope_and_replay --nocapture",
+            "result": "passed",
+            "sourceSha": "3f138e289d643ab7e2fe49b45c0842792511448c",
+            "note": "Leased PostgreSQL passed, exact public success data and error envelope, private typed errors, create and replay persisted one plan, receipt, outbox."
+          },
+          {
+            "command": "Vitest native-maintenance-transport and workspace-supervisor; pinned Node 26.11.1",
+            "result": "passed",
+            "sourceSha": "3f138e289d643ab7e2fe49b45c0842792511448c",
+            "note": "55 and 17 passed; preserves separate dev and compiled GET/HEAD fallback to the prior target; signed POST and exact Allow."
+          },
+          {
+            "command": "bun run typecheck; bun run docs:check; bun run structure:check; git diff --cached --check",
+            "result": "passed",
+            "sourceSha": "3f138e289d643ab7e2fe49b45c0842792511448c"
+          },
+          {
+            "command": "registered development Holding Plans endpoint",
+            "result": "passed",
+            "sourceSha": "3f138e289d643ab7e2fe49b45c0842792511448c",
+            "note": "OPTIONS 204 GET, HEAD, OPTIONS, POST; unsigned GET/POST 401. Plans UI redirects to Account; all three health checks 200. Signed create/replay verified on leased PostgreSQL only."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Compose Plans GET history admission and detail purchase and owner options in the selected Rust unit, then switch the public GET/HEAD and delete these route files."
+          },
+          {
+            "path": "apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Compose Plans GET history admission and detail purchase and owner options in the selected Rust unit, then switch the public GET/HEAD and delete these route files."
+          },
+          {
+            "path": "modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Compose Plans GET history admission and detail purchase and owner options in the selected Rust unit, then switch the public GET/HEAD and delete these route files."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "No Next Plans POST remains. Continue cutover.maintenance.public-root-plans for signed native GET projections and remaining root POST gateway.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -273695,21 +273798,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2591,
-      "migratedPackets": 1913,
+      "totalPackets": 2592,
+      "migratedPackets": 1914,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1913,
+        "migrated": 1914,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T19:11:46.153Z",
+    "updatedAt": "2026-12-02T19:20:01.404Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
