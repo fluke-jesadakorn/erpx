@@ -1674,6 +1674,175 @@ async fn mounted_files_withdraw_dispatches_finance_journal_with_real_provider() 
 }
 
 #[tokio::test]
+async fn mounted_public_maintenance_plan_post_preserves_envelope_and_replay() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let db = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','plan-post-writer','Maintenance plan writer',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','plan-post-writer',1,'["records.read","records.write","module.maintenance.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='plan-post-writer',modules_json='["maintenance"]'
+                 WHERE id='finance-fixture-a';
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+                 VALUES('plan-branch','branch','plan-branch','Maintenance branch','company','company','plan-branch','active');
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at)
+                 VALUES('plan-worker','fixture-a','company','Plan worker','TH','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+                 VALUES('plan-engagement','plan-worker','company','employee','salaried','active','2026-01-01','Technician','THB','fixture-a',0,0);
+               INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy)
+                 VALUES('company','fixture-a','local:fixture-a','plan-worker','active','local');
+               INSERT INTO operational_assets(id,company_id,branch_id,code,name,category,currency,created_by,created_at,updated_at)
+                 VALUES('plan-asset','company','plan-branch','PLAN-ASSET','Scheduled asset','equipment','THB','fixture-a',0,0);"#,
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["maintenanceCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let create_body = json!({
+                "assetId":"plan-asset","assetVersion":1,
+                "title":"Daily safety inspection","priority":"normal",
+                "ownerId":"fixture-a","intervalDays":1,"firstDueAt":1_798_000_000_000_i64,
+                "timeZone":"Asia/Bangkok","leadDays":0,
+                "reason":"Recurring preventive safety inspection"
+            }).to_string();
+            let send_body = |key: Option<&str>,
+                             origin: &str,
+                             revision: &str,
+                             signed: bool,
+                             public: bool,
+                             body: &str| {
+                let mut request = Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/holdings/acme/maintenance/plans")
+                    .header("host", "acme.example.test")
+                    .header("origin", origin)
+                    .header("content-type", "application/json")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if let Some(key) = key {
+                    request = request.header("idempotency-key", key);
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                if signed {
+                    request = request.header(
+                        "cookie",
+                        format!("__Host-erpx-product={}", prepared.maker_token.expose()),
+                    );
+                }
+                router.clone().oneshot(request.body(Body::from(body.to_owned())).unwrap())
+            };
+            let send = |key, revision, signed, public| {
+                send_body(Some(key), "https://acme.example.test", revision, signed, public, &create_body)
+            };
+            async fn wire(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let body =
+                    serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap())
+                        .unwrap();
+                (status, body)
+            }
+
+            for (public, payload, expected_status, code) in [
+                (true, "[]", StatusCode::UNPROCESSABLE_ENTITY, "PLAN_INPUT_INVALID"),
+                (true, "{", StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+                (false, "{", StatusCode::UNPROCESSABLE_ENTITY, "PLAN_INPUT_INVALID"),
+            ] {
+                let (status, body) = wire(
+                    send_body(
+                        Some("plan-post-invalid-json"), "https://acme.example.test",
+                        "7", true, public, payload,
+                    ).await.unwrap(),
+                ).await;
+                assert_eq!(status, expected_status, "{body}");
+                assert_eq!(body["error"]["code"], code);
+            }
+
+            for (key, origin, expected_status, code) in [
+                (Some("tiny"), "https://acme.example.test", StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+                (None, "https://acme.example.test", StatusCode::UNPROCESSABLE_ENTITY, "COMMAND_KEY_REQUIRED"),
+                (Some("plan-post-empty-origin"), "", StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+            ] {
+                let (status, body) = wire(
+                    send_body(key, origin, "7", true, true, &create_body).await.unwrap(),
+                ).await;
+                assert_eq!(status, expected_status, "{body}");
+                assert_eq!(body["error"]["code"], code);
+            }
+
+            let (status, body) = wire(send("public-plan-unsigned", "7", false, false).await.unwrap()).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+            assert_eq!(body["error"]["code"], "UNAUTHENTICATED");
+            let (status, body) =
+                wire(send("private-plan-without-purchase", "7", true, false).await.unwrap()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            let (status, body) =
+                wire(send("public-plan-without-purchase", "7", true, true).await.unwrap()).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+            assert_eq!(body["error"]["code"], "INTERNAL_ERROR");
+
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                     VALUES('company','assets',1,'active',0,1,'Maintenance purchase fixture','synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'plan-post-grant','company','assets','fixture-a','fixture',NULL,
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id='assets';"#,
+            )
+            .execute(db.raw())
+            .await
+            .unwrap();
+
+            let (status, body) = wire(send("public-plan-stale", "6", true, false).await.unwrap()).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "WORK_CONTEXT_CHANGED");
+            let created = send("public-plan-registration", "7", true, true).await.unwrap();
+            assert_eq!(created.headers()["cache-control"], "private, no-store");
+            let expected = json!({
+                "data":{"id":"maintenance-plan-public-plan-registration","status":"draft","version":1}
+            });
+            assert_eq!(wire(created).await, (StatusCode::OK, expected.clone()));
+            let replay = send("public-plan-registration", "7", true, true).await.unwrap();
+            assert_eq!(wire(replay).await, (StatusCode::OK, expected));
+
+            let rows: (i64, i64, i64) = sqlx::query_as(
+                "SELECT
+                    (SELECT count(*) FROM maintenance_preventive_plans WHERE company_id='company'),
+                    (SELECT count(*) FROM command_receipts WHERE record_id LIKE 'maintenance-plan-public-plan-%'),
+                    (SELECT count(*) FROM outbox_events WHERE command_id='public-plan-registration')",
+            )
+            .fetch_one(db.raw())
+            .await
+            .unwrap();
+            assert_eq!(rows, (1, 1, 1));
+        })
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn mounted_public_assets_post_enforces_purchase_and_replays_once() {
     use serde_json::{Value, json};
 

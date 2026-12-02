@@ -630,27 +630,77 @@ async fn command_work(
 async fn command_plans(
     State(state): State<Arc<MaintenanceHttpState>>,
     Path(slug): Path<String>,
-    request: Request,
+    mut request: Request,
 ) -> Response {
-    let result = async move {
-        let target = target(&state, request.headers(), &slug)?;
-        let (key, headers, body) = command_body(request, target).await?;
-        let command = decode_plan_command(&body, key)?;
-        target
-            .backend
-            .preventive_command(PreventiveHttpCommandRequest {
-                host: &target.host,
-                holding_slug: &target.holding_slug,
-                headers: &headers,
-                command,
-            })
-            .await
+    let public = match unique_header(
+        request.headers(),
+        HeaderName::from_static("x-erpx-api-transport"),
+    ) {
+        Ok(value) => value == Some("public"),
+        Err(error) => return error_response(error),
+    };
+    let target = match target(&state, request.headers(), &slug) {
+        Ok(target) => target,
+        Err(error) => return error_response(error),
+    };
+    let empty_origin = public && unique_header(request.headers(), header::ORIGIN) == Ok(Some(""));
+    if empty_origin {
+        request.headers_mut().remove(header::ORIGIN);
     }
-    .await;
-    match result {
+    let supplied_key = request
+        .headers()
+        .get("idempotency-key")
+        .is_some_and(|value| !value.is_empty());
+    let (key, headers, body) = match command_body(request, target).await {
+        Ok(parts) => parts,
+        Err(error)
+            if public && error.code != "ORIGIN_FORBIDDEN"
+                && (error.code != "COMMAND_KEY_REQUIRED" || supplied_key) =>
+        {
+            return public_plan_transport_error();
+        }
+        Err(error) => return error_response(error),
+    };
+    let command = match decode_plan_command(&body, key) {
+        Ok(command) => command,
+        Err(_) if public => {
+            if serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|value| !value.is_object()) {
+                return error_response(plan_malformed());
+            }
+            return public_plan_transport_error();
+        }
+        Err(error) => return error_response(error),
+    };
+    if empty_origin {
+        return public_plan_transport_error();
+    }
+    match target
+        .backend
+        .preventive_command(PreventiveHttpCommandRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            headers: &headers,
+            command,
+        })
+        .await
+    {
+        Ok(reply) if public => bounded(serde_json::json!({"data": reply.data})),
         Ok(reply) => bounded(reply.value()),
+        Err(_) if public => public_plan_transport_error(),
         Err(error) => error_response(error),
     }
+}
+
+/// The Next Plans adapter returned a generic response for private transport
+/// and owner errors. Preserve that public contract at the new boundary.
+fn public_plan_transport_error() -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({
+            "error": {"code": "INTERNAL_ERROR", "message": "The request could not be completed."}
+        })),
+    )
+        .into_response()
 }
 
 /// Decode the original create/change body at the transport boundary. A body

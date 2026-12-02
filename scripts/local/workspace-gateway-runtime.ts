@@ -356,7 +356,9 @@ const server = createServer(async (req, res) => {
     return;
   }
   const read = directHoldingResourceRoute(transport?.[2] ?? requestUrl);
-  if (read) {
+  const nextMaintenancePlanRead = read?.resource === 'maintenance/plans' &&
+    (req.method === 'GET' || req.method === 'HEAD');
+  if (read && !nextMaintenancePlanRead) {
     if (holding?.holdingSlug !== read.holdingSlug ||
         (transport && !directHoldingResourceAppAllowed(read.resource, transport[1]!))) {
       res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });

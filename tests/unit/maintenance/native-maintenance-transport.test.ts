@@ -1352,3 +1352,18 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
   expect(finance).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
  });
 });
+
+it('retires Plans POST from Next while keeping the shared read route', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const shared = 'modules/assets/ui/src/routes/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts';
+  const routeFiles = [
+    shared,
+    'apps/assets/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts',
+    'apps/compat/src/app/api/v1/holdings/[holdingSlug]/maintenance/plans/route.ts',
+  ];
+  for (const path of routeFiles) {
+    const source = await readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
+    expect(source).toMatch(/^export .*\bGET\b/m);
+    expect(source).not.toMatch(/^export .*\bPOST\b/m);
+  }
+});

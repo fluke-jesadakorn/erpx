@@ -191,6 +191,8 @@ export function nativeHoldingRouteUnavailable(res: ServerResponse, resource: Dir
     return nativeApiError(res, 503, "NATIVE_AGENT_UNAVAILABLE", "The native Agent service is unavailable.");
   if (resource === 'assets')
     return nativeApiError(res, 503, "NATIVE_ASSETS_UNAVAILABLE", "The native Assets service is unavailable.");
+  if (resource === 'maintenance/plans')
+    return nativeApiError(res, 503, "NATIVE_MAINTENANCE_UNAVAILABLE", "The native Maintenance service is unavailable.");
   if (resource === 'staff-work')
     return nativeApiError(res, 503, "NATIVE_STAFF_WORK_UNAVAILABLE", "The native Task owner is unavailable.");
   nativeApiError(res, 503, "PEOPLE_PAYROLL_HOLDING_DIRECTORY_UNAVAILABLE", "The native People Payroll directory is unavailable.");
@@ -242,7 +244,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const withdrawal = directHoldingResource === "attachment-link-withdraw";
   const staffWork = directHoldingResource === "staff-work";
   const assetCommand = directHoldingResource === "assets";
-  const signedDirectRoute = withdrawal || staffWork || assetCommand || directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
+  const maintenancePlanCommand = directHoldingResource === "maintenance/plans";
+  const signedDirectRoute = withdrawal || staffWork || assetCommand || maintenancePlanCommand ||
+    directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
   if (withdrawal) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
       return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
@@ -262,12 +266,12 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     ? new URLSearchParams(url.slice(queryStart + 1)).get("projectId") : null;
   const target = staffWork
     ? apiPath + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : "")
-    : queryStart !== -1 && (withdrawal || assetCommand || guidedIntake || memberProfile || (recordAction && req.method !== "DELETE"))
+    : queryStart !== -1 && (withdrawal || assetCommand || maintenancePlanCommand || guidedIntake || memberProfile || (recordAction && req.method !== "DELETE"))
     ? url.slice(0, queryStart) : url;
   if ((qualityCommand || memberProfile) && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
   }
-  if (contextGuard === "supplier-bill-policy" || assetCommand || (directHoldingResource === "agents" && req.method === "POST")) {
+  if (contextGuard === "supplier-bill-policy" || assetCommand || maintenancePlanCommand || (directHoldingResource === "agents" && req.method === "POST")) {
     if (req.headers.origin && req.headers.origin !== `https://${req.headers.host}`)
       return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
     if (!req.headers["idempotency-key"])
@@ -350,7 +354,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
           ? {"x-erpx-platform-assignment": req.headers["x-erpx-platform-assignment"]} : {}),
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
-        ...(withdrawal || assetCommand || (staffWork && req.method === "POST") ? { "content-type": "application/json" } : {}),
+        ...(withdrawal || assetCommand || maintenancePlanCommand || (staffWork && req.method === "POST") ? { "content-type": "application/json" } : {}),
+        ...(maintenancePlanCommand ? { origin: req.headers.origin ?? `https://${req.headers.host}` } : {}),
         ...(withdrawal && renderedSelectionHeaders.every(name => req.headers[name] === context[name])
           ? { "x-erpx-withdraw-rendered": "1" } : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),
