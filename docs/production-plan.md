@@ -82,6 +82,17 @@ Prioritize endpoints whose mounted Axum handler already executes the owner logic
 
 #### Next retirement shortlist
 
+The verified migration branch at `780314adf95f98378d6ea829b0725e89f0f25372` has **1,032** tracked Next API route files, down **162** from the original **1,194**. The latest recorded strict SQL audit has **4,400** static findings. These two counters cover different source scopes. Count the removal of a named TypeScript call inside a retained shared route as a scoped entrypoint delta. Record its exact file and symbol beside the two global counters.
+
+Advance candidates in this order: native-only Next shims with a mounted Axum owner and a proven browser path, then mounted owners that need gateway parity, then in-unit ports missing an HTTP mount or remaining owners. Within a readiness group, take the largest verified deletion first. For every candidate, record the retained Next entrypoints, owner and task ID, current proof, remaining parity check and expected deletions. Advance an independent candidate when a higher-ranked one is blocked.
+
+| Priority | Retained TypeScript | Current proof and next action | Potential retirement |
+| --- | --- | --- | ---: |
+| 1 | Staff Work `/api/v1/holdings/{holdingSlug}/staff-tasks/[[...path]]` | Every Next GET/POST calls Rust. The composed router mounts Staff Work but the private ingress allowlist lacks its path. Prove signed browser ingress with the legacy public response envelope, query rules and method handling. Preserve the separate approval reroute consumer, then remove the shim and re-exports. | 4 route files |
+| 2 | PMS Front attachment-set bind | The selected Rust transaction has leased PostgreSQL proof. `cutover.pms.front-record-attachment-bind` must verify signed HTTP, legacy receipt replay across differing scopes, upload freeze and required-file count before removing the Front call to `bindRecordAttachmentSet`. The shared Next route carries other PMS operations. | 1 TS entrypoint |
+| 3 | Shared Files bind and content/upload routes | The four families below each have 18 tracked files. Complete their remaining owner authorization, storage, transport and gateway parity before deleting the respective family. | 72 route files across four slices |
+
+
 At `e810a7a125c8c7b0ce41a13723bb38d07928eb7b`, the Git tree contains **1,041** Next route files in the retirement count. The Files withdrawal cutover removed **18** of those files in one milestone (1,059 → 1,041). Admin provision subsequently removed **3** (1,041 → 1,038), Admin customer Billing forecast removed **3** more (1,038 → 1,035), and Admin Branding removed **3** more (1,035 → 1,032). The shortlist below records tracked files that can be removed once each route passes parity. Advance an independent, verified slice if the first candidate is waiting on a prerequisite.
 
 | Order | Existing Rust behavior with a retained Next route | Tracked files | Next action before deletion |
