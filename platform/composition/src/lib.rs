@@ -137,6 +137,8 @@ pub mod ecommerce;
 #[cfg(feature = "existing-business")]
 pub mod ecommerce_listing;
 pub mod executive_connections;
+#[cfg(feature = "existing-business")]
+pub mod executive_generation;
 pub mod files;
 pub mod files_wave1b;
 #[cfg(any(feature = "existing-business", feature = "field-service"))]

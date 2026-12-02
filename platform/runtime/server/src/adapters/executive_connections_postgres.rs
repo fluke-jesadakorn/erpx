@@ -21,6 +21,29 @@ fn from_transaction(error: PgTransactionError<BusinessError>) -> BusinessError {
     }
 }
 
+/// Current Level 1/2 Executive engagement evidence, independent of IAM grants.
+/// Writers retain the caller's People and Organization source locks.
+pub async fn active_executive_engagement(
+    connection: &mut PgConnection,
+    company: &str,
+    user: &str,
+) -> Result<bool, PgTransactionError<BusinessError>> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM hr_people p \
+         JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
+         JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id \
+         WHERE p.company_id=$1 AND p.user_id=$2 AND p.status='active' AND p.merged_into_id IS NULL \
+         AND e.status='active' \
+         AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') \
+         AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) \
+         AND l.active=1 AND l.level_number IN (1,2))",
+    )
+    .bind(company)
+    .bind(user)
+    .fetch_one(connection)
+    .await?)
+}
+
 #[derive(Clone)]
 pub struct PgExecutiveConnections {
     control: DatabasePool,
@@ -138,27 +161,19 @@ impl PgExecutiveConnections {
         connection: &mut PgConnection,
         actor: &ConnectionActor,
     ) -> Result<bool, BusinessError> {
-        let eligible: bool = sqlx::query_scalar(
-            "SELECT (\
-               ($1='holding_owner' AND iam_role_allows($1,$2,'company.owner')) \
-               OR EXISTS(\
-                 SELECT 1 FROM hr_people p \
-                 JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
-                 JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id \
-                 WHERE p.company_id=$2 AND p.user_id=$3 AND p.status='active' AND p.merged_into_id IS NULL \
-                 AND e.status='active' \
-                 AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') \
-                 AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) \
-                 AND l.active=1 AND l.level_number IN (1,2))\
-             )",
-        )
-        .bind(&actor.role)
-        .bind(&actor.company_id)
-        .bind(&actor.user_id)
-        .fetch_one(&mut *connection)
-        .await
-        .map_err(|_| persistence())?;
-        Ok(eligible)
+        if actor.role == "holding_owner"
+            && sqlx::query_scalar("SELECT iam_role_allows($1,$2,'company.owner')")
+                .bind(&actor.role)
+                .bind(&actor.company_id)
+                .fetch_one(&mut *connection)
+                .await
+                .map_err(|_| persistence())?
+        {
+            return Ok(true);
+        }
+        active_executive_engagement(connection, &actor.company_id, &actor.user_id)
+            .await
+            .map_err(from_transaction)
     }
 
     async fn access_current_on(

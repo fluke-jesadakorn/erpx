@@ -138509,6 +138509,68 @@
       }
     },
     {
+      "id": "shared.executive.rust-executive-generation-queue-postgres.integration",
+      "lane": "integration",
+      "owner": "shared.executive",
+      "modules": [
+        "agent",
+        "identity_access",
+        "people_payroll"
+      ],
+      "files": [
+        "tests/integration/shared.executive/rust-executive-generation-queue-postgres.test.rs"
+      ],
+      "fixture": "postgres",
+      "requires": {
+        "jobs": false,
+        "scanner": false
+      },
+      "ci": {
+        "critical": true,
+        "reason": "The signed Executive queue binds the current Holding selection to its report snapshot, job and Workflow ledger on one PostgreSQL transaction."
+      },
+      "framework": "cargo",
+      "cargo": {
+        "package": "erpx-platform-composition",
+        "targets": [
+          "executive_generation_queue_postgres"
+        ],
+        "features": [
+          "existing-business"
+        ]
+      },
+      "verificationInputs": [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "platform/composition/Cargo.toml"
+      ],
+      "apps": [
+        "apps"
+      ],
+      "packages": [
+        "@erpx/agent-server",
+        "@erpx/identity-access-server",
+        "@erpx/people-payroll-server",
+        "@erpx/platform-runtime-server",
+        "@erpx/workflow-server"
+      ],
+      "postgres": {
+        "mode": "raw",
+        "slots": [
+          "CONTROL_DB",
+          "CONTROL_READ_DB",
+          "H001_DB",
+          "H001_READ_DB",
+          "H002_DB",
+          "H002_READ_DB",
+          "H003_DB",
+          "H003_READ_DB"
+        ],
+        "migratedSlots": []
+      }
+    },
+    {
       "id": "shared.executive.executive-canvas.integration",
       "lane": "integration",
       "owner": "shared.executive",

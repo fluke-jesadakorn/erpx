@@ -9,6 +9,7 @@ pub use crate::adapters::guided_intake_ports::{
     assistant_governance_context, assistant_governance_guards,
     assistant_governance_guards_plan, assistant_quota_guard, assistant_quota_guard_plan,
     assistant_quota_predicate_sql, assistant_rate_allows, assistant_rate_guard,
-    assistant_rate_guard_plan, record_assistant_invocation, resolve_ai_provider,
+    assistant_rate_guard_plan, executive_generation_budget_available, lock_ai_request_budget,
+    record_assistant_invocation, resolve_ai_provider,
     validate_assistant_governance,
 };

@@ -512,6 +512,48 @@ pub fn assistant_quota_predicate_sql() -> String {
     ASSISTANT_QUOTA_SQL_TEMPLATE.replace("{executive}", &executive)
 }
 
+/// The same Company lock used by Executive and other AI request producers.
+pub async fn lock_ai_request_budget(
+    connection: &mut PgConnection,
+    company: &str,
+) -> Result<(), GuidedIntakeError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+        .bind(format!("ai-request-budget:{company}"))
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+/// Executive counts Finance usage by its recorded accounting month. It counts
+/// Executive jobs and workspace turns from the start of the UTC month.
+pub async fn executive_generation_budget_available(
+    connection: &mut PgConnection,
+    company: &str,
+    month_start: i64,
+    month: &str,
+) -> Result<bool, GuidedIntakeError> {
+    let executive = erpx_platform_runtime_server::public::read_tail::executive_generation_jobs()
+        .replace("{columns}", "company_id,created_at")
+        .replace("{suffix}", "");
+    let sql = format!(
+        "SELECT (SELECT count(*) FROM ({executive} UNION ALL \
+         SELECT company_id,created_at FROM ai_workspace_turns) dated_calls \
+         WHERE company_id=$1 AND created_at>=$2) + \
+         (SELECT count(*) FROM (SELECT company_id,month FROM social_ai_usage UNION ALL \
+         SELECT company_id,month FROM expense_ai_usage UNION ALL \
+         SELECT company_id,month FROM request_ai_usage UNION ALL \
+         SELECT company_id,month FROM finance_ai_usage) monthly_calls \
+         WHERE company_id=$1 AND month=$3) \
+         < COALESCE((SELECT ai_monthly_limit FROM beta_policy WHERE company_id=$1),100)",
+    );
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(company)
+        .bind(month_start)
+        .bind(month)
+        .fetch_one(connection)
+        .await?)
+}
+
 /// Native `assistant-quota` assertion for guided-intake `guard4`. `connection`
 /// is accepted for composition parity; the caller's writer stages the returned
 /// predicate and its nine binds on the same serializable command unit.

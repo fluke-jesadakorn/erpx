@@ -11,7 +11,9 @@ pub use crate::adapters::executive_connections_http::{
     ExecutiveConnectionsHttpTarget, ExecutiveMcpRateLimitBackend, executive_connections_router,
     executive_mcp_rate_limit_router,
 };
-pub use crate::adapters::executive_connections_postgres::{PgExecutiveConnections, consume_rate};
+pub use crate::adapters::executive_connections_postgres::{
+    PgExecutiveConnections, active_executive_engagement, consume_rate,
+};
 pub use crate::application::executive_connections::{
     ExecutiveConnectionsStore, PreparedConnection, StoreFuture, commit_create, connections,
     is_revoke, list, prepare_create, revoke, revoke_failed,
