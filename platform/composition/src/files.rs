@@ -110,6 +110,17 @@ impl HoldingWorkSourcePreparation for RecordBindSources {
 }
 
 #[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct LinkContentOwnerSources;
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for LinkContentOwnerSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection))
+    }
+}
+
+#[cfg(feature = "existing-business")]
 struct PmsBindIdentifiers;
 
 #[cfg(feature = "existing-business")]
@@ -1598,6 +1609,69 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                 )
                 .await
                 .map_err(business)
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn content_owner<'a>(
+        &'a self,
+        request: AttachmentReadHttpStatusRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async move {
+            use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let holding = self.service.configuration.holding.clone();
+            let link_id = request.link_id.to_owned();
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        let route = inspect_withdraw_link_routing(connection, company, &link_id).await?;
+                        route.require_current(connection).await?;
+                        let route = match route.route() {
+                            WithdrawLinkRoute::FinanceJournal => "financeJournal",
+                            WithdrawLinkRoute::FinancePayment => "financePayment",
+                            WithdrawLinkRoute::Field => "field",
+                            WithdrawLinkRoute::Generic => "generic",
+                        };
+                        Ok(AttachmentReadHttpReply {
+                            data: serde_json::json!({"route": route}),
+                            context: context(current),
+                        })
+                    })
+                },
+            ).await.map_err(|error| match error {
+                PgTransactionError::Business(error) => error,
+                PgTransactionError::Persistence(_) => BusinessError::new(
+                    FailureKind::Unavailable, "ATTACHMENT_OWNER_UNAVAILABLE",
+                    "File evidence ownership is unavailable.",
+                ),
+            })
         })
     }
 

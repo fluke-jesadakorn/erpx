@@ -573,3 +573,23 @@ describe('native Customer portal Files command transport', () => {
     ).rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_COMMAND_UNAVAILABLE', status: 503 });
   });
 });
+
+
+it('selects the private content owner on the exact signed Holding context', async () => {
+  const transport = vi.fn()
+    .mockResolvedValueOnce(ok({ data: { route: 'financePayment' }, context }))
+    .mockResolvedValueOnce(ok({ data: { route: 'unexpected' }, context }))
+    .mockResolvedValueOnce(ok({ data: { route: 'generic' }, context: { ...context, revision: 999 } }));
+  const client = createNativeAttachmentReadClient(parsed(), transport);
+  await expect(client.contentOwner(incoming(), actor, 'acme', 'link/opaque')).resolves.toBe('financePayment');
+  const [method, url, headers, body] = transport.mock.calls[0]!;
+  expect(method).toBe('GET');
+  expect(url.pathname).toBe('/api/v1/holdings/acme/attachment-links/link%2Fopaque/content-owner');
+  expect(headers.get('x-erpx-context-company')).toBe(actor.companyId);
+  expect(headers.get('x-erpx-context-assignment')).toBe(actor.assignmentId);
+  expect(body).toBeUndefined();
+  await expect(client.contentOwner(incoming(), actor, 'acme', 'link'))
+    .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_READ_RESPONSE_INVALID' });
+  await expect(client.contentOwner(incoming(), actor, 'acme', 'link'))
+    .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED' });
+});

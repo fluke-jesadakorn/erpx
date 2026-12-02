@@ -638,6 +638,7 @@ export function createNativeAttachmentReadClient(
     path: string,
     signal: AbortSignal | undefined,
     validate: (value: unknown) => unknown,
+    preserveOwnerError = false,
   ) => {
     if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
       return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
@@ -654,7 +655,7 @@ export function createNativeAttachmentReadClient(
       if (error instanceof NativeAttachmentReadError) throw error;
       return failure('NATIVE_ATTACHMENT_READ_UNAVAILABLE');
     });
-    const value = await boundedJson(response);
+    const value = await boundedJson(response, preserveOwnerError);
     if (!exact(value, ['data', 'context']))
       return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
     context(value.context, actor, holdingSlug);
@@ -700,6 +701,24 @@ export function createNativeAttachmentReadClient(
           return value.map((item) => set(item, input));
         },
       ) as Promise<NativeAttachmentSetRow[]>;
+    },
+    contentOwner: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      linkId: string,
+      signal?: AbortSignal,
+    ) => {
+      if (!linkId || linkId.includes('\0'))
+        return Promise.reject(new NativeAttachmentReadError('ATTACHMENT_NOT_FOUND', 404, 'File evidence not found.'));
+      return run(incoming, actor, holdingSlug,
+        `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/content-owner`,
+        signal, (value) => {
+          if (!exact(value, ['route']) || !oneOf(value.route, ['financeJournal', 'financePayment', 'field', 'generic'] as const))
+            return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
+          return value.route;
+        }, true,
+      ) as Promise<'financeJournal' | 'financePayment' | 'field' | 'generic'>;
     },
     status: (
       incoming: Pick<Headers, 'get'>,

@@ -2402,6 +2402,8 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
                  1,'internal','{}','draft','fixture-a',0,0),
                 ('http-withdraw-foreign-set','foreign','asset','asset-http-withdraw','record','manual',1,
                  1,'internal','{}','draft','fixture-a',0,0),
+                ('http-owner-foreign-field-set','foreign','field_service_visit','issue-order','record','site_photo',3,
+                 1,'internal','{}','draft','fixture-a',0,0),
                 ('http-withdraw-field-set','company','field_service_visit','issue-order','record','site_photo',3,
                  1,'internal','{}','draft','fixture-a',0,0),
                 ('http-withdraw-journal-set','company','finance_journal','http-withdraw-journal','record','receipt',1,
@@ -2414,6 +2416,7 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
                 VALUES
                 ('http-withdraw-generic','http-withdraw-generic-set','draft','fixture-a',0,4102444800000),
                 ('http-withdraw-foreign','http-withdraw-foreign-set','draft','fixture-a',0,4102444800000),
+                ('http-owner-foreign-field','http-owner-foreign-field-set','draft','fixture-a',0,4102444800000),
                 ('http-withdraw-field','http-withdraw-field-set','draft','fixture-a',0,4102444800000),
                 ('http-withdraw-journal','http-withdraw-journal-set','draft','fixture-a',0,4102444800000),
                 ('http-withdraw-payment','http-withdraw-payment-set','draft','fixture-a',0,4102444800000);",
@@ -2502,6 +2505,60 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
             )
         };
         check_and_close(runtime, async {
+            let owner = |holding: &str, link: &str, signed: bool, revision: &str, public: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/{holding}/attachment-links/{link}/content-owner"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "files-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    request = request.header(
+                        "cookie",
+                        format!("__Host-erpx-product={}", prepared.maker_token.expose()),
+                    );
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                router.clone().oneshot(request.body(Body::empty()).unwrap())
+            };
+            for (id, route) in [
+                ("http-withdraw-journal", "financeJournal"),
+                ("http-withdraw-payment", "financePayment"),
+                ("http-withdraw-field", "field"),
+                ("http-withdraw-generic", "generic"),
+                // The selector delegates ordinary links to their existing reader,
+                // which owns the indistinguishable missing/foreign denial.
+                ("http-withdraw-foreign", "generic"),
+                ("missing-content-link", "generic"),
+            ] {
+                let response = owner("acme", id, true, "9", false).await.unwrap();
+                let status = response.status();
+                let body: Value =
+                    serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
+                assert_eq!(status, StatusCode::OK, "{id}: {body}");
+                assert_eq!(body["data"], json!({"route":route}));
+                assert_eq!(body["context"]["companyId"], "company");
+                assert_eq!(body["context"]["assignmentId"], "files-fixture-a");
+                assert_eq!(body["context"]["revision"], 9);
+            }
+            for (holding, link, signed, revision, public, expected) in [
+                ("acme", "http-owner-foreign-field", true, "9", false, StatusCode::NOT_FOUND),
+                ("northstar", "http-withdraw-generic", true, "9", false, StatusCode::NOT_FOUND),
+                ("acme", "http-withdraw-generic", false, "9", false, StatusCode::UNAUTHORIZED),
+                ("acme", "http-withdraw-generic", true, "8", false, StatusCode::CONFLICT),
+                ("acme", "http-withdraw-generic", true, "9", true, StatusCode::NOT_FOUND),
+            ] {
+                let response = owner(holding, link, signed, revision, public).await.unwrap();
+                let status = response.status();
+                let body: Value =
+                    serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
+                assert_eq!(status, expected, "{holding}/{link}: {body}");
+                assert!(body.get("data").is_none(), "{body}");
+            }
+
             let shared = |set_id: &str| {
                 router.clone().oneshot(Request::builder()
                     .method("POST")

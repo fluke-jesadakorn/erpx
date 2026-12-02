@@ -145,6 +145,12 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
         &'a self,
         request: AttachmentReadHttpStatusRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply>;
+    fn content_owner<'a>(
+        &'a self,
+        _: AttachmentReadHttpStatusRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
     fn withdraw<'a>(
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
@@ -652,6 +658,9 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-sets/{set_id}/shared-bind",
             post(bind_shared_record),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/content-owner",
+            get(content_owner),
         );
     }
     if reads {
@@ -724,6 +733,45 @@ async fn status_of_link(
         target
             .backend
             .status(AttachmentReadHttpStatusRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                link_id: &link_id,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn content_owner(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async move {
+        if headers.get("x-erpx-api-transport").is_some_and(|value| value == "public") {
+            return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."));
+        }
+        let target = target(&state, &headers, &slug)?;
+        if request.uri().query().is_some_and(|value| !value.is_empty()) {
+            return Err(malformed());
+        }
+        if link_id.is_empty() || link_id.contains('\0') {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "ATTACHMENT_NOT_FOUND",
+                "File evidence not found.",
+            ));
+        }
+        ensure_empty_body(request).await?;
+        target
+            .backend
+            .content_owner(AttachmentReadHttpStatusRequest {
                 host: &target.host,
                 holding_slug: &target.holding_slug,
                 headers: &headers,
