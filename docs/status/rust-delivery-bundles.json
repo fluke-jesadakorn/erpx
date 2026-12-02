@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25519,
+    "revision": 25529,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T18:57:56.389Z",
-      "expiresAt": "2026-12-02T19:27:56.389Z",
+      "heartbeatAt": "2026-12-02T19:08:22.143Z",
+      "expiresAt": "2026-12-02T19:38:22.143Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -273570,7 +273570,8 @@
         "status": "pending",
         "dependsOn": [
           "exec.maintenance.routes",
-          "cutover.assets.public-post"
+          "cutover.assets.public-post",
+          "cutover.maintenance.transition-purchase-preflight"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -273593,9 +273594,99 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Compare mounted GET/POST operation and wire contracts for both Maintenance routes, identify exact scoped owner sources and purchase preflight callers, then refine and claim the six-file retirement packet.",
+        "nextAction": "Start with Plans POST: add signed gateway passthrough for POST only, preserve GET and HEAD temporarily, keep OPTIONS Allow GET, HEAD, OPTIONS, POST, compare exact public data/error envelope to the retained TS, then remove three Next POST exports and private TS Plan command adapter. For GET, move history admission and purchase controls plus existing native owner options into one selected Rust read unit; prove root/detail/Plans parity and remove six Next route files.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "cutover.maintenance.transition-purchase-preflight",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Retire the redundant Maintenance transition TS purchase transaction",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "exec.maintenance.routes",
+          "cutover.assets.public-post"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/assets/ui/src/adapters/server/native-maintenance-owned.ts",
+          "modules/assets/server/src/adapters/purchases.ts",
+          "modules/assets/server/src/public/purchases.ts",
+          "tests/unit/maintenance/native-maintenance-transport.test.ts",
+          "tests/unit/assets/native-assets-transport.test.ts"
+        ],
+        "resources": [
+          "lane:maintenance-transition-purchase-preflight"
+        ],
+        "claim": null,
+        "baseSha": "2574423dd0b37a7454fd03ec8bfb27785abb9fd4",
+        "implementedCommit": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9",
+        "lastPushedSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9",
+        "checks": [
+          {
+            "command": "retirement:ts-writes:maintenance.transition-purchase-preflight",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9",
+            "before": 1,
+            "after": 0,
+            "note": "Deleted the last command-purchase caller, executor and public export. TS runtime decreased by 47 net lines; no route files removed."
+          },
+          {
+            "command": "retirement:ts-statements:maintenance.transition-command-receipt-probe",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9",
+            "before": 1,
+            "after": 0,
+            "note": "Deleted the route-exclusive TypeScript command_receipts SELECT. Distinct live read/attachment source helpers remain."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test maintenance_http_postgres -- --exact maintenance_http_blocks_and_creates_through_the_native_backend --nocapture",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9"
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test issue_part_command -- --exact real_native_workflow_posts_one_owner_receipt_and_draft_parts_with_notification_inbox_and_exact_replay --nocapture",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9"
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test maintenance_transitions -- --exact exact_command_history_still_requires_current_normal_iam_before_replay --nocapture",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9"
+          },
+          {
+            "command": "Vitest full native-maintenance-transport and native-assets-transport; pinned Node 26.11.1",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9",
+            "note": "113/113, including mode-specific source 404 parity and single call to the native transport."
+          },
+          {
+            "command": "bun run typecheck; bun run structure:check; bun run docs:check; git diff --cached --check",
+            "result": "passed",
+            "sourceSha": "08b60b56afdf68176d6e2d1ae0cc176fae8141f9"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "modules/assets/ui/src/adapters/server/native-maintenance-owned.ts",
+            "removalTaskId": "cutover.maintenance.public-root-plans",
+            "removalCondition": "Serve the signed root and Plans read projections and purchase controls from the composed native unit; retire the remaining Next bridges once public methods and wire parity are proved."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "No TypeScript purchase command preflight remains. Follow cutover.maintenance.public-root-plans for signed Plans POST gateway and composed Rust read projections.",
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T19:10:20.923Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Prove native Transition and Issue Part use identical Commercial capability/purpose and current source, delete the last TS purchase command preflight, and retain read/attachment helpers with live consumers."
+        }
       }
     ],
     "migrationProgress": {
@@ -273604,21 +273695,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2590,
-      "migratedPackets": 1912,
+      "totalPackets": 2591,
+      "migratedPackets": 1913,
       "statusCounts": {
         "pending": 17,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1912,
+        "migrated": 1913,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T19:07:01.021Z",
+    "updatedAt": "2026-12-02T19:11:46.153Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
