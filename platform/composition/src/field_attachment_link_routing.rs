@@ -1,14 +1,26 @@
 //! Ordered Field file-link routing source, not target authority or purchase.
 //! All owner fences must be acquired before the first transaction snapshot.
 use crate::field_attachment_global_marker::owned;
-use erpx_files_server::public::field_attachment_routing::CurrentUnscopedGlobalAttachmentAncestry;
+use erpx_files_server::public::field_attachment_routing::{
+    CurrentUnscopedAttachmentLink, CurrentUnscopedGlobalAttachmentAncestry,
+    lock_field_attachment_routing_sources, observe_unscoped_attachment_link,
+    observe_unscoped_global_attachment_ancestry,
+};
 use erpx_finance_server::public::field_attachment_routing::{
     CurrentGlobalFieldJournalFinanceSource, CurrentGlobalFieldPaymentFinanceSources,
+    inspect_global_field_journal_finance_source, inspect_global_field_payment_finance_sources,
+    lock_field_attachment_finance_routing,
 };
-use erpx_inventory_server::public::field_history_consumption::CurrentFieldHistoryConsumptionJoin;
+use erpx_inventory_server::public::field_history_consumption::{
+    CurrentFieldHistoryConsumptionJoin, inspect_field_history_consumption_join,
+    lock_field_history_consumption_join_sources,
+};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use erpx_workflow_server::public::record_origin::CurrentFieldHistoryReceiptJoin;
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
+use erpx_workflow_server::public::record_origin::{
+    CurrentFieldHistoryReceiptJoin, inspect_field_history_receipt_join,
+    lock_field_history_receipt_join_sources,
+};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 type Error = PgTransactionError<BusinessError>;
 /// Validate the request selector after normal authentication but before any
@@ -84,10 +96,14 @@ impl FieldLinkRoutingSources<'_> {
             .await?;
         Ok((row.try_get("marker")?, row.try_get("scoped")?))
     }
-    async fn evaluate(&self, c: &mut PgConnection) -> Result<FieldLinkRoute, Error> {
+    async fn evaluate(
+        &self,
+        c: &mut PgConnection,
+        finance_probes: [(&str, WithdrawLinkRoute); 2],
+    ) -> Result<WithdrawLinkRoute, Error> {
         self.require_owners(&mut *c).await?;
         validate_field_link_selector(self.files.selected_link_id())?;
-        for typ in ["finance_payment", "finance_journal"] {
+        for (typ, route) in finance_probes {
             let expr = [
                 direct(typ, "l.set_type", "l.set_target"),
                 direct(typ, "l.upload_type", "l.upload_target"),
@@ -106,7 +122,7 @@ impl FieldLinkRoutingSources<'_> {
                     )
                     .into());
                 }
-                return Ok(FieldLinkRoute::Field);
+                return Ok(route);
             }
         }
         let attachment = format!(
@@ -132,9 +148,9 @@ impl FieldLinkRoutingSources<'_> {
             .into());
         }
         Ok(if marker {
-            FieldLinkRoute::Field
+            WithdrawLinkRoute::Field
         } else {
-            FieldLinkRoute::Other
+            WithdrawLinkRoute::Generic
         })
     }
     pub async fn inspect<'a>(
@@ -142,7 +158,7 @@ impl FieldLinkRoutingSources<'_> {
         c: &mut PgConnection,
     ) -> Result<CurrentFieldLinkRoute<'a, 'a>, Error> {
         Ok(CurrentFieldLinkRoute {
-            route: self.evaluate(c).await?,
+            route: self.evaluate(c, FIELD_PROBES).await?.field_route(),
             sources: self,
         })
     }
@@ -156,20 +172,128 @@ impl CurrentFieldLinkRoute<'_, '_> {
         self.route
     }
     pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
-        let changed = || {
-            BusinessError::new(
-                FailureKind::Conflict,
-                "FIELD_LINK_ROUTE_CHANGED",
-                "The file routing source changed.",
-            )
-        };
-        match self.sources.evaluate(c).await {
-            Ok(route) if route == self.route => Ok(()),
-            Ok(_) => Err(changed().into()),
-            Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_NOT_FOUND" => {
-                Err(changed().into())
-            }
-            Err(error) => Err(error),
+        require_same_route(
+            self.sources
+                .evaluate(c, FIELD_PROBES)
+                .await
+                .map(WithdrawLinkRoute::field_route),
+            self.route,
+        )
+    }
+}
+
+/// The browser withdrawal dispatch order matches the persisted owner probes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WithdrawLinkRoute {
+    FinanceJournal,
+    FinancePayment,
+    Field,
+    Generic,
+}
+
+const JOURNAL_PROBE: (&str, WithdrawLinkRoute) =
+    ("finance_journal", WithdrawLinkRoute::FinanceJournal);
+const PAYMENT_PROBE: (&str, WithdrawLinkRoute) =
+    ("finance_payment", WithdrawLinkRoute::FinancePayment);
+const FIELD_PROBES: [(&str, WithdrawLinkRoute); 2] = [PAYMENT_PROBE, JOURNAL_PROBE];
+const WITHDRAW_PROBES: [(&str, WithdrawLinkRoute); 2] = [JOURNAL_PROBE, PAYMENT_PROBE];
+
+impl WithdrawLinkRoute {
+    fn field_route(self) -> FieldLinkRoute {
+        match self {
+            Self::Generic => FieldLinkRoute::Other,
+            _ => FieldLinkRoute::Field,
         }
+    }
+}
+
+/// Acquire the owner's ordered fences in the work source preparation, before
+/// the first Holding snapshot. Retry the complete unit on an acquisition conflict.
+pub async fn lock_withdraw_link_routing_sources(c: &mut PgConnection) -> Result<(), Error> {
+    lock_withdraw_link_owner_routing_sources(c).await?;
+    lock_field_attachment_routing_sources(c).await
+}
+
+/// Acquire the non-Files fences first. Mutation callers then acquire their
+/// write-capable Files fence before the Files routing fence, before snapshot.
+pub async fn lock_withdraw_link_owner_routing_sources(c: &mut PgConnection) -> Result<(), Error> {
+    lock_field_history_receipt_join_sources(c).await?;
+    lock_field_attachment_finance_routing(c).await?;
+    lock_field_history_consumption_join_sources(c).await
+}
+
+/// Keep each source witness and the exact selected owner in the same unit.
+/// This observation cannot grant access to the file or authorize a write.
+pub struct CurrentWithdrawLinkRoute {
+    files: CurrentUnscopedAttachmentLink,
+    workflow: CurrentFieldHistoryReceiptJoin,
+    payments: CurrentGlobalFieldPaymentFinanceSources,
+    journals: CurrentGlobalFieldJournalFinanceSource,
+    inventory: CurrentFieldHistoryConsumptionJoin,
+    route: WithdrawLinkRoute,
+}
+
+pub async fn inspect_withdraw_link_routing(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    link_id: &str,
+) -> Result<CurrentWithdrawLinkRoute, Error> {
+    validate_field_link_selector(link_id)?;
+    let workflow = inspect_field_history_receipt_join(c).await?;
+    let payments = inspect_global_field_payment_finance_sources(c).await?;
+    let journals = inspect_global_field_journal_finance_source(c).await?;
+    let inventory = inspect_field_history_consumption_join(c).await?;
+    let files = observe_unscoped_attachment_link(c, company, link_id).await?;
+    let route = FieldLinkRoutingSources {
+        files: &observe_unscoped_global_attachment_ancestry(c, &files).await?,
+        workflow: &workflow,
+        payments: &payments,
+        journals: &journals,
+        inventory: &inventory,
+    }
+    .evaluate(c, WITHDRAW_PROBES)
+    .await?;
+    Ok(CurrentWithdrawLinkRoute {
+        files,
+        workflow,
+        payments,
+        journals,
+        inventory,
+        route,
+    })
+}
+
+impl CurrentWithdrawLinkRoute {
+    pub fn route(&self) -> WithdrawLinkRoute {
+        self.route
+    }
+
+    pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
+        let sources = FieldLinkRoutingSources {
+            files: &observe_unscoped_global_attachment_ancestry(c, &self.files).await?,
+            workflow: &self.workflow,
+            payments: &self.payments,
+            journals: &self.journals,
+            inventory: &self.inventory,
+        };
+        require_same_route(sources.evaluate(c, WITHDRAW_PROBES).await, self.route)
+    }
+}
+
+fn require_same_route<R: Eq>(result: Result<R, Error>, expected: R) -> Result<(), Error> {
+    let changed = || {
+        BusinessError::new(
+            FailureKind::Conflict,
+            "FIELD_LINK_ROUTE_CHANGED",
+            "The file routing source changed.",
+        )
+    };
+    match result {
+        Ok(route) if route == expected => Ok(()),
+        Ok(_) => Err(changed().into()),
+        Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_NOT_FOUND" => {
+            Err(changed().into())
+        }
+        Err(error) => Err(error),
     }
 }

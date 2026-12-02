@@ -527,6 +527,46 @@ fn checked(
             .into()
     })
 }
+#[cfg(feature = "finance-field-write")]
+pub(crate) async fn withdraw_finance_file_in_unit<A: FieldIntakeAuthority>(
+    c: &mut PgConnection,
+    authority: &A,
+    actor: &AuthorizedWorkContext,
+    id: &str,
+    key: &str,
+    reason: &str,
+    clock: &impl Clock,
+) -> Result<(), Error> {
+    if authority.owner_kind() == IntakeOwner::FieldVisit {
+        return Err(unavailable().into());
+    }
+    actor.require_permission("module.finance.read")?;
+    if !actor.modules().iter().any(|module| module == "finance") {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "MODULE_UNAVAILABLE",
+            "This module is unavailable for the current role.",
+        ).into());
+    }
+    erpx_files_server::public::field_visit_link::withdraw_owner_intake_link(
+        c, authority, actor, id, key, reason, clock,
+    ).await
+}
+
+pub(crate) async fn read_owner_file_status_in_unit<A: FieldIntakeAuthority>(
+    c: &mut PgConnection,
+    authority: &A,
+    actor: &AuthorizedWorkContext,
+    id: &str,
+    read_only: bool,
+    now: i64,
+) -> Result<serde_json::Value, Error> {
+    checked(
+        read_field_link_status(c, authority, actor, id, read_only, now).await?,
+        crate::field_attachment_intake_contracts::checked_field_file_status,
+    )
+}
+
 fn completion(value: FieldUploadCompletion) -> serde_json::Value {
     serde_json::json!({"uploadIntentId":value.upload_intent_id,"attachmentLinkId":value.attachment_link_id,"sourceId":value.source_id,"state":value.source_state,"status":"scan_pending"})
 }
@@ -725,10 +765,7 @@ async fn execute<C: Clock + Send + Sync + 'static>(
                     Action::WithdrawBody { .. } => return Err(unavailable().into()),
                     #[cfg(feature = "finance-field-write")]
                     Action::Withdraw { id, reason, key } => {
-                        if matches!(profile, UploadProfile::Visit) {
-                            return Err(unavailable().into());
-                        }
-                        erpx_files_server::public::field_visit_link::withdraw_owner_intake_link(
+                        withdraw_finance_file_in_unit(
                             c,
                             &authority,
                             actor,
@@ -890,10 +927,10 @@ async fn execute<C: Clock + Send + Sync + 'static>(
                             crate::field_attachment_intake_contracts::checked_field_file_upload,
                         )?)
                     }
-                    Action::Status { id } => Output::Json(checked(
-                        read_field_link_status(c, &authority, actor, &id, read_only, now).await?,
-                        crate::field_attachment_intake_contracts::checked_field_file_status,
-                    )?),
+                    Action::Status { id } => Output::Json(
+                        read_owner_file_status_in_unit(c, &authority, actor, &id, read_only, now)
+                            .await?,
+                    ),
                     Action::Content { id, variant } => Output::Witness(
                         prepare_field_content(c, &authority, actor, &id, variant, read_only, now)
                             .await?,

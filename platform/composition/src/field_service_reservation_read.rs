@@ -480,6 +480,88 @@ pub struct FieldServiceReservationReadService<C> {
     config: FieldServiceReservationReadConfiguration,
     clock: Arc<C>,
 }
+/// Run the Field status projection with the same selected actor and file unit.
+pub(crate) async fn read_field_attachment_status_in_unit<C: Clock>(
+    c: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    config: &FieldServiceReservationReadConfiguration,
+    clock: &C,
+    id: &str,
+) -> Result<crate::field_attachment::FieldAttachmentStatusResponse, Error> {
+    let read_only = config.attachment.ok_or_else(|| {
+        BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+    })?;
+    let company = &current.selection().workspace().company_id;
+    if current.holding_id() != &config.holding || !config.attachment_company_allowed(company) {
+        return Err(denied().into());
+    }
+    current.require_permission("records.read")?;
+    if !current.modules().iter().any(|module| module == "field_service") {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "MODULE_UNAVAILABLE",
+            "This module is unavailable for the current role.",
+        ).into());
+    }
+    crate::field_attachment::status(
+        c,
+        &crate::field_attachment::AttachmentContext {
+            actor: current,
+            holding: &config.holding,
+            company,
+            catalogue: &config.catalogue,
+            clock,
+        },
+        id,
+        read_only,
+    ).await
+}
+
+/// Run the Field owner mutation on a caller-held, typed attachment unit.
+pub(crate) async fn withdraw_field_attachment_in_unit<C: Clock>(
+    c: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    config: &FieldServiceReservationReadConfiguration,
+    clock: &C,
+    id: &str,
+    key: &str,
+    reason: &str,
+) -> Result<(), Error> {
+    let company = &current.selection().workspace().company_id;
+    if current.holding_id() != &config.holding || !config.attachment_company_allowed(company) {
+        return Err(denied().into());
+    }
+    if config.attachment != Some(false) {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "ATTACHMENTS_READ_ONLY",
+            "Attachment intake is disabled during rollback. Existing clean bound evidence remains readable.",
+        ).into());
+    }
+    current.require_permission("records.write")?;
+    current.require_permission("records.read")?;
+    if !current.modules().iter().any(|module| module == "field_service") {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "MODULE_UNAVAILABLE",
+            "This module is unavailable for the current role.",
+        ).into());
+    }
+    crate::field_attachment::withdraw(
+        c,
+        &crate::field_attachment::AttachmentContext {
+            actor: current,
+            holding: &config.holding,
+            company,
+            catalogue: &config.catalogue,
+            clock,
+        },
+        id,
+        key,
+        reason,
+    ).await
+}
+
 impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
     pub fn new(
         authorizer: Arc<HoldingWorkAuthorizer>,
@@ -1698,7 +1780,7 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
-        let read_only = self
+        self
             .config
             .attachment
             .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."))?;
@@ -1730,26 +1812,9 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
                     let clock = clock.clone();
                     let id = id.clone();
                     Box::pin(async move {
-                        if current.holding_id() != &config.holding
-                            || !config.attachment_company_allowed(
-                                &current.selection().workspace().company_id,
-                            )
-                        {
-                            return Err(denied().into());
-                        }
-                        crate::field_attachment::status(
-                            c,
-                            &crate::field_attachment::AttachmentContext {
-                                actor: current,
-                                holding: &config.holding,
-                                company: &current.selection().workspace().company_id,
-                                catalogue: &config.catalogue,
-                                clock: clock.as_ref(),
-                            },
-                            &id,
-                            read_only,
-                        )
-                        .await
+                        read_field_attachment_status_in_unit(
+                            c, current, &config, clock.as_ref(), &id,
+                        ).await
                     })
                 },
             )
@@ -1788,7 +1853,19 @@ impl<C: Clock + Send + Sync + 'static> FieldServiceReservationReadService<C> {
                 Box::pin(async move {if !valid{return Err(denied())}let bytes=cached.get_or_init(||async{let body=body.lock().await.take()?;axum::body::to_bytes(body,2*1024*1024).await.ok().map(|b|b.to_vec())}).await.as_ref().ok_or_else(||BusinessError::new(FailureKind::InvalidInput,"VALIDATION_FAILED","A withdrawal reason is required."))?;let reason=crate::field_attachment::normalize_reason(bytes)?;if read_only{return Err(BusinessError::new(FailureKind::Unavailable,"ATTACHMENTS_READ_ONLY","Attachment intake is disabled during rollback. Existing clean bound evidence remains readable."))}Ok(reason)})
               },
               |_reason:&String,error:BusinessError|Err(error),
-              move|c,current,reason:String,_fence|{let config=config.clone();let clock=clock.clone();let id=id.clone();let key=key.clone();Box::pin(async move {if current.holding_id()!=&config.holding||!config.attachment_company_allowed(&current.selection().workspace().company_id){return Err(denied().into())}current.require_permission("records.read")?;crate::field_attachment::withdraw(c,&crate::field_attachment::AttachmentContext{actor:current,holding:&config.holding,company:&current.selection().workspace().company_id,catalogue:&config.catalogue,clock:clock.as_ref()},&id,&key,&reason).await?;Ok(Ok(()))})}
+              move |c, current, reason: String, _fence| {
+                  let config = config.clone();
+                  let clock = clock.clone();
+                  let id = id.clone();
+                  let key = key.clone();
+                  Box::pin(async move {
+                      withdraw_field_attachment_in_unit(
+                          c, current, &config, clock.as_ref(), &id, &key, &reason,
+                      )
+                      .await?;
+                      Ok(Ok(()))
+                  })
+              }
         ).await?;
         result.map_err(Into::into)
     }

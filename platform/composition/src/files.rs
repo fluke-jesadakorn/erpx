@@ -186,6 +186,94 @@ impl AttachmentTargetAuthority for CurrentAttachmentAuthority {
     }
 }
 
+/// Perform the generic Files withdrawal with the actor and connection already
+/// authorized for the caller's transaction.
+async fn withdraw_generic<C: Clock + Send + Sync>(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    link_id: &str,
+    reason: &str,
+    command_key: &str,
+    clock: &C,
+) -> Result<AttachmentReadHttpReply, Error> {
+    current.require_permission("records.write")?;
+    current.require_permission("records.read")?;
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    let normalized =
+        normalize_withdrawal(reason, command_key).map_err(PgTransactionError::Business)?;
+    let reader = AttachmentReader::new(
+        current.user_id().as_str().to_owned(),
+        workspace.company_id.clone(),
+        workspace
+            .branch_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        workspace
+            .department_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        current.expires_at(),
+    )
+    .map_err(PgTransactionError::Business)?;
+    let authority = CurrentWithdrawAuthority {
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        current,
+        clock,
+    };
+    let now = clock.now();
+    withdraw_attachment(
+        connection,
+        &authority,
+        WithdrawAttachmentRequest {
+            actor_id: current.user_id().as_str(),
+            company_id: workspace.company_id.as_str(),
+            link_id,
+            reason: &normalized.reason,
+            command_key: &normalized.command_key,
+            now: now.get(),
+        },
+    )
+    .await?;
+    let read_authority = CurrentAttachmentAuthority {
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|value| value.as_str().to_owned()),
+        version: assignment.version,
+    };
+    let ports = PostgresAttachmentRead::new(read_authority);
+    let data = attachment_link_status(
+        connection,
+        &ports,
+        &reader,
+        link_id,
+        false,
+        now.get(),
+    )
+    .await?;
+    let data = serde_json::to_value(data)
+        .map_err(|_| PgTransactionError::Business(unavailable()))?;
+    Ok(AttachmentReadHttpReply {
+        data,
+        context: context(current),
+    })
+}
+
 fn owner_denied() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
@@ -640,82 +728,10 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                         {
                             return Err(scope().into());
                         }
-                        current.require_permission("records.write")?;
-                        current.require_permission("records.read")?;
-                        let selected = current.selection();
-                        let workspace = selected.workspace();
-                        let assignment = selected.assignment();
-                        let normalized = normalize_withdrawal(&reason, &command_key)
-                            .map_err(PgTransactionError::Business)?;
-                        let reader = AttachmentReader::new(
-                            current.user_id().as_str().to_owned(),
-                            workspace.company_id.clone(),
-                            workspace
-                                .branch_id
-                                .as_ref()
-                                .map(|value| value.as_str().to_owned()),
-                            workspace
-                                .department_id
-                                .as_ref()
-                                .map(|value| value.as_str().to_owned()),
-                            current.expires_at(),
+                        withdraw_generic(
+                            connection, current, &link_id, &reason, &command_key, clock.as_ref(),
                         )
-                        .map_err(PgTransactionError::Business)?;
-                        let authority = CurrentWithdrawAuthority {
-                            company_id: workspace.company_id.clone(),
-                            branch_id: workspace
-                                .branch_id
-                                .as_ref()
-                                .map(|value| value.as_str().to_owned()),
-                            department_id: workspace
-                                .department_id
-                                .as_ref()
-                                .map(|value| value.as_str().to_owned()),
-                            current,
-                            clock: clock.as_ref(),
-                        };
-                        let now = clock.now();
-                        withdraw_attachment(
-                            connection,
-                            &authority,
-                            WithdrawAttachmentRequest {
-                                actor_id: current.user_id().as_str(),
-                                company_id: workspace.company_id.as_str(),
-                                link_id: &link_id,
-                                reason: &normalized.reason,
-                                command_key: &normalized.command_key,
-                                now: now.get(),
-                            },
-                        )
-                        .await?;
-                        let read_authority = CurrentAttachmentAuthority {
-                            company_id: workspace.company_id.clone(),
-                            branch_id: workspace
-                                .branch_id
-                                .as_ref()
-                                .map(|value| value.as_str().to_owned()),
-                            department_id: workspace
-                                .department_id
-                                .as_ref()
-                                .map(|value| value.as_str().to_owned()),
-                            version: assignment.version,
-                        };
-                        let mut ports = PostgresAttachmentRead::new(read_authority);
-                        let data = attachment_link_status(
-                            connection,
-                            &ports,
-                            &reader,
-                            &link_id,
-                            false,
-                            now.get(),
-                        )
-                        .await?;
-                        let data = serde_json::to_value(data)
-                            .map_err(|_| PgTransactionError::Business(unavailable()))?;
-                        Ok(AttachmentReadHttpReply {
-                            data,
-                            context: context(current),
-                        })
+                        .await
                     })
                 },
             )

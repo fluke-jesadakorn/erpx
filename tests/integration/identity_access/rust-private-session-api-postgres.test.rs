@@ -1504,3 +1504,156 @@ async fn mounted_agents_root_preserves_signed_workspace_and_command_contract() {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn files_withdraw_lineage_keeps_exact_owner_and_current_scope() {
+    use erpx_platform_composition::field_attachment_link_routing::{
+        WithdrawLinkRoute, inspect_withdraw_link_routing, lock_withdraw_link_routing_sources,
+    };
+    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use erpx_platform_shared_server::public::{CompanyId, FailureKind};
+
+    finance_facts::account::with_system(|system| async move {
+        let prepared = finance_facts::setup(system).await;
+        let mut tx = prepared.system.holdings[0].raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL search_path TO pg_catalog, public, pg_temp")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        lock_withdraw_link_routing_sources(&mut tx).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO public.finance_journals(
+                 id,company_id,chart_id,period_id,journal_number,entry_date,currency,
+                 source_type,source_id,created_by,created_at,updated_at
+             ) VALUES('withdraw-journal','company','chart','period','WJ','2026-01-01','THB',
+                      'field_service_parts','visit','fixture',0,0);
+             INSERT INTO public.finance_parties(
+                 id,company_id,kind,code,name,currency,created_at,updated_at
+             ) VALUES('withdraw-party','company','customer','WP','Withdrawal fixture','THB',0,0);
+             INSERT INTO public.finance_invoices(
+                 id,company_id,party_id,kind,invoice_number,invoice_date,due_date,currency,
+                 subtotal_minor,tax_minor,total_minor,outstanding_minor,debit_account_id,credit_account_id,
+                 source_type,source_id,created_by,created_at,updated_at
+             ) VALUES('withdraw-invoice','company','withdraw-party','receivable','WI','2026-01-01',
+                      '2026-01-02','THB',1,0,1,1,'cash','sales','field_service','visit','fixture',0,0);
+             INSERT INTO public.command_receipts(
+                 command_id,operation,actor_id,request_hash,record_id,result_json,created_at
+             ) VALUES('withdraw-payment-origin','finance.payment.create','fixture','fixture',
+                      'withdraw-payment','{\"settlementInvoiceId\":\"withdraw-invoice\"}',0);",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        for (link, owner_type, owner_id) in [
+            ("generic", "expense_claim", "expense"),
+            ("field", "field_service_visit", "visit"),
+            ("journal", "finance_journal", "withdraw-journal"),
+            ("payment", "finance_payment", "withdraw-payment"),
+            ("mixed", "finance_journal", "withdraw-journal"),
+            ("late", "finance_payment", "late-payment"),
+        ] {
+            let set = format!("withdraw-set-{link}");
+            sqlx::query(
+                "INSERT INTO public.attachment_sets(
+                    id,company_id,target_type,target_id,component_kind,component_ref,purpose_key,expected_target_version,
+                    policy_version,classification,audience_json,state,created_by,created_at,updated_at
+                 ) VALUES($1,'company',$2,$3,'record',$4,'receipt',1,1,'confidential','{}','draft','fixture',0,0)",
+            )
+            .bind(&set)
+            .bind(owner_type)
+            .bind(owner_id)
+            .bind(link)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            let upload = if link == "mixed" {
+                sqlx::query(
+                    "INSERT INTO public.upload_intents(
+                        id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,staging_key,
+                        status,created_by,expires_at,created_at,updated_at,company_id,attachment_set_id
+                     ) VALUES('withdraw-mixed-upload','finance_payment','withdraw-payment','receipt','x.txt',
+                              'text/plain',1,'withdraw/x.txt','uploaded','fixture',1,0,0,'company',$1)",
+                )
+                .bind(&set)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+                Some("withdraw-mixed-upload")
+            } else {
+                None
+            };
+            sqlx::query(
+                "INSERT INTO public.attachment_links(
+                    id,set_id,upload_intent_id,state,created_by,created_at,expires_at
+                 ) VALUES($1,$2,$3,'draft','fixture',0,1)",
+            )
+            .bind(format!("withdraw-link-{link}"))
+            .bind(&set)
+            .bind(upload)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        let company = CompanyId::new("company").unwrap();
+        for (id, owner) in [
+            ("withdraw-link-generic", WithdrawLinkRoute::Generic),
+            ("withdraw-link-field", WithdrawLinkRoute::Field),
+            ("withdraw-link-journal", WithdrawLinkRoute::FinanceJournal),
+            ("withdraw-link-payment", WithdrawLinkRoute::FinancePayment),
+            ("withdraw-link-mixed", WithdrawLinkRoute::FinanceJournal),
+        ] {
+            let observed = inspect_withdraw_link_routing(&mut tx, &company, id)
+                .await
+                .unwrap();
+            assert_eq!(observed.route(), owner, "{id}");
+            observed.require_current(&mut tx).await.unwrap();
+        }
+
+        let foreign = CompanyId::new("foreign").unwrap();
+        for id in [
+            "withdraw-link-field",
+            "withdraw-link-journal",
+            "withdraw-link-payment",
+            "withdraw-link-mixed",
+        ] {
+            assert!(matches!(
+                inspect_withdraw_link_routing(&mut tx, &foreign, id).await,
+                Err(PgTransactionError::Business(error))
+                    if error.kind == FailureKind::NotFound && error.code == "ATTACHMENT_NOT_FOUND"
+            ));
+        }
+
+        let observed = inspect_withdraw_link_routing(&mut tx, &company, "withdraw-link-late")
+            .await
+            .unwrap();
+        assert_eq!(observed.route(), WithdrawLinkRoute::Generic);
+        sqlx::query(
+            "INSERT INTO public.command_receipts(
+                command_id,operation,actor_id,request_hash,record_id,result_json,created_at
+             ) VALUES('late-withdraw-origin','finance.payment.create','fixture','fixture',
+                      'late-payment','{\"settlementInvoiceId\":\"withdraw-invoice\"}',0)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        assert!(matches!(
+            observed.require_current(&mut tx).await,
+            Err(PgTransactionError::Business(error))
+                if error.kind == FailureKind::Conflict && error.code == "FIELD_LINK_ROUTE_CHANGED"
+        ));
+        assert_eq!(
+            inspect_withdraw_link_routing(&mut tx, &company, "withdraw-link-late")
+                .await
+                .unwrap()
+                .route(),
+            WithdrawLinkRoute::FinancePayment
+        );
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
