@@ -462,6 +462,23 @@ fn content_query(query: Option<&str>) -> Result<(&'static str, Option<u32>), Bus
     Ok((variant, page))
 }
 
+// The holding-wide attachment ID route treats the mere presence of page
+// as a preview request. Its other query parameters do not select file bytes.
+fn ordinary_content_variant(query: Option<&str>) -> &'static str {
+    let mut variant = None;
+    for pair in query.unwrap_or_default().split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match percent_decode(key).as_deref() {
+            Ok("page") => return "preview",
+            Ok("variant") if variant.is_none() => {
+                variant = Some(percent_decode(value).is_ok_and(|value| value == "preview"));
+            }
+            _ => {}
+        }
+    }
+    if variant == Some(true) { "preview" } else { "original" }
+}
+
 fn encode_filename(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
@@ -551,6 +568,27 @@ fn content_response(
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }
+    Ok(response)
+}
+
+fn ordinary_content_response(
+    mut reply: AttachmentContentHttpReply,
+    variant: &str,
+) -> Result<Response, BusinessError> {
+    reply.inline = variant == "preview";
+    // The canonical content use case uses a preview- prefix on the private
+    // link wire. The legacy ordinary ID wire keeps the original filename.
+    if reply.inline && let Some(original) = reply.filename.strip_prefix("preview-") {
+        reply.filename = original.to_owned();
+    }
+    let mut response = content_response(reply, variant)?;
+    let headers = response.headers_mut();
+    headers.remove(HeaderName::from_static("x-erpx-checksum-sha256"));
+    headers.remove(header::REFERRER_POLICY);
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; sandbox"),
+    );
     Ok(response)
 }
 
@@ -935,9 +973,17 @@ async fn content_by_attachment(
     request: Request,
 ) -> Response {
     let headers = request.headers().clone();
-    let (variant, page) = match content_query(request.uri().query()) {
-        Ok(value) => value,
+    let public = match unique_header(&headers, HeaderName::from_static("x-erpx-api-transport")) {
+        Ok(value) => value == Some("public"),
         Err(error) => return error_response(error),
+    };
+    let (variant, page) = if public {
+        (ordinary_content_variant(request.uri().query()), None)
+    } else {
+        match content_query(request.uri().query()) {
+            Ok(value) => value,
+            Err(error) => return error_response(error),
+        }
     };
     let result = async move {
         let target = target(&state, &headers, &slug)?;
@@ -962,7 +1008,13 @@ async fn content_by_attachment(
             .await
     }
     .await;
-    match result.and_then(|reply| content_response(reply, variant)) {
+    match result.and_then(|reply| {
+        if public {
+            ordinary_content_response(reply, variant)
+        } else {
+            content_response(reply, variant)
+        }
+    }) {
         Ok(response) => response,
         Err(error) => error_response(error),
     }
@@ -1148,6 +1200,39 @@ mod tests {
         assert!(content_query(Some("extra=1")).is_err());
     }
 
+    #[test]
+    fn ordinary_content_browser_variant_and_verified_headers_match_legacy() {
+        assert_eq!(ordinary_content_variant(None), "original");
+        assert_eq!(ordinary_content_variant(Some("extra=1&page")), "preview");
+        assert_eq!(ordinary_content_variant(Some("%70age=bad")), "preview");
+        assert_eq!(ordinary_content_variant(Some("variant=bogus&variant=preview")), "original");
+        assert_eq!(ordinary_content_variant(Some("varia%6et=prev%69ew")), "preview");
+
+        let preview = AttachmentContentHttpReply {
+            media_type: "image/webp".into(),
+            filename: "preview-résumé.pdf".into(),
+            inline: true,
+            body: PREVIEW.to_vec(),
+            checksum_sha256: hex::encode(Sha256::digest(PREVIEW)),
+        };
+        let response = ordinary_content_response(preview.clone(), "preview").unwrap();
+        assert_eq!(response.headers()[header::CONTENT_DISPOSITION], "inline; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf");
+        assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
+        assert!(!response.headers().contains_key("x-erpx-checksum-sha256"));
+        let original = AttachmentContentHttpReply {
+            media_type: "application/pdf".into(),
+            filename: "original.pdf".into(),
+            inline: false,
+            body: ORIGINAL.to_vec(),
+            checksum_sha256: hex::encode(Sha256::digest(ORIGINAL)),
+        };
+        let response = ordinary_content_response(original, "original").unwrap();
+        assert_eq!(response.headers()[header::CONTENT_DISPOSITION], "attachment; filename*=UTF-8''original.pdf");
+        assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
+        let corrupted = AttachmentContentHttpReply { body: b"changed".to_vec(), ..preview };
+        assert!(ordinary_content_response(corrupted, "preview").is_err());
+    }
+
     #[tokio::test]
     async fn content_routes_serve_exact_status_type_range_and_bytes() {
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -1207,6 +1292,21 @@ mod tests {
                 "link|acme.example.test|acme|link-1|original|0|erpx=session",
                 "attachment|acme.example.test|acme|attachment-1|preview|2",
             ]
+        );
+        let (status, headers, body) = http(
+            addr,
+            get(
+                "/api/v1/holdings/acme/attachments/attachment-1/content?extra=1&page=bad",
+                "acme.example.test",
+            ).replace("Connection:", "X-Erpx-Api-Transport: public\r\nConnection:"),
+        ).await;
+        assert_eq!(status, 200);
+        assert!(headers.contains("content-security-policy: default-src 'none'; sandbox"));
+        assert!(!headers.contains("x-erpx-checksum-sha256"));
+        assert_eq!(body, PREVIEW);
+        assert_eq!(
+            seen.lock().unwrap().last().unwrap(),
+            "attachment|acme.example.test|acme|attachment-1|preview|0",
         );
     }
 
