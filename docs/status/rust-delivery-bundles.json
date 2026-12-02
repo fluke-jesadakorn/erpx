@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25901,
+    "revision": 25926,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T22:27:06.922Z",
-      "expiresAt": "2026-12-02T22:57:06.922Z",
+      "heartbeatAt": "2026-12-02T22:52:50.598Z",
+      "expiresAt": "2026-12-02T23:22:50.598Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -278569,7 +278569,7 @@
       {
         "goalId": "G4",
         "owner": "operations",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "ports.files.staff-task-record-participants",
           "ports.files.staff-task-record-project-gate"
@@ -278577,10 +278577,17 @@
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "4f1e2be6a8ce2d2702ad5327f0fd7ca78e7a9b9a",
+        "lastPushedSha": "4f1e2be6a8ce2d2702ad5327f0fd7ca78e7a9b9a",
+        "checks": [
+          {
+            "sourceSha": "4f1e2be6a8ce2d2702ad5327f0fd7ca78e7a9b9a",
+            "command": "Composition private-development-api Cargo check",
+            "result": "passed",
+            "note": "Passed. Ordinary/routine/social capability classification and selected Operations release use same connection. Linked conversation audience and signed Work matrices remain."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
@@ -278596,7 +278603,7 @@
         "resources": [
           "lane:staff-task-record-work-gate"
         ],
-        "nextAction": "Apply Apps mode and selected account revalidation, Operations scheduled release, work.actions and advanced-routine history, and exact paid Social classifier. Extract equivalent release helper for Operations if useful. Preserve Project-only and included Social precedence."
+        "nextAction": "Compose exact linked Social source and purchased visibility, then wire and test Staff Task origin in the signed Ticket path before switching public TS authority."
       },
       {
         "goalId": "G4",
@@ -278665,6 +278672,282 @@
           "lane:coordination.g4.staff-task-project-registration"
         ],
         "nextAction": "Run ports.files.staff-task-record-work-gate next, then enforce exact Social post audience and work package before wiring the Staff Task origin."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "lastPushedSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "checks": [
+          {
+            "sourceSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+            "command": "Signed Support Ticket PMS/POS PostgreSQL/ClamAV fixture",
+            "result": "passed",
+            "note": "1/1 in Support Enforced and Disabled, with PMS/POS independently Enforced. Actual PMS stay, foreign Company, missing grant/permission, and housekeeping exclusion. Public dispatcher unchanged."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.support-ticket-pms-policy",
+        "title": "Verify signed Ticket PMS source authorization",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.files.support-ticket-pms-policy"
+        ],
+        "nextAction": "Compose ports.files.staff-task-social-post-authority and complete Staff Task origin, then verify signed Ticket and retire both TS entrypoints only after matching all source kinds."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "4f1e2be6a8ce2d2702ad5327f0fd7ca78e7a9b9a",
+        "lastPushedSha": "4f1e2be6a8ce2d2702ad5327f0fd7ca78e7a9b9a",
+        "checks": [
+          {
+            "sourceSha": "4f1e2be6a8ce2d2702ad5327f0fd7ca78e7a9b9a",
+            "command": "Collaboration Cargo check and PostgreSQL predicate probe",
+            "result": "passed",
+            "note": "Passed; 20 SQL cases including actual included Project/PMS and verified handover receipt conditions, missing/foreign/mixed cases. Full selected post authority remains."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-social-classifier",
+        "title": "Port paid Social classifier for Staff Task records",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/work_task_social_classifier.rs",
+          "modules/collaboration/server/src/public/work_task_social_classifier.rs",
+          "modules/collaboration/server/src/adapters/mod.rs",
+          "modules/collaboration/server/src/public/mod.rs"
+        ],
+        "resources": [
+          "lane:ports.files.staff-task-social-classifier"
+        ],
+        "nextAction": "Compose exact linked Social source and purchased visibility, then wire and test Staff Task origin in the signed Ticket path before switching public TS authority."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "lastPushedSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "checks": [
+          {
+            "sourceSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+            "command": "Collaboration PG audience fixtures",
+            "result": "passed",
+            "note": "1 full Holding PostgreSQL case with 14 assertions, including project/team and exact PMS assignment fence. Linked owner visibility remains separate."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-social-audience",
+        "title": "Select Social audience assignments for Staff Task origins",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/staff_facts.rs",
+          "modules/collaboration/server/src/public/staff_facts.rs"
+        ],
+        "resources": [
+          "lane:staff-task-social-audience"
+        ],
+        "nextAction": "Compose ports.files.staff-task-social-post-authority and complete Staff Task origin, then verify signed Ticket and retire both TS entrypoints only after matching all source kinds."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "lastPushedSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "checks": [
+          {
+            "sourceSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+            "command": "cargo test --locked -p erpx-collaboration-server --test messaging_postgres staff_task_post_audience_preserves_selected_pms_assignment -- --exact",
+            "result": "passed",
+            "note": "1/1. Fresh full Holding migrations and scoped audience/assignment tests."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.staff-task-social-audience",
+        "title": "Verify Social audience assignment candidates with PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/collaboration/rust-messaging-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:staff-task-social-audience-postgres"
+        ],
+        "nextAction": "Compose ports.files.staff-task-social-post-authority and complete Staff Task origin, then verify signed Ticket and retire both TS entrypoints only after matching all source kinds."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "fa7f9112dec82e1478eafa98c7f1831a2935aef6",
+        "lastPushedSha": "fa7f9112dec82e1478eafa98c7f1831a2935aef6",
+        "checks": [
+          {
+            "sourceSha": "fa7f9112dec82e1478eafa98c7f1831a2935aef6",
+            "command": "Composition check + Operations owner PostgreSQL handover test",
+            "result": "passed",
+            "note": "Composition check passed; Operations same-transaction participant test 1/1. Full composed linked project/Work gate and browser response remain unverified."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-social-handover",
+        "title": "Validate Social handover linked sources in the Staff Task read unit",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/staff_task_social_handover.rs"
+        ],
+        "resources": [
+          "lane:staff-task-social-handover"
+        ],
+        "nextAction": "Compose ports.files.staff-task-social-post-authority and complete Staff Task origin, then verify signed Ticket and retire both TS entrypoints only after matching all source kinds."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f006fbf43cfa1bf788f8304deecfaa667d0ade97",
+        "implementedCommit": "fa7f9112dec82e1478eafa98c7f1831a2935aef6",
+        "lastPushedSha": "fa7f9112dec82e1478eafa98c7f1831a2935aef6",
+        "checks": [
+          {
+            "sourceSha": "fa7f9112dec82e1478eafa98c7f1831a2935aef6",
+            "command": "Cargo check composition private-development-api",
+            "result": "passed",
+            "note": "Passed including registered handover source port."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "coordination.g4.staff-task-handover-registration",
+        "title": "Register Staff Task Social handover source policy",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/lib.rs"
+        ],
+        "resources": [
+          "lane:coordination.g4.staff-task-handover-registration"
+        ],
+        "nextAction": "Compose ports.files.staff-task-social-post-authority and complete Staff Task origin, then verify signed Ticket and retire both TS entrypoints only after matching all source kinds."
+      },
+      {
+        "goalId": "G4",
+        "owner": "pms",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "33c75af59b2c8c24bb8a1cf8f857f21e48f8572f",
+        "implementedCommit": "8e7af6bb786a235d6d437486dff4533f9748cd9b",
+        "lastPushedSha": "8e7af6bb786a235d6d437486dff4533f9748cd9b",
+        "checks": [
+          {
+            "sourceSha": "8e7af6bb786a235d6d437486dff4533f9748cd9b",
+            "command": "cargo test --locked -p erpx-pms-server --lib",
+            "result": "passed",
+            "note": "153/153 with existing isolated PostgreSQL lease. Shared point query preserves standalone branch/application policy. Social linked source returns independent kind and selected audience facts; composed package/visibility still pending."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-social-pms-visibility",
+        "title": "Check every linked PMS post source for an eligible assignment",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/record_source.rs",
+          "modules/pms/server/src/public/record_source.rs"
+        ],
+        "resources": [
+          "lane:ports.files.staff-task-social-pms-visibility"
+        ],
+        "nextAction": "Claim ports.files.staff-task-social-post-authority and combine linked owner gates and per-owner purchased history. Wire Staff Task origin, verify signed Ticket, then retire public TS."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "pending",
+        "dependsOn": [
+          "ports.files.staff-task-social-pms-visibility",
+          "ports.files.staff-task-social-audience",
+          "ports.files.staff-task-social-handover"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.staff-task-social-post-authority",
+        "title": "Compose exact Staff Task linked Social post authority",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/staff_task_social_post_authority.rs",
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/support_ticket_attachment_sources.rs"
+        ],
+        "resources": [
+          "lane:ports.files.staff-task-social-post-authority"
+        ],
+        "nextAction": "Port owner package Projects/PMS/Work policies, source handover/Records gates, selected viewer scope and enabled scheduled module rollout. Add pre-snapshot source fences; verify complete Staff Task without weakening unsupported branches."
       }
     ],
     "migrationProgress": {
@@ -278687,7 +278970,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:52:12.786Z",
+    "updatedAt": "2026-12-02T22:59:27.047Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
