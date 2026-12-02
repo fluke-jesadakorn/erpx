@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25382,
+    "revision": 25390,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T17:24:54.374Z",
-      "expiresAt": "2026-12-02T17:54:54.374Z",
+      "heartbeatAt": "2026-12-02T17:43:27.481Z",
+      "expiresAt": "2026-12-02T18:13:27.481Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -272345,7 +272345,7 @@
         "owner": "pms",
         "title": "Migrate the PMS Front bind call to the selected Rust Files unit",
         "kind": "migration",
-        "status": "pending",
+        "status": "blocked",
         "dependsOn": [
           "migrate.pms.front-record-bind-unit"
         ],
@@ -272357,20 +272357,95 @@
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "blocker": null,
-        "handoff": null,
-        "scopeRefinementRequired": true,
+        "blocker": "handoff",
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T17:45:14.317Z",
+          "previousStatus": "in_progress",
+          "reason": "handoff",
+          "nextAction": "Preserve the existing native set-target preflight and its denial order, then prove legacy-to-Rust receipt replay with HoldCo versus set Branch/Department scope. Add exact fresh-write upload freeze, required-file-count and feature-off parity before switching the one Front TypeScript binder call."
+        },
+        "scopeRefinementRequired": false,
         "allowedPaths": [
           "modules/pms/server/src/application/front-attachments.ts",
           "modules/pms/server/src/adapters/pms/front-attachments.ts",
           "platform/composition/src/files.rs",
           "platform/composition/src/private_development_api.rs",
-          "tests/integration/pms/pms-front-attachments.test.ts"
+          "tests/integration/pms/pms-front-attachments.test.ts",
+          "modules/files/server/src/public/native-attachments.ts",
+          "modules/files/server/src/adapters/attachment_http.rs",
+          "modules/files/server/src/public/attachment_http.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
         ],
         "resources": [
           "cutover.pms.front-record-attachment-bind"
         ],
-        "nextAction": "Mount signed PMS Front binding for /api/v1/front/{holdingSlug}/{companySlug}/pms/attachment-sets/{setId}/bind, preserve Front company/Origin/attachments mode/permission/key and action refusal semantics, switch the existing caller and remove its TypeScript binder reference after HTTP parity."
+        "nextAction": "Preserve the existing native set-target preflight and its denial order, then prove legacy-to-Rust receipt replay with HoldCo versus set Branch/Department scope. Add exact fresh-write upload freeze, required-file-count and feature-off parity before switching the one Front TypeScript binder call."
+      },
+      {
+        "id": "coordination.g4.retirement-first-refresh",
+        "goalId": "G4",
+        "owner": "platform",
+        "title": "Rank mounted Axum retirements by evidence and record verified Git count",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "docs/production-plan.md"
+        ],
+        "resources": [
+          "lane:route-retirement-plan"
+        ],
+        "claim": null,
+        "baseSha": "780314adf95f98378d6ea829b0725e89f0f25372",
+        "implementedCommit": "ed81cd39dde14a68c4b07936094bd921ff618063",
+        "lastPushedSha": "ed81cd39dde14a68c4b07936094bd921ff618063",
+        "checks": [
+          {
+            "command": "bun run docs:check; git diff --check; Git tree/remote inventory",
+            "result": "passed",
+            "sourceSha": "ed81cd39dde14a68c4b07936094bd921ff618063",
+            "note": "Verified 1194 to 1032 and four Staff Work routes. Retirement unchanged in this coordination milestone."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "nextAction": "Start cutover.operations.staff-work-browser-routes with signed selected Company and public Staff Work wire parity. Keep PMS receipt prerequisites in its handoff."
+      },
+      {
+        "id": "cutover.operations.staff-work-browser-routes",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Admit signed Staff Work browser traffic to Axum and delete four Next route files",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+          "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+          "apps/projects/src/app/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/staff-tasks/[[...path]]/route.ts"
+        ],
+        "resources": [
+          "lane:staff-work-browser-cutover"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "nextAction": "Highest-priority retained native-only Next shim. Refine ingress, gateway and proof files, then test exact Host/Holding and selected Company/branch/department, query and method matrix, canonical data/cache headers, selected command and replay, deny direct approval-reroute transport, and delete all four tracked Next routes on the verified candidate."
       }
     ],
     "migrationProgress": {
@@ -272379,7 +272454,7 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2578,
+      "totalPackets": 2579,
       "migratedPackets": 1900,
       "statusCounts": {
         "pending": 17,
@@ -272387,13 +272462,13 @@
         "ready_for_integration": 25,
         "integrating": 0,
         "migrated": 1900,
-        "blocked": 629,
+        "blocked": 630,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:40:56.245Z",
+    "updatedAt": "2026-12-02T17:46:09.444Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
