@@ -335,17 +335,6 @@ export function createNativeProjectAttachmentReadClient(
         actor,
         `/project-attachments/links/${encodeURIComponent(linkId)}/status`,
       ),
-    contentByLink: (
-      incoming: Pick<Headers, 'get'>,
-      actor: NativeProjectsPageContext,
-      linkId: string,
-      variant: 'original' | 'preview',
-    ) =>
-      content(
-        incoming,
-        actor,
-        `/project-attachments/links/${encodeURIComponent(linkId)}/content?variant=${variant}`,
-      ),
   };
 }
 
@@ -422,22 +411,6 @@ export async function nativeProjectAttachmentStatusByLink(
     incoming,
     actor,
     linkId,
-  );
-}
-
-export async function nativeProjectAttachmentContentByLink(
-  incoming: Pick<Headers, 'get'>,
-  actor: NativeProjectsPageContext,
-  linkId: string,
-  variant: 'original' | 'preview',
-): Promise<Response> {
-  const raw = process.env.ERPX_NATIVE_PROJECTS_CONFIG;
-  if (raw === undefined) return failure('NATIVE_PROJECTS_CONFIGURATION_INVALID', 503);
-  return createNativeProjectAttachmentReadClient(nativeProjectsConfiguration(raw)).contentByLink(
-    incoming,
-    actor,
-    linkId,
-    variant,
   );
 }
 

@@ -2908,6 +2908,209 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
     .await;
 }
 
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
+async fn mounted_shared_project_attachment_reads_verified_local_bytes_and_audit() {
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::DirBuilderExt;
+
+    const ORIGINAL: &[u8] = b"%PDF-synthetic-original";
+    const PREVIEW: &[u8] = b"\x89PNG\r\n\x1a\nsynthetic-preview";
+    const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+    const ORIGINAL_KEY: &str = "mounted-project-original";
+    const PREVIEW_KEY: &str = "mounted-project-preview";
+
+    account::with_system(|system| async move {
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(wall, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let db = &prepared.system.holdings[0];
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        for (key, body) in [(ORIGINAL_KEY, ORIGINAL), (PREVIEW_KEY, PREVIEW)] {
+            let directory = objects.join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+            std::fs::write(directory.join(VERSION), body).unwrap();
+            std::fs::write(
+                directory.join("current.json"),
+                serde_json::to_vec(&json!({
+                    "key": key, "version": VERSION, "size": body.len(),
+                    "etag": hex::encode(Sha256::digest(body))
+                })).unwrap(),
+            ).unwrap();
+        }
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('company','project-content-staff','Project content reader',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+                 VALUES('company','project-content-staff',1,'["records.read","module.projects.read"]','[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='project-content-staff',modules_json='["projects"]'
+                 WHERE id IN ('finance-fixture-a','finance-fixture-b');
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                 VALUES('project-content-person','fixture-a','company','Fixture owner','TH','active','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+                 VALUES('project-content-engagement','project-content-person','company','employee','salaried','active','2020-01-01','Project owner','THB','fixture-a',0,0);
+               INSERT INTO staff_projects(id,company_id,title,description,owner_user_id,version,created_at,updated_at,lifecycle_status)
+                 VALUES('mounted-project','company','Project','Project','fixture-a',3,0,0,'active');
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                 VALUES('mounted-local-project-set','company','project','mounted-project','record','project_document',3,1,'internal','[]','draft','fixture-a',0,0),
+                       ('mounted-foreign-project-set','foreign','project','foreign-project','record','project_document',3,1,'internal','[]','draft','fixture-a',0,0);
+               INSERT INTO attachment_links(id,set_id,state,created_by,created_at,expires_at)
+                 VALUES('mounted-foreign-project-link','mounted-foreign-project-set','draft','fixture-a',0,4102444800000);"#,
+        )
+        .execute(db.raw()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+             VALUES('mounted-project-upload','project','mounted-project','project_document','project plan.pdf','application/pdf',$1,'staging','ready','fixture-a',4102444800000,0,0)",
+        )
+        .bind(ORIGINAL.len() as i64)
+        .execute(db.raw()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+             VALUES('mounted-project-attachment','mounted-project-upload','project','mounted-project','project_document',$1,1,'project plan.pdf','application/pdf',$2,$3,'fixture-a',0,'company','application/pdf','available',1,1,$4,$5,$6,'image/png')",
+        )
+        .bind(ORIGINAL_KEY)
+        .bind(ORIGINAL.len() as i64)
+        .bind(hex::encode(Sha256::digest(ORIGINAL)))
+        .bind(PREVIEW_KEY)
+        .bind(PREVIEW.len() as i64)
+        .bind(hex::encode(Sha256::digest(PREVIEW)))
+        .execute(db.raw()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+             VALUES('mounted-local-project-link','mounted-local-project-set','mounted-project-attachment','draft','fixture-a',0,4102444800000)",
+        )
+        .execute(db.raw()).await.unwrap();
+
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001",
+            "companyId":"company",
+            "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects,
+            "temporaryRoot":compute,
+            "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":required("ERPX_HEIF_CONVERT"),
+            "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":required("ERPX_CLAMD_SOCKET"),
+            "clamavDatabaseDirectory":required("ERPX_CLAMAV_DATABASE_DIR"),
+            "maximumDefinitionAgeMs":604800000,
+            "commandTimeoutMs":5000,
+            "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let get = |link: &str, variant: &str, reviewer: bool, public: bool, missing: bool| {
+                let (token, assignment) = if reviewer {
+                    (&prepared.reviewer_token, "finance-fixture-b")
+                } else {
+                    (&prepared.maker_token, "finance-fixture-a")
+                };
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/{link}/shared-project-content?variant={variant}"))
+                    .header("host", "acme.example.test")
+                    .header("cookie", format!("__Host-erpx-product={}", token.expose()))
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", assignment)
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", "3");
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                if missing {
+                    request = request.header("x-erpx-project-context-missing", "1");
+                }
+                router.clone().oneshot(request.body(Body::empty()).unwrap())
+            };
+            async fn error_code(response: axum::response::Response) -> (StatusCode, Value) {
+                let status = response.status();
+                let body: Value = serde_json::from_slice(
+                    &to_bytes(response.into_body(), 32768).await.unwrap(),
+                ).unwrap();
+                (status, body["error"]["code"].clone())
+            }
+
+            let link = "mounted-local-project-link";
+            for (variant, media, disposition, csp, expected) in [
+                ("original", "application/pdf", "attachment; filename*=UTF-8''project%20plan.pdf", None, ORIGINAL),
+                ("preview", "image/png", "inline; filename*=UTF-8''project%20plan.pdf", Some("sandbox; default-src 'none'"), PREVIEW),
+            ] {
+                let response = get(link, variant, false, false, false).await.unwrap();
+                let status = response.status();
+                let headers = response.headers().clone();
+                let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{variant}: {}", String::from_utf8_lossy(&bytes));
+                assert_eq!(bytes.as_ref(), expected);
+                assert_eq!(headers["content-type"], media);
+                assert_eq!(headers["content-disposition"], disposition);
+                assert_eq!(headers["cache-control"], "private, no-store");
+                assert_eq!(headers["x-content-type-options"], "nosniff");
+                assert_eq!(headers["accept-ranges"], "none");
+                assert_eq!(headers.get("content-security-policy").map(|value| value.to_str().unwrap()), csp);
+            }
+
+            for other in ["mounted-foreign-project-link", "missing-project-content-link"] {
+                for missing in [false, true] {
+                    let response = get(other, "original", false, false, missing).await.unwrap();
+                    assert_eq!(response.status(), StatusCode::NO_CONTENT, "{other}");
+                    assert!(to_bytes(response.into_body(), 32768).await.unwrap().is_empty());
+                }
+            }
+            for (reviewer, public, missing, expected, code) in [
+                (false, true, false, StatusCode::NOT_FOUND, "NOT_FOUND"),
+                (false, false, true, StatusCode::CONFLICT, "WORK_CONTEXT_CHANGED"),
+                (true, false, false, StatusCode::CONFLICT, "STAFF_LINK_REQUIRED"),
+            ] {
+                let response = get(link, "original", reviewer, public, missing).await.unwrap();
+                assert_eq!(error_code(response).await, (expected, json!(code)));
+            }
+
+            let preview_file = objects.join(hex::encode(Sha256::digest(PREVIEW_KEY.as_bytes()))).join(VERSION);
+            std::fs::write(preview_file, b"corrupt").unwrap();
+            let corrupt = get(link, "preview", false, false, false).await.unwrap();
+            assert_eq!(error_code(corrupt).await, (StatusCode::SERVICE_UNAVAILABLE, json!("FILE_ORIGINAL_STORAGE")));
+
+            sqlx::query("UPDATE hr_engagements SET status='suspended' WHERE id='project-content-engagement'")
+                .execute(db.raw()).await.unwrap();
+            let denied = get(link, "original", false, false, false).await.unwrap();
+            assert_eq!(error_code(denied).await, (StatusCode::CONFLICT, json!("STAFF_LINK_REQUIRED")));
+
+            let audit: Vec<(String, String, String, String)> = sqlx::query_as(
+                "SELECT variant,actor_id,company_id,attachment_id FROM attachment_access_events
+                 WHERE link_id=$1 AND outcome='allowed' ORDER BY variant",
+            )
+            .bind(link)
+            .fetch_all(db.raw()).await.unwrap();
+            assert_eq!(audit, vec![
+                ("original".into(), "fixture-a".into(), "company".into(), "mounted-project-attachment".into()),
+                ("preview".into(), "fixture-a".into(), "company".into(), "mounted-project-attachment".into()),
+            ]);
+        })
+        .await;
+    })
+    .await;
+}
+
 async fn exercise_mounted_files_withdraw(finance_provider: bool) {
     use serde_json::{Value, json};
 

@@ -117,7 +117,7 @@ Independently, `retire.billing.legacy-seat-forecast-adapter` removed two TypeScr
 
 For each row, record the retained callers and the exact Git deletions. Keep the projected file count out of the cumulative total until the verification SHA is on the migration branch.
 
-An SSR-only `cutover.*` packet that removes old TypeScript backend entrypoints while leaving a page and already-native SQL in place records `retirement:ssr-entrypoints`. List every removed entrypoint in `removedEntrypoints` with its source path and symbol, and show its scoped count reaching zero. This evidence is separate from route inventory and the owner and G5 SQL gates.
+A `cutover.*` packet that removes TypeScript backend entrypoints while retaining a shared API handler records `retirement:ts-entrypoints`. SSR-only packets may use `retirement:ssr-entrypoints`. List every removed entrypoint in `removedEntrypoints` with its source path and symbol, and show its scoped count reaching zero. This evidence is separate from route inventory and the owner and G5 SQL gates.
 
 Record route retirement against Git trees. For each cutover, compare the base SHA with the verified pushed SHA under `apps/*/src/app/api/`, `platform/workplace/src/routes/api/` and `products/*/ui/src/routes/api/`. Count tracked `route.ts` files, record the exact deleted paths and the net before/after total, and report deleted TypeScript adapters and remaining SQL execution separately. The shared retirement sweep starts at **1,194** tracked route files on `90c79de52`. The earlier 95 shared handlers and 969 app re-exports were a narrower inventory of one lane.
 

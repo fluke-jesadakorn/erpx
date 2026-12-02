@@ -20,7 +20,13 @@ use erpx_files_server::public::attachment_http::{
     AttachmentReadHttpListRequest, AttachmentReadHttpReply, AttachmentReadHttpStatusRequest,
 };
 #[cfg(feature = "existing-business")]
-use erpx_files_server::public::attachment_http::{PmsRecordBindHttpError, PmsRecordBindHttpRequest};
+use erpx_files_server::public::{
+    attachment_http::{AttachmentContentHttpByLinkRequest, PmsRecordBindHttpError, PmsRecordBindHttpRequest},
+    canonical_original::LocalOriginalStore,
+    project_attachment::{ProjectAttachmentContentVariant, project_attachment_link_target_id},
+};
+#[cfg(feature = "existing-business")]
+use erpx_projects_server::public::project_attachment_read_http::ProjectAttachmentContentHttpResponse;
 use erpx_files_server::public::attachment_read::{
     AttachmentListFilter, AttachmentReader, AttachmentTarget, AttachmentTargetAuthority,
     AttachmentTargetScope, PostgresAttachmentRead, attachment_link_status, list_attachment_sets,
@@ -531,6 +537,8 @@ pub struct FilesService<C> {
     portal: Option<PortalFilesRuntime>,
     #[cfg(feature = "existing-business")]
     project_bind: Option<(CompanyId, Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>)>,
+    #[cfg(feature = "existing-business")]
+    project_content_store: Option<Arc<LocalOriginalStore>>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesService<C> {
@@ -546,6 +554,8 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             portal: None,
             #[cfg(feature = "existing-business")]
             project_bind: None,
+            #[cfg(feature = "existing-business")]
+            project_content_store: None,
         }
     }
 
@@ -556,6 +566,12 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         catalogue: Arc<erpx_commercial_server::public::purchases::CommercialCatalogue>,
     ) -> Self {
         self.project_bind = Some((company, catalogue));
+        self
+    }
+
+    #[cfg(all(feature = "existing-business", feature = "files-scan-worker"))]
+    pub(crate) fn with_project_content_store(mut self, store: Option<Arc<LocalOriginalStore>>) -> Self {
+        self.project_content_store = store;
         self
     }
 
@@ -1672,6 +1688,78 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                     "File evidence ownership is unavailable.",
                 ),
             })
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_project_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<ProjectAttachmentContentHttpResponse>> {
+        Box::pin(async move {
+            use crate::field_attachment_link_routing::{WithdrawLinkRoute, inspect_withdraw_link_routing};
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let missing_hints = unique_request_header(request.headers, "x-erpx-project-context-missing")?.is_some();
+            let variant = ProjectAttachmentContentVariant::parse(request.variant)?;
+            let holding = self.service.configuration.holding.clone();
+            let expected_company = self.service.project_bind.as_ref().map(|(company, _)| company.clone());
+            let store = self.service.project_content_store.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                LinkContentOwnerSources,
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let expected_company = expected_company.clone();
+                    let store = store.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        let route = inspect_withdraw_link_routing(connection, company, &link_id).await?;
+                        route.require_current(connection).await?;
+                        if route.route() != WithdrawLinkRoute::Generic {
+                            return Err(BusinessError::new(
+                                FailureKind::Conflict,
+                                "FIELD_LINK_ROUTE_CHANGED",
+                                "The file routing source changed.",
+                            ).into());
+                        }
+                        if expected_company.as_ref() != Some(company) {
+                            let project = project_attachment_link_target_id(
+                                connection, company.as_str(), &link_id,
+                            ).await?;
+                            return if project.is_some() { Err(scope().into()) } else { Ok(None) };
+                        }
+                        crate::projects::read_shared_project_link_content(
+                            connection, current, company, &link_id, variant, store.as_deref(),
+                            clock.now(), missing_hints,
+                        ).await
+                    })
+                },
+            ).await.map_err(business)
         })
     }
 

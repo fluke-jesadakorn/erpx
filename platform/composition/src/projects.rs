@@ -109,7 +109,7 @@ use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, Clock, CommandKey, CompanyId, DecimalAmount, FailureKind,
-    HoldingId, RecordId,
+    HoldingId, RecordId, TimestampMillis,
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -146,6 +146,74 @@ impl OriginalByteStore for ProjectContentStore<'_> {
         let store = self.0.ok_or_else(unavailable)?;
         store.read_verified(key, size, checksum, limit).await
     }
+}
+
+async fn project_attachment_read_actor(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    company: &CompanyId,
+) -> Result<ProjectAttachmentActor, Error> {
+    let active_staff =
+        people_staff_facts::active_staff(connection, company.as_str(), current.user_id().as_str())
+            .await?
+            .is_some();
+    Ok(ProjectAttachmentActor {
+        user_id: current.user_id().as_str().to_owned(),
+        company_id: company.clone(),
+        branch_id: current.selection().workspace().branch_id.clone(),
+        department_id: current.selection().workspace().department_id.clone(),
+        permissions: current.command_iam_metadata().permissions.clone(),
+        modules: current.modules().to_vec(),
+        expires_at: current.expires_at(),
+        active_staff,
+        wbs_purchased: false,
+    })
+}
+
+pub(crate) async fn read_shared_project_link_content(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    company: &CompanyId,
+    link_id: &str,
+    variant: ProjectAttachmentContentVariant,
+    store: Option<&LocalOriginalStore>,
+    now: TimestampMillis,
+    rendered_context_missing: bool,
+) -> Result<Option<ProjectAttachmentContentHttpResponse>, Error> {
+    if &current.selection().workspace().company_id != company {
+        return Err(scope().into());
+    }
+    let Some(project_id) =
+        project_attachment_link_target_id(connection, company.as_str(), link_id).await?
+    else {
+        return Ok(None);
+    };
+    if rendered_context_missing {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "WORK_CONTEXT_CHANGED",
+            "Your work role changed. Reload and review before retrying.",
+        )
+        .into());
+    }
+    current.require_permission("records.read")?;
+    let actor = project_attachment_read_actor(connection, current, company).await?;
+    let content = project_attachment_content(
+        connection,
+        &ProjectContentStore(store),
+        &actor,
+        &project_id,
+        link_id,
+        variant,
+        now,
+    )
+    .await?;
+    Ok(Some(ProjectAttachmentContentHttpResponse {
+        media_type: content.media_type,
+        filename: content.filename,
+        inline: content.inline,
+        body: content.body,
+    }))
 }
 
 fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
@@ -927,24 +995,8 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
                         }
                         current.require_permission("records.read")?;
                         let now = clock.now();
-                        let active_staff = people_staff_facts::active_staff(
-                            connection,
-                            company.as_str(),
-                            current.user_id().as_str(),
-                        )
-                        .await?
-                        .is_some();
-                        let actor = ProjectAttachmentActor {
-                            user_id: current.user_id().as_str().to_owned(),
-                            company_id: company.clone(),
-                            branch_id: current.selection().workspace().branch_id.clone(),
-                            department_id: current.selection().workspace().department_id.clone(),
-                            permissions: current.command_iam_metadata().permissions.clone(),
-                            modules: current.modules().to_vec(),
-                            expires_at: current.expires_at(),
-                            active_staff,
-                            wbs_purchased: false,
-                        };
+                        let actor =
+                            project_attachment_read_actor(connection, current, &company).await?;
                         let response = match access {
                             ProjectAttachmentReadAccess::Sets { project_id } => {
                                 let sets =

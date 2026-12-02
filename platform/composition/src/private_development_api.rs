@@ -3698,6 +3698,32 @@ async fn assemble_checked(
         .then(|| current_package_catalogue().map(Arc::new))
         .transpose()
         .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
+    // Resolve the registered private root once for all Files and Projects reads.
+    #[cfg(feature = "files-scan-worker")]
+    let messaging_files_roots: BTreeMap<HoldingId, std::path::PathBuf> =
+        match config.field_files_providers.as_ref().filter(|_| business_routes_configured) {
+            Some(raw) => {
+                let bytes = serde_json::to_vec(raw)
+                    .map_err(|_| "PRIVATE_API_FIELD_FILES_CONFIGURATION_INVALID")?;
+                crate::field_files_runtime_configuration::parse_field_files_runtime_configuration(
+                    &bytes,
+                    &config.holdings_registry,
+                )
+                .map_err(|_| "PRIVATE_API_FIELD_FILES_CONFIGURATION_INVALID")?
+                .into_iter()
+                .map(|target| (target.holding_id, target.files_root))
+                .collect()
+            }
+            None => BTreeMap::new(),
+        };
+    #[cfg(all(feature = "existing-business", feature = "files-scan-worker"))]
+    let project_files_stores: BTreeMap<_, _> = messaging_files_roots.iter()
+        .filter_map(|(holding, root)| {
+            erpx_files_server::public::canonical_original::LocalOriginalStore::open(root, 8)
+                .ok()
+                .map(|store| (holding.clone(), Arc::new(store)))
+        })
+        .collect();
     let mut staff_work_targets = Vec::new();
     #[cfg(feature = "existing-business")]
     let mut pms_record_bind_targets = Vec::new();
@@ -3736,6 +3762,12 @@ async fn assemble_checked(
             );
             if let (Some(company), Some(catalogue)) = (operations_company, &business_catalogue) {
                 files_service = files_service.with_project_bind(company.clone(), catalogue.clone());
+            }
+            #[cfg(feature = "files-scan-worker")]
+            {
+                files_service = files_service.with_project_content_store(
+                    project_files_stores.get(holding_id).cloned(),
+                );
             }
             pms_record_bind_targets.push(
                 erpx_files_server::public::attachment_http::AttachmentReadHttpTarget {
@@ -4520,28 +4552,6 @@ async fn assemble_checked(
                 }
             }
         }
-        // Files-owned Messaging attachments reuse the exact canonical private
-        // root already parsed for the Field Files providers. Parsing happens
-        // once per assembly; absence keeps every attachment route fail-closed.
-        #[cfg(feature = "files-scan-worker")]
-        let messaging_files_roots: BTreeMap<HoldingId, std::path::PathBuf> = match config
-            .field_files_providers
-            .as_ref()
-        {
-            Some(raw) => {
-                let bytes = serde_json::to_vec(raw)
-                    .map_err(|_| "PRIVATE_API_FIELD_FILES_CONFIGURATION_INVALID")?;
-                crate::field_files_runtime_configuration::parse_field_files_runtime_configuration(
-                    &bytes,
-                    &config.holdings_registry,
-                )
-                .map_err(|_| "PRIVATE_API_FIELD_FILES_CONFIGURATION_INVALID")?
-                .into_iter()
-                .map(|target| (target.holding_id, target.files_root))
-                .collect()
-            }
-            None => BTreeMap::new(),
-        };
         // Native Files command executor: one pool per Company so the owner write
         // runs inside that Holding's serializable unit.
         let files_executor = {
@@ -5752,21 +5762,9 @@ async fn assemble_checked(
                 #[cfg(feature = "existing-business")]
                 {
                     #[cfg(feature = "files-scan-worker")]
-                    let project_root = messaging_files_roots
-                        .get(&holding.registration.holding_id)
-                        .cloned();
-                    #[cfg(not(feature = "files-scan-worker"))]
-                    let project_root: Option<std::path::PathBuf> = None;
+                    let project_root = messaging_files_roots.get(&holding.registration.holding_id);
                     #[cfg(feature = "files-scan-worker")]
-                    let project_store = project_root
-                        .as_ref()
-                        .and_then(|root| {
-                            erpx_files_server::public::canonical_original::LocalOriginalStore::open(
-                                root, 8,
-                            )
-                            .ok()
-                        })
-                        .map(Arc::new);
+                    let project_store = project_files_stores.get(&holding.registration.holding_id).cloned();
                     #[cfg(not(feature = "files-scan-worker"))]
                     let project_store = None;
                     project_attachment_read_targets.push(
@@ -5786,7 +5784,6 @@ async fn assemble_checked(
                     );
                     #[cfg(feature = "files-scan-worker")]
                     let project_writer = project_root
-                        .as_ref()
                         .and_then(|root| {
                             erpx_files_server::public::field_visit_upload::LocalFieldQuarantineWriter::open(
                                 root, 2,

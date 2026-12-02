@@ -36,7 +36,8 @@ const ownerRetirementCheck = (check: Record<string, unknown>) => typeof check.co
 const routeRetirementCheck = (check: Record<string, unknown>) => typeof check.command === 'string'
   && check.command.startsWith('retirement:next-routes');
 const entrypointRetirementCheck = (check: Record<string, unknown>) =>
-  check.command === 'retirement:ssr-entrypoints' && check.after === 0
+  (check.command === 'retirement:ssr-entrypoints' || check.command === 'retirement:ts-entrypoints')
+  && check.after === 0
   && strings(check.removedEntrypoints) && check.removedEntrypoints.length === check.before
   && new Set(check.removedEntrypoints).size === check.removedEntrypoints.length;
 const retirementCheck = (check: Record<string, unknown>) =>

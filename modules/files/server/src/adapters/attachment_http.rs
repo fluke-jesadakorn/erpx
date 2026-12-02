@@ -16,6 +16,9 @@ use erpx_platform_runtime_server::public::http_support::{
     StatusCode, body::to_bytes, header, routing::get, routing::post, serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_projects_server::public::project_attachment_read_http::{
+    ProjectAttachmentContentHttpResponse, project_attachment_file_response,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -149,6 +152,12 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
         &'a self,
         _: AttachmentReadHttpStatusRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
+    fn shared_project_content<'a>(
+        &'a self,
+        _: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<ProjectAttachmentContentHttpResponse>> {
         Box::pin(async { Err(content_unavailable()) })
     }
     fn withdraw<'a>(
@@ -661,6 +670,9 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/content-owner",
             get(content_owner),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-project-content",
+            get(shared_project_content),
         );
     }
     if reads {
@@ -1034,6 +1046,47 @@ async fn content_by_link(
     .await;
     match result.and_then(|reply| content_response(reply, variant)) {
         Ok(response) => response,
+        Err(error) => error_response(error),
+    }
+}
+
+async fn shared_project_content(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        if headers.contains_key("x-erpx-api-transport") {
+            return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found."));
+        }
+        let target = target(&state, &headers, &slug)?;
+        let variant = match request.uri().query() {
+            None | Some("") | Some("variant=original") => "original",
+            Some("variant=preview") => "preview",
+            _ => return Err(malformed()),
+        };
+        if link_id.is_empty() || link_id.contains('\0') {
+            return Err(BusinessError::new(
+                FailureKind::NotFound, "ATTACHMENT_LINK_NOT_FOUND", "File link not found.",
+            ));
+        }
+        ensure_empty_body(request).await?;
+        target.backend.shared_project_content(AttachmentContentHttpByLinkRequest {
+            host: &target.host,
+            holding_slug: &target.holding_slug,
+            headers: &headers,
+            link_id: &link_id,
+            variant,
+            page: None,
+        }).await
+    }.await;
+    match result {
+        Ok(Some(content)) => project_attachment_file_response(content),
+        Ok(None) => (
+            StatusCode::NO_CONTENT,
+            [(header::CACHE_CONTROL, "private, no-store")],
+        ).into_response(),
         Err(error) => error_response(error),
     }
 }

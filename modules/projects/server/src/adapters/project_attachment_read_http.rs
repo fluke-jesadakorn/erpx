@@ -320,7 +320,7 @@ fn encode_filename(value: &str) -> String {
     encoded
 }
 
-fn file_response(content: ProjectAttachmentContentHttpResponse) -> Response {
+pub fn project_attachment_file_response(content: ProjectAttachmentContentHttpResponse) -> Response {
     let media_type = HeaderValue::from_str(&content.media_type)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
     let disposition = HeaderValue::from_str(&format!(
@@ -517,7 +517,7 @@ async fn content(
     }
     .await;
     match result {
-        Ok(reply) => file_response(reply),
+        Ok(reply) => project_attachment_file_response(reply),
         Err(error) => error_response(error),
     }
 }
@@ -602,7 +602,7 @@ async fn content_by_link(
     }
     .await;
     match result {
-        Ok(reply) => file_response(reply),
+        Ok(reply) => project_attachment_file_response(reply),
         Err(error) => error_response(error),
     }
 }

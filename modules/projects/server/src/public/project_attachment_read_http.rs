@@ -6,5 +6,5 @@ pub use crate::adapters::project_attachment_read_http::{
     ProjectAttachmentReadHttpTarget, ProjectAttachmentReadLinksBySetHttpRequest,
     ProjectAttachmentReadLinksHttpRequest, ProjectAttachmentReadSetsHttpRequest,
     ProjectAttachmentReadStatusByLinkHttpRequest, ProjectAttachmentReadStatusHttpRequest,
-    project_attachment_read_router,
+    project_attachment_file_response, project_attachment_read_router,
 };

@@ -593,3 +593,63 @@ it('selects the private content owner on the exact signed Holding context', asyn
   await expect(client.contentOwner(incoming(), actor, 'acme', 'link'))
     .rejects.toMatchObject({ code: 'NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED' });
 });
+
+describe('shared Files Project content transport', () => {
+  const rendered = {
+    'x-erpx-context-company': actor.companyId,
+    'x-erpx-context-assignment': actor.assignmentId,
+    'x-erpx-context-revision': String(actor.authority.revision),
+    'x-erpx-context-assignment-version': String(actor.authority.assignmentVersion),
+  };
+
+  it('sends the selected context to the private path and keeps only the public Project headers', async () => {
+    const headers = {
+      'content-type': 'image/webp',
+      'content-disposition': "inline; filename*=UTF-8''preview.webp",
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "sandbox; default-src 'none'",
+      'accept-ranges': 'none',
+    };
+    const bytes = Uint8Array.of(0, 22, 254);
+    const transport = vi.fn().mockResolvedValue(new Response(bytes, {
+      headers: { ...headers, 'x-erpx-checksum-sha256': 'private', 'referrer-policy': 'no-referrer' },
+    }));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    const response = await client.sharedProjectContent(incoming({
+      ...rendered, 'x-erpx-project-context-missing': '1',
+    }), actor, 'acme', 'link/opaque', 'preview');
+    expect(new Uint8Array(await response!.arrayBuffer())).toEqual(bytes);
+    expect(Object.fromEntries(response!.headers)).toEqual(headers);
+    const [method, url, privateHeaders, body] = transport.mock.calls[0]!;
+    expect(method).toBe('GET');
+    expect(url.pathname + url.search).toBe('/api/v1/holdings/acme/attachment-links/link%2Fopaque/shared-project-content?variant=preview');
+    expect(privateHeaders.get('cookie')).toBe('__Host-erpx-product=session');
+    expect(privateHeaders.get('x-erpx-project-context-missing')).toBeNull();
+    for (const [name, value] of Object.entries(rendered))
+      expect(privateHeaders.get(name)).toBe(value);
+    expect(body).toBeUndefined();
+  });
+
+  it('allows fallback only for 204 and captures missing or stale rendered context', async () => {
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 'ATTACHMENT_LINK_NOT_FOUND', message: 'File link not found.' } }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 'NATIVE_PROJECTS_CONTEXT_CHANGED', message: 'Work context changed.' } }, { status: 409 }));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    await expect(client.sharedProjectContent(incoming(), actor, 'acme', 'generic', 'original')).resolves.toBeUndefined();
+    await expect(client.sharedProjectContent(incoming(rendered), actor, 'acme', 'project', 'original'))
+      .rejects.toMatchObject({ code: 'ATTACHMENT_LINK_NOT_FOUND', status: 404 });
+    await expect(client.sharedProjectContent(incoming({ ...rendered, 'x-erpx-context-revision': '6' }), actor, 'acme', 'project', 'original'))
+      .rejects.toMatchObject({ code: 'NATIVE_PROJECTS_CONTEXT_CHANGED', status: 409 });
+    expect(transport.mock.calls.map(([, , headers]) => headers.get('x-erpx-project-context-missing')))
+      .toEqual(['1', null, '1']);
+  });
+
+  it('rejects Project bodies larger than 10 MiB', async () => {
+    const transport = vi.fn().mockResolvedValue(new Response(new Uint8Array(10 * 1024 * 1024 + 1)));
+    const client = createNativeAttachmentReadClient(parsed(), transport);
+    await expect(client.sharedProjectContent(incoming(rendered), actor, 'acme', 'project', 'original'))
+      .rejects.toMatchObject({ code: 'NATIVE_PROJECTS_RESPONSE_LIMIT' });
+  });
+});

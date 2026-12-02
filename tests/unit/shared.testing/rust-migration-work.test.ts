@@ -276,9 +276,9 @@ describe('portable Rust migration work coordination', () => {
     await expect(owner.store.update('migrate.files', { ...base, checks: [passed, routes] })).rejects.toThrow('RETIREMENT_KPI_REQUIRED');
   });
 
-  it('accepts named SSR entrypoint removals only for cutover packets', async () => {
+  it.each(['retirement:ssr-entrypoints', 'retirement:ts-entrypoints'])('accepts named %s removals only for cutover packets', async (command) => {
     const base = { runId: 'lead-1', status: 'migrated' as const, nextAction: 'Next', implementedCommit: candidate, pushedSha: pushed };
-    const entrypoints = { command: 'retirement:ssr-entrypoints', before: 1, after: 0, result: 'passed', sourceSha: candidate,
+    const entrypoints = { command, before: 1, after: 0, result: 'passed', sourceSha: candidate,
       removedEntrypoints: ['modules/identity-access/server/src/adapters/account-access.ts#inspectInvitation'] };
     for (const id of ['cutover.account.ssr', 'migrate.account']) {
       const f = fixture([task(id)]); await begin(f.store); await claim(f.store, id);
