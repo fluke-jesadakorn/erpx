@@ -1141,14 +1141,23 @@ async fn composed_public_directory_reads_only_current_holding_work_contacts() {
              INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
                VALUES('dir-branch','branch','dir-branch','Directory Branch','company','company','dir-branch','active'),
                  ('dir-department','department','dir-department','Directory Department','dir-branch','company','dir-branch','active');
+             INSERT INTO staff_levels(id,company_id,code,name,rank,level_number,created_at,updated_at)
+               VALUES('dir-level','company','L1','Level One',1,1,0,0);
+             INSERT INTO organization_positions(id,company_id,branch_id,department_id,title,level_id,created_by,created_at,updated_at)
+               VALUES('dir-position','company','dir-branch','dir-department','Service coordinator','dir-level','fixture-a',0,0);
              INSERT INTO hr_people(id,company_id,user_id,legal_name,email,work_email,work_phone,country_code,status,created_by,created_at,updated_at)
                VALUES('dir-visible','company','fixture-a','Visible employee','private@example.test',' work@example.test ',' 123 ','TH','active','fixture-a',0,0),
                  ('dir-other-person','dir-other',NULL,'Other Company employee','other-private@example.test',NULL,' ','TH','active','fixture-a',0,0),
-                 ('dir-inactive','company',NULL,'Former employee','former-private@example.test',NULL,NULL,'TH','active','fixture-a',0,0);
+                 ('dir-inactive','company',NULL,'Former employee','former-private@example.test',NULL,NULL,'TH','active','fixture-a',0,0),
+                 ('dir-archived','company',NULL,'Archived employee',NULL,NULL,NULL,'TH','archived','fixture-a',0,0),
+                 ('dir-no-engagement','company',NULL,'Account without engagement',NULL,NULL,NULL,'TH','active','fixture-a',0,0);
              INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,created_by,created_at,updated_at)
                VALUES('dir-visible-job','dir-visible','company','employee','salaried','active','2000-01-01',NULL,'Engineer','THB','fixture-a',0,0),
                  ('dir-other-job','dir-other-person','dir-other','employee','salaried','suspended','2000-01-01',NULL,'Other role','THB','fixture-a',0,0),
-                 ('dir-inactive-job','dir-inactive','company','employee','salaried','ended','2000-01-01','2001-01-01','Former role','THB','fixture-a',0,0)",
+                 ('dir-inactive-job','dir-inactive','company','employee','salaried','ended','2000-01-01','2001-01-01','Former role','THB','fixture-a',0,0),
+                 ('dir-archived-job','dir-archived','company','employee','salaried','active','2000-01-01',NULL,'Archived role','THB','fixture-a',0,0),
+                 ('dir-contractor-job','dir-visible','company','contractor','contractor','active','2000-01-01',NULL,'Contractor role','THB','fixture-a',0,0);
+             UPDATE hr_engagements SET position_id='dir-position',branch_id='dir-branch',department_id='dir-department' WHERE id='dir-visible-job'",
         )
         .execute(db.raw())
         .await
@@ -1183,15 +1192,25 @@ async fn composed_public_directory_reads_only_current_holding_work_contacts() {
                 assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
                 assert_eq!(cache.unwrap(), "private, no-store");
                 let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
-                let people = value["data"]["people"].as_array().unwrap();
+                let data = &value["data"];
+                assert!(data["companies"].as_array().unwrap().iter().any(|row| row["id"] == "dir-other"));
+                assert!(data["nodes"].as_array().unwrap().iter().any(|row| row["id"] == "dir-branch"));
+                assert_eq!(data["levels"], serde_json::json!([
+                    {"id":"dir-level","companyId":"company","code":"L1","name":"Level One","number":1}
+                ]));
+                assert_eq!(data["positions"], serde_json::json!([
+                    {"id":"dir-position","companyId":"company","branchId":"dir-branch","departmentId":"dir-department",
+                     "title":"Service coordinator","levelId":"dir-level","reportsToPositionId":null,"isCeo":false}
+                ]));
+                let people = data["people"].as_array().unwrap();
                 assert_eq!(people.len(), 2);
                 assert_eq!(people[0]["id"], "dir-other-job");
                 assert_eq!(people[0]["workPhone"], serde_json::Value::Null);
                 assert_eq!(people[1], serde_json::json!({
                     "id":"dir-visible-job","personId":"dir-visible","userId":"fixture-a",
-                    "engagementId":"dir-visible-job","companyId":"company","branchId":null,
-                    "departmentId":null,"positionId":null,"legalName":"Visible employee",
-                    "jobTitle":"Engineer","workEmail":"work@example.test","workPhone":"123"
+                    "engagementId":"dir-visible-job","companyId":"company","branchId":"dir-branch",
+                    "departmentId":"dir-department","positionId":"dir-position","legalName":"Visible employee",
+                    "jobTitle":"Service coordinator","workEmail":"work@example.test","workPhone":"123"
                 }));
                 assert!(!String::from_utf8_lossy(&body).contains("private@example.test"));
             }

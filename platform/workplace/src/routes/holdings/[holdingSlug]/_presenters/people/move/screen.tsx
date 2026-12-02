@@ -1,6 +1,7 @@
 import { canonicalUiHref } from "@erpx/work-projection-ui/lib/destination-registry";
 import {PeopleOrganizationPage} from "@erpx/platform-workplace/routes/holdings/[holdingSlug]/_presenters/people/people-organization-page";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { peopleContextHref, type PeopleRouteSearch } from "@erpx/people-payroll-ui/lib/people-route-context";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -18,6 +19,6 @@ export default async function PeopleMovePage({ params, searchParams }: {
   const kind = typeof query.kind === "string" ? query.kind : "";
   const id = typeof query.id === "string" ? query.id : "";
   if (!id || !["person", "position", "department"].includes(kind)) redirect(canonicalUiHref(`${base}/people`));
-  await loadPeopleMove(actor, kind as PeopleMoveKind, id);
+  await loadPeopleMove(actor, kind as PeopleMoveKind, id, await headers());
   return <PeopleOrganizationPage actor={actor} search={{...query,panel:"move"}}/>;
 }

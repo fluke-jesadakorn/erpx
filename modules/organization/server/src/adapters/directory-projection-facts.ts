@@ -1,27 +1,9 @@
 import "server-only";
-import {headers} from 'next/headers';
 import {companyIdProjection} from './organization-column-alias-families';
-import {activeCompanyNodes} from './organization-read-tail-sources-r42';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { type CompanyRow, type NodeRow, type LevelRow, type PositionRow, type DirectorySelectionRecord } from '@erpx/people-payroll-server/public/directory-projection-contract';
-import {nativeDirectoryLevels, nativeDirectoryNodes, nativeDirectoryPositions} from './native-lane-23/client';
+import type { DirectorySelectionRecord } from '@erpx/people-payroll-server/public/directory-projection-contract';
 export function peopleDirectoryHierarchyFacts(database: SqlDatabase) {
-    return { readDirectoryFacts2() {
-            return database.prepare(activeCompanyNodes('id,slug,display_name', '\n      ', 'display_name,id')).all<CompanyRow>();
-        },
-        /** Native owner read: the SQL, projection and Holding scope live in
-         * `erpx-server-organization::adapters::native_lane_23`; this adapter only
-         * transports the validated facts and fails closed when unavailable. */
-        async readDirectoryFacts3(): Promise<{ results: NodeRow[] }> {
-            return { results: await nativeDirectoryNodes(await headers()) };
-        },
-        async readDirectoryFacts4(): Promise<{ results: LevelRow[] }> {
-            return { results: await nativeDirectoryLevels(await headers()) };
-        },
-        async readDirectoryFacts5(): Promise<{ results: PositionRow[] }> {
-            return { results: await nativeDirectoryPositions(await headers()) };
-        },
-        readDirectoryFacts10(id: string) {
+    return { readDirectoryFacts10(id: string) {
             return database.prepare(`${companyIdProjection('id', 'organization_nodes')}
       WHERE id=? AND kind='company' AND status='active'`).bind(id).first<DirectorySelectionRecord>();
         },

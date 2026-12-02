@@ -26,8 +26,9 @@ export async function PeopleOrganizationPage({ actor, search }: {
   search: { [key:string]:string|undefined; status?: string; view?: string; person?: string; department?: string; team?: string; tab?: string; edit?: string; changeId?: string; changeState?: string; changeQuery?: string; changePage?: string };
 }) {
   const base = workspaceBase(publicScope(actor));
+  const incoming = await headers();
   const { directory, archivedPeople, accessOrganization: retainedOrganization, canManage, canManageStructure,purchases } =
-    await peopleWorkspaceData(actor, search).catch(error => pageError(error, actor.holdingSlug));
+    await peopleWorkspaceData(actor, search, incoming).catch(error => pageError(error, actor.holdingSlug));
   // Organization-owned page facts come from the native workspace when it is
   // configured. A configured failure is closed by the route error boundary;
   // only an absent configuration keeps the retained Organization read.
@@ -41,7 +42,7 @@ export async function PeopleOrganizationPage({ actor, search }: {
           changeQuery: search.changeQuery,
           changePage: search.changePage,
         },
-        await headers(),
+        incoming,
         retainedOrganization,
       ).catch(error => {
         const failure = nativeOrganizationFailure(error);

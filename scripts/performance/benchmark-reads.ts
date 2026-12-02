@@ -9,7 +9,7 @@ import { measureReads, type ReadMeasurement } from "@erpx/platform-runtime-serve
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
 import { modulesForRole } from "@erpx/identity-access-ui/lib/business-roles";
 import { getWorkPage } from "@erpx/work-projection-server/public/work-summary";
-import { holdingPeopleDirectory } from "@erpx/organization-server/public/holding-people-directory";
+import { holdingDirectorySelection } from "@erpx/organization-server/public/holding-people-directory";
 import { pmsWorkspace } from "../../modules/pms/server/src/public/pms";
 import type { WorkAssignment, WorkContext } from "@erpx/identity-access-server/public/authorization";
 
@@ -46,7 +46,11 @@ try {
     workspaces: [], beta: false };
   const samples: Array<{ service: string; round: number; bytes?: number; metrics?: ReadMeasurement; failed: boolean }> = [];
   const loaders: Array<[string, () => Promise<unknown>]> = [
-    ["work", () => getWorkPage(actor, { view: "actions", queue: "all", type: "all", q: "", responsibility: "all" })], ["people", () => holdingPeopleDirectory(actor)],
+    ["work", () => getWorkPage(actor, { view: "actions", queue: "all", type: "all", q: "", responsibility: "all" })], ["people_selection", async () => {
+      const selection = await holdingDirectorySelection(actor, { kind: "company", id: companyId });
+      if (selection?.companyId !== companyId) throw new Error("PEOPLE_SELECTION_MISMATCH");
+      return selection;
+    }],
     ["pms", () => pmsWorkspace(actor, undefined, false, true)],
     ["pms_dashboard", () => pmsWorkspace(actor, undefined, false, true, { view: "dashboard" })],
   ];

@@ -3,7 +3,6 @@ import { env, applyMigrations } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { peopleRelationshipsSnapshot, peopleAccessSnapshot } from "@erpx/identity-access-server/public/people-access";
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
-import { holdingPeopleDirectory } from "@erpx/organization-server/public/holding-people-directory";
 import { directoryPerson } from "@erpx/people-payroll-server/public/people-directory";
 import { peopleDirectoryPage } from "@erpx/people-payroll-server/public/people-directory-page";
 import type { IamActor } from "@erpx/identity-access-server/public/iam-context";
@@ -38,9 +37,6 @@ async function fixture(){
 it("keeps external organizations and teams out of the Company tree and HR directory",async()=>{
   const f=await fixture();
   await db.prepare("UPDATE hr_engagements SET worker_type='contractor',employment_type='contractor' WHERE person_id=?").bind(`person-${f.claimant.userId}`).run();
-  const directory=await holdingPeopleDirectory(f.hr);
-  expect(directory.people.some(p=>p.personId===`person-${f.claimant.userId}`)).toBe(false);
-  expect(JSON.stringify(directory)).not.toContain("External technician");
   expect(await db.prepare("SELECT id FROM organization_nodes WHERE id IN (?,?)").bind(f.organization,f.team).first()).toBeNull();
   await expect(directoryPerson(f.owner,`person-${f.claimant.userId}`)).rejects.toMatchObject({code:"PERSON_NOT_FOUND"});
   await expect(peopleAccessSnapshot(db,f.hr)).rejects.toMatchObject({status:403});

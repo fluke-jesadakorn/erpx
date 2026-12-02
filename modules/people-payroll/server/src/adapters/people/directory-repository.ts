@@ -1,7 +1,5 @@
 import {peoplePayrollFinalOwnerProjections as organizationFinalOwnerProjections} from "@erpx/organization-server/public/people-payroll-final-owner-projections";
 const organizationFinalSources=organizationFinalOwnerProjections();
-import {peoplePayrollFinalOwnerProjections as identityaccessFinalOwnerProjections} from "@erpx/identity-access-server/public/people-payroll-final-owner-projections";
-const identityaccessFinalSources=identityaccessFinalOwnerProjections();
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -35,24 +33,6 @@ const archivedPeopleFrom = `FROM hr_people p
     AND (?::text IS NULL OR e.department_id=?)`;
 function application(database: SqlDatabase) {
     const repository: DirectoryProjectionRepository = { readDirectoryFacts1(...args) { return peopleDirectoryAssignmentFacts(database).readDirectoryFacts1(...args); },
-        readDirectoryFacts2(...args) { return peopleDirectoryHierarchyFacts(database).readDirectoryFacts2(...args); },
-        readDirectoryFacts3(...args) { return peopleDirectoryHierarchyFacts(database).readDirectoryFacts3(...args); },
-        readDirectoryFacts4(...args) { return peopleDirectoryHierarchyFacts(database).readDirectoryFacts4(...args); },
-        readDirectoryFacts5(...args) { return peopleDirectoryHierarchyFacts(database).readDirectoryFacts5(...args); },
-        readDirectoryFacts6() {
-            return database.prepare(`SELECT p.id AS person_id,COALESCE(p.user_id,(SELECT m.user_id ${identityaccessFinalSources.people_directory_repository_iam_members_m_from} WHERE m.person_id=p.id AND m.company_id=p.company_id AND m.status='active' ORDER BY m.user_id LIMIT 1)) AS user_id,e.id AS engagement_id,e.company_id,e.branch_id,
-        e.department_id,e.position_id,p.legal_name,COALESCE(op.title,e.job_title) AS job_title,
-        NULLIF(btrim(p.work_email),'') AS work_email,
-        NULLIF(btrim(p.work_phone),'') AS work_phone
-      FROM hr_engagements e JOIN hr_people p
-        ON p.id=e.person_id AND p.company_id=e.company_id
-      LEFT ${organizationFinalSources.people_directory_repository_organization_positions_op_join}
-        ON op.id=e.position_id AND op.company_id=e.company_id AND op.active=1
-      ${organizationFinalSources.people_directory_repository_organization_nodes_c_join}
-        ON c.id=e.company_id AND c.kind='company' AND c.status='active'
-      WHERE ${currentPeoplePredicate}
-      ORDER BY p.legal_name,p.id,e.id`).all<PersonRow>();
-        },
         readDirectoryFacts7(value: (string | null)[]) {
             return database.prepare(`SELECT p.id AS person_id,p.user_id,COALESCE(e.id,'') AS engagement_id,
       p.company_id,e.branch_id,e.department_id,e.position_id,p.legal_name,
@@ -79,6 +59,5 @@ function application(database: SqlDatabase) {
     return createDirectoryProjectionApplication({ repository, clock: { now: Date.now } });
 }
 export async function directoryAssignmentActive(write: SqlDatabase, actor: WorkContext) { return application(write).directoryAssignmentActive(actor); }
-export async function readHoldingPeopleDirectory(write: SqlDatabase) { return application(write).readHoldingPeopleDirectory(); }
 export async function readArchivedPeopleDirectory(write: SqlDatabase, actor: WorkContext) { return application(write).readArchivedPeopleDirectory(actor); }
 export async function readDirectorySelection(write: SqlDatabase, actor: WorkContext, selection: DirectorySelection, includeArchived: boolean) { return application(write).readDirectorySelection(actor, selection, includeArchived); }

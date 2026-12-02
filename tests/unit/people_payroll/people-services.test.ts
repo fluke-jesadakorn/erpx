@@ -1,18 +1,131 @@
 import {describe,expect,test,vi} from 'vitest';
+import {createServer, type IncomingMessage} from "node:http";
 import {createPayrollCancellationApplication,type PayrollCancellationPorts} from "@erpx/people-payroll-server/application/payroll-cancellation";
 import {createPayrollDeductionApplication,type PayrollDeductionItem} from "@erpx/people-payroll-server/application/payroll-deductions";
 import {createSpendingTemplateApplication,type SpendingTemplatePorts} from "@erpx/people-payroll-server/application/spending-templates";
 import {createPeopleWorkspaceApplication,type PeopleWorkspacePorts} from "@erpx/people-payroll-server/application/people-workspace";
+import {createPeopleMoveApplication,type PeopleMovePorts} from "@erpx/people-payroll-server/application/people-move";
 import {createPeopleHrApplication,type PeopleHrPorts,type PeopleHrRepository} from "@erpx/people-payroll-server/application/people-hr-settings";
 import type {CancellationRun} from "@erpx/people-payroll-server/domain/payroll-cancellation";
 import type {SpendingTemplateInput} from "@erpx/people-payroll-server/domain/spending-templates";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {FlowView} from "@erpx/platform-shared-ui/lib/flow";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
+import {nativeHoldingDirectory} from "../../../modules/people-payroll/server/src/adapters/native-holding-directory-read";
 
 const actor:WorkContext={userId:'owner',name:'Owner',email:'owner@example.test',assignmentId:'assignment',role:'holding_owner',companyId:'company',branchId:null,departmentId:null,holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,modules:['people_payroll'],assignments:[],workspaces:[],authority:{sessionId:'session',revision:1,assignmentVersion:1}};
 /** Unknown operations fail immediately, so fixtures cannot hide an unexpected side effect. */
 function strictPorts<Ports extends object>(facts:Partial<Ports>):Ports{return new Proxy(facts,{get(target,name){if(name in target)return target[name as keyof Ports];return ()=>{throw new Error('Unexpected port: '+String(name));};}}) as Ports;}
+
+describe("native Holding directory SSR", () => {
+  const person = {
+    id: "engagement-b", personId: "person-b", userId: null, engagementId: "engagement-b", companyId: "other-company",
+    branchId: null, departmentId: null, positionId: null, legalName: "Colleague", jobTitle: "Engineer",
+    workEmail: "person-b@example.test", workPhone: null,
+  };
+  const directory = {
+    companies: [{ id: "other-company", slug: "other", name: "Other Company" }],
+    nodes: [], levels: [], positions: [], people: [person],
+  };
+  const incoming = new Headers({
+    host: "holding.example.test", cookie: "__Host-erpx-product=fixture; erpx_company_holding=company",
+    "x-erpx-context-company": "forged", "x-erpx-workspace-department": "forged",
+  });
+
+  async function withNativeReply(
+    handle: (request: IncomingMessage) => { status: number; body: unknown },
+    verify: () => Promise<void>,
+  ) {
+    const server = createServer((request, response) => {
+      const { status, body } = handle(request);
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+    });
+    const previous = process.env.ERPX_NATIVE_PEOPLE_DIRECTORY_API;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Expected a loopback test address");
+      process.env.ERPX_NATIVE_PEOPLE_DIRECTORY_API = `http://127.0.0.1:${address.port}`;
+      await verify();
+    } finally {
+      if (previous === undefined) delete process.env.ERPX_NATIVE_PEOPLE_DIRECTORY_API;
+      else process.env.ERPX_NATIVE_PEOPLE_DIRECTORY_API = previous;
+      if (server.listening) await new Promise<void>((resolve, reject) =>
+        server.close(error => error ? reject(error) : resolve()));
+    }
+  }
+
+  test("forwards the original cookie and server-resolved scope, including a second Company in the response", async () => {
+    const scoped: WorkContext = {
+      ...actor, branchId: "branch", departmentId: "department",
+      scope: {
+        ...actor.scope, kind: "department", branchId: "branch", branchSlug: "north",
+        departmentId: "department", departmentSlug: "engineering", departmentName: "Engineering",
+      },
+    };
+    const handle = vi.fn((request: IncomingMessage) => {
+      const { url, method, headers } = request;
+      recorded = { url, method, headers };
+      return { status: 200, body: { data: directory } };
+    });
+    let recorded: Pick<IncomingMessage, "url" | "method" | "headers"> | undefined;
+    await withNativeReply(handle, async () =>
+      expect(await nativeHoldingDirectory(scoped, incoming)).toEqual(directory));
+    expect(handle).toHaveBeenCalledOnce();
+    expect(recorded).toMatchObject({
+      method: "GET", url: "/api/v1/holdings/holding/people-public-directory",
+      headers: {
+        host: "holding.example.test", cookie: incoming.get("cookie"),
+        "x-erpx-context-company": "company", "x-erpx-context-assignment": "assignment",
+        "x-erpx-context-revision": "1", "x-erpx-context-assignment-version": "1",
+        "x-erpx-workspace-branch": "north", "x-erpx-workspace-department": "engineering",
+      },
+    });
+  });
+
+  test("rejects unexpected private fields and preserves a native stale-role failure", async () => {
+    const replies = vi.fn()
+      .mockReturnValueOnce({ status: 200, body: { data: { ...directory, people: [{ ...person, privateEmail: "private@example.test" }] } } })
+      .mockReturnValueOnce({ status: 409, body: { error: { code: "WORK_CONTEXT_CHANGED", message: "Reload the workspace." } } });
+    await withNativeReply(replies, async () => {
+      await expect(nativeHoldingDirectory(actor, incoming)).rejects.toMatchObject({
+        status: 503, code: "PEOPLE_PAYROLL_HOLDING_DIRECTORY_UNAVAILABLE",
+      });
+      await expect(nativeHoldingDirectory(actor, incoming)).rejects.toMatchObject({
+        status: 409, code: "WORK_CONTEXT_CHANGED",
+      });
+    });
+  });
+
+  test("reads the complete directory beyond the Leave Calendar response ceiling", async () => {
+    const people = Array.from({ length: 10000 }, (_, i) => ({
+      ...person, id: `engagement-${i}`, engagementId: `engagement-${i}`, personId: `person-${i}`,
+    }));
+    const body = { data: { ...directory, people } };
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(2 * 1024 * 1024);
+    await withNativeReply(() => ({ status: 200, body }), async () => {
+      const result = await nativeHoldingDirectory(actor, incoming);
+      expect(result.people).toHaveLength(people.length);
+      expect(result.people.at(-1)).toEqual(people.at(-1));
+    });
+  });
+
+  test("does not permit a move for an item in a different Company in the native directory", async () => {
+    const authorize = vi.fn();
+    const arrangement = vi.fn();
+    const app = createPeopleMoveApplication(strictPorts<PeopleMovePorts>({
+      authorize, directory: async () => directory, arrangement,
+    }));
+    await expect(app.loadPeopleMove(actor, "person", person.id)).rejects.toMatchObject({ code: "MOVE_SOURCE_NOT_FOUND" });
+    expect(authorize).toHaveBeenNthCalledWith(1, actor, "people.manage");
+    expect(authorize).toHaveBeenNthCalledWith(2, actor, "organization.manage");
+    expect(arrangement).not.toHaveBeenCalled();
+  });
+});
 const run=(patch:Partial<CancellationRun>={}):CancellationRun=>({id:'run',company_id:'company',status:'draft',mode:'ordinary',version:1,revision:1,created_by:'owner',submitted_by:null,approved_by:null,posted_by:null,source_snapshot:'{}',...patch});
 const flow=(primary:string|null=null):FlowView=>({kind:'payroll',recordId:'run',recordVersion:1,version:1,defaultsRevision:1,state:'draft',steps:primary?[{key:'calculate',action:'calculate',role:'payroll_preparer',teamName:'Payroll',primary:{userId:primary,name:'Preparer',teamId:null,teamName:'Payroll'},candidates:[],status:'current',blocker:null}]:[],current:null,next:null,canAct:true,canManage:true,blocker:null,history:[]});
 function cancellation(overrides:Partial<PayrollCancellationPorts>={}){const calls:string[]=[],ports:PayrollCancellationPorts={clock:{now:()=>42},authorize:a=>a,prepare:async()=>{calls.push('prepare');},currentGrant:async()=>{calls.push('grant');return true;},replay:async()=>{calls.push('replay');return null;},run:async()=>run(),flow:async()=>flow(),commit:async(mutation,result)=>{calls.push('commit:'+mutation.now);return result;},...overrides};return {calls,ports,app:createPayrollCancellationApplication(ports)};}

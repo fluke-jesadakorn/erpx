@@ -13,7 +13,6 @@ const COMPANY = " WHERE kind='company' AND status='active' ORDER BY ";
 const ACTIVE_COMPANY_NODES: [string, string, string][] = [
   ['attachment-migration-owner.ts', activeCompanyNodes('DISTINCT company_id', ' ', 'company_id LIMIT 2'), `SELECT DISTINCT company_id FROM organization_nodes${COMPANY}company_id LIMIT 2`],
   ['commercial-companies.ts', activeCompanyNodes('id,slug,display_name AS name', ' ', 'display_name,id'), `SELECT id,slug,display_name AS name FROM organization_nodes${COMPANY}display_name,id`],
-  ['directory-projection-facts.ts', activeCompanyNodes('id,slug,display_name', '\n      ', 'display_name,id'), `SELECT id,slug,display_name FROM organization_nodes\n      WHERE kind='company' AND status='active' ORDER BY display_name,id`],
 ];
 const BRANCH_OPTIONAL_ID: [string, string, string][] = [
   ['pms-hospitality-setup-facts.ts', branchOptionalId('id,display_name name', ' ORDER BY display_name'), "SELECT id,display_name name FROM organization_nodes WHERE company_id=? AND kind='branch' AND status='active' AND (?::text IS NULL OR id=?) ORDER BY display_name"],
@@ -60,7 +59,7 @@ describe('Organization read-tail r42 byte-identical families', () => {
     expect(read('commercial-companies.ts')).not.toContain("SELECT id,slug,display_name AS name FROM organization_nodes");
     const directory = read('directory-projection-facts.ts');
     expect(directory).not.toContain("SELECT id,slug,display_name FROM organization_nodes");
-    expect(directory).toContain("activeCompanyNodes('id,slug,display_name', '\\n      ', 'display_name,id')");
+    expect(directory).not.toContain('activeCompanyNodes');
     expect(read('pms-hospitality-setup-facts.ts')).not.toContain("SELECT id,display_name name FROM organization_nodes");
     expect(read('commerce-facts.ts')).not.toContain('SELECT id,display_name FROM organization_nodes');
 

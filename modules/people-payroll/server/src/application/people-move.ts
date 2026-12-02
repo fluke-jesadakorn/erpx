@@ -1,5 +1,5 @@
-import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {isMoveKind,type PeopleMoveContext} from '@erpx/people-payroll-server/domain/people-move';import type {HoldingPeopleDirectory,holdingPeopleDirectory} from '@erpx/organization-server/public/holding-people-directory';import type {organizationAccessData} from '@erpx/organization-server/public/organization-access';
-export interface PeopleMovePorts{authorize(actor:WorkContext,permission:string):unknown;directory(actor:WorkContext):ReturnType<typeof holdingPeopleDirectory>;arrangement(actor:WorkContext):ReturnType<typeof organizationAccessData>;}
+import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {isMoveKind,type PeopleMoveContext} from '@erpx/people-payroll-server/domain/people-move';import type {HoldingPeopleDirectory} from '@erpx/organization-server/public/holding-people-directory';import type {organizationAccessData} from '@erpx/organization-server/public/organization-access';
+export interface PeopleMovePorts{authorize(actor:WorkContext,permission:string):unknown;directory(actor:WorkContext):Promise<HoldingPeopleDirectory>;arrangement(actor:WorkContext):ReturnType<typeof organizationAccessData>;}
 export function createPeopleMoveApplication(ports:PeopleMovePorts){async function loadPeopleMove(
   actor: WorkContext,
   kind: unknown,

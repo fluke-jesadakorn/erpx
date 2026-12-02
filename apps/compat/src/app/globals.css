@@ -4167,6 +4167,8 @@
 @source "../../../../modules/people-payroll/server/src/adapters/legal-attachment-read-sources.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/legal-expense-read.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-calendar-retirement-notification.ts";
+@source "../../../../modules/people-payroll/server/src/adapters/native-holding-directory-read.ts";
+@source "../../../../modules/people-payroll/server/src/adapters/native-holding-read.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-6/client.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-7/client.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-8/client.ts";
