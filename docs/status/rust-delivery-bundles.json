@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25639,
+    "revision": 25659,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T20:19:42.472Z",
-      "expiresAt": "2026-12-02T20:49:42.472Z",
+      "heartbeatAt": "2026-12-02T20:39:52.970Z",
+      "expiresAt": "2026-12-02T21:09:52.970Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274048,7 +274048,8 @@
           "migrate.files.canonical-content-candidates",
           "verify.files.project-link-local-bytes",
           "migrate.files.project-mounted-read-authority",
-          "ports.files.scoped-project-link-target"
+          "ports.files.scoped-project-link-target",
+          "cutover.files.shared-project-content-project-cutover"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274082,7 +274083,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Mounted Projects no longer hardcodes inactive staff and the Files link target port returns scoped Project claims without exposing foreign links. Compose a dedicated shared Project branch after existing signed Journal, Payment and Field selection; reuse the exact native registered Holding LocalOriginalStore, full staff/Project/draft authorization and the current byte audit. Add production-equivalent signed same-transaction fixture with actual original/preview through common ingress, then remove the direct Project TS handoff. Full link-content retirement still requires native generic owner bytes and header parity for all 18 routes.",
+        "nextAction": "Project shared byte path has native parity and two TypeScript entrypoints are removed. Next compose the existing private Field/Finance Journal/Finance Payment prepare/local-store/fresh-finish readers under shared Axum and remove their TypeScript dispatch. In parallel, bind current Holding MinIO/local generic storage and group exact per-target authorities, beginning with supplier_bill and its standalone engineering fixture. Preserve draft leave exception, suppression, scan, status codes, bytes/headers and audit before retiring all 18 files.",
         "blocker": null,
         "handoff": null
       },
@@ -275477,6 +275478,367 @@
           "lane:customer-browser-pushed-retirement"
         ],
         "nextAction": "Prioritize Files link-content private shared byte routing. Customer Access remaining workspace and portal readers have their own retirement conditions."
+      },
+      {
+        "id": "verify.files.shared-project-content-project-owner",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Files Project content project-owner",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.link-content-owner-selection",
+          "verify.files.project-link-local-bytes",
+          "migrate.files.project-mounted-read-authority",
+          "ports.files.scoped-project-link-target"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/projects.rs",
+          "modules/projects/server/src/adapters/project_attachment_read_http.rs",
+          "modules/projects/server/src/public/project_attachment_read_http.rs"
+        ],
+        "resources": [
+          "lane:files-project-link-content-project-owner"
+        ],
+        "claim": null,
+        "baseSha": "663cf5c047d8edec2dca3f675d83dc5bacb8e7d5",
+        "implementedCommit": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "lastPushedSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "checks": [
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#nativeProjectAttachmentContentByLink",
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#createNativeProjectAttachmentReadClient.contentByLink"
+            ],
+            "note": "Removed the shared Next direct Project handoff and its underlying client method. Shared Files retains eighteen route files and scoped generic/Field/Finance calls. No strict SQL reduction."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Leased PostgreSQL and real local provider mounted_shared_project_attachment_reads_verified_local_bytes_and_audit",
+            "result": "passed",
+            "note": "Feature private-development-api,files-scan-worker. Original and preview distinct verified bytes, exact private headers, two committed allowed audit rows, absent/suspended staff, corruption, missing rendered context, foreign ID equivalence, and public marker denial."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Project native HTTP, TypeScript transport, migration ledger, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Project HTTP 5/5, combined scoped transport/ledger Vitest 54/54, full TS typecheck, architecture/structure and docs check."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Native dev standalone build and registered URL smoke on exact source",
+            "result": "passed",
+            "note": "Dev Files command bridge moved to loopback 3171 cloned from 3174. Current local dev capability profile has no Project byte-store provider, so full byte proof uses leased PG and the real configured local store. Native signed route unsigned 401, public marker 404, registered shared URL unsigned 401, private link alias public 404, Projects page 307. Local 3100, Console dev health and private 3101 health 200, retired Console 404."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Git tree route and strict SQL comparison",
+            "result": "passed",
+            "note": "1020 baseline route files globally (18 retained for Files link content). executeCommand=0 and strict SQL findings 4389."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retained Generic provider and authorization or specialized Field/Finance owner transport under cutover.files.link-content.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.shared-project-content-shared-mount",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Files Project content shared-mount",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.link-content-owner-selection",
+          "verify.files.project-link-local-bytes",
+          "migrate.files.project-mounted-read-authority",
+          "ports.files.scoped-project-link-target"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/files.rs",
+          "platform/composition/src/private_development_api.rs",
+          "modules/files/server/src/adapters/attachment_http.rs"
+        ],
+        "resources": [
+          "lane:files-project-link-content-shared-mount"
+        ],
+        "claim": null,
+        "baseSha": "663cf5c047d8edec2dca3f675d83dc5bacb8e7d5",
+        "implementedCommit": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "lastPushedSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "checks": [
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#nativeProjectAttachmentContentByLink",
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#createNativeProjectAttachmentReadClient.contentByLink"
+            ],
+            "note": "Removed the shared Next direct Project handoff and its underlying client method. Shared Files retains eighteen route files and scoped generic/Field/Finance calls. No strict SQL reduction."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Leased PostgreSQL and real local provider mounted_shared_project_attachment_reads_verified_local_bytes_and_audit",
+            "result": "passed",
+            "note": "Feature private-development-api,files-scan-worker. Original and preview distinct verified bytes, exact private headers, two committed allowed audit rows, absent/suspended staff, corruption, missing rendered context, foreign ID equivalence, and public marker denial."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Project native HTTP, TypeScript transport, migration ledger, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Project HTTP 5/5, combined scoped transport/ledger Vitest 54/54, full TS typecheck, architecture/structure and docs check."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Native dev standalone build and registered URL smoke on exact source",
+            "result": "passed",
+            "note": "Dev Files command bridge moved to loopback 3171 cloned from 3174. Current local dev capability profile has no Project byte-store provider, so full byte proof uses leased PG and the real configured local store. Native signed route unsigned 401, public marker 404, registered shared URL unsigned 401, private link alias public 404, Projects page 307. Local 3100, Console dev health and private 3101 health 200, retired Console 404."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Git tree route and strict SQL comparison",
+            "result": "passed",
+            "note": "1020 baseline route files globally (18 retained for Files link content). executeCommand=0 and strict SQL findings 4389."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retained Generic provider and authorization or specialized Field/Finance owner transport under cutover.files.link-content.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.shared-project-content-postgres",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Files Project content postgres",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.link-content-owner-selection",
+          "verify.files.project-link-local-bytes",
+          "migrate.files.project-mounted-read-authority",
+          "ports.files.scoped-project-link-target"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-project-link-content-postgres"
+        ],
+        "claim": null,
+        "baseSha": "663cf5c047d8edec2dca3f675d83dc5bacb8e7d5",
+        "implementedCommit": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "lastPushedSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "checks": [
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#nativeProjectAttachmentContentByLink",
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#createNativeProjectAttachmentReadClient.contentByLink"
+            ],
+            "note": "Removed the shared Next direct Project handoff and its underlying client method. Shared Files retains eighteen route files and scoped generic/Field/Finance calls. No strict SQL reduction."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Leased PostgreSQL and real local provider mounted_shared_project_attachment_reads_verified_local_bytes_and_audit",
+            "result": "passed",
+            "note": "Feature private-development-api,files-scan-worker. Original and preview distinct verified bytes, exact private headers, two committed allowed audit rows, absent/suspended staff, corruption, missing rendered context, foreign ID equivalence, and public marker denial."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Project native HTTP, TypeScript transport, migration ledger, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Project HTTP 5/5, combined scoped transport/ledger Vitest 54/54, full TS typecheck, architecture/structure and docs check."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Native dev standalone build and registered URL smoke on exact source",
+            "result": "passed",
+            "note": "Dev Files command bridge moved to loopback 3171 cloned from 3174. Current local dev capability profile has no Project byte-store provider, so full byte proof uses leased PG and the real configured local store. Native signed route unsigned 401, public marker 404, registered shared URL unsigned 401, private link alias public 404, Projects page 307. Local 3100, Console dev health and private 3101 health 200, retired Console 404."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Git tree route and strict SQL comparison",
+            "result": "passed",
+            "note": "1020 baseline route files globally (18 retained for Files link content). executeCommand=0 and strict SQL findings 4389."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue retained Generic provider and authorization or specialized Field/Finance owner transport under cutover.files.link-content.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.files.shared-project-content-project-cutover",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose and verify shared Files Project content project-cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.files.link-content-owner-selection",
+          "verify.files.project-link-local-bytes",
+          "migrate.files.project-mounted-read-authority",
+          "ports.files.scoped-project-link-target"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/public/native-attachments.ts",
+          "modules/projects/ui/src/public/native-project-attachment-read.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+          "tests/unit/files/native-attachment-read-transport.test.ts"
+        ],
+        "resources": [
+          "lane:files-project-link-content-project-cutover"
+        ],
+        "claim": null,
+        "baseSha": "663cf5c047d8edec2dca3f675d83dc5bacb8e7d5",
+        "implementedCommit": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "lastPushedSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "checks": [
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#nativeProjectAttachmentContentByLink",
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#createNativeProjectAttachmentReadClient.contentByLink"
+            ],
+            "note": "Removed the shared Next direct Project handoff and its underlying client method. Shared Files retains eighteen route files and scoped generic/Field/Finance calls. No strict SQL reduction."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Leased PostgreSQL and real local provider mounted_shared_project_attachment_reads_verified_local_bytes_and_audit",
+            "result": "passed",
+            "note": "Feature private-development-api,files-scan-worker. Original and preview distinct verified bytes, exact private headers, two committed allowed audit rows, absent/suspended staff, corruption, missing rendered context, foreign ID equivalence, and public marker denial."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Project native HTTP, TypeScript transport, migration ledger, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Project HTTP 5/5, combined scoped transport/ledger Vitest 54/54, full TS typecheck, architecture/structure and docs check."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Native dev standalone build and registered URL smoke on exact source",
+            "result": "passed",
+            "note": "Dev Files command bridge moved to loopback 3171 cloned from 3174. Current local dev capability profile has no Project byte-store provider, so full byte proof uses leased PG and the real configured local store. Native signed route unsigned 401, public marker 404, registered shared URL unsigned 401, private link alias public 404, Projects page 307. Local 3100, Console dev health and private 3101 health 200, retired Console 404."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Git tree route and strict SQL comparison",
+            "result": "passed",
+            "note": "1020 baseline route files globally (18 retained for Files link content). executeCommand=0 and strict SQL findings 4389."
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
+            "symbol": "generic attachmentContent and specialized owner routing",
+            "removalTaskId": "cutover.files.link-content",
+            "removalCondition": "Native Generic target authorization, MinIO/local provider and denial/audit/header contract are complete. Field and Finance native prepare/read/fresh finish are reused behind signed gateway. Delete shared route and all seventeen app re-exports together after coverage passes."
+          }
+        ],
+        "scopeRefinementRequired": false,
+        "nextAction": "Continue cutover.files.link-content with the remaining Generic, Field and Finance paths.",
+        "blocker": null,
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "663cf5c047d8edec2dca3f675d83dc5bacb8e7d5",
+        "implementedCommit": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "lastPushedSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+        "checks": [
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "retirement:ts-entrypoints",
+            "result": "passed",
+            "before": 2,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#nativeProjectAttachmentContentByLink",
+              "modules/projects/ui/src/public/native-project-attachment-read.ts#createNativeProjectAttachmentReadClient.contentByLink"
+            ],
+            "note": "Removed the shared Next direct Project handoff and its underlying client method. Shared Files retains eighteen route files and scoped generic/Field/Finance calls. No strict SQL reduction."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Leased PostgreSQL and real local provider mounted_shared_project_attachment_reads_verified_local_bytes_and_audit",
+            "result": "passed",
+            "note": "Feature private-development-api,files-scan-worker. Original and preview distinct verified bytes, exact private headers, two committed allowed audit rows, absent/suspended staff, corruption, missing rendered context, foreign ID equivalence, and public marker denial."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Project native HTTP, TypeScript transport, migration ledger, typecheck, architecture and docs",
+            "result": "passed",
+            "note": "Project HTTP 5/5, combined scoped transport/ledger Vitest 54/54, full TS typecheck, architecture/structure and docs check."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Native dev standalone build and registered URL smoke on exact source",
+            "result": "passed",
+            "note": "Dev Files command bridge moved to loopback 3171 cloned from 3174. Current local dev capability profile has no Project byte-store provider, so full byte proof uses leased PG and the real configured local store. Native signed route unsigned 401, public marker 404, registered shared URL unsigned 401, private link alias public 404, Projects page 307. Local 3100, Console dev health and private 3101 health 200, retired Console 404."
+          },
+          {
+            "sourceSha": "97c1853b2910f0f6a62fbd81fb5facfc60ac1561",
+            "command": "Git tree route and strict SQL comparison",
+            "result": "passed",
+            "note": "1020 baseline route files globally (18 retained for Files link content). executeCommand=0 and strict SQL findings 4389."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.named-ts-entrypoint-retirement",
+        "title": "Track named non-SSR TypeScript entrypoint removals in cutovers",
+        "kind": "coordination",
+        "allowedPaths": [
+          "scripts/testing/rust-migration-work.ts",
+          "tests/unit/shared.testing/rust-migration-work.test.ts",
+          "docs/production-plan.md"
+        ],
+        "resources": [
+          "lane:named-ts-entrypoint-retirement"
+        ],
+        "nextAction": "Continue retained Generic provider and authorization or specialized Field/Finance owner transport under cutover.files.link-content."
       }
     ],
     "migrationProgress": {
@@ -275485,21 +275847,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2599,
-      "migratedPackets": 1920,
+      "totalPackets": 2600,
+      "migratedPackets": 1921,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1920,
+        "migrated": 1921,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:34:05.848Z",
+    "updatedAt": "2026-12-02T20:43:45.960Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
