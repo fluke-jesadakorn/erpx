@@ -82,14 +82,16 @@ Prioritize endpoints whose mounted Axum handler already executes the owner logic
 
 #### Next retirement shortlist
 
-At `e810a7a125c8c7b0ce41a13723bb38d07928eb7b`, the Git tree contains **1,041** Next route files in the retirement count. The Files withdrawal cutover removed **18** of those files in one milestone (1,059 → 1,041). The shortlist below records tracked files that can be removed once each route passes parity. Advance an independent, verified slice if the first candidate is waiting on a prerequisite.
+At `e810a7a125c8c7b0ce41a13723bb38d07928eb7b`, the Git tree contains **1,041** Next route files in the retirement count. The Files withdrawal cutover removed **18** of those files in one milestone (1,059 → 1,041). Admin provision subsequently removed **3** (1,041 → 1,038). The shortlist below records tracked files that can be removed once each route passes parity. Advance an independent, verified slice if the first candidate is waiting on a prerequisite.
 
 | Order | Existing Rust behavior with a retained Next route | Tracked files | Next action before deletion |
 | --- | --- | ---: | --- |
-| 1 | Files `POST /attachment-sets/{setId}/bind` | 18 | Refine `retire.files.retained-field-link-routing` into an exact bind claim. Compare Generic, Project, Journal and Field bind, and retain the Payment refusal. Prove origin, expected version, idempotency and response shape through the gateway. |
+| 1 | Files `POST /attachment-sets/{setId}/bind` | 18 | Run `cutover.files.attachment-set-bind` after the Generic Rust transaction and Project in-unit prerequisites. Preserve Journal, Payment refusal and Field routing, and prove origin, expected version, idempotency and response shape through the gateway. |
 | 2 | Files `GET /attachment-links/{linkId}/content` | 18 | Verify signed link attribution for each owner. Exercise original and preview bytes, response headers and owner denial before moving the gateway. |
 | 3 | Files `PUT /uploads/{id}/content` | 18 | Compare the existing Field, Journal, Payment and Support Rust paths. Resolve the generic and compatibility paths that still scan or bind in TypeScript. The separate set-scoped upload handler has its own contract. |
-| Independent | Admin `/api/v1/platform/operations/provision` | 3 | Inventory GET consumers and prove an exact legacy GET response. Rust already has POST execution and a GET on the parent operations path. |
+| Retired | Admin `/api/v1/platform/operations/provision` | 3 removed | `cutover.platform_administration.operations-provision` on `683f8509b8e3efa0a3ca46c5e35b203fde7b2047`. Signed Axum GET and POST retained the public URL and private Rust wire. |
+
+Project bind now shares its connection-bound command with the existing Projects route (`f80e0dacfa038965997650a4c726d8e1a44c79eb`). The Project policy and HTTP suites passed 13 tests, and the leased PostgreSQL suite exercised version stepping, stale rejection and receipt replay. The retained shared Next bind still needs Generic target policy and version writes (including the PMS Front caller), and signed gateway parity. Scope-aware owner selection is available at `26fcf3906f583954537350138ce107a4a74891e8`, with journal/payment precedence, cross-Company denials, and witness changes exercised on leased PostgreSQL.
 
 For each row, record the retained callers and the exact Git deletions. Keep the projected file count out of the cumulative total until the verification SHA is on the migration branch.
 

@@ -1,20 +1,20 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "e9cc8260dd94b92e8e40641e678d51eb7e7d5cd6",
- "generatedAt": "2026-12-02T16:20:32.665757Z",
+ "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+ "generatedAt": "2026-12-02T16:44:23.698390Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 56,
-  "remaining": 194,
+  "retired": 57,
+  "remaining": 193,
   "deleteReady": 0,
   "catchAlls": 47,
   "R3-ts-read": 161,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
-  "R1-native": 3
+  "R1-native": 2
  },
  "lanes": [
   {
@@ -54,12 +54,12 @@
   },
   {
    "lane": "L05",
-   "handlers": 21,
+   "handlers": 20,
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 15,
     "R5-provider": 3,
-    "R1-native": 3
+    "R1-native": 2
    }
   },
   {
@@ -3175,15 +3175,10 @@
     {
      "path": "/api/v1/platform/operations/provision",
      "methods": [
-      "POST"
-     ],
-     "executesSql": true,
-     "planOnly": false
-    },
-    {
-     "path": "/api/v1/platform/operations",
-     "methods": [
-      "GET"
+      "GET",
+      "POST",
+      "HEAD",
+      "OPTIONS"
      ],
      "executesSql": true,
      "planOnly": false
@@ -3193,19 +3188,16 @@
     "apps/compat/src/app/api/v1/platform/operations/provision/route.ts",
     "apps/admin/src/app/api/v1/platform/operations/provision/route.ts"
    ],
-   "blockers": [
-    "GET /api/v1/platform/operations/provision has no matching Rust GET; it reads /api/v1/platform/operations instead",
-    "No configured ERPX_DEV_NATIVE_PATHS entry for this path",
-    "Existing tests import this handler"
+   "blockers": [],
+   "gatewayEntries": [
+    "admin.jesadakorn.com|GET|/api/v1/platform/operations/provision",
+    "admin.jesadakorn.com|POST|/api/v1/platform/operations/provision",
+    "admin.jesadakorn.com|HEAD|/api/v1/platform/operations/provision",
+    "admin.jesadakorn.com|OPTIONS|/api/v1/platform/operations/provision"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Split GET callers onto /api/v1/platform/operations",
-    "Add gateway entry for POST path and a native-route payload test",
-    "Delete handler and re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L05",
@@ -12894,16 +12886,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1071,
-  "app": 908,
-  "handlers": 163,
+  "current": 1068,
+  "app": 906,
+  "handlers": 162,
   "baseline": {
    "app": 1044,
    "handlers": 181,
    "total": 1225
   },
-  "retired": 154,
-  "retiredApp": 136,
-  "retiredHandlers": 18
+  "retired": 157,
+  "retiredApp": 138,
+  "retiredHandlers": 19
  }
 }

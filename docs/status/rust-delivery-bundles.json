@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25231,
+    "revision": 25269,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T16:19:53.170Z",
-      "expiresAt": "2026-12-02T16:49:53.171Z",
+      "heartbeatAt": "2026-12-02T16:31:45.010Z",
+      "expiresAt": "2026-12-02T17:01:45.010Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -270861,7 +270861,8 @@
         "owner": "files",
         "status": "pending",
         "dependsOn": [
-          "cutover.files.attachment-link-withdraw"
+          "cutover.files.attachment-link-withdraw",
+          "cutover.files.attachment-set-bind"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -270888,7 +270889,7 @@
         "resources": [
           "retire.files.retained-field-link-routing"
         ],
-        "nextAction": "Migrate signed owner routing for remaining attachment content, sets, bind and uploads consumers, then delete field-file-writer-owner TypeScript SQL."
+        "nextAction": "After the 18 attachment-set bind routes pass owner parity and retire, migrate remaining content, sets, files and uploads dispatchers. Delete field-file-writer-owner TypeScript SQL once its reachable callers reach zero."
       },
       {
         "goalId": "G4",
@@ -270916,6 +270917,347 @@
           "verify.finance.service-receipt-stale-confirmation"
         ],
         "nextAction": "Reproduce the broader finance_service_invoice_workspace_actual_payment_files stale confirmation status after successful withdrawal. Compare against the dedicated legacy owner path before changing semantics; the independent focused withdrawal test passes."
+      },
+      {
+        "id": "cutover.platform_administration.operations-provision",
+        "goalId": "G4",
+        "owner": "platform_administration",
+        "title": "Cut over and remove the Admin operations provision Next routes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [
+          "retire.platform_administration.operations-writers"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "26fcf3906f583954537350138ce107a4a74891e8",
+        "implementedCommit": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+        "lastPushedSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+        "checks": [
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "Git tree exact deletion of one shared handler and two app re-exports.",
+            "before": 1041,
+            "after": 1038,
+            "deletedPaths": [
+              "apps/admin/src/app/api/v1/platform/operations/provision/route.ts",
+              "apps/compat/src/app/api/v1/platform/operations/provision/route.ts",
+              "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts"
+            ]
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_platform_provision_requires_the_current_holding_and_platform_assignment",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "1/1 leased local: true Account and Holding/Platform authority, stale selection, revocation, input order, and public projection."
+          },
+          {
+            "command": "cargo test --locked -p erpx-platform-administration-server --test platform_administration_postgres -- --exact actual_router_reads_and_provisions_over_postgres_with_target_and_key_negatives",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "1/1 leased local: persisted public four-field provision, projection and exact private Rust replay."
+          },
+          {
+            "command": "Vitest native-platform-administration-transport.test.ts",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "19/19; public gateway keyed POST, retired-host routing and deleted route resolution."
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-composition --features private-development-api,files-scan-worker --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "Built; deployed on local sidecar 3179 and switched dev gateway only."
+          },
+          {
+            "command": "Admin development HTTPS smoke",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "GET 401 UNAUTHENTICATED, OPTIONS 204, DELETE 405 at exact canonical Admin route; authenticated business writes exercised only in leased PostgreSQL."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "provision_audit",
+          "at": "2026-12-02T16:39:58.361Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Preserve the public GET provisioning projection, POST envelope and validation, exact hosted session authority, then remove all three Next route files and verify runtime parity."
+        },
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "apps/admin/src/app/api/v1/platform/operations/provision/route.ts",
+          "apps/compat/src/app/api/v1/platform/operations/provision/route.ts",
+          "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+          "modules/platform-administration/server/src/adapters/platform_http.rs",
+          "scripts/local/native-api-paths.json",
+          "tests/unit/platform_administration/native-platform-administration-transport.test.ts",
+          "tests/unit/shared.runtime/native-proxy.test.ts",
+          "platform/catalogue/src/capability-delivery.ts",
+          "platform/composition/src/platform_administration.rs",
+          "scripts/local/native-api-proxy.ts",
+          "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "modules/platform-administration/ui/src/lib/native-platform-administration.ts",
+          "modules/platform-administration/ui/src/adapters/server/native-platform-administration.ts",
+          "tests/catalogue/engineering-scenarios.json"
+        ],
+        "resources": [
+          "cutover.platform_administration.operations-provision"
+        ],
+        "nextAction": "Closed: official tracked routes 1041 to 1038; next ready lane is Files bind after Generic owner parity.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "migrate.files.bind-project-in-unit",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Expose existing Project attachment bind to the shared Files transaction",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.attachment-link-withdraw"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "10b3f16910a6ca9f4e3afc440bc94e4bf0016b7d",
+        "implementedCommit": "f80e0dacfa038965997650a4c726d8e1a44c79eb",
+        "lastPushedSha": "f80e0dacfa038965997650a4c726d8e1a44c79eb",
+        "checks": [
+          {
+            "command": "cargo check -p erpx-platform-composition --features private-field-api --lib",
+            "result": "passed",
+            "sourceSha": "f80e0dacfa038965997650a4c726d8e1a44c79eb"
+          },
+          {
+            "command": "git diff --check -- platform/composition/src/projects.rs",
+            "result": "passed",
+            "sourceSha": "f80e0dacfa038965997650a4c726d8e1a44c79eb"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "platform/composition/src/projects.rs"
+        ],
+        "resources": [
+          "migrate.files.bind-project-in-unit"
+        ],
+        "nextAction": "Reuse Project bind in the shared selected write transaction under cutover.files.attachment-set-bind; keep the dedicated Project route and give the public response only the data field."
+      },
+      {
+        "id": "migrate.files.bind-generic-owner",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Port Generic record and publication-source bind to Files Rust",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "cutover.files.attachment-link-withdraw"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachment_command_postgres.rs",
+          "platform/composition/src/files.rs"
+        ],
+        "resources": [
+          "migrate.files.bind-generic-owner"
+        ],
+        "nextAction": "Build a Rust Files transaction entrypoint for current target authorization, version CAS, clean manifest, sanitization, receipt replay and audit; reuse Finance native bind. Preserve Support refusal; keep the independent PMS Front caller tracked until migrated."
+      },
+      {
+        "id": "cutover.files.attachment-set-bind",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Cut over the shared Files attachment-set bind route",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "migrate.files.bind-generic-owner",
+          "migrate.files.bind-project-in-unit",
+          "migrate.files.bind-set-routing"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": true,
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs",
+          "scripts/local/native-cutover-routes.ts",
+          "apps/admin/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/assets/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/finance/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/learn/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/legal/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/manufacturing/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/people/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/pms/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/pos/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/projects/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/recruit/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/sales/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/service/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/supply/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "apps/support/src/app/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts",
+          "platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-sets/[setId]/bind/route.ts"
+        ],
+        "resources": [
+          "cutover.files.attachment-set-bind"
+        ],
+        "nextAction": "Use one authenticated selected transaction for Journal > Payment refusal > Field > Project > Generic classification. Require foreign-marker denial, body/origin/idempotency/shape parity, runtime gateway proof and deletion of every tracked Next route."
+      },
+      {
+        "id": "migrate.files.bind-set-routing",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Classify the shared bind owner from scoped persisted set lineage",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "cutover.files.attachment-link-withdraw"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f80e0dacfa038965997650a4c726d8e1a44c79eb",
+        "implementedCommit": "26fcf3906f583954537350138ce107a4a74891e8",
+        "lastPushedSha": "26fcf3906f583954537350138ce107a4a74891e8",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features field-service --lib bind_set_route_tests",
+            "result": "passed",
+            "sourceSha": "26fcf3906f583954537350138ce107a4a74891e8",
+            "note": "1 passed, priority and cross-Company deny"
+          },
+          {
+            "command": "leased PostgreSQL bind_set_sql_matches_legacy_scopes_and_ancestry_on_leased_postgres",
+            "result": "passed",
+            "sourceSha": "26fcf3906f583954537350138ce107a4a74891e8",
+            "note": "1 passed, nine routing cases, two cross-Company denials and in-unit changed witness. Temporary fixture retained locally for integration into the mounted test."
+          },
+          {
+            "command": "git diff --check -- platform/composition/src/field_attachment_link_routing.rs",
+            "result": "passed",
+            "sourceSha": "26fcf3906f583954537350138ce107a4a74891e8",
+            "note": "clean"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "platform/composition/src/field_attachment_link_routing.rs"
+        ],
+        "resources": [
+          "migrate.files.bind-set-routing"
+        ],
+        "nextAction": "Wire typed route witness and exact owner checks in cutover.files.attachment-set-bind after Generic owner parity; exercise this selector through mounted signed gateway before removing Next."
+      },
+      {
+        "id": "verify.integration.admin-provision-build-inputs",
+        "goalId": "G4",
+        "owner": "integration",
+        "title": "Remove build input references to the retired Admin provision routes",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "26fcf3906f583954537350138ce107a4a74891e8",
+        "implementedCommit": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+        "lastPushedSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+        "checks": [
+          {
+            "command": "bun run structure:check",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "Repository layout passed."
+          },
+          {
+            "command": "git diff --check",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "Scoped source/metadata diff passed."
+          },
+          {
+            "command": "bun run docs:check",
+            "result": "failed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "Existing capability generator fails reading missing scenario.workflow at line 116. Updated exact route pointers in generated artifacts."
+          },
+          {
+            "command": "git archive candidate bun scripts/testing/ts-execution-kpi.ts",
+            "result": "passed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "executeCommand=0 and nativeExecuteCommand=0."
+          },
+          {
+            "command": "git archive candidate bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
+            "note": "4,407 static call-site findings. Reachable execution still needs G4 retirement."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T16:36:14.889Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Apply exact scoped changes to the package export, CSS and Turbo inputs in the Admin provision retirement milestone, preserving dirty unrelated work."
+        },
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "apps/admin/src/app/globals.css",
+          "apps/compat/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "products/admin/ui/package.json",
+          "docs/status/capability-delivery-matrix.md",
+          "docs/contracts/next/catalogue.md",
+          "docs/status/business-acceptance-manifest.json",
+          "platform/catalogue/src/business-readiness.generated.json",
+          "docs/status/next-api-route-retirement.json",
+          "docs/status/ts-backend-cutover-evidence.md"
+        ],
+        "resources": [
+          "verify.integration.admin-provision-build-inputs"
+        ],
+        "nextAction": "Build inputs and exact capability pointers are updated. Leave existing scenario/workflow generator gap and strict SQL findings tracked as G4."
       }
     ],
     "migrationProgress": {
@@ -270924,21 +271266,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2568,
-      "migratedPackets": 1894,
+      "totalPackets": 2571,
+      "migratedPackets": 1895,
       "statusCounts": {
-        "pending": 13,
+        "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1894,
+        "migrated": 1895,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T16:20:40.570Z",
+    "updatedAt": "2026-12-02T16:44:57.988Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
