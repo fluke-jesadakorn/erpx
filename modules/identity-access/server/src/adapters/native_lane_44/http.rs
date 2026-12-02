@@ -121,6 +121,13 @@ pub fn router(
 pub fn router_for_holdings(
     targets: Vec<(LaneTarget, Arc<dyn NativeRouteBackend>)>,
 ) -> Result<Router, BusinessError> {
+    router_for_holdings_with_company_selection(targets, true)
+}
+
+pub fn router_for_holdings_with_company_selection(
+    targets: Vec<(LaneTarget, Arc<dyn NativeRouteBackend>)>,
+    company_selection: bool,
+) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for (target, backend) in targets {
         if target.host.is_empty()
@@ -139,7 +146,7 @@ pub fn router_for_holdings(
     if configured.is_empty() {
         return Err(configuration_invalid());
     }
-    Ok(Router::new()
+    let router = Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/iam",
             get(iam_root).post(iam_root),
@@ -151,14 +158,16 @@ pub fn router_for_holdings(
         .route(
             "/api/v1/holdings/{holding_slug}/assignments/active",
             get(assignments_active).post(assignments_active),
-        )
-        .route(
+        );
+    let router = if company_selection {
+        router.route(
             "/api/v1/holdings/{holding_slug}/companies/active",
             post(companies_active),
         )
-        .with_state(Arc::new(LaneState {
-            targets: configured,
-        })))
+    } else {
+        router
+    };
+    Ok(router.with_state(Arc::new(LaneState { targets: configured })))
 }
 
 fn valid_origin(origin: &str) -> bool {

@@ -168,19 +168,6 @@ it('keeps preference transport bound to the current account and exact Holding wi
  await expect(client(h,'alpha','GET',undefined,'h002')).rejects.toMatchObject({code:'NATIVE_ACCOUNT_PREFERENCE_TARGET_UNAVAILABLE'});expect(send).toHaveBeenCalledTimes(2);
 });
 
-it('keeps Company selection as native transport and sets a Secure HttpOnly Holding cookie from its acknowledgement',async()=>{
- const choose=vi.fn(async()=>({holdingId:'h001',holdingSlug:'acme',holdingName:'Synthetic Holding',userId:'alpha',sessionId:'synthetic-session',company:{companyId:'company'},workspace:{workspacePath:'/holdings/acme/home',platformAssignmentId:null}}));
- vi.resetModules();vi.doMock('@erpx/identity-access-server/public/authorization',()=>({currentSession:async()=>({session:{user:{id:'alpha'}}})}));vi.doMock('@erpx/work-projection-server/public/workspace-preferences',()=>({selectNativeCompanyPreference:choose}));
- try{
-  vi.stubEnv('ERPX_NATIVE_ACCOUNT_SESSION_CONFIG','{}');
-  const {POST}=await import('../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/companies/active/route');
-  const body='{"companyId":"company","extra":"leave schema decisions to Rust"}',h=incoming();h.set('origin','https://acme.example.test');
-  const response=await POST(new Request('https://acme.example.test/api/v1/holdings/acme/companies/active',{method:'POST',headers:h,body}),{params:Promise.resolve({holdingSlug:'acme'})});
-  expect(response.status).toBe(200);expect(await response.json()).toEqual({data:{companyId:'company'}});expect(choose).toHaveBeenCalledWith(expect.anything(),'alpha',body,'acme');
-  const cookie=response.headers.get('set-cookie');expect(cookie).toContain('erpx_company_h001=company');expect(cookie).toMatch(/; Secure/i);expect(cookie).toMatch(/; HttpOnly/i);expect(cookie).toMatch(/; SameSite=lax/i);expect(cookie).toContain('Path=/');
- }finally{vi.unstubAllEnvs();vi.doUnmock('@erpx/identity-access-server/public/authorization');vi.doUnmock('@erpx/work-projection-server/public/workspace-preferences');vi.resetModules();}
-});
-
 it('keeps native SSR Company hints separate from captured Work and rejects incomplete presentation',async()=>{
  const {createNativeWorkRoleTransport}=await import('@erpx/identity-access-server/public/native-work-role-transport');
  const config={privateBaseUrl:'http://127.0.0.1:43117',timeoutMs:250,holdings:[{origin:'https://acme.example.test',holdingId:'h001',holdingSlug:'acme'}]};

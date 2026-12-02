@@ -50,7 +50,7 @@ pub fn native_work_roles_router<C: Clock + Send + Sync + 'static>(
     clock: Arc<C>,
     targets: Vec<NativeWorkRoleTarget>,
 ) -> Result<Router, BusinessError> {
-    native_work_roles_router_with_selection(policy, registry, scopes, clock, targets, false)
+    native_work_roles_router_with_selection(policy, registry, scopes, clock, targets, false, false)
 }
 pub(crate) fn native_work_roles_router_with_selection<C: Clock + Send + Sync + 'static>(
     policy: Arc<AccountPolicy>,
@@ -58,7 +58,8 @@ pub(crate) fn native_work_roles_router_with_selection<C: Clock + Send + Sync + '
     scopes: Arc<dyn BusinessScopeSlugs>,
     clock: Arc<C>,
     targets: Vec<NativeWorkRoleTarget>,
-    public_selection: bool,
+    public_assignment_selection: bool,
+    public_company_selection: bool,
 ) -> Result<Router, BusinessError> {
     policy.validate()?;
     let mut configured = BTreeMap::new();
@@ -118,13 +119,16 @@ pub(crate) fn native_work_roles_router_with_selection<C: Clock + Send + Sync + '
             "/api/v1/holdings/{holding_slug}/field-service/work-roles/initialize",
             get(initialize::<C>),
         );
-    let router = if public_selection {
+    let router = if public_assignment_selection {
+        router.route(
+            "/api/v1/holdings/{holding_slug}/assignments/active",
+            get(read_active::<C>).post(select_active::<C>),
+        )
+    } else {
         router
-            .route(
-                "/api/v1/holdings/{holding_slug}/assignments/active",
-                get(read_active::<C>).post(select_active::<C>),
-            )
-            .route(
+    };
+    let router = if public_company_selection {
+        router.route(
                 "/api/v1/holdings/{holding_slug}/companies/active",
                 axum::routing::post(select_active_company::<C>),
             )

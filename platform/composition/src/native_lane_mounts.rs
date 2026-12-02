@@ -298,16 +298,19 @@ pub fn mount(
         .map_err(|_| "PRIVATE_API_MANUFACTURING_PRODUCTION_PROFILES_INVALID")?,
     );
 
-    // Platform executive generation-job usage read (control pool).
-    router = router.merge(
-        erpx_platform_administration_server::public::native_platform_usage::platform_usage_router_for_hosts(
-            config.product_hosts(),
-            erpx_platform_administration_server::public::native_platform_usage::shared_reader(
-                pools[0].clone(),
-            ),
-        )
-        .map_err(|_| "PRIVATE_API_PLATFORM_USAGE_INVALID")?,
-    );
+    // Product-only usage does not apply to a Holding-only deployment.
+    let product_hosts = config.product_hosts();
+    if !product_hosts.is_empty() {
+        router = router.merge(
+            erpx_platform_administration_server::public::native_platform_usage::platform_usage_router_for_hosts(
+                product_hosts,
+                erpx_platform_administration_server::public::native_platform_usage::shared_reader(
+                    pools[0].clone(),
+                ),
+            )
+            .map_err(|_| "PRIVATE_API_PLATFORM_USAGE_INVALID")?,
+        );
+    }
 
     // PMS home hotel-metrics read.
     router = router.merge(

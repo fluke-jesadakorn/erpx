@@ -8595,8 +8595,9 @@ async fn assemble_checked(
                 })
                 .collect::<Result<Vec<_>, &'static str>>()?;
             router = router.merge(
-                erpx_identity_access_server::public::native_lane_44::router_for_holdings(
+                erpx_identity_access_server::public::native_lane_44::router_for_holdings_with_company_selection(
                     identity_targets,
+                    !matches!(config.profile, Profile::Development | Profile::Production),
                 )
                 .map_err(|_| "PRIVATE_API_IDENTITY_LANE44_INVALID")?,
             );
@@ -9883,6 +9884,7 @@ async fn assemble_checked(
                 Arc::new(SharedClock(clock.clone())),
                 work_roles,
                 config.profile == Profile::OasisDemoStaging,
+                matches!(config.profile, Profile::OasisDemoStaging | Profile::Development | Profile::Production),
             )
             .map_err(|_| "PRIVATE_API_FIELD_SERVICE_CONFIGURATION_INVALID")?,
         );
@@ -10492,6 +10494,7 @@ async fn assemble_checked(
             .collect(),
         test_profile: config.profile == Profile::Test,
         oasis_demo_staging: config.profile == Profile::OasisDemoStaging,
+        holding_company_selection: matches!(config.profile, Profile::Development | Profile::Production),
         loopback: config.listen.to_string(),
         permits: Arc::new(Semaphore::new(config.maximum_requests)),
         timeout: config.request_timeout,
@@ -10876,6 +10879,7 @@ struct Boundary {
     sso_product_hosts: BTreeSet<String>,
     test_profile: bool,
     oasis_demo_staging: bool,
+    holding_company_selection: bool,
     loopback: String,
     permits: Arc<Semaphore>,
     timeout: Duration,
@@ -12178,9 +12182,11 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         ["", "api", "v1", "holdings", "oasis-demo", "assignments", "active"] => {
             state.oasis_demo_staging && host == OASIS_DEMO_HOLDING_HOST
         }
-        ["", "api", "v1", "holdings", "oasis-demo", "companies", "active"] => {
-            state.oasis_demo_staging && host == OASIS_DEMO_HOLDING_HOST
-                && request.method() == axum::http::Method::POST
+        ["", "api", "v1", "holdings", slug, "companies", "active"] => {
+            request.method() == axum::http::Method::POST
+                && ((state.oasis_demo_staging && host == OASIS_DEMO_HOLDING_HOST && *slug == "oasis-demo")
+                    || (state.holding_company_selection
+                        && state.work_role_targets.contains(&(host.to_owned(), (*slug).to_owned()))))
         }
         _ => false,
     };

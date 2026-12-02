@@ -151,11 +151,25 @@ export function respondToHoldingQualityMethod(res: ServerResponse, method: strin
 }
 
 /** Native Holding operations and paths reserved for private SSR. */
-export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | undefined {
+export function isHoldingCompanySelectionPath(url: string, holdingSlug: string): boolean {
+  return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/companies/active`;
+}
+
+export function respondToCompanySelectionMethod(response: ServerResponse, method?: string): boolean {
+  if (method === 'POST') return false;
+  response.writeHead(method === 'OPTIONS' ? 204 : 405, {
+    Allow: 'POST, OPTIONS', 'Cache-Control': 'private, no-store',
+  });
+  response.end();
+  return true;
+}
+
+export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | undefined {
   const [path] = url.split("?", 1);
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
   if (!path?.startsWith(prefix)) return;
   const [owner, segment, ...tail] = path.slice(prefix.length).split("/");
+  if (method === "POST" && isHoldingCompanySelectionPath(url, holdingSlug)) return "company-selection";
   if (owner === "commerce" && segment === "pending-quotations" && tail.length === 0 && ["GET", "HEAD"].includes(method ?? "")) return "quotation-summary";
   if (owner === "navigation" && segment === undefined) {
     if (method === "POST") return "navigation-command";

@@ -641,3 +641,67 @@ async fn manual_journal_create_is_opt_in_retained_and_postable() {
         runtime.close().await;
     }).await;
 }
+
+#[tokio::test]
+async fn signed_holding_company_selection_persists_only_authorized_company() {
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        let mut config_doc = document(system).await;
+        config_doc["operationsCompanies"] = serde_json::json!([
+            {"holdingId":"h001","companyId":"company"},
+            {"holdingId":"h002","companyId":"northstar-company"},
+        ]);
+        let config = DevelopmentApiConfiguration::parse(&config_doc.to_string()).unwrap();
+        let runtime = assemble_development_api(
+            config,
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        let credential = format!("__Host-erpx-product={}", prepared.maker_token.expose());
+        let request = |path, origin, company| {
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header("host", "acme.example.test")
+                .header("origin", origin)
+                .header("cookie", credential.as_str())
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({"companyId": company}).to_string()))
+                .unwrap()
+        };
+        let path = "/api/v1/holdings/acme/companies/active";
+        let origin = "https://acme.example.test";
+        let response = router.clone().oneshot(request(path, origin, "company")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["cache-control"], "private, no-store");
+        assert_eq!(
+            response.headers()["set-cookie"],
+            "erpx_company_h001=company; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax; Priority=High",
+        );
+        let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(payload, serde_json::json!({"data":{"companyId":"company"}}));
+
+        for (path, origin, company) in [
+            (path, "https://northstar.example.test", "company"),
+            (path, origin, "foreign-company"),
+            ("/api/v1/holdings/northstar/companies/active", origin, "company"),
+        ] {
+            let response = router.clone().oneshot(request(path, origin, company)).await.unwrap();
+            assert!(response.status().is_client_error(), "{path} {origin} {company}: {}", response.status());
+            assert!(response.headers().get("set-cookie").is_none());
+        }
+        let selected: String = sqlx::query_scalar(
+            "SELECT company_id FROM account_company_preferences WHERE user_id='fixture-a' AND holding_id='h001'",
+        )
+        .fetch_one(system.control.raw())
+        .await
+        .unwrap();
+        assert_eq!(selected, "company");
+    })
+    .await;
+}

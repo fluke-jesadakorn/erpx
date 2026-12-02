@@ -24,7 +24,7 @@ pub use domain::{
     IamOperation, LaneTarget, RouteCookie, RouteFamily, RouteInput, RouteMethod, iam_operation,
     valid_cookie, valid_slug,
 };
-pub use http::{router, router_for_holdings};
+pub use http::{router, router_for_holdings, router_for_holdings_with_company_selection};
 pub use session_context::{
     SessionContext, SessionContextService, SessionContextTarget, WorkFactory,
     router as session_context_router, router_with_service as session_context_router_with_service,

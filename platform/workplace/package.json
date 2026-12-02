@@ -545,7 +545,6 @@
     "./routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route": "./src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route": "./src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/flows/[kind]/[id]/route": "./src/routes/api/v1/holdings/[holdingSlug]/flows/[kind]/[id]/route.ts",
-    "./routes/api/v1/holdings/[holdingSlug]/companies/active/route": "./src/routes/api/v1/holdings/[holdingSlug]/companies/active/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/stock-counts/[[...path]]/route": "./src/routes/api/v1/holdings/[holdingSlug]/stock-counts/[[...path]]/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/leave/calendar/route": "./src/routes/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts",
     "./routes/api/v1/holdings/[holdingSlug]/leave/summary/route": "./src/routes/api/v1/holdings/[holdingSlug]/leave/summary/route.ts",

@@ -696,3 +696,23 @@ it('prewarms only exact contributor authorities and declared app health paths',a
     expect(seen).toHaveLength(4);
   }finally{await new Promise<void>((done,reject)=>server.close(error=>error?reject(error):done()));}
 });
+
+it('cuts over only the exact Holding Company selection POST', async () => {
+  const { holdingNativeCutoverPath, isHoldingCompanySelectionPath, respondToCompanySelectionMethod } =
+    await import('../../../scripts/local/native-cutover-routes');
+  const path = '/api/v1/holdings/acme/companies/active';
+  expect(holdingNativeCutoverPath(path, 'acme', 'POST')).toBe('company-selection');
+  expect(holdingNativeCutoverPath(path, 'northstar', 'POST')).toBeUndefined();
+  expect(holdingNativeCutoverPath(path + '/other', 'acme', 'POST')).toBeUndefined();
+  expect(holdingNativeCutoverPath(path, 'acme', 'GET')).toBeUndefined();
+  expect(isHoldingCompanySelectionPath(path, 'acme')).toBe(true);
+  const seen: Array<[number, string]> = [];
+  const response = {
+    writeHead: (status: number, headers: { Allow: string }) => seen.push([status, headers.Allow]),
+    end: () => {},
+  } as unknown as import('node:http').ServerResponse;
+  expect(respondToCompanySelectionMethod(response, 'POST')).toBe(false);
+  expect(respondToCompanySelectionMethod(response, 'OPTIONS')).toBe(true);
+  expect(respondToCompanySelectionMethod(response, 'GET')).toBe(true);
+  expect(seen).toEqual([[204, 'POST, OPTIONS'], [405, 'POST, OPTIONS']]);
+});

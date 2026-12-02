@@ -5,7 +5,7 @@ import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { nativeApiError, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingNativeCutoverPath, isHoldingQualityPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { holdingNativeCutoverPath, isHoldingCompanySelectionPath, isHoldingQualityPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToCompanySelectionMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -230,10 +230,18 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
         .catch(() => unavailable(res));
       return;
     }
+    const url = req.url ?? '/';
+    const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
+    const scoped = holdingSlug === undefined ? undefined : normalizeHoldingNativePath(url, holdingSlug);
+    if (holdingSlug && scoped && holdingHostForHost(req.headers.host)?.holdingSlug === holdingSlug &&
+        isHoldingCompanySelectionPath(scoped.url, holdingSlug)) {
+      if (respondToCompanySelectionMethod(res, req.method)) return;
+      if (!target.native) {
+        nativeApiError(res, 503, 'NATIVE_COMPANY_SELECTION_UNAVAILABLE', 'The native Company selection service is unavailable.');
+        return;
+      }
+    }
     if (target.native) {
-      const url = req.url ?? '/';
-      const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
-      const scoped = holdingSlug === undefined ? undefined : normalizeHoldingNativePath(url, holdingSlug);
       if (holdingSlug && scoped && isHoldingQualityPath(scoped.url, holdingSlug) && respondToHoldingQualityMethod(res, req.method)) return;
       const cutover = holdingSlug && scoped && holdingNativeCutoverPath(scoped.url, holdingSlug, req.method);
       if (cutover === 'native-private-read') {
