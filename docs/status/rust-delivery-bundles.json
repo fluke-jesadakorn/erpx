@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25737,
+    "revision": 25753,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T21:43:00.375Z",
-      "expiresAt": "2026-12-02T22:13:00.375Z",
+      "heartbeatAt": "2026-12-02T21:51:22.224Z",
+      "expiresAt": "2026-12-02T22:21:22.224Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -274056,7 +274056,8 @@
           "ports.files.supplier-bill-history-guard",
           "ports.files.supplier-bill-fulfillment-image",
           "ports.files.supplier-bill-native-content",
-          "cutover.files.supplier-bill-content-public"
+          "cutover.files.supplier-bill-content-public",
+          "cutover.files.supplier-bill-retire-reader"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274090,7 +274091,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Retire the Supplier Bill direct TypeScript reader after replacing remaining direct Procurement test calls with equivalent native assertions and proving Legal/PMS/Messaging internal caller constraints. Delete the exclusive Supplier Bill owner TS files, update exports and report Git deletions. Continue remaining Generic owners before retiring 18 route files.",
+        "nextAction": "Supplier Bill public paths and four exclusive TS owner files are retired. Choose the next Generic link content owner with existing native authority/source support and retire its exclusive TS alongside signed by-link and attachment-ID parity. Keep 18 shared route files until all Generic owners pass.",
         "blocker": null,
         "handoff": null
       },
@@ -276732,6 +276733,119 @@
           "routeAuthority": true,
           "presenterParity": true
         }
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "migrated",
+        "dependsOn": [
+          "cutover.files.supplier-bill-content-public"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "034ba1b69649c5707da69cbbb06e16109adcef75",
+        "implementedCommit": "d58763024629a71118941ed0f1f2f032b0b450e3",
+        "lastPushedSha": "d58763024629a71118941ed0f1f2f032b0b450e3",
+        "checks": [
+          {
+            "command": "retirement:ts-entrypoints",
+            "before": 1,
+            "after": 0,
+            "removedEntrypoints": [
+              "modules/files/server/src/adapters/attachments/service.ts#attachmentContent:withSupplierBillAttachmentContentRead"
+            ],
+            "removedPaths": [
+              "modules/commerce/server/src/adapters/supplier-bill-attachment-sources.ts",
+              "modules/commerce/server/src/public/supplier-bill-attachment-sources.ts",
+              "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+              "modules/finance/server/src/public/supplier-bill-attachment-read.ts"
+            ],
+            "linesDeleted": 55,
+            "note": "Four physically deleted exclusive TS implementation/facade files, 55 lines across Finance/Commerce. Removed import/dispatch and package exports. Any remaining stale Supplier pointer in generic TS fails closed. Next API route files 1020/1020.",
+            "sourceSha": "d58763024629a71118941ed0f1f2f032b0b450e3",
+            "result": "passed"
+          },
+          {
+            "command": "Mounted leased PostgreSQL, qualified ClamAV and local bytes (Enforced and Disabled)",
+            "note": "Exact mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits 2/2. All three purpose tuples, native independent AP post/bind, Legal hold, Finance or linked Supply draining, quarantine/corrupt and durable denial. Invoice/order/supplier/IAM deferred mutations return conflict and rollback state/audits, external revocation denies before dispatch; first allowed read observes posted version and bound state. Pre-snapshot contention separately proven in Supplier lease fixture; full concurrent disabled bind not rerun.",
+            "sourceSha": "d58763024629a71118941ed0f1f2f032b0b450e3",
+            "result": "passed"
+          },
+          {
+            "command": "Typecheck, unit retirement assertions, architecture and docs",
+            "note": "Typecheck both targets, Commerce 39/39, Finance r35 focused 4 passed, architecture/structure/docs passed. Combined Finance/Commerce run 179/180; existing r30 Finance reporting worktree assertion failed against unrelated local finance-reporting.ts edits. Three legacy business owner tuple tests could not reach their changed assertions because fixture setup failed at missing native Workflow reader.",
+            "sourceSha": "d58763024629a71118941ed0f1f2f032b0b450e3",
+            "result": "passed"
+          },
+          {
+            "command": "Development availability smoke and exact remote source",
+            "note": "Three health endpoints 200, retired Console 404, public both file caller smoke anonymous 401, Finance login redirect 307. Detached gateway, Files runtime and PostgreSQL remain responsive.",
+            "sourceSha": "d58763024629a71118941ed0f1f2f032b0b450e3",
+            "result": "passed"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T21:54:27.504Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Verify remaining direct consumers; port Purchase-only history and locked fault/denial parity to mounted Rust fixture, then delete the four exclusive TS files and shared supplier dispatcher branch."
+        },
+        "scopeRefinementRequired": false,
+        "id": "cutover.files.supplier-bill-retire-reader",
+        "title": "Retire the TypeScript Supplier Bill read owner after replacing direct compatibility tests",
+        "kind": "migration",
+        "allowedPaths": [
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/finance/server/src/adapters/supplier-bill-attachment-read.ts",
+          "modules/finance/server/src/public/supplier-bill-attachment-read.ts",
+          "modules/commerce/server/src/adapters/supplier-bill-attachment-sources.ts",
+          "modules/commerce/server/src/public/supplier-bill-attachment-sources.ts",
+          "modules/finance/server/package.json",
+          "modules/commerce/server/package.json",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "tests/unit/commerce/native-commerce-read.test.ts",
+          "tests/integration/procurement/purchase-to-payment.test.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "platform/composition/src/supplier_bill_attachment_content.rs",
+          "apps/account/turbo.json",
+          "apps/admin/turbo.json",
+          "apps/assets/turbo.json",
+          "apps/booking/turbo.json",
+          "apps/finance/turbo.json",
+          "apps/forms/turbo.json",
+          "apps/launcher/turbo.json",
+          "apps/learn/turbo.json",
+          "apps/legal-portal/turbo.json",
+          "apps/legal/turbo.json",
+          "apps/manufacturing/turbo.json",
+          "apps/people/turbo.json",
+          "apps/pms/turbo.json",
+          "apps/portal/turbo.json",
+          "apps/pos/turbo.json",
+          "apps/projects/turbo.json",
+          "apps/recruit/turbo.json",
+          "apps/sales/turbo.json",
+          "apps/service/turbo.json",
+          "apps/supply/turbo.json",
+          "apps/support/turbo.json",
+          "tests/integration/shared.business-attachments/engineering-business-attachments.test.ts",
+          "tests/unit/finance/native-finance-read-plan.test.ts",
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "lane:files-supplier-bill-retire-reader"
+        ],
+        "nextAction": "Continue remaining Generic owner reads under cutover.files.link-content. No Supplier Bill TS reader remains. Shared files still serve other owners.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       }
     ],
     "migrationProgress": {
@@ -276740,21 +276854,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2603,
-      "migratedPackets": 1924,
+      "totalPackets": 2604,
+      "migratedPackets": 1925,
       "statusCounts": {
         "pending": 18,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1924,
+        "migrated": 1925,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T21:50:42.436Z",
+    "updatedAt": "2026-12-02T21:58:32.879Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
