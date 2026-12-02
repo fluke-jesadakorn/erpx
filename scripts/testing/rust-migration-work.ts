@@ -35,7 +35,12 @@ const ownerRetirementCheck = (check: Record<string, unknown>) => typeof check.co
   && (check.command.startsWith('retirement:ts-writes') || check.command.startsWith('retirement:ts-statements'));
 const routeRetirementCheck = (check: Record<string, unknown>) => typeof check.command === 'string'
   && check.command.startsWith('retirement:next-routes');
-const retirementCheck = (check: Record<string, unknown>) => ownerRetirementCheck(check) || routeRetirementCheck(check);
+const entrypointRetirementCheck = (check: Record<string, unknown>) =>
+  check.command === 'retirement:ssr-entrypoints' && check.after === 0
+  && strings(check.removedEntrypoints) && check.removedEntrypoints.length === check.before
+  && new Set(check.removedEntrypoints).size === check.removedEntrypoints.length;
+const retirementCheck = (check: Record<string, unknown>) =>
+  ownerRetirementCheck(check) || routeRetirementCheck(check) || entrypointRetirementCheck(check);
 const retireTask = (task: MigrationTask) => task.id.startsWith('retire.');
 const retirementCoversOwner = (id: string, owner: string) => id === `retire.${owner}` || id.startsWith(`retire.${owner}.`);
 function latestSourceChecks(task: MigrationTask): Map<string, Record<string, unknown>> {
