@@ -2,7 +2,7 @@ import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destinatio
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { serviceCommandBody } from "@erpx/support-server/public/service-http";
-import {employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests';
+import {employeeRequestSchema,requestActionSchema} from '@erpx/records-server/public/employee-requests-contract';
 import {nativeEmployeeRequestAct,nativeEmployeeRequestSave} from '@erpx/records-server/public/native-employee-request-http';
 import {nativeEmployeeRequestDetail,nativeEmployeeRequestList} from '@erpx/records-ui/public/native/native-employee-request-read';
 import {nativeQueueRequestAi,nativeRequestAiStatus} from '@erpx/records-ui/public/native/native-employee-request-ai';
