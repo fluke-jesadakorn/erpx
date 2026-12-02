@@ -363,7 +363,6 @@ export type PosStripeUnit = {
         id: string | number | boolean | null;
         token: `${string}-${string}-${string}-${string}-${string}`;
     }): Promise<PosRows<Record<string, unknown>>>;
-    readContext1(facts: Record<string, never>): Promise<PosRow | null>;
     enqueue(arg0: string, arg1: "event" | "complete_sale" | "check_payment", arg2: string): Promise<void>;
     audit(arg0: string, arg1: null, arg2: string | "system:stripe", arg3: "connection.connected" | "job.exception", arg4: string, arg5: {
         livemode: boolean;
@@ -431,9 +430,6 @@ export function createPosStripe(ports: {
     error(status: number, code: string, message: string): Error;
     resources(): Promise<{
         control: PosStripeRepository;
-        holdings: Array<{
-            id: string;
-        }>;
     }>;
     forHolding(holdingId: string): Promise<PosStripeRepository>;
     provider: {
@@ -1043,13 +1039,5 @@ export function createPosStripe(ports: {
         // The TypeScript lease skips complete_sale. Rust drains those jobs here.
         await db.drainNativeCompleteSales(holdingId);
     }
-    async function drainAllPos() {
-        const env = await ports.resources();
-        for (const slot of env.holdings) {
-            const db = await ports.forHolding(slot.id);
-            if ((await db.readContext1({}))?.name)
-                await drainPos(db, slot.id);
-        }
-    }
-    return { stripeCall, stripeListCall, posStripeWebhook, oauthUrl, finishPosOAuth, drainPos, drainAllPos, verifyPosStripeSignature: verifySignature };
+    return { stripeCall, stripeListCall, posStripeWebhook, oauthUrl, finishPosOAuth, drainPos, verifyPosStripeSignature: verifySignature };
 }

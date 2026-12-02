@@ -11,7 +11,6 @@ import {
   nativePosStripeRefundStatement,
   nativePosStripeRefundIdStatement,
   nativePosSettlementByJournalStatement,
-  nativePosStripeJobsContextStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-stripe-reads';
 import { posOwnerConfig, startNativeTransport, type NativeTransport } from '../../support/native-transport/server';
 
@@ -118,14 +117,6 @@ const cases = [
     values: ['journal_1'],
     bridge: nativePosSettlementByJournalStatement,
   },
-  {
-    name: 'owned pos_jobs catalog probe (parameterized table name)',
-    kind: 'pos_stripe_jobs_context',
-    sql: 'SELECT to_regclass(?) name',
-    facts: {},
-    values: ['pos_jobs'],
-    bridge: nativePosStripeJobsContextStatement,
-  },
 ] as const;
 
 describe('native POS Stripe settlement/provider read bridge', () => {
@@ -168,13 +159,12 @@ describe('native POS Stripe settlement/provider read bridge', () => {
       'nativePosSettlementPayoutJournalStatement', 'nativePosSettlementBalanceRowStatement',
       'nativePosStripePaymentStatement', 'nativePosStripePaymentIdStatement',
       'nativePosStripeRefundStatement', 'nativePosStripeRefundIdStatement',
-      'nativePosStripeJobsContextStatement',
     ]) expect(stripe).toMatch(new RegExp(`${fn}(?:<PosRow>)?\\(db`));
     const core = readFileSync(new URL('../../../modules/pos/server/src/adapters/pos-core.ts', import.meta.url), 'utf8');
     expect(core).not.toContain('SELECT id FROM pos_settlements WHERE journal_id=?');
     expect(core).toContain('nativePosSettlementByJournalStatement(db, facts.journalId)');
     expect(stripe).not.toContain("to_regclass('pos_jobs')");
-    expect(stripe).toContain('readContext1: () => nativePosStripeJobsContextStatement(db)');
+    expect(stripe).not.toContain('nativePosStripeJobsContextStatement');
   });
 
   it('keeps the sale lock in the native completion path', () => {

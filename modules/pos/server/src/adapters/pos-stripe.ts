@@ -1,6 +1,6 @@
 import { nativePosOne, nativePosRun } from './native-owner-write';
 import { nativePosConnectionsStatement, nativePosKeyedSettingsCurrencyAccountsStatement, nativePosPaymentByIdCompanyStatement, nativePosPaymentByIdPlainStatement, nativePosPaymentByIdStatement, nativePosPostingJournalStatement, nativePosSaleByIdStatement, nativePosStripeRoutesStatement } from './native-pos-core-statement';
-import { nativePosSettlementBalanceRowStatement, nativePosSettlementBalanceStateStatement, nativePosSettlementPayoutJournalStatement, nativePosSettlementStateStatement, nativePosStripeConnectionsReadyStatement, nativePosStripeEventStatement, nativePosStripePaymentIdStatement, nativePosStripePaymentStatement, nativePosStripeRefundIdStatement, nativePosStripeRefundPaymentStatement, nativePosStripeRefundStatement, nativePosStripeSaleNumberStatement, nativePosStripeJobsContextStatement } from './native-pos-stripe-reads';
+import { nativePosSettlementBalanceRowStatement, nativePosSettlementBalanceStateStatement, nativePosSettlementPayoutJournalStatement, nativePosSettlementStateStatement, nativePosStripeConnectionsReadyStatement, nativePosStripeEventStatement, nativePosStripePaymentIdStatement, nativePosStripePaymentStatement, nativePosStripeRefundIdStatement, nativePosStripeRefundPaymentStatement, nativePosStripeRefundStatement, nativePosStripeSaleNumberStatement } from './native-pos-stripe-reads';
 import{secret,stripeRequest}from '@erpx/pos-server/adapters/stripe-provider';
 import {posStripeBindingFacts} from "@erpx/platform-runtime-server/public/pos-stripe-binding-facts";
 import 'server-only';
@@ -10,7 +10,6 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const nativeExec = promisify(execFile);
 import { type PosAccounts } from "@erpx/pos-server/public/rules/pos";
-import { resourceSlots } from "@erpx/platform-runtime-ui/lib/holding-registry";
 import { runtimeEnv, holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
@@ -319,7 +318,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
             id: string | number | boolean | null;
             token: `${string}-${string}-${string}-${string}-${string}`;
         }) => nativePosRun(db, '', 'stripe_writeposjobs4_325', [facts.fact0, facts.fact1, facts.code, facts.id, facts.token]),
-        readContext1: () => nativePosStripeJobsContextStatement(db),
         enqueue: (arg0: string, arg1: "event" | "complete_sale" | "check_payment", arg2: string) => enqueue(db, arg0, arg1, arg2),
         audit: (arg0: string, arg1: null, arg2: string | "system:stripe", arg3: "connection.connected" | "job.exception", arg4: string, arg5: {
             livemode: boolean;
@@ -385,12 +383,11 @@ function unit(db: SqlDatabase): PosStripeUnit {
 function repository(db: PostgresDatabase): PosStripeRepository { return { ...unit(db), requirePurchase: input => requirePosProviderPurchase(db, input),
     transaction: (work, purchase) => purchase ? withPosProviderPurchasedTransaction(db, purchase, tx => work(repository(tx as PostgresDatabase)))
         : db.transaction(tx => work(repository(tx as PostgresDatabase))) }; }
-const application = createPosStripe({ clock: { now: () => Date.now() }, uuid: id, environment: key => process.env[key], error: (status, code, message) => new ApiError(status, code, message), resources: async () => { const env = await runtimeEnv(); return { control: repository(env.CONTROL_DB as PostgresDatabase), holdings: resourceSlots(env) }; }, forHolding: async (holdingId) => repository((await holdingResources(holdingId)).write as PostgresDatabase), provider: { request: stripeRequest, secret, origin, callbackUrl:slug=>`${origin(slug)}${holdingRoutingEnabled(process.env)?'/__erpx/pos':''}/api/v1/holdings/${encodeURIComponent(slug)}/pos/connect/callback`, saleReturn:(slug,companyId,saleId)=>holdingRoutingEnabled(process.env)?holdingUiUrl(`/holdings/${encodeURIComponent(slug)}/pos?sale=${encodeURIComponent(saleId)}`,companyId)!:`${origin(slug)}/holdings/${encodeURIComponent(slug)}/pos?sale=${encodeURIComponent(saleId)}`, settingsReturn: (slug, companyId) => adminCompanyHandoff(companyId, `/holdings/${encodeURIComponent(slug)}/settings/stripe`, process.env.ERPX_PUBLIC_ORIGIN), fetch: (url, { timeoutMs, ...init }) => fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }) }, signing: { equal: (secret, payload, signature) => timingSafeEqual(createHmac("sha256", secret).update(payload).digest(), Buffer.from(signature, "hex")) }, leases: { repeat: setInterval, cancel: token => clearInterval(token as ReturnType<typeof setInterval>) }, report: value => console.error(value) });
+const application = createPosStripe({ clock: { now: () => Date.now() }, uuid: id, environment: key => process.env[key], error: (status, code, message) => new ApiError(status, code, message), resources: async () => { const env = await runtimeEnv(); return { control: repository(env.CONTROL_DB as PostgresDatabase) }; }, forHolding: async (holdingId) => repository((await holdingResources(holdingId)).write as PostgresDatabase), provider: { request: stripeRequest, secret, origin, callbackUrl:slug=>`${origin(slug)}${holdingRoutingEnabled(process.env)?'/__erpx/pos':''}/api/v1/holdings/${encodeURIComponent(slug)}/pos/connect/callback`, saleReturn:(slug,companyId,saleId)=>holdingRoutingEnabled(process.env)?holdingUiUrl(`/holdings/${encodeURIComponent(slug)}/pos?sale=${encodeURIComponent(saleId)}`,companyId)!:`${origin(slug)}/holdings/${encodeURIComponent(slug)}/pos?sale=${encodeURIComponent(saleId)}`, settingsReturn: (slug, companyId) => adminCompanyHandoff(companyId, `/holdings/${encodeURIComponent(slug)}/settings/stripe`, process.env.ERPX_PUBLIC_ORIGIN), fetch: (url, { timeoutMs, ...init }) => fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }) }, signing: { equal: (secret, payload, signature) => timingSafeEqual(createHmac("sha256", secret).update(payload).digest(), Buffer.from(signature, "hex")) }, leases: { repeat: setInterval, cancel: token => clearInterval(token as ReturnType<typeof setInterval>) }, report: value => console.error(value) });
 export function stripeCall(live: boolean, path: string, options: StripeOptions = {}) { return application.stripeCall(live, path, options); }
 export function stripeListCall(live: boolean, path: string, options: StripeOptions = {}) { return application.stripeListCall(live, path, options); }
 export function posStripeWebhook(raw: string, signature: string, expectedHoldingId?:string) { return application.posStripeWebhook(raw, signature,expectedHoldingId); }
 export function oauthUrl(state: string, holdingSlug: string, live: boolean) { return application.oauthUrl(state, holdingSlug, live); }
 export function finishPosOAuth(actor: WorkContext, stateId: string, code: string) { return application.finishPosOAuth(actor, stateId, code); }
 export function drainPos(db: PostgresDatabase, holdingId: string, limit = 8, companyId: string | null = null) { return application.drainPos(repository(db), holdingId, limit, companyId); }
-export function drainAllPos() { return application.drainAllPos(); }
 export function verifyPosStripeSignature(raw: string, signature: string, signingSecrets: string[], now = Date.now()) { return application.verifyPosStripeSignature(raw, signature, signingSecrets, now); }
