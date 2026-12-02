@@ -1863,7 +1863,6 @@
             "modules/finance/server/src/adapters/pms-hospitality-setup-facts.ts",
             "modules/finance/server/src/adapters/pms-import-facts.ts",
             "modules/finance/server/src/adapters/pms-record-details-facts.ts",
-            "modules/finance/server/src/adapters/pms-reporting-facts.ts",
             "modules/finance/server/src/adapters/pms-rollout-facts.ts",
             "modules/finance/server/src/adapters/pos-core-facts.ts",
             "modules/finance/server/src/adapters/pos-daily-facts.ts",
