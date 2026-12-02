@@ -2808,3 +2808,51 @@ async fn mounted_staff_work_requires_signed_holding_session_and_serves_workspace
     })
     .await;
 }
+
+#[tokio::test]
+async fn shared_files_bind_witness_rechecks_scoped_compatibility_event() {
+    use erpx_platform_composition::field_attachment_link_routing::{
+        BindSetRoute, inspect_bind_set_routing, lock_bind_set_routing_sources,
+    };
+    use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+    use erpx_platform_shared_server::public::CompanyId;
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let pool = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,
+                   expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
+               VALUES ('shared-compat-set','company','pms_reservation','reservation-1','record','voucher',
+                   1,1,'confidential','[]',0,10,'draft','fixture-a',1,1);
+               INSERT INTO attachment_events(id,company_id,set_id,actor_id,action,details_json,created_at)
+               VALUES ('shared-foreign-event','other-company','shared-compat-set','fixture-a','set.created','{"compatibilityAdapter":true}',1),
+                      ('shared-own-event','company','shared-compat-set','fixture-a','set.created','{"compatibilityAdapter":false}',1);"#,
+        ).execute(pool.raw()).await.unwrap();
+
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx).await.unwrap();
+        lock_bind_set_routing_sources(&mut tx).await.unwrap();
+        let company = CompanyId::new("company").unwrap();
+        let route = inspect_bind_set_routing(&mut tx, &company, "shared-compat-set").await.unwrap();
+        assert_eq!(route.route(), BindSetRoute::Generic);
+        assert_eq!(route.scoped_target(), Some(("pms_reservation", "reservation-1")));
+        assert!(!route.uses_compatibility_adapter());
+        route.require_current(&mut tx).await.unwrap();
+
+        sqlx::query(
+            r#"INSERT INTO attachment_events(id,company_id,set_id,actor_id,action,details_json,created_at)
+               VALUES ('shared-later-event','company','shared-compat-set','fixture-a','set.created','{"compatibilityAdapter":true}',2)"#,
+        ).execute(&mut *tx).await.unwrap();
+        let changed = route.require_current(&mut tx).await.unwrap_err();
+        assert!(matches!(changed, PgTransactionError::Business(error) if error.code == "FILES_BIND_SET_ROUTE_CHANGED"));
+        let updated = inspect_bind_set_routing(&mut tx, &company, "shared-compat-set").await.unwrap();
+        assert!(updated.uses_compatibility_adapter());
+        let foreign = CompanyId::new("other-company").unwrap();
+        let other = inspect_bind_set_routing(&mut tx, &foreign, "shared-compat-set").await.unwrap();
+        assert_eq!(other.scoped_target(), None);
+        assert!(!other.uses_compatibility_adapter());
+        tx.rollback().await.unwrap();
+    }).await;
+}

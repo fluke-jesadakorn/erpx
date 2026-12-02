@@ -317,6 +317,7 @@ struct BindSetFacts {
     field: bool,
     scoped_target_type: Option<String>,
     scoped_target_id: Option<String>,
+    compatibility_adapter: bool,
 }
 
 impl BindSetFacts {
@@ -376,9 +377,19 @@ impl BindSetSources {
     }
 }
 
-/// Use the same pre-snapshot order as withdrawal. If the caller writes Files
-/// tables, acquire its write-capable Files fence between the owner fences and
-/// the Files routing fence, as in withdrawal, to avoid lock upgrades.
+/// Acquire the bind witness fences before the first Holding snapshot.
+/// The event lock is write-capable because the owning bind adds a set event.
+pub async fn lock_bind_set_routing_sources(c: &mut PgConnection) -> Result<(), Error> {
+    use erpx_platform_runtime_server::public::postgres::PersistenceError;
+    lock_withdraw_link_owner_routing_sources(c).await?;
+    erpx_files_server::public::field_visit_link::lock_field_visit_link_sources_nowait(c).await?;
+    sqlx::query("LOCK TABLE public.attachment_events IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+        .execute(&mut *c)
+        .await
+        .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    lock_field_attachment_routing_sources(c).await
+}
+
 pub async fn inspect_bind_set_routing(
     c: &mut PgConnection,
     company: &CompanyId,
@@ -400,6 +411,15 @@ pub async fn inspect_bind_set_routing(
 impl CurrentBindSetRoute {
     pub fn route(&self) -> BindSetRoute {
         self.route
+    }
+
+    pub fn scoped_target(&self) -> Option<(&str, &str)> {
+        self.facts.scoped_target_type.as_deref().zip(self.facts.scoped_target_id.as_deref())
+    }
+
+    /// Only the generic legacy bind uses compatibility admission.
+    pub fn uses_compatibility_adapter(&self) -> bool {
+        self.route == BindSetRoute::Generic && self.facts.compatibility_adapter
     }
 
     pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
@@ -435,11 +455,11 @@ impl BindSetSources {
         // inconsistent lineage. Validate the Files fences and fail closed if
         // row-level security or an unsupported table can hide those sources.
         let files_fenced: bool = sqlx::query_scalar(
-            "SELECT count(*)=4 AND bool_and(r.relkind IN ('r','p') AND r.relpersistence='p' AND NOT row_security_active(r.oid)
+            "SELECT count(*)=5 AND bool_and(r.relkind IN ('r','p') AND r.relpersistence='p' AND NOT row_security_active(r.oid)
                 AND EXISTS(SELECT 1 FROM pg_locks l WHERE l.pid=pg_backend_pid() AND l.locktype='relation'
                     AND l.relation=r.oid AND l.granted AND l.mode IN ('ShareLock','ShareRowExclusiveLock','ExclusiveLock','AccessExclusiveLock')))
              FROM pg_class r WHERE r.oid IN ('public.attachment_sets'::regclass,'public.attachment_links'::regclass,
-                 'public.upload_intents'::regclass,'public.attachments'::regclass)",
+                 'public.upload_intents'::regclass,'public.attachments'::regclass,'public.attachment_events'::regclass)",
         )
         .fetch_one(&mut *c)
         .await?;
@@ -468,6 +488,7 @@ impl BindSetSources {
             field: row.try_get("field")?,
             scoped_target_type: row.try_get("scoped_target_type")?,
             scoped_target_id: row.try_get("scoped_target_id")?,
+            compatibility_adapter: row.try_get("compatibility_adapter")?,
         })
     }
 }
@@ -514,13 +535,24 @@ fn bind_set_sql(workflow: &str, payments: &str, journals: &str, inventory: &str)
             LEFT JOIN public.attachment_sets us ON us.id=u.attachment_set_id
             CROSS JOIN LATERAL (VALUES (s.target_type,s.target_id),(u.owner_type,u.owner_id),
                 (us.target_type,us.target_id)) f(kind,target)
-        )
+        ), markers AS (
         SELECT EXISTS(SELECT 1 FROM direct_facts f WHERE {journal_marker}) AS journal,
                EXISTS(SELECT 1 FROM direct_facts f WHERE {payment_marker}) AS payment,
                (EXISTS(SELECT 1 FROM direct_facts f WHERE f.kind='field_service_visit')
                 OR EXISTS(SELECT 1 FROM field_source_facts f WHERE {field_source_marker})) AS field,
                (SELECT target_type FROM root WHERE company_id=$2) AS scoped_target_type,
-               (SELECT target_id FROM root WHERE company_id=$2) AS scoped_target_id"#
+               (SELECT target_id FROM root WHERE company_id=$2) AS scoped_target_id
+        )
+        SELECT markers.*,
+               CASE WHEN journal OR payment OR field OR scoped_target_type='project' THEN false
+                    ELSE EXISTS (
+                        SELECT 1 FROM root s
+                        JOIN public.attachment_events event ON event.set_id=s.id AND event.company_id=s.company_id
+                        WHERE s.company_id=$2 AND event.action='set.created'
+                          AND COALESCE((event.details_json::jsonb->>'compatibilityAdapter')::boolean,false)
+                    )
+               END AS compatibility_adapter
+        FROM markers"#
     )
 }
 
@@ -536,6 +568,7 @@ mod bind_set_route_tests {
             field: true,
             scoped_target_type: Some("project".into()),
             scoped_target_id: Some("project-id".into()),
+            compatibility_adapter: false,
         };
         assert_eq!(facts.route().unwrap(), BindSetRoute::FinanceJournal);
         facts.journal = false;
