@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25677,
+    "revision": 25681,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T20:39:52.970Z",
-      "expiresAt": "2026-12-02T21:09:52.970Z",
+      "heartbeatAt": "2026-12-02T21:00:11.411Z",
+      "expiresAt": "2026-12-02T21:30:11.411Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -276158,6 +276158,53 @@
         "nextAction": "Continue the remaining Generic provider and per-target authority under cutover.files.link-content, starting with native Supplier Bill parity.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
+        "implementedCommit": "2ac3383e8ef39400d3ab904ab652738b5a613749",
+        "lastPushedSha": "2ac3383e8ef39400d3ab904ab652738b5a613749",
+        "checks": [
+          {
+            "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
+            "command": "Git baseline scoped route inventory",
+            "result": "passed",
+            "note": "Compared Git trees at 90c79de52 and the verified remote source. 1194 → 1020 routes, 174 deleted paths. From fa29e5b8f to source there were zero additional route deletions; specialized Files retired two TS transport entrypoints and three dispatch branches."
+          },
+          {
+            "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
+            "command": "Strict SQL audit exported modules tree",
+            "result": "passed",
+            "note": "Confirmed count 4389 static findings using audit(root) on the exported Git modules tree. Strict retirement gate remains open."
+          },
+          {
+            "sourceSha": "68f27682faf766cc4e03e499fba080f89e0d24e9",
+            "command": "Development environment smoke",
+            "result": "passed",
+            "note": "Local 3100, public Console development and private 3101 health returned HTTP 200. Retired Console 404 and public Finance page login redirect 307."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.axum-retirement-priority-r2",
+        "title": "Refresh verified Next retirement counts and candidate order",
+        "kind": "coordination",
+        "allowedPaths": [
+          "docs/production-plan.md",
+          "docs/status/next-api-route-retirement.json"
+        ],
+        "resources": [
+          "lane:axum-retirement-priority"
+        ],
+        "nextAction": "Claim the Finance Project Cost alias parity as an independent branch retirement while cutover.files.link-content remains blocked on Native Generic Supplier Bill authorization and holding MinIO/local provider. Keep the 18 shared content route files until the Generic owner coverage passes."
       }
     ],
     "migrationProgress": {
@@ -276180,7 +276227,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T20:57:02.972Z",
+    "updatedAt": "2026-12-02T21:02:22.396Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
