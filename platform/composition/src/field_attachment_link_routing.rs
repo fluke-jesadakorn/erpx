@@ -310,6 +310,13 @@ pub enum BindSetRoute {
     Generic,
 }
 
+/// The currently available native handlers for generic bind targets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NativeGenericBindOwner {
+    BrandPublication,
+    PmsRecord,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 struct BindSetFacts {
     journal: bool,
@@ -317,6 +324,7 @@ struct BindSetFacts {
     field: bool,
     scoped_target_type: Option<String>,
     scoped_target_id: Option<String>,
+    scoped_component_kind: Option<String>,
     compatibility_adapter: bool,
 }
 
@@ -417,6 +425,27 @@ impl CurrentBindSetRoute {
         self.facts.scoped_target_type.as_deref().zip(self.facts.scoped_target_id.as_deref())
     }
 
+    /// Select a native generic handler from the same scoped witness. A
+    /// missing handler leaves the owner outside the native cutover; it never
+    /// converts a native validation or authorization failure into fallback.
+    pub fn native_generic_owner(&self) -> Option<NativeGenericBindOwner> {
+        if self.route != BindSetRoute::Generic || self.facts.compatibility_adapter {
+            return None;
+        }
+        match (
+            self.facts.scoped_target_type.as_deref()?,
+            self.facts.scoped_component_kind.as_deref()?,
+        ) {
+            ("holding_brand" | "branch_brand" | "company_storefront_brand", "publication") => {
+                Some(NativeGenericBindOwner::BrandPublication)
+            }
+            ("pms_guest" | "pms_reservation" | "pms_stay" | "pms_lost_property", "record") => {
+                Some(NativeGenericBindOwner::PmsRecord)
+            }
+            _ => None,
+        }
+    }
+
     /// Only the generic legacy bind uses compatibility admission.
     pub fn uses_compatibility_adapter(&self) -> bool {
         self.route == BindSetRoute::Generic && self.facts.compatibility_adapter
@@ -488,6 +517,7 @@ impl BindSetSources {
             field: row.try_get("field")?,
             scoped_target_type: row.try_get("scoped_target_type")?,
             scoped_target_id: row.try_get("scoped_target_id")?,
+            scoped_component_kind: row.try_get("scoped_component_kind")?,
             compatibility_adapter: row.try_get("compatibility_adapter")?,
         })
     }
@@ -500,7 +530,7 @@ fn bind_set_sql(workflow: &str, payments: &str, journals: &str, inventory: &str)
     format!(
         r#"WITH {workflow}, {payments}, {journals}, {inventory},
         root AS (
-            SELECT id, company_id, target_type, target_id FROM public.attachment_sets WHERE id=$1
+            SELECT id, company_id, target_type, target_id, component_kind FROM public.attachment_sets WHERE id=$1
         ), direct_links AS (
             SELECT l.attachment_id, u.owner_type, u.owner_id, us.target_type, us.target_id
             FROM root s JOIN public.attachment_links l ON l.set_id=s.id
@@ -541,7 +571,8 @@ fn bind_set_sql(workflow: &str, payments: &str, journals: &str, inventory: &str)
                (EXISTS(SELECT 1 FROM direct_facts f WHERE f.kind='field_service_visit')
                 OR EXISTS(SELECT 1 FROM field_source_facts f WHERE {field_source_marker})) AS field,
                (SELECT target_type FROM root WHERE company_id=$2) AS scoped_target_type,
-               (SELECT target_id FROM root WHERE company_id=$2) AS scoped_target_id
+               (SELECT target_id FROM root WHERE company_id=$2) AS scoped_target_id,
+               (SELECT component_kind FROM root WHERE company_id=$2) AS scoped_component_kind
         )
         SELECT markers.*,
                CASE WHEN journal OR payment OR field OR scoped_target_type='project' THEN false
@@ -568,6 +599,7 @@ mod bind_set_route_tests {
             field: true,
             scoped_target_type: Some("project".into()),
             scoped_target_id: Some("project-id".into()),
+            scoped_component_kind: Some("record".into()),
             compatibility_adapter: false,
         };
         assert_eq!(facts.route().unwrap(), BindSetRoute::FinanceJournal);
