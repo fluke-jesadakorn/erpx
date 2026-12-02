@@ -3806,6 +3806,23 @@ async fn assemble_checked(
                         read_only,
                     },
                 );
+                files_service = files_service.with_incident_content(
+                    crate::incident_attachment_content::IncidentAttachmentContentConfiguration {
+                        store: store.clone(),
+                        catalogue: catalogue.clone(),
+                        mode: crate::incident_attachment_policy::incident_attachment_package_mode(
+                            if config.environment() == "development" {
+                                "local"
+                            } else {
+                                config.environment()
+                            },
+                        ),
+                        scheduled_release: std::env::var("NODE_ENV")
+                            .map(|value| value == "production")
+                            .unwrap_or(config.environment != "development"),
+                        read_only,
+                    },
+                );
                 files_service = files_service.with_supplier_bill_content(
                     crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration {
                         store,

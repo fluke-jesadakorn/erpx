@@ -298,3 +298,133 @@ fn ticket_source_reads_require_a_serializable_unit() {
         plain.rollback().await.unwrap();
     });
 }
+
+#[test]
+fn incident_attachment_sources_track_scoped_hr_events_and_order_links() {
+    use erpx_platform_shared_server::public::{RecordId, UserId};
+    use erpx_support_server::public::native_support_read_sql::{
+        lock_incident_attachment_owner_sources, read_incident_attachment_source,
+        read_incident_attachment_source_links,
+    };
+
+    with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut tx = serializable(&pool).await;
+        lock_incident_attachment_owner_sources(&mut tx).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)
+             VALUES('party-incident','company','customer','C1','Synthetic Customer','THB',0,0);
+             INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,created_by,created_at,updated_at)
+             VALUES('order-incident','company','sales','S-1','party-incident','THB','2026-11-01',
+                 '2026-11-09',100,0,'confirmed','fixture-a',0,0);
+             INSERT INTO support_tickets(id,company_id,branch_id,order_id,customer_id,title,issue,owner_id,
+                 due_date,status,created_by,created_at,updated_at,source_kind)
+             VALUES('ticket-order','company','branch-1','order-incident','party-incident','Linked order',
+                 'Synthetic issue','fixture-a','2026-11-10','open','fixture-a',0,0,'sales_order');
+             INSERT INTO support_incidents(id,company_id,branch_id,title,impact,severity,owner_id,due_date,
+                 mitigated_by,created_by,created_at,updated_at)
+             VALUES('incident-1','company','branch-1','Incident','Synthetic impact','high','fixture-a',
+                 '2026-11-10','fixture-m','fixture-a',0,0);
+             INSERT INTO support_incident_tickets(incident_id,ticket_id,linked_version,linked_by,linked_at)
+             VALUES('incident-1','ticket-order',1,'fixture-a',0),
+                   ('incident-1','ticket-foreign',1,'fixture-a',0),
+                   ('incident-1','ticket-1',2,'fixture-a',0);
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,
+                 created_by,created_at,updated_at)
+             VALUES('person-actor','fixture-r','company','Synthetic Reader','TH','active',1,'fixture-a',0,0),
+                   ('person-owner','fixture-a','company','Synthetic Owner','TH','active',1,'fixture-a',0,0),
+                   ('person-mitigator','fixture-m','company','Synthetic Mitigator','TH','active',1,'fixture-a',0,0),
+                   ('person-unrelated','fixture-u','company','Unrelated Person','TH','active',1,'fixture-a',0,0),
+                   ('person-foreign','fixture-f','foreign','Foreign Reader','TH','active',1,'fixture-a',0,0);
+             INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,
+                 start_date,job_title,currency,version,created_by,created_at,updated_at)
+             VALUES('engagement-owner','person-owner','company','employee','salaried','active',
+                 '2026-01-01','Support','THB',1,'fixture-a',0,0);",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("foreign").unwrap();
+        let incident = RecordId::new("incident-1").unwrap();
+        let actor = UserId::new("fixture-r").unwrap();
+        let mut witness = read_incident_attachment_source(&mut tx, &company, &incident, &actor)
+            .await
+            .unwrap()
+            .expect("selected incident");
+        assert!(
+            read_incident_attachment_source(&mut tx, &foreign, &incident, &actor)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            read_incident_attachment_source_links(&mut tx, &foreign, &incident)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let links = read_incident_attachment_source_links(&mut tx, &company, &incident)
+            .await
+            .unwrap();
+        assert_eq!(
+            links.iter().map(|link| link.order_id()).collect::<Vec<_>>(),
+            [None, None, Some("order-incident")]
+        );
+        sqlx::raw_sql(
+            "UPDATE hr_people SET preferred_name='Unrelated changed' WHERE id='person-unrelated';
+             UPDATE hr_people SET preferred_name='Foreign changed' WHERE id='person-foreign';
+             UPDATE support_tickets SET title='Foreign changed' WHERE id='ticket-foreign';",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        assert!(
+            read_incident_attachment_source(&mut tx, &company, &incident, &actor)
+                .await
+                .unwrap()
+                .is_some_and(|source| source == witness),
+            "unrelated and foreign people are excluded from the selected witness"
+        );
+        assert!(
+            read_incident_attachment_source_links(&mut tx, &company, &incident)
+                .await
+                .unwrap()
+                == links,
+            "foreign ticket payload is excluded while its link is retained"
+        );
+        for mutation in [
+            "UPDATE hr_people SET preferred_name='Reader changed' WHERE id='person-actor'",
+            "UPDATE hr_people SET preferred_name='Mitigator changed' WHERE id='person-mitigator'",
+            "UPDATE hr_engagements SET job_title='Changed' WHERE id='engagement-owner'",
+            "INSERT INTO support_incident_events(id,incident_id,version,action,actor_id,reason,created_at,evidence_json)
+             VALUES('incident-event','incident-1',1,'create','fixture-a','Synthetic event',0,'{}')",
+            "UPDATE support_incidents SET title='Changed incident' WHERE id='incident-1'",
+        ] {
+            sqlx::query(AssertSqlSafe(mutation))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            let changed = read_incident_attachment_source(&mut tx, &company, &incident, &actor)
+                .await
+                .unwrap()
+                .expect("selected incident after mutation");
+            assert!(changed != witness, "source did not observe {mutation}");
+            witness = changed;
+        }
+
+        sqlx::query("UPDATE support_tickets SET title='Linked change' WHERE id='ticket-order'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let changed_links = read_incident_attachment_source_links(&mut tx, &company, &incident)
+            .await
+            .unwrap();
+        assert!(changed_links[..2] == links[..2]);
+        assert!(changed_links[2] != links[2]);
+        assert_eq!(changed_links[2].order_id(), Some("order-incident"));
+        tx.rollback().await.unwrap();
+    });
+}

@@ -325,13 +325,46 @@ const READ_MFG_EXISTING_RECEIPT_IMAGE: NativeCommerceReadStatement = NativeComme
 /// Native successor of the r26 Support attachment source-image read. The
 /// caller binds `[id, company_id]`; the two predicates stay in wire order.
 pub const RD_SUPPORT_ORDER_SOURCE_IMAGE: &str = "commerce_rd_support_order_source_image";
-const SQL_SUPPORT_ORDER_SOURCE_IMAGE: &str =
-    "SELECT to_jsonb(source)::text image FROM commerce_orders source WHERE source.id=? AND source.company_id=?";
+macro_rules! support_order_source_image_sql {
+    ($id:literal, $company:literal) => {
+        concat!(
+            "SELECT to_jsonb(source)::text image FROM commerce_orders source WHERE source.id=",
+            $id,
+            " AND source.company_id=",
+            $company
+        )
+    };
+}
+const SQL_SUPPORT_ORDER_SOURCE_IMAGE: &str = support_order_source_image_sql!("?", "?");
 const READ_SUPPORT_ORDER_SOURCE_IMAGE: NativeCommerceReadStatement = NativeCommerceReadStatement {
     kind: RD_SUPPORT_ORDER_SOURCE_IMAGE,
     sql: SQL_SUPPORT_ORDER_SOURCE_IMAGE,
     bind_count: 2,
 };
+
+/// Fence writes to Commerce order sources before the caller's first snapshot.
+/// The caller rolls back and retries the read unit if this lock is unavailable.
+pub async fn lock_support_order_attachment_sources(
+    connection: &mut PgConnection,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("LOCK TABLE commerce_orders IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+/// Read the actual same-company order image within the caller's leased unit.
+pub async fn support_order_attachment_source_image(
+    connection: &mut PgConnection,
+    company_id: &CompanyId,
+    order_id: &RecordId,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(support_order_source_image_sql!("$1", "$2"))
+        .bind(order_id.as_str())
+        .bind(company_id.as_str())
+        .fetch_optional(connection)
+        .await
+}
 
 /// Native successor of the r26 CRM attachment source-image read. The caller
 /// binds `[id, company_id]`; the quote/sale kind predicate stays byte-exact.
@@ -1532,6 +1565,10 @@ mod tests {
         let support = read_statement(RD_SUPPORT_ORDER_SOURCE_IMAGE).expect("support image read");
         let crm = read_statement(RD_CRM_ORDER_SOURCE_IMAGE).expect("crm image read");
         assert_eq!(support.sql, head);
+        assert_eq!(
+            support_order_source_image_sql!("$1", "$2"),
+            "SELECT to_jsonb(source)::text image FROM commerce_orders source WHERE source.id=$1 AND source.company_id=$2"
+        );
         assert_eq!(crm.sql, format!("{head} AND source.kind IN ('quote','sales')"));
         for statement in [support, crm] {
             assert_eq!(statement.bind_count, 2);

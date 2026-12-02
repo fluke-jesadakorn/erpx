@@ -476,6 +476,12 @@ pub mod messaging_attachment_history;
 #[cfg(feature = "existing-business")]
 pub mod messaging_attachment_leases;
 #[cfg(feature = "existing-business")]
+pub mod incident_attachment_sources;
+#[cfg(feature = "existing-business")]
+mod incident_attachment_policy;
+#[cfg(feature = "existing-business")]
+mod incident_attachment_content;
+#[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_history;
 #[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_leases;

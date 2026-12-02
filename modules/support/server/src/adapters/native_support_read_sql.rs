@@ -41,6 +41,10 @@
 //! same unit as the surrounding command. No SQL is ever accepted from the wire
 //! and no TypeScript SQL remains for these kinds.
 
+use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, UserId};
+use sqlx::{Connection, PgConnection};
+
 /// A planned owner read. `kind` is the allow-listed discriminator, `sql` the
 /// exact statement the retired owner literal bound and `bind_count` the number
 /// of positional arguments the caller must send.
@@ -476,7 +480,19 @@ const SQL_SOURCE_READ_POLICY_T: &str = "(t.source_record_json IS NULL OR (t.sour
 /// The caller binds `[user_id, incident_id, company_id]` and receives the
 /// incident snapshot, its events and its recipient/engagement witnesses.
 pub const RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE: &str = "support_rd_incident_attachment_source_image";
-const SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE: &str = "SELECT to_jsonb(t)::text image,(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_incident_events event WHERE event.incident_id=t.id)::text events,(SELECT jsonb_agg(jsonb_build_object('person',to_jsonb(person),'engagements',(SELECT jsonb_agg(to_jsonb(engagement) ORDER BY engagement.id) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) engagement WHERE engagement.person_id=person.id AND engagement.company_id=t.company_id)) ORDER BY person.id) FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) person WHERE person.company_id=t.company_id AND person.user_id IN (?,t.owner_id,t.mitigated_by))::text recipients FROM support_incidents t WHERE t.id=? AND t.company_id=?";
+macro_rules! incident_attachment_source_image_sql {
+    ($user:literal, $incident:literal, $company:literal) => {
+        concat!(
+            "SELECT to_jsonb(t)::text image,(SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM support_incident_events event WHERE event.incident_id=t.id)::text events,(SELECT jsonb_agg(jsonb_build_object('person',to_jsonb(person),'engagements',(SELECT jsonb_agg(to_jsonb(engagement) ORDER BY engagement.id) FROM (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) engagement WHERE engagement.person_id=person.id AND engagement.company_id=t.company_id)) ORDER BY person.id) FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) person WHERE person.company_id=t.company_id AND person.user_id IN (",
+            $user,
+            ",t.owner_id,t.mitigated_by))::text recipients FROM support_incidents t WHERE t.id=",
+            $incident,
+            " AND t.company_id=",
+            $company
+        )
+    };
+}
+const SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE: &str = incident_attachment_source_image_sql!("?", "?", "?");
 const READ_INCIDENT_ATTACHMENT_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadStatement {
     kind: RD_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
     sql: SQL_INCIDENT_ATTACHMENT_SOURCE_IMAGE,
@@ -488,13 +504,108 @@ const READ_INCIDENT_ATTACHMENT_SOURCE_IMAGE: NativeSupportReadStatement = Native
 /// ticket links with their order references. The Commerce source image and the
 /// lock fence stay with their owners on the caller's unit.
 pub const RD_INCIDENT_ATTACHMENT_SOURCE_LINKS: &str = "support_rd_incident_attachment_source_links";
-const SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS: &str =
-    "SELECT to_jsonb(link)::text image,to_jsonb(ticket)::text ticket,ticket.order_id FROM support_incident_tickets link JOIN support_incidents incident ON incident.id=link.incident_id LEFT JOIN support_tickets ticket ON ticket.id=link.ticket_id AND ticket.company_id=incident.company_id WHERE incident.id=? AND incident.company_id=? ORDER BY link.ticket_id";
+macro_rules! incident_attachment_source_links_sql {
+    ($incident:literal, $company:literal) => {
+        concat!(
+            "SELECT to_jsonb(link)::text image,to_jsonb(ticket)::text ticket,ticket.order_id FROM support_incident_tickets link JOIN support_incidents incident ON incident.id=link.incident_id LEFT JOIN support_tickets ticket ON ticket.id=link.ticket_id AND ticket.company_id=incident.company_id WHERE incident.id=",
+            $incident,
+            " AND incident.company_id=",
+            $company,
+            " ORDER BY link.ticket_id"
+        )
+    };
+}
+const SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS: &str = incident_attachment_source_links_sql!("?", "?");
 const READ_INCIDENT_ATTACHMENT_SOURCE_LINKS: NativeSupportReadStatement = NativeSupportReadStatement {
     kind: RD_INCIDENT_ATTACHMENT_SOURCE_LINKS,
     sql: SQL_INCIDENT_ATTACHMENT_SOURCE_LINKS,
     bind_count: 2,
 };
+
+/// Opaque incident, events, and projected recipient/engagement images.
+#[derive(Eq, PartialEq)]
+pub struct IncidentAttachmentSource {
+    image: String,
+    events: Option<String>,
+    recipients: Option<String>,
+}
+
+/// Opaque retained incident link and same-Company ticket image. Only the
+/// Commerce order selector is exposed for the enclosing owner witness.
+#[derive(Eq, PartialEq)]
+pub struct IncidentAttachmentSourceLink {
+    image: String,
+    ticket: Option<String>,
+    order_id: Option<String>,
+}
+
+impl IncidentAttachmentSourceLink {
+    pub fn order_id(&self) -> Option<&str> {
+        self.order_id.as_deref()
+    }
+}
+
+/// Acquire Support's source fence before the caller's first snapshot. The
+/// caller also holds the linked Commerce, identity and Files source fences.
+pub async fn lock_incident_attachment_owner_sources(
+    connection: &mut PgConnection,
+) -> Result<(), PgTransactionError<BusinessError>> {
+    if !connection.is_in_transaction() {
+        return Err(PersistenceError::new("SUPPORT_INCIDENT_FILE_READ_TRANSACTION_REQUIRED").into());
+    }
+    sqlx::query(
+        "LOCK TABLE support_incidents,support_incident_tickets,support_incident_events,\
+         support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT",
+    )
+    .execute(connection)
+    .await
+    .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    Ok(())
+}
+
+/// Observe the exact selected-Company incident on the caller's connection.
+pub async fn read_incident_attachment_source(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    incident: &RecordId,
+    user: &UserId,
+) -> Result<Option<IncidentAttachmentSource>, sqlx::Error> {
+    let row: Option<(String, Option<String>, Option<String>)> =
+        sqlx::query_as(incident_attachment_source_image_sql!("$1", "$2", "$3"))
+            .bind(user.as_str())
+            .bind(incident.as_str())
+            .bind(company.as_str())
+            .fetch_optional(connection)
+            .await?;
+    Ok(row.map(|(image, events, recipients)| IncidentAttachmentSource {
+        image,
+        events,
+        recipients,
+    }))
+}
+
+/// Observe links in the original ticket-ID order, retaining even links
+/// whose ticket or Commerce selector is absent in the selected Company.
+pub async fn read_incident_attachment_source_links(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    incident: &RecordId,
+) -> Result<Vec<IncidentAttachmentSourceLink>, sqlx::Error> {
+    let rows: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as(incident_attachment_source_links_sql!("$1", "$2"))
+            .bind(incident.as_str())
+            .bind(company.as_str())
+            .fetch_all(connection)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(image, ticket, order_id)| IncidentAttachmentSourceLink {
+            image,
+            ticket,
+            order_id,
+        })
+        .collect())
+}
 
 /// Native successor of the TypeScript PMS source-image read used by the
 /// private Support attachment before/after witness at `attachment-read.ts:27`.

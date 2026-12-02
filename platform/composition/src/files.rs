@@ -163,6 +163,24 @@ impl HoldingWorkSourcePreparation for MessagingContentSources {
 }
 
 #[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct IncidentContentSources {
+    scheduled_release: bool,
+}
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for IncidentContentSources {
+    fn prepare<'a>(&'a self, connection: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            crate::incident_attachment_sources::lock_incident_attachment_sources(
+                connection, self.scheduled_release,
+            ).await?;
+            crate::field_attachment_link_routing::lock_withdraw_link_routing_sources(connection).await
+        })
+    }
+}
+
+#[cfg(feature = "existing-business")]
 struct PmsBindIdentifiers;
 
 #[cfg(feature = "existing-business")]
@@ -579,6 +597,8 @@ pub struct FilesService<C> {
     supplier_bill_content: Option<crate::supplier_bill_attachment_content::SupplierBillAttachmentContentConfiguration>,
     #[cfg(feature = "existing-business")]
     messaging_content: Option<crate::messaging_attachment_content::MessagingAttachmentContentConfiguration>,
+    #[cfg(feature = "existing-business")]
+    incident_content: Option<crate::incident_attachment_content::IncidentAttachmentContentConfiguration>,
 }
 
 impl<C: Clock + Send + Sync + 'static> FilesService<C> {
@@ -600,6 +620,8 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             supplier_bill_content: None,
             #[cfg(feature = "existing-business")]
             messaging_content: None,
+            #[cfg(feature = "existing-business")]
+            incident_content: None,
         }
     }
 
@@ -634,6 +656,15 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
         configuration: crate::messaging_attachment_content::MessagingAttachmentContentConfiguration,
     ) -> Self {
         self.messaging_content = Some(configuration);
+        self
+    }
+
+    #[cfg(feature = "existing-business")]
+    pub(crate) fn with_incident_content(
+        mut self,
+        configuration: crate::incident_attachment_content::IncidentAttachmentContentConfiguration,
+    ) -> Self {
+        self.incident_content = Some(configuration);
         self
     }
 
@@ -1945,6 +1976,63 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                         }
                         let company = &current.selection().workspace().company_id;
                         crate::messaging_attachment_content::read_messaging_link_content(
+                            connection, current, company, &config, clock.as_ref(), &link_id,
+                            variant, expected_attachment.as_ref(),
+                        ).await
+                    })
+                },
+            ).await.map_err(business)?
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn shared_incident_content<'a>(
+        &'a self,
+        request: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async move {
+            use erpx_files_server::public::attachment_content::ContentVariant;
+            use erpx_identity_access_server::public::{
+                account_inbound_http::CapturedHoldingMutation,
+                effective_authority::WorkPermissionRequirement,
+            };
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            let config = self.service.incident_content.clone().ok_or_else(unavailable)?;
+            let holding = self.service.configuration.holding.clone();
+            let clock = self.service.clock.clone();
+            let link_id = request.link_id.to_owned();
+            let expected_attachment = unique_request_header(
+                request.headers, "x-erpx-incident-attachment-id",
+            )?.map(crate::supplier_bill_attachment_content::decode_attachment_id).transpose()?;
+            let variant = ContentVariant::parse(request.variant)?;
+            self.service.authorizer.execute_with_sources_deferred(
+                request.host,
+                inbound.into_proof(),
+                move || selection.resolve_rendered_read(),
+                WorkAuthorizationRequest {
+                    permission: WorkPermissionRequirement::SelectedAssignment,
+                    module: None,
+                    destination: "files".into(),
+                    api: true,
+                },
+                IncidentContentSources { scheduled_release: config.scheduled_release },
+                move |connection, current| {
+                    let holding = holding.clone();
+                    let config = config.clone();
+                    let clock = clock.clone();
+                    let link_id = link_id.clone();
+                    let expected_attachment = expected_attachment.clone();
+                    Box::pin(async move {
+                        if current.holding_id() != &holding {
+                            return Err(scope().into());
+                        }
+                        let company = &current.selection().workspace().company_id;
+                        crate::incident_attachment_content::read_incident_link_content(
                             connection, current, company, &config, clock.as_ref(), &link_id,
                             variant, expected_attachment.as_ref(),
                         ).await

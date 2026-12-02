@@ -45,9 +45,7 @@ pub async fn lock_messaging_attachment_sources(
     )
     .await?;
     lock_messaging_attachment_owner_sources(connection).await?;
-    for &statement in FILE_AND_QUEUED_AUTHORITY_LOCKS {
-        lock(connection, statement).await?;
-    }
+    lock_private_file_authority_sources(connection).await?;
     if scheduled_release {
         lock(
             connection,
@@ -61,6 +59,16 @@ pub async fn lock_messaging_attachment_sources(
             "LOCK TABLE company_business_acceptance,finance_charts,commerce_settings,pos_settings,pms_properties,hr_pay_groups IN SHARE MODE NOWAIT",
         )
         .await?;
+    }
+    Ok(())
+}
+
+/// Common private Files, denied-read, and queued-work authority relations.
+pub(crate) async fn lock_private_file_authority_sources(
+    connection: &mut PgConnection,
+) -> Result<(), Error> {
+    for &statement in FILE_AND_QUEUED_AUTHORITY_LOCKS {
+        lock(connection, statement).await?;
     }
     Ok(())
 }

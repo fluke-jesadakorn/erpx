@@ -1,4 +1,6 @@
 pub use crate::adapters::native_support_read_sql::{
+    IncidentAttachmentSource, IncidentAttachmentSourceLink, lock_incident_attachment_owner_sources,
+    read_incident_attachment_source, read_incident_attachment_source_links,
     read_fragment, read_statement, NativeSupportReadFragment, NativeSupportReadStatement,
     RD_CALENDAR_SUPPORT_INCIDENTS,
     RD_CALENDAR_SUPPORT_TICKETS, RD_EXEC_INCIDENT_METRIC, RD_EXEC_TICKET_METRIC,
