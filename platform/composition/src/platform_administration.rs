@@ -28,10 +28,11 @@ use erpx_platform_administration_server::public::platform_executive::{
 };
 use erpx_platform_administration_server::public::platform_operations::PlatformHttpReadRequest;
 use erpx_platform_administration_server::public::platform_operations::{
-    PgPlatformAdministration, PlatformActor, PlatformHoldingIdentity, PlatformHttpBackend,
-    PlatformHttpCommand, PlatformHttpCommandRequest, PlatformHttpFuture, PlatformHttpResponse,
-    PlatformHttpTarget, PlatformResourceSlot, platform_operations_snapshot, provision_holding,
-    recover_dead_letter_job, require_platform_admin, run_holding_migration,
+    PgPlatformAdministration, PlatformActor, PlatformBillingForecastRequest,
+    PlatformHoldingIdentity, PlatformHttpBackend, PlatformHttpCommand, PlatformHttpCommandRequest,
+    PlatformHttpFuture, PlatformHttpResponse, PlatformHttpTarget, PlatformResourceSlot,
+    platform_operations_snapshot, provision_holding, recover_dead_letter_job,
+    require_platform_admin, run_holding_migration,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{
@@ -89,6 +90,7 @@ enum OperationsSelection {
         rendered: Option<String>,
         cookie: Option<String>,
         provider_session: bool,
+        permit_custom_role: bool,
     },
 }
 
@@ -102,6 +104,7 @@ async fn selected_operations_assignment(
         rendered,
         cookie,
         provider_session,
+        permit_custom_role,
     } = selection
     else {
         let OperationsSelection::Private(id) = selection else {
@@ -191,7 +194,8 @@ async fn selected_operations_assignment(
             "Your Platform role changed. Reload and review.",
         ));
     }
-    if !matches!(selected.1.as_str(), "platform_admin" | "platform_auditor") {
+    if !permit_custom_role && !matches!(selected.1.as_str(), "platform_admin" | "platform_auditor")
+    {
         return Err(BusinessError::new(
             FailureKind::Conflict,
             "WORK_CONTEXT_CHANGED",
@@ -264,6 +268,7 @@ pub struct PlatformAdministrationConfiguration {
     store: Arc<PgPlatformAdministration>,
     slots: Vec<PlatformResourceSlot>,
     holdings: Vec<PlatformHoldingIdentity>,
+    forecast_holdings: Option<Arc<Vec<HoldingId>>>,
     control: DatabasePool,
     executive: Option<Arc<PgPlatformExecutive>>,
 }
@@ -286,9 +291,18 @@ impl PlatformAdministrationConfiguration {
             store,
             slots,
             holdings,
+            forecast_holdings: None,
             control,
             executive,
         }
+    }
+
+    pub(crate) fn with_billing_forecast_holdings(
+        mut self,
+        forecast_holdings: Option<Vec<HoldingId>>,
+    ) -> Self {
+        self.forecast_holdings = forecast_holdings.map(Arc::new);
+        self
     }
 
     pub fn company(&self) -> &CompanyId {
@@ -512,6 +526,89 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
                 },
             )
             .await
+    }
+
+    async fn read_customer_billing_forecast<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        selection: OperationsSelection,
+        query: Option<&str>,
+    ) -> Result<Value, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let company = self.configuration.company.clone();
+        let holding = self.configuration.holding.clone();
+        let control = self.configuration.control.clone();
+        let customers = self.configuration.forecast_holdings.clone();
+        let clock = self.clock.clone();
+        let requested = url::form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+            .find(|(name, _)| name == "holdingId")
+            .map(|(_, id)| id.into_owned());
+        let unavailable = || {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "NATIVE_BILLING_UNAVAILABLE",
+                "The native Billing forecast is not configured.",
+            )
+        };
+        self.authorizer.execute_with_sources_deferred(
+            host,
+            proof,
+            self.input(input),
+            Self::access(),
+            PlatformAdministrationSources,
+            move |_connection, current| {
+                let company = company.clone();
+                let holding = holding.clone();
+                let control = control.clone();
+                let customers = customers.clone();
+                let selection = selection.clone();
+                let requested = requested.clone();
+                let now = clock.now().get();
+                Box::pin(async move {
+                    if current.holding_id() != &holding
+                        || current.selection().workspace().company_id != company
+                        || current.selection().assignment().scope_kind != WorkScopeKind::Holding
+                    {
+                        return Err(BusinessError::new(
+                            FailureKind::Forbidden,
+                            "MANAGE_ERPX_FORBIDDEN",
+                            "The selected ERPX Holding role cannot access Manage ERPX.",
+                        ).into());
+                    }
+                    current.require_permission("manage_erpx.access")?;
+                    let (_, role) = selected_operations_assignment(&control, current, &selection, now).await?;
+                    if !matches!(role.as_str(), "platform_admin" | "platform_auditor") {
+                        return Err(BusinessError::new(
+                            FailureKind::Forbidden,
+                            "FORBIDDEN",
+                            "Platform billing permission required.",
+                        ).into());
+                    }
+                    let id = requested.as_deref()
+                        .filter(|id| !id.is_empty() && *id != "h003")
+                        .ok_or_else(|| BusinessError::invalid("HOLDING_REQUIRED", "Select a Customer Holding."))?;
+                    let target = customers.as_ref().ok_or_else(unavailable)?.iter()
+                        .find(|holding| holding.as_str() == id)
+                        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Customer Holding not found."))?;
+                    let mut connection = control.raw().acquire().await.map_err(|_| unavailable())?;
+                    let baseline = erpx_billing_server::public::forecast_read::read_seat_forecast_baseline(
+                        &mut connection, target, now,
+                    ).await.map_err(|error| match error {
+                        PgTransactionError::Business(_) => error,
+                        PgTransactionError::Persistence(_) => BusinessError::new(
+                            FailureKind::Unavailable,
+                            "NATIVE_BILLING_UNAVAILABLE",
+                            "The native Billing forecast is unavailable.",
+                        ).into(),
+                    })?;
+                    Ok(baseline.to_wire()?)
+                })
+            },
+        ).await
     }
 
     pub async fn read_executive<Input>(
@@ -836,6 +933,13 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum PublicPlatformOperation {
+    ProvisionRead,
+    ProvisionWrite,
+    CustomerBillingForecast,
+}
+
 pub struct PlatformAdministrationBackend<C> {
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
@@ -855,11 +959,11 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationBackend<C> {
         }
     }
 
-    fn public_provision_context(
+    fn public_context(
         &self,
         host: &str,
         headers: &HeaderMap,
-        mutation: bool,
+        operation: PublicPlatformOperation,
     ) -> Result<
         (
             DeviceProof,
@@ -893,6 +997,8 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationBackend<C> {
             });
         let captured = CapturedHoldingMutation::capture(headers, None, None);
         let company = self.service.company().clone();
+        let mutation = matches!(operation, PublicPlatformOperation::ProvisionWrite);
+        let forecast = matches!(operation, PublicPlatformOperation::CustomerBillingForecast);
         let missing_platform = mutation && rendered.is_none();
         let workspace = move || {
             if missing_platform {
@@ -914,7 +1020,8 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationBackend<C> {
             OperationsSelection::Public {
                 rendered,
                 cookie,
-                provider_session: host == "admin.jesadakorn.com",
+                provider_session: forecast || host == "admin.jesadakorn.com",
+                permit_custom_role: forecast,
             },
         ))
     }
@@ -993,8 +1100,11 @@ impl<C: Clock + Send + Sync + 'static> PlatformHttpBackend for PlatformAdministr
     ) -> PlatformHttpFuture<'a, PlatformHttpResponse> {
         Box::pin(async move {
             if request.provision {
-                let (proof, workspace, selection) =
-                    self.public_provision_context(request.host, request.headers, false)?;
+                let (proof, workspace, selection) = self.public_context(
+                    request.host,
+                    request.headers,
+                    PublicPlatformOperation::ProvisionRead,
+                )?;
                 return self
                     .service
                     .read_operations_selected(request.host, proof, workspace, selection)
@@ -1014,14 +1124,44 @@ impl<C: Clock + Send + Sync + 'static> PlatformHttpBackend for PlatformAdministr
         })
     }
 
+    fn supports_customer_billing_forecast(&self) -> bool {
+        self.service.configuration.holding.as_str() == "h003"
+    }
+
+    fn billing_forecast<'a>(
+        &'a self,
+        request: PlatformBillingForecastRequest<'a>,
+    ) -> PlatformHttpFuture<'a, Value> {
+        Box::pin(async move {
+            let (proof, workspace, selection) = self.public_context(
+                request.host,
+                request.headers,
+                PublicPlatformOperation::CustomerBillingForecast,
+            )?;
+            self.service
+                .read_customer_billing_forecast(
+                    request.host,
+                    proof,
+                    workspace,
+                    selection,
+                    request.query,
+                )
+                .await
+                .map_err(business)
+        })
+    }
+
     fn command<'a>(
         &'a self,
         request: PlatformHttpCommandRequest<'a>,
     ) -> PlatformHttpFuture<'a, PlatformHttpResponse> {
         Box::pin(async move {
             if matches!(&request.command, PlatformHttpCommand::PublicProvision(_)) {
-                let (proof, workspace, selection) =
-                    self.public_provision_context(request.host, request.headers, true)?;
+                let (proof, workspace, selection) = self.public_context(
+                    request.host,
+                    request.headers,
+                    PublicPlatformOperation::ProvisionWrite,
+                )?;
                 return self
                     .service
                     .command_selected(

@@ -345,6 +345,8 @@ struct ConfigurationDocument {
     #[serde(default)]
     platform_administration_companies: Vec<FinanceReadDocument>,
     #[serde(default)]
+    platform_billing_forecast_holdings: Option<Vec<String>>,
+    #[serde(default)]
     maintenance_companies: Vec<FinanceReadDocument>,
     #[serde(default)]
     finance_field_service_invoice_reads: Vec<String>,
@@ -480,6 +482,7 @@ pub struct DevelopmentApiConfiguration {
     commerce_companies: BTreeMap<HoldingId, BTreeSet<CompanyId>>,
     assets_companies: BTreeMap<HoldingId, BTreeSet<CompanyId>>,
     platform_administration_companies: BTreeMap<HoldingId, BTreeSet<CompanyId>>,
+    platform_billing_forecast_holdings: Option<Vec<HoldingId>>,
     maintenance_companies: BTreeMap<HoldingId, BTreeSet<CompanyId>>,
     finance_field_service_invoice_reads: BTreeSet<HoldingId>,
     finance_field_service_invoice_posts: BTreeSet<HoldingId>,
@@ -1259,6 +1262,22 @@ impl DevelopmentApiConfiguration {
                 return Err("PRIVATE_API_PLATFORM_ADMINISTRATION_CONFIGURATION_INVALID");
             }
         }
+        let platform_billing_forecast_holdings = doc.platform_billing_forecast_holdings
+            .map(|customers| {
+                let mut unique = BTreeSet::new();
+                for id in customers {
+                    if id == "h003" || !ids.contains(&id) {
+                        return Err("PRIVATE_API_PLATFORM_BILLING_FORECAST_CONFIGURATION_INVALID");
+                    }
+                    let id = HoldingId::new(&id)
+                        .map_err(|_| "PRIVATE_API_PLATFORM_BILLING_FORECAST_CONFIGURATION_INVALID")?;
+                    if !unique.insert(id) {
+                        return Err("PRIVATE_API_PLATFORM_BILLING_FORECAST_CONFIGURATION_INVALID");
+                    }
+                }
+                Ok(unique.into_iter().collect())
+            })
+            .transpose()?;
         let mut maintenance_companies: BTreeMap<HoldingId, BTreeSet<CompanyId>> = BTreeMap::new();
         for read in doc.maintenance_companies {
             let holding = HoldingId::new(&read.holding_id)
@@ -1984,6 +2003,7 @@ impl DevelopmentApiConfiguration {
             commerce_companies,
             assets_companies,
             platform_administration_companies,
+            platform_billing_forecast_holdings,
             maintenance_companies,
             finance_field_service_invoice_reads,
             finance_field_service_invoice_posts,
@@ -3234,6 +3254,9 @@ async fn assemble_checked(
                             platform_administration_holdings.clone(),
                             pools[0].clone(),
                             executive.clone(),
+                        )
+                        .with_billing_forecast_holdings(
+                            config.platform_billing_forecast_holdings.clone(),
                         ),
                         Arc::new(SharedClock(clock.clone())),
                     )),

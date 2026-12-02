@@ -43,6 +43,10 @@ export function nativeApiPath(environment: NodeJS.ProcessEnv, url: string, host?
   });
 }
 
+export function isPlatformBillingForecastPath(url: string): boolean {
+  return url.split("?", 1)[0] === "/api/v1/platform/billing/forecast";
+}
+
 export function nativeApiRewrite(environment: NodeJS.ProcessEnv, url: string): string {
   for (const entry of (environment.ERPX_DEV_NATIVE_REWRITES ?? "").split(",").filter(Boolean)) {
     const [from, to] = entry.split("=");
@@ -221,7 +225,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   };
   const url = options.url ?? req.url ?? "/";
   const queryStart = url.indexOf("?");
-  const platformProvision = url.split("?", 1)[0] === "/api/v1/platform/operations/provision";
+  const apiPath = url.split("?", 1)[0];
+  const platformProvision = apiPath === "/api/v1/platform/operations/provision";
+  const platformForecast = isPlatformBillingForecastPath(url);
   const directHoldingResource = options.directHoldingResource;
   const withdrawal = directHoldingResource === "attachment-link-withdraw";
   const signedDirectRoute = withdrawal || directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
@@ -316,9 +322,11 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: platformForecast || options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(platformProvision ? provisionPreconditions(req.headers) : {}),
+        ...(platformForecast && req.headers["x-erpx-platform-assignment"] !== undefined
+          ? {"x-erpx-platform-assignment": req.headers["x-erpx-platform-assignment"]} : {}),
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
         ...(withdrawal ? { "content-type": "application/json" } : {}),
@@ -333,6 +341,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     });
     upstream.once("error", () => {
       if (res.headersSent) res.destroy();
+      else if (platformForecast) nativeApiError(res, 503, "NATIVE_BILLING_UNAVAILABLE", "The native Billing projection is temporarily unavailable.");
       else if (options.portalTicketAcknowledgement) nativePortalTicketUnavailable(res);
       else if (options.directHoldingResource) nativeHoldingRouteUnavailable(res, options.directHoldingResource);
       else if (options.shellPreference) nativeApiError(res, 503, "NATIVE_PREFERENCES_UNAVAILABLE", "The native preference service is unavailable.");

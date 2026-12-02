@@ -16,7 +16,7 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, bro
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { isPlatformBillingForecastPath, nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingRouteUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
 import { holdingSharedWriteAppAllowed, directHoldingResourceRoute, directHoldingResourceAppAllowed, respondToDirectHoldingResourceMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
@@ -355,6 +355,19 @@ const server = createServer(async (req, res) => {
     if (!nativeBase) return nativeHoldingRouteUnavailable(res, read.resource);
     await proxyNativeApi({ base: nativeBase, environment, req, res, url: read.url,
       workspace: read.workspace, directHoldingResource: read.resource }).catch(error => failed(res, error));
+    return;
+  }
+  if (isPlatformBillingForecastPath(appUrl)) {
+    if (req.headers.host !== "admin.jesadakorn.com" || (transport && transport[1] !== "admin")) {
+      nativeApiError(res, 404, "NOT_FOUND", "Not found.");
+      return;
+    }
+    if (!nativeBase) {
+      nativeApiError(res, 503, "NATIVE_BILLING_UNAVAILABLE", "The native Billing forecast is not configured.");
+      return;
+    }
+    await proxyNativeApi({ base: nativeBase, environment, req, res, url: appUrl })
+      .catch(error => failed(res, error));
     return;
   }
   const scoped = holding && normalizeHoldingNativePath(appUrl, holding.holdingSlug);

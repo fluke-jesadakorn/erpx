@@ -2020,6 +2020,10 @@ async fn mounted_platform_provision_requires_the_current_holding_and_platform_as
             config["platformAdministrationCompanies"] = json!([
                 {"holdingId":"h003","companyId":"erpx"},
             ]);
+            config["platformBillingForecastHoldings"] = json!(["h001"]);
+            let mut invalid_forecast_config = config.clone();
+            invalid_forecast_config["platformBillingForecastHoldings"] = json!(["h003"]);
+            assert!(DevelopmentApiConfiguration::parse(&invalid_forecast_config.to_string()).is_err());
             sqlx::query("INSERT INTO holding_bindings(holding_id,slug,display_name,write_binding,read_binding,files_binding) VALUES('h003','erpx','Synthetic ERPX','HOLDING_H003_DB','HOLDING_H003_READ_DB','HOLDING_H003_FILES')")
                 .execute(system.control.raw()).await.unwrap();
             let mut policy = account::fixture::account::policy();
@@ -2070,6 +2074,14 @@ async fn mounted_platform_provision_requires_the_current_holding_and_platform_as
                 .execute(system.control.raw()).await.unwrap();
             sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES('provision-custom','fixture-a','platform_provision_custom','[]',$1,$2)")
                 .bind(now-1000).bind(now+7_200_001).execute(system.control.raw()).await.unwrap();
+            let source_month = erpx_billing_server::public::forecast_read::billing_month(now).unwrap();
+            let forecast_month = erpx_billing_server::public::forecast_read::next_billing_month(now).unwrap();
+            sqlx::query("INSERT INTO billing_usage_snapshots(holding_id,month,snapshot_id,refreshed_at,source_count,storage_coverage,active_seat_count,active_seat_observed_at)
+                VALUES ('h001',$1,'platform-forecast-fixture',$2,1,'measured',282,$2)")
+                .bind(&source_month).bind(now).execute(system.control.raw()).await.unwrap();
+            sqlx::query("INSERT INTO billing_usage_meters(holding_id,month,source_key,company_id,company_name,meter_kind,funding_source,pricing_status,quantity,active_at_period_end,snapshot_id)
+                VALUES ('h001',$1,repeat('a',64),'acme','Acme','storage','erpx','unpriced',1000000000,true,'platform-forecast-fixture')")
+                .bind(&source_month).execute(system.control.raw()).await.unwrap();
             let runtime = assemble_development_api(
                 DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
                 system.scenario.clock.clone(), Arc::new(SystemAuthenticationSecrets),
@@ -2108,7 +2120,94 @@ async fn mounted_platform_provision_requires_the_current_holding_and_platform_as
                         (parts.status, serde_json::from_slice::<Value>(&bytes).unwrap())
                     }
                 };
+                let forecast = |method: &str, host: &str, query: &str, token: Option<&str>,
+                                 cookie_hint: Option<&str>, rendered: Option<&str>| {
+                    let mut request = Request::builder().method(method)
+                        .uri(format!("/api/v1/platform/billing/forecast{query}"))
+                        .header("host", host)
+                        .header("x-erpx-api-transport", "public");
+                    if let Some(token) = token {
+                        let hint = cookie_hint
+                            .map(|id| format!("; erpx_assignment_platform={id}"))
+                            .unwrap_or_default();
+                        request = request.header("cookie", format!("__Host-erpx-product={token}{hint}"));
+                    }
+                    if let Some(rendered) = rendered {
+                        request = request.header("x-erpx-platform-assignment", rendered);
+                    }
+                    let request = request.body(Body::empty()).unwrap();
+                    let router = router.clone();
+                    async move {
+                        let response = router.oneshot(request).await.unwrap();
+                        let (parts, body) = response.into_parts();
+                        let bytes = to_bytes(body, 128 * 1024).await.unwrap();
+                        let value: Value = if bytes.is_empty() {
+                            Value::Null
+                        } else {
+                            serde_json::from_slice(&bytes).unwrap()
+                        };
+                        (parts.status, parts.headers, value)
+                    }
+                };
                 let token = Some(child.token.expose());
+                let (status, _, value) = forecast("GET", HOST, "?holdingId=h001", None, None, None).await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+                for role in ["provision-admin", "provision-auditor"] {
+                    let (status, headers, value) = forecast("GET", HOST, "?holdingId=h001", token, Some(role), Some(role)).await;
+                    assert_eq!(status, StatusCode::OK, "{value}");
+                    assert_eq!(headers["cache-control"], "private, no-store");
+                    assert_eq!(value, json!({
+                        "data": {
+                            "generatedAt": now,
+                            "sourceMonth": source_month,
+                            "forecastMonth": forecast_month,
+                            "model": "seat_what_if",
+                            "price": {
+                                "id": "holding-usage-2026-12-v3",
+                                "effectiveMonth": "2026-12",
+                                "baseMonthlySatang": 0,
+                                "includedOriginalBytes": 2000000000,
+                                "storageSatangPerGbMonth": 500,
+                                "aiMarkupPercent": 10,
+                                "seatTermsStatus": "defined",
+                                "includedSeats": 0,
+                                "seatMonthlySatang": 49900,
+                                "storageAllowanceMode": "per_paid_seat_time",
+                                "ratingEnabled": true,
+                            },
+                            "priceEffectiveForMonth": true,
+                            "seats": {"count": 282, "observedAt": now},
+                            "storage": {"originalBytes": 1000000000, "observedAt": now, "coverage": "measured"},
+                        },
+                    }));
+                }
+                let (status, _, value) = forecast("GET", HOST, "?holdingId=h001", token, Some("provision-custom"), None).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+                assert_eq!(value["error"]["code"], "FORBIDDEN");
+                let (status, _, value) = forecast("GET", HOST, "?holdingId=h001", token, None, Some("provision-admin")).await;
+                assert_eq!(status, StatusCode::CONFLICT, "{value}");
+                assert_eq!(value["error"]["code"], "PLATFORM_CONTEXT_CHANGED");
+                for query in ["", "?holdingId=", "?holdingId=h003", "?holdingId=h003&holdingId=h001"] {
+                    let (status, _, value) = forecast("GET", HOST, query, token, None, None).await;
+                    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+                    assert_eq!(value["error"]["code"], "HOLDING_REQUIRED");
+                }
+                for query in ["?holdingId=h002", "?holdingId=h999"] {
+                    let (status, _, value) = forecast("GET", HOST, query, token, None, None).await;
+                    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+                    assert_eq!(value["error"]["code"], "NOT_FOUND");
+                }
+                let (status, headers, value) = forecast("HEAD", HOST, "?holdingId=h001", token, None, None).await;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(headers["cache-control"], "private, no-store");
+                assert_eq!(value, Value::Null);
+                let (status, headers, _) = forecast("OPTIONS", HOST, "", None, None, None).await;
+                assert_eq!(status, StatusCode::NO_CONTENT);
+                assert_eq!(headers["allow"], "GET, HEAD, OPTIONS");
+                let (status, _, _) = forecast("POST", HOST, "", None, None, None).await;
+                assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+                let (status, _, _) = forecast("OPTIONS", "acme.example.test", "", None, None, None).await;
+                assert_eq!(status, StatusCode::NOT_FOUND);
                 let (status, value) = send("GET", None, None, None, None, None, "").await;
                 assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
                 let (status, value) = send("GET", token, None, None, None, None, "").await;

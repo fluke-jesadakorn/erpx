@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
@@ -26,22 +26,6 @@ vi.mock('@erpx/identity-access-server/public/authorization', () => ({
     },
   }),
 }));
-vi.mock('@erpx/platform-runtime-server/public/app-native-sources', () => ({
-  customerHoldingBindingExists: vi.fn(async () => true),
-}));
-vi.mock('@erpx/billing-server/public/native-billing', () => ({
-  nativeBillingConfiguration: (raw: string) => JSON.parse(raw),
-  nativeBillingFailure: () => undefined,
-  createNativeBillingClient: () => ({
-    holding: (id: string) => (id === 'h001' ? { holdingSlug: 'acme' } : undefined),
-    forecast: async () => ({
-      generatedAt: 10, forecastMonth: '2026-10', sourceMonth: '2026-09',
-      model: 'seat_what_if', price: null, priceEffectiveForMonth: false,
-      seats: { count: 282, observedAt: 1 },
-      storage: { originalBytes: 1_000_000_000, observedAt: 1, coverage: 'measured' },
-    }),
-  }),
-}));
 import {
   createNativePlatformAdminClient,
   nativePlatformAdminConfiguration,
@@ -50,7 +34,6 @@ import {
   type NativePlatformAdminActor,
 } from '../../../modules/platform-administration/ui/src/adapters/server/native-platform-administration';
 import { platformAdminActor, nativePlatformAdminAvailable, nativePlatformMigrate, nativePlatformOperationsForPresentation, nativePlatformExecutiveForPresentation, nativePlatformExecutiveSourcesForPresentation } from '../../../modules/platform-administration/ui/src/lib/native-platform-administration';
-import { GET as forecastGet } from '@erpx/product-admin-ui/routes/api/v1/platform/billing/forecast/route';
 import { canonicalDestinationLinks } from '@erpx/work-projection-ui/lib/destination-links';
 import { nativeApiPath, proxyNativeApi } from '../../../scripts/local/native-api-proxy';
 import { expandNativeApiPaths, loadNativeApiPaths } from '../../../scripts/local/native-api-paths';
@@ -756,52 +739,7 @@ describe('native Platform Executive transport through the canonical owner helper
   });
 });
 
-/** The retained billing forecast Next GET transport must return the owner payload
- *  unchanged and never execute owner SQL. The other Admin routes now reach the
- *  same owner payloads through the native gateway. */
-describe('native platform billing forecast GET route parity', () => {
-  const source = (path: string) =>
-    readFileSync(new URL(`../../../products/admin/ui/src/routes/api/v1/platform/${path}`, import.meta.url), 'utf8');
-
-  it('returns the exact native billing forecast payload without a TypeScript binding read', async () => {
-    const { customerHoldingBindingExists } = await import('@erpx/platform-runtime-server/public/app-native-sources');
-    vi.mocked(customerHoldingBindingExists).mockClear();
-    const previous = process.env.ERPX_NATIVE_BILLING_CONFIG;
-    try {
-      process.env.ERPX_NATIVE_BILLING_CONFIG = '{}';
-      const response = await forecastGet(
-        new Request('http://erpx-internal.example.test/api/v1/platform/billing/forecast?holdingId=h001'),
-      );
-      expect(response.status).toBe(200);
-      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-      const body = await response.json();
-      expect(Object.keys(body)).toEqual(['data']);
-      expect(body.data).toEqual({
-        generatedAt: 10, forecastMonth: '2026-10', sourceMonth: '2026-09',
-        model: 'seat_what_if', price: null, priceEffectiveForMonth: false,
-        seats: { count: 282, observedAt: 1 },
-        storage: { originalBytes: 1_000_000_000, observedAt: 1, coverage: 'measured' },
-      });
-      expect(customerHoldingBindingExists).not.toHaveBeenCalled();
-      expect(source('billing/forecast/route.ts')).not.toMatch(/customerHoldingBindingExists|runtimeEnv|\.query\(|\bSELECT\b/);
-      const reserved = await forecastGet(
-        new Request('http://erpx-internal.example.test/api/v1/platform/billing/forecast?holdingId=h003'),
-      );
-      expect(reserved.status).toBe(422);
-      expect((await reserved.json()).error.code).toBe('HOLDING_REQUIRED');
-      const unknown = await forecastGet(
-        new Request('http://erpx-internal.example.test/api/v1/platform/billing/forecast?holdingId=h999'),
-      );
-      expect(unknown.status).toBe(404);
-      expect((await unknown.json()).error.code).toBe('NOT_FOUND');
-    } finally {
-      if (previous === undefined) delete process.env.ERPX_NATIVE_BILLING_CONFIG;
-      else process.env.ERPX_NATIVE_BILLING_CONFIG = previous;
-    }
-  });
-});
-
-/** Nine native-ready Admin capabilities no longer have a Next transport. The
+/** Retired Admin capabilities no longer have a Next transport. The
  *  gateway selects the exact Axum owner route and the owner `{data}` payload is
  *  already accepted by the existing browser/feature consumers. */
 describe('native Admin API route retirement', () => {
@@ -840,6 +778,7 @@ describe('native Admin API route retirement', () => {
     'products/admin/ui/src/routes/api/v1/platform/billing/ai-gateway/route.ts',
     'products/admin/ui/src/routes/api/v1/platform/executive/route.ts',
     'products/admin/ui/src/routes/api/v1/platform/billing/target/route.ts',
+    'products/admin/ui/src/routes/api/v1/platform/billing/forecast/route.ts',
     'products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/brand/route.ts',
     'products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/ai-providers/[[...path]]/route.ts',
     'products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
@@ -852,6 +791,7 @@ describe('native Admin API route retirement', () => {
     'apps/admin/src/app/api/v1/platform/billing/ai-gateway/route.ts',
     'apps/admin/src/app/api/v1/platform/executive/route.ts',
     'apps/admin/src/app/api/v1/platform/billing/target/route.ts',
+    'apps/admin/src/app/api/v1/platform/billing/forecast/route.ts',
     'apps/admin/src/app/api/v1/holdings/[holdingSlug]/brand/route.ts',
     'apps/admin/src/app/api/v1/holdings/[holdingSlug]/ai-providers/[[...path]]/route.ts',
     'apps/admin/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
@@ -862,16 +802,16 @@ describe('native Admin API route retirement', () => {
     'apps/compat/src/app/api/v1/platform/billing/ai-gateway/route.ts',
     'apps/compat/src/app/api/v1/platform/executive/route.ts',
     'apps/compat/src/app/api/v1/platform/billing/target/route.ts',
+    'apps/compat/src/app/api/v1/platform/billing/forecast/route.ts',
     'apps/compat/src/app/api/v1/holdings/[holdingSlug]/brand/route.ts',
     'apps/compat/src/app/api/v1/holdings/[holdingSlug]/ai-providers/[[...path]]/route.ts',
     'apps/compat/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
   ];
 
-  it('keeps the ten retired handlers and every app re-export unresolvable', () => {
-    expect(retiredFiles).toHaveLength(10);
+  it('keeps the eleven retired handlers and every app re-export unresolvable', () => {
+    expect(retiredFiles).toHaveLength(11);
     for (const file of [...retiredFiles, ...appReexports])
       expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(false);
-    expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/platform/billing/forecast/route.ts', import.meta.url))).toBe(true);
     expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/target/route.ts', import.meta.url))).toBe(true);
     expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/platform/billing/target/route.ts', import.meta.url))).toBe(false);
     expect(existsSync(new URL('../../../apps/admin/src/app/api/v1/platform/billing/target/route.ts', import.meta.url))).toBe(false);
@@ -884,6 +824,13 @@ describe('native Admin API route retirement', () => {
   it('routes every retired path and method to the native owner by exact gateway entry', () => {
     expect(platformEntries).toEqual([
       'admin.jesadakorn.com|GET|/api/v1/platform/operations',
+      'admin.jesadakorn.com|GET|/api/v1/platform/billing/forecast',
+      'admin.jesadakorn.com|HEAD|/api/v1/platform/billing/forecast',
+      'admin.jesadakorn.com|OPTIONS|/api/v1/platform/billing/forecast',
+      'admin.jesadakorn.com|POST|/api/v1/platform/billing/forecast',
+      'admin.jesadakorn.com|PUT|/api/v1/platform/billing/forecast',
+      'admin.jesadakorn.com|DELETE|/api/v1/platform/billing/forecast',
+      'admin.jesadakorn.com|PATCH|/api/v1/platform/billing/forecast',
       'admin.jesadakorn.com|GET|/api/v1/platform/operations/provision',
       'admin.jesadakorn.com|POST|/api/v1/platform/operations/provision',
       'admin.jesadakorn.com|HEAD|/api/v1/platform/operations/provision',
@@ -938,7 +885,7 @@ describe('native Admin API route retirement', () => {
     expect(nativeApiPath(environment, provision, 'acme.jesadakorn.com', 'POST')).toBe(false);
     expect(nativeApiPath(environment, provision, 'admin.jesadakorn.com', 'TRACE')).toBe(false);
     expect(nativeApiPath(environment, '/api/v1/platform/executive', 'admin.jesadakorn.com', 'POST')).toBe(false);
-    expect(nativeApiPath(environment, '/api/v1/platform/billing/forecast?holdingId=h001', 'admin.jesadakorn.com', 'GET')).toBe(false);
+    expect(nativeApiPath(environment, '/api/v1/platform/billing/forecast?holdingId=h001', 'admin.jesadakorn.com', 'GET')).toBe(true);
     expect(nativeApiPath(environment, '/api/v1/platform/billing/target?holdingId=h001', 'admin.jesadakorn.com', 'GET')).toBe(true);
     expect(nativeApiPath(environment, '/api/v1/platform/billing/target?holdingId=h001', 'erpx-internal.jesadakorn.com', 'GET')).toBe(true);
     expect(nativeApiPath(environment, '/api/v1/holdings/acme/billing/forecast', 'acme.jesadakorn.com', 'GET')).toBe(true);

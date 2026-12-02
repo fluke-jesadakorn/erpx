@@ -120,12 +120,29 @@ impl PlatformHttpResponse {
     }
 }
 
+pub struct PlatformBillingForecastRequest<'a> {
+    pub host: &'a str,
+    pub headers: &'a HeaderMap,
+    pub query: Option<&'a str>,
+}
+
 /// Composition-owned Account session, Platform role and owner-unit adapter.
 pub trait PlatformHttpBackend: Send + Sync {
     fn read<'a>(
         &'a self,
         request: PlatformHttpReadRequest<'a>,
     ) -> PlatformHttpFuture<'a, PlatformHttpResponse>;
+    fn supports_customer_billing_forecast(&self) -> bool {
+        false
+    }
+
+    fn billing_forecast<'a>(
+        &'a self,
+        _request: PlatformBillingForecastRequest<'a>,
+    ) -> PlatformHttpFuture<'a, serde_json::Value> {
+        Box::pin(async { Err(missing()) })
+    }
+
     fn command<'a>(
         &'a self,
         request: PlatformHttpCommandRequest<'a>,
@@ -269,6 +286,17 @@ impl PlatformHttpService {
         }
     }
 
+    fn forecast_target<'a>(
+        &'a self,
+        headers: &HeaderMap,
+    ) -> Result<&'a PlatformHttpTarget, BusinessError> {
+        let target = self.target(headers)?;
+        if !target.backend.supports_customer_billing_forecast() {
+            return Err(missing());
+        }
+        Ok(target)
+    }
+
     pub async fn command(
         &self,
         headers: &HeaderMap,
@@ -410,6 +438,12 @@ pub enum PlatformCommandOperation {
 pub fn platform_router(targets: Vec<PlatformHttpTarget>) -> Result<Router, BusinessError> {
     let service = Arc::new(PlatformHttpService::new(targets)?);
     Ok(Router::new()
+        .route(
+            "/api/v1/platform/billing/forecast",
+            get(read_billing_forecast)
+                .options(billing_forecast_options)
+                .fallback(billing_forecast_method_not_allowed),
+        )
         .route("/api/v1/platform/operations", get(read_operations))
         .route(
             "/api/v1/platform/operations/provision",
@@ -421,6 +455,52 @@ pub fn platform_router(targets: Vec<PlatformHttpTarget>) -> Result<Router, Busin
         .route("/api/v1/platform/operations/recover", post(recover))
         .route("/api/v1/platform/operations/migrate", post(migrate))
         .with_state(Arc::new(PlatformHttpState { service })))
+}
+
+async fn read_billing_forecast(
+    State(state): State<Arc<PlatformHttpState>>,
+    request: Request,
+) -> Response {
+    let target = match state.service.forecast_target(request.headers()) {
+        Ok(target) => target,
+        Err(error) => return error_response(error),
+    };
+    match target
+        .backend
+        .billing_forecast(PlatformBillingForecastRequest {
+            host: &target.host,
+            headers: request.headers(),
+            query: request.uri().query(),
+        })
+        .await
+    {
+        Ok(data) => bounded(serde_json::json!({"data": data})),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn billing_forecast_options(
+    State(state): State<Arc<PlatformHttpState>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(error) = state.service.forecast_target(&headers) {
+        return error_response(error);
+    }
+    (
+        StatusCode::NO_CONTENT,
+        [(header::ALLOW, "GET, HEAD, OPTIONS")],
+    )
+        .into_response()
+}
+
+async fn billing_forecast_method_not_allowed(
+    State(state): State<Arc<PlatformHttpState>>,
+    headers: HeaderMap,
+) -> Response {
+    match state.service.forecast_target(&headers) {
+        Ok(_) => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn read_operations(
