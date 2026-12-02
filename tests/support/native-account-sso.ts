@@ -214,6 +214,15 @@ async function ensureServer(): Promise<Started> {
   return starting;
 }
 
+/** Use the same Account transport as signed product SSO consumers. */
+export async function nativeTestSsoRequest(request: Request, action: string): Promise<Response> {
+  if (!['start', 'authorize', 'callback'].includes(action) || new URL(request.url).pathname !== `/sso/${action}`) {
+    return new Response(null, { status: 404 });
+  }
+  const { nativeAccountHttp } = await import('@erpx/identity-access-server/public/native-account-http');
+  return nativeAccountHttp(request);
+}
+
 /** Native Argon2id hash for fixtures that sign in through the test API. */
 export async function nativeTestPasswordHash(password: string): Promise<string> {
   const raw = process.env.ERPX_NATIVE_ACCOUNT_SESSION_CONFIG;

@@ -86,7 +86,7 @@ it("rejects a copied legacy signed cookie on session reads and protected raw aut
   expect((await db.prepare('SELECT name FROM "user" WHERE email=?').bind(email).first<{ name: string }>())!.name).toBe("Fictional account owner");
 });
 it("completes start/authorize/callback with host-bound cookies and a clean URL through real handlers", async () => {
-  const { productSsoRequest } = await import("@erpx/identity-access-server/adapters/product-sso");
+  const { nativeTestSsoRequest } = await import("../../support/native-account-sso");
   const account = await profileAccount();
   const central = await nativeSignIn(account.email);
   const parent = await nativeSession(central.cookie);
@@ -95,14 +95,14 @@ it("completes start/authorize/callback with host-bound cookies and a clean URL t
   const parentBinding = await db.prepare(`SELECT b.audience,b.environment,b.parent_session_id,s."userId" AS user_id
     FROM sso_session_bindings b JOIN session s ON s.id=b.session_id WHERE b.session_id=?`).bind(parent.session.id).first();
   expect(parentBinding).toEqual({ audience: "account", environment: "development", parent_session_id: null, user_id: parent.user.id });
-  const start = await productSsoRequest(request(app, "/sso/start?next=" + encodeURIComponent("/holdings/acme/finance/documents?status=paid")), "start");
+  const start = await nativeTestSsoRequest(request(app, "/sso/start?next=" + encodeURIComponent("/holdings/acme/finance/documents?status=paid")), "start");
   expect(start.status).toBe(303);
   const authorizeUrl = new URL(start.headers.get("location")!);
   expect(authorizeUrl.origin).toBe(issuer);
-  const authorize = await productSsoRequest(request(issuer, authorizeUrl.pathname + authorizeUrl.search, central.cookie), "authorize");
+  const authorize = await nativeTestSsoRequest(request(issuer, authorizeUrl.pathname + authorizeUrl.search, central.cookie), "authorize");
   const callbackUrl = new URL(authorize.headers.get("location")!);
   expect(callbackUrl.origin).toBe(app);
-  const callback = await productSsoRequest(request(app, callbackUrl.pathname + callbackUrl.search, cookies(start)), "callback");
+  const callback = await nativeTestSsoRequest(request(app, callbackUrl.pathname + callbackUrl.search, cookies(start)), "callback");
   expect(callback.status).toBe(303);
   expect(callback.headers.get("location")).toBe(app + "/holdings/acme/finance/documents?status=paid");
   expect(callback.headers.get("cache-control")).toContain("no-store");
@@ -116,7 +116,7 @@ it("completes start/authorize/callback with host-bound cookies and a clean URL t
   expect(childBinding).toEqual({ audience: "finance", environment: "development", parent_session_id: parent.session.id, user_id: parent.user.id });
   const copied = await nativeSession(cookies(callback), "https://people-dev-erpx.jesadakorn.com");
   expect(copied).toBeNull();
-  const replay = await productSsoRequest(request(app, callbackUrl.pathname + callbackUrl.search, cookies(start)), "callback");
+  const replay = await nativeTestSsoRequest(request(app, callbackUrl.pathname + callbackUrl.search, cookies(start)), "callback");
   expect(replay.status).toBe(303);
   expect(replay.headers.get("location")).toBe(issuer + "/login?reason=sso_expired&app=finance");
   expect(replay.headers.get("cache-control")).toBe("private, no-store");
@@ -124,10 +124,10 @@ it("completes start/authorize/callback with host-bound cookies and a clean URL t
   expect(replay.headers.getSetCookie()).toEqual([expect.stringContaining("__Host-erpx-sso=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")]);
   expect(replay.headers.getSetCookie().some(value => value.startsWith("__Host-erpx-product="))).toBe(false);
 
-  const expired = await productSsoRequest(request(app, "/sso/start"), "start");
+  const expired = await nativeTestSsoRequest(request(app, "/sso/start"), "start");
   const expiredUrl = new URL(expired.headers.get("location")!);
   await db.prepare("UPDATE sso_browser_transactions SET created_at=created_at-300000,expires_at=expires_at-300000 WHERE id=?").bind(expiredUrl.searchParams.get("transaction")).run();
-  const recovery = await productSsoRequest(request(issuer, expiredUrl.pathname + expiredUrl.search, central.cookie), "authorize");
+  const recovery = await nativeTestSsoRequest(request(issuer, expiredUrl.pathname + expiredUrl.search, central.cookie), "authorize");
   expect(recovery.status).toBe(303);
   expect(recovery.headers.get("location")).toBe(issuer + "/login?reason=sso_expired");
   expect(recovery.headers.get("location")).not.toMatch(/transaction|state|challenge|code/);
@@ -208,10 +208,10 @@ it("rejects a normally revoked central family without changing its profile", asy
 });
 
 async function childProfileSession(f: Awaited<ReturnType<typeof profileAccount>>) {
-  const { productSsoRequest } = await import("@erpx/identity-access-server/adapters/product-sso");
-  const started = await productSsoRequest(request(app, "/sso/start?next=%2F"), "start"), authorizeUrl = new URL(started.headers.get("location")!);
-  const authorized = await productSsoRequest(request(issuer, authorizeUrl.pathname + authorizeUrl.search, f.cookie), "authorize"), callbackUrl = new URL(authorized.headers.get("location")!);
-  const child = await productSsoRequest(request(app, callbackUrl.pathname + callbackUrl.search, cookies(started)), "callback");
+  const { nativeTestSsoRequest } = await import("../../support/native-account-sso");
+  const started = await nativeTestSsoRequest(request(app, "/sso/start?next=%2F"), "start"), authorizeUrl = new URL(started.headers.get("location")!);
+  const authorized = await nativeTestSsoRequest(request(issuer, authorizeUrl.pathname + authorizeUrl.search, f.cookie), "authorize"), callbackUrl = new URL(authorized.headers.get("location")!);
+  const child = await nativeTestSsoRequest(request(app, callbackUrl.pathname + callbackUrl.search, cookies(started)), "callback");
   expect(child.status).toBe(303);
   return cookies(child);
 }
@@ -219,7 +219,7 @@ async function childProfileSession(f: Awaited<ReturnType<typeof profileAccount>>
 it("verifies the actual Commercial MFA dependency on its existing Admin child session without granting Platform authority or borrowing Account freshness",async()=>{
  const f=await profileAccount(),admin="https://admin-dev-erpx.jesadakorn.com",previous=providerRequestHeaders.value;
  const {totp}=await import("@erpx/identity-access-server/public/iam-mfa"),enrollment=await iamMfaEnrollment(db).begin({userId:f.id,sessionId:f.sessionId});
- const {productSsoRequest}=await import("@erpx/identity-access-server/adapters/product-sso"),started=await productSsoRequest(request(admin,"/sso/start?next=%2Fprovider%2Fcommercial"),"start"),authorizeUrl=new URL(started.headers.get("location")!),authorized=await productSsoRequest(request(issuer,authorizeUrl.pathname+authorizeUrl.search,f.cookie),"authorize"),callbackUrl=new URL(authorized.headers.get("location")!),child=await productSsoRequest(request(admin,callbackUrl.pathname+callbackUrl.search,cookies(started)),"callback");
+ const {nativeTestSsoRequest}=await import("../../support/native-account-sso"),started=await nativeTestSsoRequest(request(admin,"/sso/start?next=%2Fprovider%2Fcommercial"),"start"),authorizeUrl=new URL(started.headers.get("location")!),authorized=await nativeTestSsoRequest(request(issuer,authorizeUrl.pathname+authorizeUrl.search,f.cookie),"authorize"),callbackUrl=new URL(authorized.headers.get("location")!),child=await nativeTestSsoRequest(request(admin,callbackUrl.pathname+callbackUrl.search,cookies(started)),"callback");
  expect(child.status).toBe(303);const childCookie=cookies(child),childId=await db.prepare("SELECT session_id FROM sso_session_bindings WHERE parent_session_id=? AND audience='admin'").bind(f.sessionId).first<string>("session_id");expect(childId).toBeTruthy();expect(childId).not.toBe(f.sessionId);
  try{
   const {POST}=await import("@erpx/product-account-ui/routes/api/v1/account/iam/[[...path]]/route"),code=totp(enrollment.secret,Math.floor(Date.now()/30000)),call=()=>request(admin,"/api/v1/account/iam/mfa/verify",childCookie,"POST",{code});providerRequestHeaders.value=call().headers;
@@ -293,9 +293,9 @@ it("rechecks the parent family after deferred product preference effects and rol
 
 const adminOrigin='https://admin-dev-erpx.jesadakorn.com';
 async function providerFixture(){
- const f=await profileAccount(),{productSsoRequest}=await import('@erpx/identity-access-server/adapters/product-sso'),assignmentIds=[randomUUID(),randomUUID()];
+ const f=await profileAccount(),{nativeTestSsoRequest}=await import('../../support/native-account-sso'),assignmentIds=[randomUUID(),randomUUID()];
  for(const [index,role]of ['platform_admin','platform_auditor'].entries())await db.prepare("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES(?,?,?,'[]',0,9999999999999)").bind(assignmentIds[index],f.id,role).run();
- const started=await productSsoRequest(request(adminOrigin,'/sso/start?next=%2Fprovider'),'start'),url=new URL(started.headers.get('location')!),authorized=await productSsoRequest(request(issuer,url.pathname+url.search,f.cookie),'authorize'),callback=new URL(authorized.headers.get('location')!),response=await productSsoRequest(request(adminOrigin,callback.pathname+callback.search,cookies(started)),'callback');expect(response.status).toBe(303);const cookie=cookies(response),session=await nativeSession(cookie,adminOrigin);
+ const started=await nativeTestSsoRequest(request(adminOrigin,'/sso/start?next=%2Fprovider'),'start'),url=new URL(started.headers.get('location')!),authorized=await nativeTestSsoRequest(request(issuer,url.pathname+url.search,f.cookie),'authorize'),callback=new URL(authorized.headers.get('location')!),response=await nativeTestSsoRequest(request(adminOrigin,callback.pathname+callback.search,cookies(started)),'callback');expect(response.status).toBe(303);const cookie=cookies(response),session=await nativeSession(cookie,adminOrigin);
  return {...f,adminCookie:cookie,adminSessionId:session!.session.id,assignmentIds};
 }
 async function providerSeed(f:Awaited<ReturnType<typeof providerFixture>>){const {GET}=await import('@erpx/product-admin-ui/routes/api/v1/platform/context/route'),response=await GET(request(adminOrigin,'/api/v1/platform/context',f.adminCookie));expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('private, no-store');return (await response.json()).data as import("@erpx/identity-access-ui/lib/provider-context").ProviderContextSeed;}
@@ -407,7 +407,7 @@ it('accountQuickControlScope preserves actual self-account CAS exact receipts su
 });
 
 async function frontQuickAccount(kind:'pos'|'pms',existing?:Awaited<ReturnType<typeof profileAccount>>){
- const f=existing??await profileAccount(),origin=`https://${kind}-dev-erpx.jesadakorn.com`,{productSsoRequest}=await import('@erpx/identity-access-server/public/product-sso'),start=await productSsoRequest(request(origin,'/sso/start?next=%2Ffront-access'),'start');expect(start.status).toBe(303);const authorizeUrl=new URL(start.headers.get('location')!),authorize=await productSsoRequest(request(issuer,authorizeUrl.pathname+authorizeUrl.search,f.cookie),'authorize');expect(authorize.status).toBe(303);const callbackUrl=new URL(authorize.headers.get('location')!),callback=await productSsoRequest(request(origin,callbackUrl.pathname+callbackUrl.search,cookies(start)),'callback');expect(callback.status).toBe(303);const cookie=cookies(callback),session=await nativeSession(cookie,origin);if(!session)throw Error('Actual normal Front product child required');return {...f,centralCookie:f.cookie,parentSessionId:f.sessionId,cookie,origin,sessionId:session.session.id};
+ const f=existing??await profileAccount(),origin=`https://${kind}-dev-erpx.jesadakorn.com`,{nativeTestSsoRequest}=await import('../../support/native-account-sso'),start=await nativeTestSsoRequest(request(origin,'/sso/start?next=%2Ffront-access'),'start');expect(start.status).toBe(303);const authorizeUrl=new URL(start.headers.get('location')!),authorize=await nativeTestSsoRequest(request(issuer,authorizeUrl.pathname+authorizeUrl.search,f.cookie),'authorize');expect(authorize.status).toBe(303);const callbackUrl=new URL(authorize.headers.get('location')!),callback=await nativeTestSsoRequest(request(origin,callbackUrl.pathname+callbackUrl.search,cookies(start)),'callback');expect(callback.status).toBe(303);const cookie=cookies(callback),session=await nativeSession(cookie,origin);if(!session)throw Error('Actual normal Front product child required');return {...f,centralCookie:f.cookie,parentSessionId:f.sessionId,cookie,origin,sessionId:session.session.id};
 }
 async function frontQuickRequest(f:{cookie:string;origin:string},input?:unknown,key=randomUUID()){
  const req=request(f.origin,'/api/v1/front-access/quick-access',f.cookie,input===undefined?'GET':'POST',input);if(input!==undefined)req.headers.set('Idempotency-Key',key);providerRequestHeaders.value=req.headers;const route=await import('@erpx/platform-workplace/routes/api/v1/front-access/quick-access/route');return input===undefined?route.GET(req):route.POST(req);
@@ -496,7 +496,7 @@ it.each(['profile','product-preferences'] as const)('accountSettingsControlUnver
 });
 
 async function adminDiscoverySession(f:Awaited<ReturnType<typeof profileAccount>>){
- const {productSsoRequest}=await import('@erpx/identity-access-server/public/product-sso'),started=await productSsoRequest(request(adminOrigin,'/sso/start?next=%2F'),'start'),authorizeUrl=new URL(started.headers.get('location')!),authorized=await productSsoRequest(request(issuer,authorizeUrl.pathname+authorizeUrl.search,f.cookie),'authorize'),callbackUrl=new URL(authorized.headers.get('location')!),callback=await productSsoRequest(request(adminOrigin,callbackUrl.pathname+callbackUrl.search,cookies(started)),'callback');expect(callback.status).toBe(303);const cookie=cookies(callback),session=await nativeSession(cookie,adminOrigin);if(!session)throw Error('Actual normal Admin session required');return {...f,cookie,sessionId:session.session.id};
+ const {nativeTestSsoRequest}=await import('../../support/native-account-sso'),started=await nativeTestSsoRequest(request(adminOrigin,'/sso/start?next=%2F'),'start'),authorizeUrl=new URL(started.headers.get('location')!),authorized=await nativeTestSsoRequest(request(issuer,authorizeUrl.pathname+authorizeUrl.search,f.cookie),'authorize'),callbackUrl=new URL(authorized.headers.get('location')!),callback=await nativeTestSsoRequest(request(adminOrigin,callbackUrl.pathname+callbackUrl.search,cookies(started)),'callback');expect(callback.status).toBe(303);const cookie=cookies(callback),session=await nativeSession(cookie,adminOrigin);if(!session)throw Error('Actual normal Admin session required');return {...f,cookie,sessionId:session.session.id};
 }
 async function withAdminDiscovery(run:(f:Awaited<ReturnType<typeof seedAdminDiscovery>>)=>Promise<void>){
  const f=await seedAdminDiscovery(),before=personalHoldingBindings.value;personalHoldingBindings.value=[{id:'h001',slug:'test',displayName:'Actual isolated Admin Holding'}];try{providerRequestHeaders.value=request(adminOrigin,'/apps',f.account.cookie).headers;await run(f);}finally{personalHoldingBindings.value=before;providerRequestHeaders.value=new Headers();}
