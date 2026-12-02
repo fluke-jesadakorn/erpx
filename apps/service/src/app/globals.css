@@ -2241,7 +2241,6 @@
 @source "../../../../modules/organization/server/src/adapters/collaboration-home-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-inbox-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-messaging-projections.ts";
-@source "../../../../modules/organization/server/src/adapters/collaboration-messaging-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-notification-snapshot-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-read-projections.ts";
 @source "../../../../modules/organization/server/src/adapters/commerce-facts.ts";
@@ -2369,7 +2368,6 @@
 @source "../../../../modules/organization/server/src/public/collaboration-home-sources.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-inbox-sources.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-messaging-projections.ts";
-@source "../../../../modules/organization/server/src/public/collaboration-messaging-sources.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-notification-snapshot-sources.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-read-projections.ts";
 @source "../../../../modules/organization/server/src/public/commerce-facts.ts";

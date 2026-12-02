@@ -1110,6 +1110,35 @@ async fn messaging_purchase_access(
     Ok(Some(access))
 }
 
+async fn require_messaging_read_history(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    now: i64,
+) -> Result<(), Error> {
+    let company = &current.selection().workspace().company_id;
+    let mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
+        &std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
+    )?;
+    if mode != PackageEnforcementMode::Disabled {
+        require_selected_actor_current(connection, current, now).await?;
+        if std::env::var("NODE_ENV").as_deref() == Ok("production")
+            && !crate::messaging_attachment_history::scheduled_pilot_module_released(
+                connection, company, "collaboration", TimestampMillis::new(now),
+            ).await?
+        {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden, "FEATURE_COMING_SOON",
+                "Messages is not released for this Company.",
+            ).into());
+        }
+        let catalogue = current_package_catalogue()?;
+        PgCapabilityDecisionReader::new(company.clone(), connection, &catalogue)
+            .require("work.messages", CapabilityPurpose::History, mode, TimestampMillis::new(now))
+            .await?;
+    }
+    Ok(())
+}
+
 pub struct MessagingService<C> {
     authorizer: Arc<HoldingWorkAuthorizer>,
     configuration: SocialConfiguration,
@@ -1148,7 +1177,12 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
         let clock = self.clock.clone();
         let control = self.control.clone();
         let expected = company.clone();
-        let page_read = matches!(&kind, MessagingReadKind::Overview | MessagingReadKind::History { .. });
+        let page_read = matches!(
+            &kind,
+            MessagingReadKind::Overview
+                | MessagingReadKind::History { .. }
+                | MessagingReadKind::Members { .. }
+        );
         self.authorizer
             .execute_with_sources_deferred(
                 host,
@@ -1229,26 +1263,7 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                                 after,
                                 limit,
                             } => {
-                                let mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
-                                    &std::env::var("ERPX_ENVIRONMENT").unwrap_or_default(),
-                                )?;
-                                if mode != PackageEnforcementMode::Disabled {
-                                    require_selected_actor_current(connection, current, now).await?;
-                                    if std::env::var("NODE_ENV").as_deref() == Ok("production")
-                                        && !crate::messaging_attachment_history::scheduled_pilot_module_released(
-                                            connection, &company, "collaboration", TimestampMillis::new(now),
-                                        ).await?
-                                    {
-                                        return Err(BusinessError::new(
-                                            FailureKind::Forbidden, "FEATURE_COMING_SOON",
-                                            "Messages is not released for this Company.",
-                                        ).into());
-                                    }
-                                    let catalogue = current_package_catalogue()?;
-                                    PgCapabilityDecisionReader::new(company.clone(), connection, &catalogue)
-                                        .require("work.messages", CapabilityPurpose::History, mode, TimestampMillis::new(now))
-                                        .await?;
-                                }
+                                require_messaging_read_history(connection, current, now).await?;
                                 let mut unit = PgMessagingUnit::read_only(connection, scope);
                                 let room = unit.room(&room_id).await?.map(|room| room_view(&room));
                                 let following = after.is_some();
@@ -1301,49 +1316,23 @@ impl<C: Clock + Send + Sync + 'static> MessagingService<C> {
                                 }))
                             }
                             MessagingReadKind::Members { id, is_team } => {
-                                let (ids, detail) = if is_team {
-                                    let mut teams =
-                                        PgMessagingTeamUnit::read_only(connection, scope);
-                                    let team = teams.team(&id).await?.ok_or_else(|| {
-                                        BusinessError::new(
-                                            FailureKind::NotFound,
-                                            "NOT_FOUND",
-                                            "Not found.",
-                                        )
-                                    })?;
-                                    let ids = teams.members(&id).await?;
-                                    let detail = serde_json::json!({
-                                        "id": team.id,
-                                        "companyId": team.company_id,
-                                        "name": team.name,
-                                        "ownerId": team.owner_id,
-                                        "version": team.version,
-                                        "createdAt": team.created_at,
-                                        "kind": "team",
-                                    });
-                                    (ids, detail)
+                                require_messaging_read_history(connection, current, now).await?;
+                                let visible = if is_team {
+                                    PgMessagingTeamUnit::read_only(connection, scope)
+                                        .visible_team_members(&id)
+                                        .await?
                                 } else {
-                                    let mut unit = PgMessagingUnit::read_only(connection, scope);
-                                    let room = unit.room(&id).await?.ok_or_else(|| {
-                                        BusinessError::new(
-                                            FailureKind::NotFound,
-                                            "NOT_FOUND",
-                                            "Not found.",
-                                        )
-                                    })?;
-                                    let ids = unit.room_members(&id).await?;
-                                    let detail = serde_json::json!({
-                                        "id": room.id,
-                                        "companyId": room.company_id,
-                                        "kind": room.kind.as_str(),
-                                        "name": room.name,
-                                        "ownerId": room.owner_id,
-                                        "version": room.version,
-                                        "lastSeq": room.last_seq,
-                                        "createdAt": room.created_at,
-                                    });
-                                    (ids, detail)
+                                    PgMessagingUnit::read_only(connection, scope)
+                                        .visible_room_members(&id)
+                                        .await?
                                 };
+                                let (detail, ids) = visible.ok_or_else(|| {
+                                    BusinessError::new(
+                                        FailureKind::NotFound,
+                                        "CHAT_NOT_FOUND",
+                                        "This conversation is unavailable.",
+                                    )
+                                })?;
                                 let members = messaging_member_names(&control, &ids).await?;
                                 MessagingHttpReadReply::Members(Box::new(MessagingMembersData {
                                     id,
@@ -1724,7 +1713,12 @@ impl<C: Clock + Send + Sync + 'static> MessagingHttpBackend for MessagingBackend
         request: MessagingHttpReadRequest<'a>,
     ) -> MessagingHttpFuture<'a, MessagingHttpReadReply> {
         Box::pin(async move {
-            let page_read = matches!(&request.kind, MessagingReadKind::Overview | MessagingReadKind::History { .. });
+            let page_read = matches!(
+                &request.kind,
+                MessagingReadKind::Overview
+                    | MessagingReadKind::History { .. }
+                    | MessagingReadKind::Members { .. }
+            );
             let (proof, selection) = self.context(request.headers, page_read)?;
             self.service
                 .read(request.host, proof, selection, request.kind)

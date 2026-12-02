@@ -174,6 +174,94 @@ describe('Messaging SSR native transport', () => {
     expect(holdingResources).not.toHaveBeenCalled();
   });
 
+  it('serves room and team Members with the resolved selection and no legacy Holding resources', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    const member = { id: 'member-1', name: 'Member', email: 'member@example.test' };
+    const roomDetail = {
+      id: 'r-1', companyId: 'company-1', kind: 'channel', name: 'Sales', ownerId: 'manager',
+      version: 2, createdAt: 10, lastSeq: 4, teamId: 't-1', organizationNodeId: null,
+      directKey: null, private: true,
+    };
+    const teamDetail = {
+      id: 't-1', companyId: 'company-1', kind: 'team', name: 'Teams', ownerId: 'manager',
+      version: 2, createdAt: 10, organizationManaged: true,
+    };
+    nativeRequest.mockResolvedValueOnce(Response.json({
+      data: { id: 'r-1', isTeam: false, members: [member], detail: roomDetail },
+    }));
+    nativeRequest.mockResolvedValueOnce(Response.json({
+      data: { id: 't-1', isTeam: true, members: [member], detail: teamDetail },
+    }));
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
+    const request = new Request('https://acme.example.test/messaging', {
+      headers: {
+        host: 'acme.example.test', cookie: '__Host-erpx-product=session',
+        'x-erpx-context-company': 'forged-company', 'x-erpx-context-assignment': 'forged-assignment',
+      },
+    });
+    const room = await GET(request, { params: Promise.resolve({
+      holdingSlug: 'acme', path: ['rooms', 'r-1', 'members'],
+    }) });
+    expect(room.status).toBe(200);
+    expect(room.headers.get('cache-control')).toBe('private, no-store');
+    expect(await room.json()).toMatchObject({ data: {
+      ...roomDetail, isTeam: false, members: [member],
+      company_id: 'company-1', owner_id: 'manager', team_id: 't-1', last_seq: 4,
+      organization_node_id: null, direct_key: null, created_at: 10,
+    } });
+    const team = await GET(request, { params: Promise.resolve({
+      holdingSlug: 'acme', path: ['teams', 't-1', 'members'],
+    }) });
+    expect(team.status).toBe(200);
+    expect(await team.json()).toMatchObject({ data: {
+      ...teamDetail, isTeam: true, members: [member], organization_managed: true,
+    } });
+    expect(nativeRequest.mock.calls.map(([url]) => url.pathname)).toEqual([
+      '/api/v1/holdings/acme/messaging/rooms/r-1/members',
+      '/api/v1/holdings/acme/messaging/teams/t-1/members',
+    ]);
+    for (const [, options] of nativeRequest.mock.calls)
+      expect(options.headers).toMatchObject({
+        'x-erpx-context-company': 'company-1', 'x-erpx-context-assignment': 'selected-assignment',
+        'x-erpx-context-revision': '14', 'x-erpx-context-assignment-version': '20',
+        'x-erpx-workspace-branch': 'main', 'x-erpx-workspace-department': 'support',
+      });
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+
+  it('preserves native Members denial and rejects malformed or unavailable rosters', async () => {
+    requireWorkContext.mockResolvedValue(actor);
+    nativeRequest.mockResolvedValueOnce(Response.json({
+      error: { code: 'PACKAGE_REQUIRED', message: 'Purchase is required.' },
+    }, { status: 403 }));
+    nativeRequest.mockResolvedValueOnce(Response.json({
+      data: { id: 'another-team', isTeam: true, members: [], detail: {} },
+    }));
+    nativeRequest.mockResolvedValueOnce(Response.json({ data: {
+      id: 't-1', isTeam: true, members: [],
+      detail: {
+        id: 't-1', companyId: 'another-company', kind: 'team', name: 'Teams',
+        ownerId: 'manager', version: 2, createdAt: 10, organizationManaged: true,
+      },
+    } }));
+    const { GET } = await import('../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route');
+    const request = new Request('https://acme.example.test/messaging', {
+      headers: { host: 'acme.example.test' },
+    });
+    const context = { params: Promise.resolve({ holdingSlug: 'acme', path: ['teams', 't-1', 'members'] }) };
+    const denied = await GET(request, context);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ error: { code: 'PACKAGE_REQUIRED' } });
+    expect((await GET(request, context)).status).toBe(503);
+    const wrongCompany = await GET(request, context);
+    expect(wrongCompany.status).toBe(503);
+    expect(await wrongCompany.json()).toMatchObject({ error: { code: 'NATIVE_COLLABORATION_FAILED' } });
+    vi.stubEnv('ERPX_NATIVE_COLLABORATION_CONFIG', undefined);
+    expect((await GET(request, context)).status).toBe(503);
+    expect(nativeRequest).toHaveBeenCalledTimes(3);
+    expect(holdingResources).not.toHaveBeenCalled();
+  });
+
   it('skips History when the Overview cannot see the room', async () => {
     nativeRequest.mockResolvedValueOnce(Response.json({ data: { ...overview, rooms: [] } }));
     expect((await nativeMessagingWorkspaceSSR(actor, 'other-room')).history).toBeUndefined();

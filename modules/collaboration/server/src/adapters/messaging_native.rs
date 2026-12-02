@@ -5,7 +5,9 @@ use crate::domain::messaging_native::{
     require_member, room_not_found,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_organization_server::public::organization_nodes::messaging_room_organization_sql;
+use erpx_organization_server::public::organization_nodes::{
+    messaging_room_organization_sql, organization_messaging_member_ids,
+};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, CompanyId, FailureKind};
 use serde::Serialize;
 use sqlx::{Connection, PgConnection, Row};
@@ -247,6 +249,42 @@ fn messaging_read_audience() -> String {
          )) OR (r.organization_node_id IS NOT NULL AND {}))",
         messaging_room_organization_sql("r", "$2")
     )
+}
+
+pub(super) async fn read_visible_room_members(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    user_id: &str,
+    id: &str,
+) -> Result<Option<(serde_json::Value, Vec<String>)>, Error> {
+    let access = messaging_read_audience();
+    let row: Option<(serde_json::Value, Option<String>, Option<String>, bool)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT jsonb_build_object(
+                'id',r.id,'companyId',r.company_id,'kind',r.kind,'name',r.name,
+                'ownerId',r.owner_id,'version',r.version,'lastSeq',r.last_seq,
+                'createdAt',r.created_at,'teamId',r.team_id,'private',r.private,
+                'directKey',r.direct_key,'organizationNodeId',r.organization_node_id
+             ),r.organization_node_id,r.team_id,r.private
+             FROM messaging_rooms r
+             WHERE r.company_id=$1 AND r.id=$3 AND {access}"
+        )))
+        .bind(company.as_str())
+        .bind(user_id)
+        .bind(id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    let Some((detail, node_id, team_id, private)) = row else {
+        return Ok(None);
+    };
+    let member_ids = match (node_id.as_deref(), team_id.as_deref(), private) {
+        (Some(node), _, _) => {
+            organization_messaging_member_ids(connection, company, Some(node)).await?
+        }
+        (None, Some(team), false) => team_members(connection, team).await?,
+        _ => room_members(connection, id).await?,
+    };
+    Ok(Some((detail, member_ids)))
 }
 
 pub async fn read_overview(

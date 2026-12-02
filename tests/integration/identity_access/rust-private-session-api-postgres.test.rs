@@ -4203,6 +4203,194 @@ async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
     }).await;
 }
 
+#[cfg(feature = "existing-business")]
+#[tokio::test]
+async fn mounted_messaging_members_preserves_signed_audience_scope_and_wire() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let system = &prepared.system;
+        let db = system.holdings[0].raw();
+        sqlx::raw_sql(
+            r#"INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+                 VALUES('messaging-secondary','company','messaging-secondary','Secondary Company',NULL,'messaging-secondary','active'),
+                       ('members-org-branch','branch','members-org-branch','Organization Branch','company','company','active');
+               INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+                 VALUES('*','messaging_members_fixture','Messaging fixture',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,
+                 grantable_json,scopes_json,created_by,created_at)
+                 VALUES('*','messaging_members_fixture',1,'["records.read","module.collaboration.read"]',
+                   '[]','["holding"]','fixture-a',0);
+               UPDATE assignments SET role='messaging_members_fixture',modules_json='["collaboration"]'
+                 WHERE id IN ('finance-fixture-a','finance-fixture-b');
+               INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind)
+                 SELECT 'messaging-secondary-a',user_id,role,modules_json,'messaging-secondary',valid_from,valid_until,version,scope_kind
+                 FROM assignments WHERE id='finance-fixture-a';
+               INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,created_by,created_at,updated_at)
+                 VALUES('members-person-a','fixture-a','company','Local staff','TH','active','fixture-a',0,0),
+                       ('members-person-b','fixture-b','company','Former staff','TH','active','fixture-a',0,0);
+               INSERT INTO hr_engagements(id,person_id,company_id,branch_id,worker_type,employment_type,
+                 status,start_date,end_date,job_title,currency,created_by,created_at,updated_at)
+                 VALUES('members-live-a','members-person-a','company','members-org-branch','employee','salaried',
+                   'active','2020-01-01',NULL,'Member','THB','fixture-a',0,0),
+                   ('members-ended-b','members-person-b','company','members-org-branch','employee','salaried',
+                   'active','2010-01-01','2011-01-01','Former member','THB','fixture-a',0,0);
+               INSERT INTO messaging_teams(id,company_id,name,owner_id,version,created_at,organization_managed)
+                 VALUES('members-team','company','Fixture Team','fixture-a',4,100,false),
+                       ('members-hidden','company','Hidden Team','fixture-b',1,101,false),
+                       ('members-org','company','Organization Team','fixture-a',7,102,true),
+                       ('members-secondary','messaging-secondary','Secondary Team','fixture-a',2,103,false);
+               INSERT INTO messaging_team_members(team_id,user_id)
+                 VALUES('members-team','fixture-a'),('members-team','fixture-b'),('members-team','unknown-control-user'),
+                       ('members-hidden','fixture-b'),('members-org','fixture-b'),('members-secondary','fixture-a');
+               INSERT INTO messaging_rooms(id,company_id,kind,name,owner_id,team_id,private,version,last_seq,created_at,organization_node_id)
+                 VALUES('members-public','company','channel','Public Channel','fixture-a','members-team',false,3,9,201,NULL),
+                       ('members-private','company','channel','Private Channel','fixture-a','members-team',true,5,2,202,NULL),
+                       ('members-org-channel','company','channel','Branch Channel','fixture-a','members-org',false,6,0,203,'members-org-branch');
+               INSERT INTO messaging_room_members(room_id,user_id)
+                 VALUES('members-public','fixture-a'),('members-private','fixture-a'),('members-org-channel','fixture-b');"#,
+        ).execute(db).await.unwrap();
+        sqlx::raw_sql(
+            r#"UPDATE "user" SET name='Zed Fixture' WHERE id='fixture-a';
+               UPDATE "user" SET name='Ada Fixture' WHERE id='fixture-b';"#,
+        ).execute(system.control.raw()).await.unwrap();
+
+        let mut config = document(system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let request = |collection: &str, id: &str, user_a: bool, secondary: bool, signed: bool, revision: &str| {
+                let company = if secondary { "messaging-secondary" } else { "company" };
+                let assignment = if secondary { "messaging-secondary-a" }
+                    else if user_a { "finance-fixture-a" } else { "finance-fixture-b" };
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/messaging/{collection}/{id}/members"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", company)
+                    .header("x-erpx-context-assignment", assignment)
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    let token = if user_a { &prepared.maker_token } else { &prepared.reviewer_token };
+                    request = request.header("cookie", format!("__Host-erpx-product={}; erpx_company_h001={company}", token.expose()));
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let call = |collection, id, user_a| router.clone().oneshot(request(collection, id, user_a, false, true, "7"));
+            let wire = |response: axum::response::Response| async move {
+                let status = response.status();
+                let cache = response.headers().get("cache-control").cloned();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                (status, cache, serde_json::from_slice::<Value>(&body).unwrap())
+            };
+            let data = |response: axum::response::Response| async {
+                let (status, cache, body) = wire(response).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(cache.unwrap(), "private, no-store");
+                assert_eq!(body.as_object().unwrap().len(), 1, "{body}");
+                body["data"].clone()
+            };
+            let expect_hidden = |response: axum::response::Response| async {
+                let (status, _, body) = wire(response).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+                assert_eq!(body["error"]["code"], "CHAT_NOT_FOUND", "{body}");
+            };
+            let (status, _, _) = wire(router.clone().oneshot(request("teams", "members-team", true, false, false, "7"))
+                .await.unwrap()).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            let (status, _, _) = wire(router.clone().oneshot(request("teams", "members-team", true, false, true, "6"))
+                .await.unwrap()).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+
+            if std::env::var("ERPX_APPS_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                let (status, _, body) = wire(call("teams", "members-team", true).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   SELECT company_id,package_id,1,'active',0,1,'Messaging roster fixture','Synthetic evidence',0
+                   FROM (VALUES ('company'),('messaging-secondary')) company(company_id)
+                   CROSS JOIN (VALUES ('work'),('work-messages')) package(package_id);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'members-grant-'||company_id||'-'||package_id,company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id IN ('company','messaging-secondary')
+                     AND package_id IN ('work','work-messages');"#,
+            ).execute(db).await.unwrap();
+
+            let zed = json!({"id":"fixture-a","name":"Zed Fixture","email":"a@example.test"});
+            let ada = json!({"id":"fixture-b","name":"Ada Fixture","email":"b@example.test"});
+            let team = data(call("teams", "members-team", true).await.unwrap()).await;
+            assert_eq!(team, json!({
+                "id":"members-team","isTeam":true,"members":[ada,zed],
+                "detail":{"id":"members-team","companyId":"company","name":"Fixture Team","ownerId":"fixture-a",
+                    "version":4,"createdAt":100,"kind":"team","organizationManaged":false}
+            }));
+            let public = data(call("rooms", "members-public", false).await.unwrap()).await;
+            assert_eq!(public, json!({
+                "id":"members-public","isTeam":false,"members":[ada,zed],
+                "detail":{"id":"members-public","companyId":"company","name":"Public Channel","ownerId":"fixture-a",
+                    "kind":"channel","version":3,"lastSeq":9,"createdAt":201,"teamId":"members-team",
+                    "organizationNodeId":null,"directKey":null,"private":false}
+            }));
+            let private = data(call("rooms", "members-private", true).await.unwrap()).await;
+            assert_eq!(private, json!({
+                "id":"members-private","isTeam":false,"members":[zed],
+                "detail":{"id":"members-private","companyId":"company","name":"Private Channel","ownerId":"fixture-a",
+                    "kind":"channel","version":5,"lastSeq":2,"createdAt":202,"teamId":"members-team",
+                    "organizationNodeId":null,"directKey":null,"private":true}
+            }));
+            expect_hidden(call("rooms", "members-private", false).await.unwrap()).await;
+            expect_hidden(call("teams", "members-hidden", true).await.unwrap()).await;
+            expect_hidden(call("teams", "members-secondary", true).await.unwrap()).await;
+            let managed = data(call("teams", "members-org", true).await.unwrap()).await;
+            assert_eq!(managed["detail"]["organizationManaged"], true);
+            assert_eq!(managed["members"], json!([zed]));
+            let org_channel = data(call("rooms", "members-org-channel", true).await.unwrap()).await;
+            assert_eq!(org_channel["detail"]["organizationNodeId"], "members-org-branch");
+            assert_eq!(org_channel["members"], json!([zed]));
+            expect_hidden(call("rooms", "members-org-channel", false).await.unwrap()).await;
+
+            sqlx::raw_sql(
+                r#"UPDATE company_package_grants SET state='draining',version=2
+                     WHERE company_id='company' AND package_id='work-messages';
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                     SELECT 'members-draining',company_id,package_id,'fixture-a','fixture',
+                       (SELECT after_json FROM company_package_grant_events WHERE id='members-grant-company-work-messages'),
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),1
+                     FROM company_package_grants WHERE company_id='company' AND package_id='work-messages';"#,
+            ).execute(db).await.unwrap();
+            assert_eq!(data(call("rooms", "members-public", true).await.unwrap()).await, public);
+
+            sqlx::query("UPDATE active_work_contexts SET company_id='messaging-secondary',
+                         assignment_id='messaging-secondary-a' WHERE user_id='fixture-a'")
+                .execute(db).await.unwrap();
+            let secondary = router.clone().oneshot(request("teams", "members-secondary", true, true, true, "7"))
+                .await.unwrap();
+            let secondary = data(secondary).await;
+            assert_eq!(secondary["detail"]["companyId"], "messaging-secondary");
+            assert_eq!(secondary["members"], json!([zed]));
+            let previous = router.clone().oneshot(request("teams", "members-team", true, true, true, "7"))
+                .await.unwrap();
+            expect_hidden(previous).await;
+        }).await;
+    }).await;
+}
+
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
 async fn mounted_shared_messaging_content_reads_verified_bytes_and_audits() {

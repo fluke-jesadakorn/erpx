@@ -234,6 +234,27 @@ pub fn messaging_team_organization_sql(team_alias: &str, user_parameter: &str) -
         member_sql("n", user_parameter)
     )
 }
+
+/// Current accounts in a managed Organization room, or the Company node
+/// roster for the managed team. The caller has already authorized the room.
+pub async fn organization_messaging_member_ids(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    node_id: Option<&str>,
+) -> Result<Vec<String>, Error> {
+    let member = member_sql("n", "p.user_id");
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT p.user_id FROM hr_people p
+         JOIN organization_nodes n ON n.company_id=p.company_id
+         WHERE p.company_id=$1 AND p.user_id IS NOT NULL AND n.status='active'
+           AND (($2::text IS NULL AND n.kind='company') OR n.id=$2) AND {member}
+         ORDER BY p.user_id"
+    )))
+    .bind(company.as_str())
+    .bind(node_id)
+    .fetch_all(connection)
+    .await?)
+}
 /// Exact current audience predicate from `organizationChannelEngagementSql`.
 /// The node alias and user parameter are supplied by the closed query here.
 fn member_sql(node: &str, user_parameter: &str) -> String {

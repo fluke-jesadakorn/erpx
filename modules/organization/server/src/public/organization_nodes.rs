@@ -3,6 +3,7 @@
 //! adapter type escapes the crate.
 pub use crate::adapters::postgres_organization_nodes::{
     messaging_room_organization_sql, messaging_team_organization_sql,
+    organization_messaging_member_ids,
 };
 pub use crate::adapters::postgres_organization_nodes::{
     OrganizationChannelEnsureSummary, PgOrganizationNodes, ensure_organization_channels,

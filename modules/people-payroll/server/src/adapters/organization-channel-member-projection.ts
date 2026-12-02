@@ -7,4 +7,3 @@ export function organizationChannelEngagementSql(node:string,user:string){
     AND (${node}.kind='company' OR (${node}.kind='branch' AND oe.branch_id=${node}.id) OR (${node}.kind='department' AND oe.department_id=${node}.id))
     AND ${organizationChannelAssignmentSql})`;
 }
-export const organizationChannelPeopleProjection='hr_people p';

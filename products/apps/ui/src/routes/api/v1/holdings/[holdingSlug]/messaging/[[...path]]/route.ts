@@ -4,7 +4,7 @@ import { requireWorkContext } from "@erpx/identity-access-server/public/authoriz
 import { holdingResources } from "../../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
-import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,messagingMembers,readMessaging,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
+import {channelSchema,createMessagingChannel,createMessagingRoom,createMessagingTeam,manageMessaging,manageSchema,messageSchema,readMessaging,roomSchema,sendMessagingMessage,teamSchema} from '@erpx/collaboration-server/public/messaging';
 import { nativeMessagingPeople } from '@erpx/collaboration-server/public/native-messaging-page';
 import { uploadMessagingFile,discardMessagingFile } from "@erpx/collaboration-server/public/messaging-files";
 import { nativeCreateChannel, nativeCreateRoom, nativeCreateTeam, nativeMarkRead, nativeMessagingAvailable, nativeMessagingFileContent, nativeMessagingHistory, nativeMessagingMembers, nativeMessagingOverview, nativeSendMessage } from "@erpx/collaboration-server/public/native-messaging-page";
@@ -60,6 +60,9 @@ async function handle(request: Request, context: Context) {
         after === null ? undefined : cursor.parse(after),
       ));
     }
+    if (request.method === "GET" && (p[0] === "rooms" || p[0] === "teams") && p[2] === "members" && p.length === 3) {
+      return messagingResponse(await nativeMessagingMembers(request, actor, p[1], p[0] === "teams"));
+    }
     const { write: db, files } = await holdingResources(actor.holdingId);
     let data: unknown;
     if (request.method === "GET") {
@@ -78,27 +81,7 @@ async function handle(request: Request, context: Context) {
           (url.searchParams.get("q") ?? "").slice(0, 160),
           url.searchParams.get("team") ?? undefined,
         );
-      else if (
-        ["rooms", "teams"].includes(p[0]) &&
-        p[2] === "members" &&
-        p.length === 3
-      ) {
-        if (nativeMessagingAvailable()) {
-          const reply = (await nativeMessagingMembers(
-            request,
-            holdingSlug,
-            p[1],
-            p[0] === "teams",
-          )) as { isTeam?: boolean; members?: unknown; detail?: Record<string, unknown> };
-          data = {
-            ...(reply.detail ?? {}),
-            isTeam: reply.isTeam === true,
-            members: reply.members ?? [],
-          };
-        } else {
-          data = await messagingMembers(db, actor, p[1], p[0] === "teams");
-        }
-      } else
+      else
         throw new ApiError(404, "NOT_FOUND", "Messaging endpoint not found.");
     } else if (
       request.method === "PUT" &&

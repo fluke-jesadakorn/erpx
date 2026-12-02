@@ -393,6 +393,20 @@ impl<'c> PgMessagingUnit<'c> {
         read_room(&mut *self.connection, &self.scope.company_id, id).await
     }
 
+    pub async fn visible_room_members(
+        &mut self,
+        id: &str,
+    ) -> Result<Option<(Value, Vec<String>)>, Error> {
+        self.verify_authority().await?;
+        crate::adapters::messaging_native::read_visible_room_members(
+            self.connection,
+            &self.scope.company_id,
+            self.scope.user_id.as_str(),
+            id,
+        )
+        .await
+    }
+
     pub async fn message(&mut self, id: &str) -> Result<Option<MessageSnapshot>, Error> {
         crate::adapters::messaging_native::read_message(&mut *self.connection, id).await
     }
@@ -792,6 +806,20 @@ impl<'c> PgMessagingTeamUnit<'c> {
 
     pub async fn team(&mut self, id: &str) -> Result<Option<TeamSnapshot>, Error> {
         read_team(&mut *self.connection, &self.scope.company_id, id).await
+    }
+
+    pub async fn visible_team_members(
+        &mut self,
+        id: &str,
+    ) -> Result<Option<(Value, Vec<String>)>, Error> {
+        self.verify_authority().await?;
+        crate::adapters::messaging_teams::read_visible_team_members(
+            self.connection,
+            &self.scope.company_id,
+            self.scope.user_id.as_str(),
+            id,
+        )
+        .await
     }
 
     pub async fn channels(

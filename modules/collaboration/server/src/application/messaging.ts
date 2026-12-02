@@ -20,16 +20,6 @@ export interface MessagingRepository<Effect> {
     prepareGeneral(roomId: string, companyId: string, userId: string, id: string, now: number): Promise<Effect>;
     guardTeamOwner(key: string, value: "team-owner", teamId: string, companyId: string, userId: string): Effect;
     prepareChannel(id: string, companyId: string, name: string, userId: string, teamId: string, privateRoom: boolean, now: number): Promise<Effect>;
-    organizationMembers(companyId: string, value: (string | null | undefined)[], isTeam: boolean): Promise<{
-        results: {
-            user_id: string;
-        }[];
-    }>;
-    members(value: string, isTeam: boolean, channelTeam: string | null): Promise<{
-        results: {
-            user_id: string;
-        }[];
-    }>;
     guardOwnerVersion(key: string, value: "owner-version", id: string, companyId: string, userId: string, expectedVersion: number, isTeam: boolean): Effect;
     rename(name: string, id: string, isTeam: boolean): Promise<Effect>;
     removeMembers(id: string, members: string[], isTeam: boolean): Promise<Effect>;
@@ -141,22 +131,6 @@ const{messagingRoom}=createMessagingRead(ports);
             ...(await insertMembers("room", id, input.private ? members : [])),
         ]);
     }
-    async function messagingMembers(actor: WorkContext, id: string, isTeam: boolean) {
-        const row = isTeam
-            ? await team(actor, id)
-            : await messagingRoom(actor, id);
-        if ((row as MessagingRoom).organization_node_id || (row as MessagingTeam).organization_managed) {
-            const ids = (await r.organizationMembers(actor.companyId, (isTeam ? [] : [(row as MessagingRoom).organization_node_id]), isTeam)).results.map(p => p.user_id);
-            return { ...row, members: await ports.accountNames(ids) };
-        }
-        const channelTeam = !isTeam &&
-            (row as MessagingRoom).kind === "channel" &&
-            !(row as MessagingRoom).private
-            ? (row as MessagingRoom).team_id
-            : null;
-        const ids = (await r.members(channelTeam || id, isTeam, channelTeam)).results.map((r) => r.user_id);
-        return { ...row, members: await ports.accountNames(ids) };
-    }
     async function manageMessaging(actor: WorkContext, id: string, isTeam: boolean, input: z.infer<typeof manageSchema>, key: string) {
         const row = isTeam
             ? await team(actor, id, true)
@@ -231,7 +205,7 @@ const{messagingRoom}=createMessagingRead(ports);
         const file = await r.download(id, actor.companyId, accessArgs(actor), actor.userId);
         return file ?? missing();
     }
-    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, messagingMembers, manageMessaging, sendMessagingMessage, readMessaging, messagingFile };
+    return { messagingGuard, messagingRoom, messagingPeople, createMessagingRoom, createMessagingTeam, createMessagingChannel, manageMessaging, sendMessagingMessage, readMessaging, messagingFile };
 }
 
 export type createMessagingReadPorts<Effect>=Pick<MessagingPorts<Effect>,never>&{repository:Pick<MessagingRepository<Effect>,"room">};

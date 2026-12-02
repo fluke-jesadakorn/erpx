@@ -4,6 +4,9 @@ use crate::domain::messaging_teams::{
     ChannelSnapshot, OwnerPlan, Receipt, TeamSnapshot, plan_receipt,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
+use erpx_organization_server::public::organization_nodes::{
+    messaging_team_organization_sql, organization_messaging_member_ids,
+};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, CompanyId, FailureKind};
 use serde::Serialize;
 use sqlx::{Connection, PgConnection, Row};
@@ -55,6 +58,41 @@ async fn team_members(c: &mut PgConnection, id: &str) -> Result<Vec<String>, Err
     .bind(id)
     .fetch_all(&mut *c)
     .await?)
+}
+
+pub(super) async fn read_visible_team_members(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    user_id: &str,
+    id: &str,
+) -> Result<Option<(serde_json::Value, Vec<String>)>, Error> {
+    let managed = messaging_team_organization_sql("t", "$2");
+    let row: Option<(serde_json::Value, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT jsonb_build_object(
+            'id',t.id,'companyId',t.company_id,'name',t.name,'ownerId',t.owner_id,
+            'version',t.version,'createdAt',t.created_at,'kind','team',
+            'organizationManaged',t.organization_managed
+         ),t.organization_managed
+         FROM messaging_teams t
+         WHERE t.company_id=$1 AND t.id=$3
+           AND ((NOT t.organization_managed AND EXISTS(
+                SELECT 1 FROM messaging_team_members m WHERE m.team_id=t.id AND m.user_id=$2))
+                OR (t.organization_managed AND {managed}))"
+    )))
+    .bind(company.as_str())
+    .bind(user_id)
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((detail, managed)) = row else {
+        return Ok(None);
+    };
+    let member_ids = if managed {
+        organization_messaging_member_ids(connection, company, None).await?
+    } else {
+        team_members(connection, id).await?
+    };
+    Ok(Some((detail, member_ids)))
 }
 
 async fn room_members(c: &mut PgConnection, id: &str) -> Result<Vec<String>, Error> {

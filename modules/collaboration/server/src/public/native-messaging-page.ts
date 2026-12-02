@@ -441,15 +441,64 @@ export async function nativeMessagingPeople(
   return result;
 }
 
-export function nativeMessagingMembers(
+const memberDetail = z.object({
+  id: z.string(),
+  companyId: z.string(),
+  name: z.string(),
+  ownerId: z.string(),
+  version: z.number(),
+  createdAt: z.number(),
+});
+const membersSchema = z.object({
+  id: z.string(),
+  isTeam: z.boolean(),
+  members: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })),
+  detail: z.union([
+    memberDetail.extend({ kind: z.literal('team'), organizationManaged: z.boolean() }),
+    memberDetail.extend({
+      kind: z.enum(['direct', 'group', 'channel']),
+      organizationNodeId: z.string().nullable(),
+      teamId: z.string().nullable(),
+      directKey: z.string().nullable(),
+      private: z.boolean(),
+      lastSeq: z.number(),
+    }),
+  ]),
+});
+
+export async function nativeMessagingMembers(
   request: Request,
-  holdingSlug: string,
+  actor: WorkContext,
   id: string,
   isTeam: boolean,
 ) {
-  return read(
-    request,
-    holdingSlug,
+  const selected = selectedReadHeaders(actor, request.headers.get('host'), request.headers.get('cookie'));
+  const data = await readHeaders(
+    selected,
+    actor.holdingSlug,
     `/${isTeam ? 'teams' : 'rooms'}/${encodeURIComponent(id)}/members`,
   );
+  const reply = membersSchema.safeParse(data);
+  if (!reply.success || reply.data.id !== id || reply.data.detail.id !== id ||
+      reply.data.detail.companyId !== actor.companyId ||
+      reply.data.isTeam !== isTeam || (reply.data.detail.kind === 'team') !== isTeam)
+    throw invalidReadPayload();
+  const { detail, members } = reply.data;
+  const common = {
+    ...detail,
+    company_id: detail.companyId,
+    owner_id: detail.ownerId,
+    created_at: detail.createdAt,
+    isTeam,
+    members,
+  };
+  return detail.kind === 'team'
+    ? { ...common, organization_managed: detail.organizationManaged }
+    : {
+      ...common,
+      organization_node_id: detail.organizationNodeId,
+      team_id: detail.teamId,
+      direct_key: detail.directKey,
+      last_seq: detail.lastSeq,
+    };
 }
