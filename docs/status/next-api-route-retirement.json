@@ -1,20 +1,20 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "683f8509b8e3efa0a3ca46c5e35b203fde7b2047",
- "generatedAt": "2026-12-02T16:44:23.698390Z",
+ "sourceSha": "d7d43f5c76365dbc57ad4a750e99d401e3d2390b",
+ "generatedAt": "2026-12-02T17:02:11.817427Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 57,
-  "remaining": 193,
+  "retired": 58,
+  "remaining": 192,
   "deleteReady": 0,
   "catchAlls": 47,
   "R3-ts-read": 161,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
-  "R1-native": 2
+  "R1-native": 1
  },
  "lanes": [
   {
@@ -54,12 +54,12 @@
   },
   {
    "lane": "L05",
-   "handlers": 20,
+   "handlers": 19,
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 15,
     "R5-provider": 3,
-    "R1-native": 2
+    "R1-native": 1
    }
   },
   {
@@ -3459,9 +3459,11 @@
    "deleteReady": false,
    "rust": [
     {
-     "path": "/api/v1/holdings/{holding_slug}/billing/forecast",
+     "path": "/api/v1/platform/billing/forecast",
      "methods": [
-      "GET"
+      "GET",
+      "HEAD",
+      "OPTIONS"
      ],
      "executesSql": true,
      "planOnly": false
@@ -3471,19 +3473,15 @@
     "apps/compat/src/app/api/v1/platform/billing/forecast/route.ts",
     "apps/admin/src/app/api/v1/platform/billing/forecast/route.ts"
    ],
-   "blockers": [
-    "No exact Rust route for /api/v1/platform/billing/forecast; native client targets /api/v1/holdings/{holding_slug}/billing/forecast",
-    "Working tree file is dirty by another writer: unconfigured holding now returns 404 NOT_FOUND instead of HEAD 503 NATIVE_BILLING_UNAVAILABLE; dirty test at tests/unit/platform_administration/native-platform-administration-transport.test.ts asserts the new 404",
-    "No configured gateway rewrite from platform path plus holdingId to the native holding path"
+   "blockers": [],
+   "gatewayEntries": [
+    "admin.jesadakorn.com|GET|/api/v1/platform/billing/forecast",
+    "admin.jesadakorn.com|HEAD|/api/v1/platform/billing/forecast",
+    "admin.jesadakorn.com|OPTIONS|/api/v1/platform/billing/forecast"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Coordinate with the concurrent writer before touching this path",
-    "Add a gateway rewrite to the native holding forecast route with holdingId",
-    "Repoint next-month-forecast.tsx and add route-absence test, then delete handler and re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L05",
@@ -12886,16 +12884,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1068,
-  "app": 906,
-  "handlers": 162,
+  "current": 1065,
+  "app": 904,
+  "handlers": 161,
   "baseline": {
    "app": 1044,
    "handlers": 181,
    "total": 1225
   },
-  "retired": 157,
-  "retiredApp": 138,
-  "retiredHandlers": 19
+  "retired": 160,
+  "retiredApp": 140,
+  "retiredHandlers": 20
  }
 }
