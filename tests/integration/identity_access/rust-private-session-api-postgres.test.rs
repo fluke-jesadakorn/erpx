@@ -3612,6 +3612,284 @@ async fn mounted_shared_ticket_content_enforces_support_policy_and_audience() {
 
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
+async fn mounted_shared_brand_content_reads_verified_bytes_and_audits() {
+    use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::{os::unix::fs::DirBuilderExt, path::PathBuf, time::Duration};
+
+    const ORIGINAL: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.input");
+    const PREVIEW: &[u8] = include_bytes!("../../../fixtures/files/preview/png-alpha.webp");
+    const VERSION: &str = "00000000-0000-0000-0000-000000000001";
+    const ORIGINAL_KEY: &str = "mounted-brand-original";
+    const PREVIEW_KEY: &str = "mounted-brand-preview";
+
+    account::with_system(|system| async move {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        system.scenario.clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+        let prepared = finance_facts::setup_with_finance(system, false).await;
+        let db = prepared.system.holdings[0].raw();
+        let clock = &prepared.system.scenario.clock;
+        let root = tempfile::tempdir().unwrap();
+        let objects = root.path().join("objects");
+        let compute = root.path().join("compute");
+        std::fs::DirBuilder::new().mode(0o700).create(&objects).unwrap();
+        std::fs::DirBuilder::new().mode(0o700).create(&compute).unwrap();
+        let required = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} required"));
+        let socket = required("ERPX_CLAMD_SOCKET");
+        let definitions = required("ERPX_CLAMAV_DATABASE_DIR");
+        let scanner = ClamAvScanner::new(ClamAvConfig {
+            socket: PathBuf::from(&socket),
+            database_directory: PathBuf::from(&definitions),
+            maximum_definition_age: Duration::from_secs(7 * 86400),
+            command_timeout: Duration::from_secs(5),
+            scan_timeout: Duration::from_secs(30),
+            concurrent_scans: 1,
+        }).unwrap();
+        let put = |key: &str, bytes: &[u8]| {
+            let directory = objects.join(hex::encode(Sha256::digest(key.as_bytes())));
+            std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+            let path = directory.join(VERSION);
+            std::fs::write(&path, bytes).unwrap();
+            std::fs::write(
+                directory.join("current.json"),
+                serde_json::to_vec(&json!({
+                    "key":key, "version":VERSION, "size":bytes.len(),
+                    "etag":hex::encode(Sha256::digest(bytes)),
+                })).unwrap(),
+            ).unwrap();
+            path
+        };
+        let original_scan = scanner.scan(ORIGINAL, clock.as_ref()).await.unwrap();
+        let preview_scan = scanner.scan(PREVIEW, clock.as_ref()).await.unwrap();
+        assert_eq!(original_scan.verdict, MalwareVerdict::Clean);
+        assert_eq!(preview_scan.verdict, MalwareVerdict::Clean);
+        let original_path = put(ORIGINAL_KEY, ORIGINAL);
+        put(PREVIEW_KEY, PREVIEW);
+
+        // The separate reader has a current Company workspace without Brand management or purchases.
+        sqlx::raw_sql(
+            r#"INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+                 VALUES('mounted-brand-branch','branch','mounted-brand-branch','Brand branch','company','company','active'),
+                       ('mounted-brand-inactive','branch','mounted-brand-inactive','Inactive branch','company','company','suspended');
+               INSERT INTO organization_brand_profiles(scope_kind,scope_id,company_id,document_mode,updated_by,updated_at)
+                 VALUES('holding','h001',NULL,'holding','fixture-a',1),
+                       ('branch','mounted-brand-branch','company','branch','fixture-a',1);
+               INSERT INTO storefront_app_brands(company_id,short_name,updated_by,updated_at)
+                 VALUES('company','Original Storefront','fixture-a',1);"#,
+        ).execute(db).await.unwrap();
+        for (suffix, target, id, purpose, company) in [
+            ("holding", "holding_brand", "h001", "primary", "company"),
+            ("branch", "branch_brand", "mounted-brand-branch", "inverse", "company"),
+            ("storefront", "company_storefront_brand", "company", "logo", "company"),
+            ("wrong-holding", "holding_brand", "other-holding", "primary", "company"),
+            ("inactive", "branch_brand", "mounted-brand-inactive", "primary", "company"),
+            ("foreign", "holding_brand", "h001", "primary", "foreign"),
+        ] {
+            let upload = format!("mounted-brand-upload-{suffix}");
+            let source = format!("mounted-brand-source-{suffix}");
+            let set = format!("mounted-brand-set-{suffix}");
+            let link = format!("mounted-brand-link-{suffix}");
+            sqlx::query(
+                "INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+                  declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+                 VALUES($1,$2,$3,$4,$5,'brand proof.png','image/png',$6,$1,'ready','fixture-a',4102444800000,0,0)",
+            ).bind(&upload).bind(company).bind(target).bind(id).bind(purpose)
+                .bind(ORIGINAL.len() as i64).execute(db).await.unwrap();
+            let (original, preview) = if suffix == "holding" {
+                (ORIGINAL_KEY.to_owned(), PREVIEW_KEY.to_owned())
+            } else {
+                let original = format!("{ORIGINAL_KEY}-{suffix}");
+                let preview = format!("{PREVIEW_KEY}-{suffix}");
+                put(&original, ORIGINAL);
+                put(&preview, PREVIEW);
+                (original, preview)
+            };
+            sqlx::query(
+                "INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+                  original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+                  source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+                 VALUES($1,$2,$3,$4,$5,$6,1,'brand proof.png','image/png',$7,$8,'fixture-a',0,$9,'image/png',
+                   'available',$10,$11,$12,$13,$14,'image/webp')",
+            ).bind(&source).bind(&upload).bind(target).bind(id).bind(purpose).bind(original)
+                .bind(ORIGINAL.len() as i64).bind(hex::encode(Sha256::digest(ORIGINAL))).bind(company)
+                .bind(clock.now().get()).bind(original_scan.readiness.definition_updated_at.get())
+                .bind(preview).bind(PREVIEW.len() as i64).bind(hex::encode(Sha256::digest(PREVIEW)))
+                .execute(db).await.unwrap();
+            sqlx::query(
+                "INSERT INTO attachment_sets(id,company_id,branch_id,target_type,target_id,component_kind,purpose_key,
+                  expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                 VALUES($1,$2,$3,$4,$5,'publication',$6,1,1,'internal','{}','draft','fixture-a',0,0)",
+            ).bind(&set).bind(company).bind((target == "branch_brand").then_some(id))
+                .bind(target).bind(id).bind(purpose).execute(db).await.unwrap();
+            sqlx::query(
+                "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at,bound_at,binding_type,binding_id)
+                 VALUES($1,$2,$3,'bound','fixture-a',0,4102444800000,1,'publication',$1)",
+            ).bind(link).bind(set).bind(source).execute(db).await.unwrap();
+        }
+
+        let mut config = document(&prepared.system).await;
+        config["financeJournalReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldServiceReads"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        config["fieldAttachmentLinks"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldAttachmentBinds"] = json!([{"holdingId":"h001","mode":"enabled"}]);
+        config["fieldFilesPolicy"] = json!({"mode":"enabled","uploadsFrozen":false});
+        config["fieldFilesProviders"] = json!({"targets":[{
+            "holdingId":"h001", "companyId":"company", "filesBinding":"HOLDING_H001_FILES",
+            "filesRoot":objects, "temporaryRoot":compute, "previewBinary":required("ERPX_FILES_PREVIEW_BIN"),
+            "heifConvert":required("ERPX_HEIF_CONVERT"), "pdftoppm":required("ERPX_PDFTOPPM_BIN"),
+            "clamavSocket":socket, "clamavDatabaseDirectory":definitions,
+            "maximumDefinitionAgeMs":604800000, "commandTimeoutMs":5000, "scanTimeoutMs":30000,
+            "concurrentScans":1
+        }]});
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            const DIRECT: &str = "shared-brand-content";
+            const SHARED: &str = "shared-link-content";
+            const OWNER_HEADER: &str = "x-erpx-link-content-owner";
+            let request = |route: &str, link: &str, variant: &str, signed: bool, public: bool| {
+                let mut request = Request::builder()
+                    .uri(format!("/api/v1/holdings/acme/attachment-links/mounted-brand-link-{link}/{route}?variant={variant}"))
+                    .header("host", "acme.example.test")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-b")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", "3");
+                if signed {
+                    request = request.header("cookie", format!("__Host-erpx-product={}", prepared.reviewer_token.expose()));
+                }
+                if public {
+                    request = request.header("x-erpx-api-transport", "public");
+                }
+                request.body(Body::empty()).unwrap()
+            };
+            let read = |route, link, variant| request(route, link, variant, true, false);
+            let check_error = |response: axum::response::Response, expected, code: &'static str| async move {
+                let actual = response.status();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(actual, expected, "{}", String::from_utf8_lossy(&body));
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["error"]["code"], code, "{body}");
+            };
+            for route in [DIRECT, SHARED] {
+                for link in ["foreign", "missing"] {
+                    let response = router.clone().oneshot(read(route, link, "original")).await.unwrap();
+                    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
+                for (signed, public, expected) in [
+                    (false, false, StatusCode::UNAUTHORIZED),
+                    (true, true, StatusCode::NOT_FOUND),
+                ] {
+                    let response = router.clone().oneshot(request(route, "holding", "original", signed, public)).await.unwrap();
+                    assert_eq!(response.status(), expected);
+                    assert!(response.headers().get(OWNER_HEADER).is_none());
+                }
+            }
+            let mut disabled = read(SHARED, "holding", "original");
+            disabled.headers_mut().insert("x-erpx-brand-link-disabled",
+                axum::http::HeaderValue::from_static("1"));
+            let response = router.clone().oneshot(disabled).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "brand");
+            check_error(response, StatusCode::NOT_FOUND, "ATTACHMENTS_DISABLED").await;
+
+            let mut drift = read(DIRECT, "holding", "original");
+            drift.headers_mut().insert("x-erpx-brand-attachment-id",
+                axum::http::HeaderValue::from_static("different-source"));
+            check_error(router.clone().oneshot(drift).await.unwrap(),
+                StatusCode::CONFLICT, "BRAND_FILE_READ_CHANGED").await;
+
+            for link in ["holding", "branch", "storefront"] {
+                for (variant, media, disposition, expected) in [
+                    ("original", "image/png", "attachment; filename*=UTF-8''brand%20proof.png", ORIGINAL),
+                    ("preview", "image/webp", "inline; filename*=UTF-8''preview-brand%20proof.png", PREVIEW),
+                ] {
+                    for route in [DIRECT, SHARED] {
+                        let mut request = read(route, link, variant);
+                        let attachment = if route == DIRECT { format!("mounted-brand-source-{link}") }
+                            else { "forged-source".to_owned() };
+                        request.headers_mut().insert("x-erpx-brand-attachment-id", attachment.parse().unwrap());
+                        let response = router.clone().oneshot(request).await.unwrap();
+                        let status = response.status();
+                        let headers = response.headers().clone();
+                        let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                        assert_eq!(status, StatusCode::OK, "{route}/{link}/{variant}: {}", String::from_utf8_lossy(&body));
+                        assert_eq!(headers.get(OWNER_HEADER).map(|value| value.to_str().unwrap()),
+                            (route == SHARED).then_some("brand"));
+                        assert_eq!(body.as_ref(), expected);
+                        assert_eq!(headers["content-type"], media);
+                        assert_eq!(headers["content-disposition"], disposition);
+                        assert_eq!(headers["cache-control"], "private, no-store");
+                        assert_eq!(headers["x-content-type-options"], "nosniff");
+                        assert_eq!(headers["accept-ranges"], "none");
+                        assert_eq!(headers.contains_key("content-security-policy"), variant == "preview");
+                    }
+                }
+            }
+            let grants: i64 = sqlx::query_scalar("SELECT count(*) FROM company_package_grants WHERE company_id='company'")
+                .fetch_one(db).await.unwrap();
+            assert_eq!(grants, 0);
+            for link in ["inactive", "wrong-holding"] {
+                let response = router.clone().oneshot(read(SHARED, link, "original")).await.unwrap();
+                assert_eq!(response.headers()[OWNER_HEADER], "brand");
+                check_error(response, StatusCode::NOT_FOUND, "ATTACHMENT_TARGET_NOT_FOUND").await;
+            }
+            let audit_count = || sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-brand-link-holding' AND actor_id='fixture-b'"
+            ).fetch_one(db);
+            assert_eq!(audit_count().await.unwrap(), 4);
+            std::fs::remove_file(&original_path).unwrap();
+            let response = router.clone().oneshot(read(SHARED, "holding", "original")).await.unwrap();
+            assert_eq!(response.headers()[OWNER_HEADER], "brand");
+            check_error(response, StatusCode::SERVICE_UNAVAILABLE, "FILE_UNAVAILABLE").await;
+            let reason: String = sqlx::query_scalar(
+                "SELECT reason FROM attachment_access_events WHERE link_id='mounted-brand-link-holding'
+                 AND actor_id='fixture-b' AND outcome='denied'"
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(reason, "FILE_UNAVAILABLE");
+            std::fs::write(&original_path, ORIGINAL).unwrap();
+            for effect in [
+                "UPDATE organization_brand_profiles SET updated_at=2 WHERE scope_kind='holding' AND scope_id='h001'",
+                "UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='finance-fixture-b'",
+            ] {
+                let install = format!(
+                    "CREATE FUNCTION mutate_mounted_brand_source() RETURNS trigger LANGUAGE plpgsql AS $$
+                     BEGIN {effect}; RETURN NEW; END $$;
+                     CREATE CONSTRAINT TRIGGER mutate_mounted_brand_source
+                     AFTER INSERT ON attachment_access_events DEFERRABLE INITIALLY DEFERRED
+                     FOR EACH ROW WHEN (NEW.link_id='mounted-brand-link-holding')
+                     EXECUTE FUNCTION mutate_mounted_brand_source();"
+                );
+                sqlx::raw_sql(sqlx::AssertSqlSafe(install)).execute(db).await.unwrap();
+                let response = router.clone().oneshot(read(SHARED, "holding", "original")).await.unwrap();
+                assert_eq!(response.headers()[OWNER_HEADER], "brand");
+                check_error(response, StatusCode::CONFLICT, "BRAND_FILE_READ_CHANGED").await;
+                assert_eq!(audit_count().await.unwrap(), 5);
+                let brand: i64 = sqlx::query_scalar(
+                    "SELECT updated_at FROM organization_brand_profiles WHERE scope_kind='holding' AND scope_id='h001'"
+                ).fetch_one(db).await.unwrap();
+                assert_eq!(brand, 1);
+                let assignment: (Option<i64>, i64) = sqlx::query_as(
+                    "SELECT revoked_at,version FROM assignments WHERE id='finance-fixture-b'"
+                ).fetch_one(db).await.unwrap();
+                assert_eq!(assignment, (None, 3));
+                sqlx::raw_sql(
+                    "DROP TRIGGER mutate_mounted_brand_source ON attachment_access_events;
+                     DROP FUNCTION mutate_mounted_brand_source();"
+                ).execute(db).await.unwrap();
+            }
+        }).await;
+    }).await;
+}
+
+#[cfg(feature = "files-scan-worker")]
+#[tokio::test]
 async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {
     use erpx_files_server::public::malware_scanner::{ClamAvConfig, ClamAvScanner, MalwareVerdict};
     use erpx_platform_shared_server::public::Clock;

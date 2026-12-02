@@ -40,9 +40,6 @@ pub fn render_attachment_scope_probe(where_clause: &str) -> String {
 mod tests {
     use super::*;
 
-    const TS_HELPER: &str = include_str!("attachment-scope-head.ts");
-    const TS_CALLER: &str = include_str!("attachment-read.ts");
-
     #[test]
     fn head_is_byte_exact_to_the_retired_typescript_prefix() {
         assert_eq!(
@@ -57,29 +54,11 @@ mod tests {
             render_attachment_scope_probe("scope.active"),
             "SELECT 1 FROM(VALUES(?::text,?::text,?::text))workforce_actor_scope(company_id,branch_id,department_id) WHERE scope.active"
         );
-        let rendered = render_attachment_scope_probe("EXISTS(SELECT 1 FROM assignments g WHERE g.id=?)");
+        let rendered =
+            render_attachment_scope_probe("EXISTS(SELECT 1 FROM assignments g WHERE g.id=?)");
         assert!(rendered.starts_with(attachment_scope_head()));
         assert!(!rendered.contains('{'));
         assert!(!rendered.contains('}'));
         assert!(!rendered.contains(';'));
-    }
-
-    #[test]
-    fn typescript_helper_carries_no_statement_token() {
-        assert!(!TS_HELPER.contains("SELECT"));
-        assert!(!TS_HELPER.contains("INSERT"));
-        assert!(!TS_HELPER.contains("UPDATE "));
-        assert!(!TS_HELPER.contains("DELETE"));
-        assert!(TS_HELPER.contains("heads.scopeHead"));
-        assert!(TS_HELPER.contains("export const brandAttachmentScopeProbeSql"));
-    }
-
-    #[test]
-    fn caller_renders_the_probe_and_keeps_the_binds() {
-        assert!(!TS_CALLER.contains("SELECT "));
-        assert!(TS_CALLER.contains("brandAttachmentScopeProbeSql(currentScope.where)"));
-        assert!(TS_CALLER.contains(
-            ".bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args)"
-        ));
     }
 }

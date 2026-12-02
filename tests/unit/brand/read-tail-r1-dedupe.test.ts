@@ -136,24 +136,6 @@ describe("Brand management guard native cutover (lane 40)", () => {
     expect(lane).toContain("lane40-management-company");
   });
 
-  test("the cross-owner scope probe renders from the Rust-owned scope-head contract", () => {
-    const probe = read("attachment-read.ts");
-    expect(count(probe, "SELECT ")).toBe(0);
-    expect(probe).toContain("brandAttachmentScopeProbeSql(currentScope.where)");
-    expect(probe).toContain(".bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args)");
-    expect(probe).toContain("lockQueuedCommandAuthority(database)");
-    const helper = read("attachment-scope-head.ts");
-    expect(count(helper, "SELECT ")).toBe(0);
-    expect(helper).toContain('import contract from "./attachment-scope-head-sources.json" with { type: "json" }');
-    expect(helper).toContain("heads.scopeHead");
-    const contract = JSON.parse(readFileSync(resolve(adapters, "attachment-scope-head-sources.json"), "utf8")) as {
-      scopeHead: string;
-    };
-    expect(contract.scopeHead).toBe(
-      "SELECT 1 FROM(VALUES(?::text,?::text,?::text))workforce_actor_scope(company_id,branch_id,department_id) WHERE ",
-    );
-  });
-
   test("every live presentation consumer delegates to the mounted native owner", () => {
     const branding = read("branding.ts");
     expect(branding).not.toMatch(/\bSELECT\s/);
@@ -214,7 +196,5 @@ describe("Brand management guard native cutover (lane 40)", () => {
     expect(total).toBe(0);
     expect(total).toBeLessThan(1);
     expect(count(read("branding.ts"), "SELECT ")).toBe(0);
-    expect(count(read("attachment-read.ts"), "SELECT ")).toBe(0);
-    expect(count(read("attachment-scope-head.ts"), "SELECT ")).toBe(0);
   });
 });

@@ -56,18 +56,13 @@
 @source "../../../../modules/billing/server/src/domain/evidence.ts";
 @source "../../../../modules/billing/server/src/public/billing-attachments.ts";
 @source "../../../../modules/billing/ui/src/lib/billing.ts";
-@source "../../../../modules/brand/server/src/adapters/attachment-read-sources.ts";
-@source "../../../../modules/brand/server/src/adapters/attachment-read.ts";
-@source "../../../../modules/brand/server/src/adapters/attachment-scope-head.ts";
 @source "../../../../modules/brand/server/src/adapters/branding.ts";
-@source "../../../../modules/brand/server/src/adapters/native-brand-attachment-statement.ts";
 @source "../../../../modules/brand/server/src/adapters/native-brand-management.ts";
 @source "../../../../modules/brand/server/src/adapters/native-brand-presentation.ts";
 @source "../../../../modules/brand/server/src/adapters/native-lane-39/client.ts";
 @source "../../../../modules/brand/server/src/adapters/workspace-choice-brand.ts";
 @source "../../../../modules/brand/server/src/application/branding.ts";
 @source "../../../../modules/brand/server/src/domain/branding.ts";
-@source "../../../../modules/brand/server/src/public/attachment-read.ts";
 @source "../../../../modules/brand/server/src/public/branding.ts";
 @source "../../../../modules/brand/server/src/public/workspace-choice-brand.ts";
 @source "../../../../modules/brand/ui/src/components/appearance-switcher.tsx";
@@ -1046,7 +1041,6 @@
 @source "../../../../modules/organization/server/src/adapters/attachments-finance-facts.ts";
 @source "../../../../modules/organization/server/src/adapters/attachments-policy-facts.ts";
 @source "../../../../modules/organization/server/src/adapters/attachments-service-facts.ts";
-@source "../../../../modules/organization/server/src/adapters/brand-attachment-read-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-messaging-projections.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-notification-snapshot-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/collaboration-read-projections.ts";
@@ -1101,7 +1095,6 @@
 @source "../../../../modules/organization/server/src/public/attachments-finance-facts.ts";
 @source "../../../../modules/organization/server/src/public/attachments-policy-facts.ts";
 @source "../../../../modules/organization/server/src/public/attachments-service-facts.ts";
-@source "../../../../modules/organization/server/src/public/brand-attachment-read-sources.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-messaging-projections.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-notification-snapshot-sources.ts";
 @source "../../../../modules/organization/server/src/public/collaboration-read-projections.ts";

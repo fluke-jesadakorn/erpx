@@ -3,6 +3,7 @@ import {
   nativeAttachmentReadConfiguration,
   nativeAttachmentReadFailure,
   NativeAttachmentReadError,
+  NativeBrandLinkContentError,
   NativeIncidentLinkContentError,
   NativeMessagingLinkContentError,
   NativeProjectLinkContentError,
@@ -40,6 +41,7 @@ export async function GET(
       if (content) return content;
     } catch (error) {
       if ((error instanceof NativeSupplierBillLinkContentError ||
+           error instanceof NativeBrandLinkContentError ||
            error instanceof NativeIncidentLinkContentError ||
            error instanceof NativeSupportTicketLinkContentError ||
            error instanceof NativeMessagingLinkContentError) && error.status !== undefined) {

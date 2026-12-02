@@ -186,6 +186,12 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
     ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
         Box::pin(async { Err(content_unavailable()) })
     }
+    fn shared_brand_content<'a>(
+        &'a self,
+        _: AttachmentContentHttpByLinkRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, Option<AttachmentContentHttpReply>> {
+        Box::pin(async { Err(content_unavailable()) })
+    }
     fn withdraw<'a>(
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
@@ -735,6 +741,9 @@ fn routes(
         ).route(
             "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-ticket-content",
             get(shared_ticket_content),
+        ).route(
+            "/api/v1/holdings/{holding_slug}/attachment-links/{link_id}/shared-brand-content",
+            get(shared_brand_content),
         );
     }
     if reads {
@@ -1185,11 +1194,20 @@ async fn shared_ticket_content(
     shared_private_content(state, slug, link_id, request, PrivateContentOwner::Ticket).await
 }
 
+async fn shared_brand_content(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, link_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    shared_private_content(state, slug, link_id, request, PrivateContentOwner::Brand).await
+}
+
 enum PrivateContentOwner {
     SupplierBill,
     Messaging,
     Incident,
     Ticket,
+    Brand,
 }
 
 async fn shared_private_content(
@@ -1236,6 +1254,7 @@ async fn shared_private_content(
             PrivateContentOwner::Messaging => target.backend.shared_messaging_content(request).await,
             PrivateContentOwner::Incident => target.backend.shared_incident_content(request).await,
             PrivateContentOwner::Ticket => target.backend.shared_ticket_content(request).await,
+            PrivateContentOwner::Brand => target.backend.shared_brand_content(request).await,
         };
         reply?
             .map(|reply| verified_link_content_response(reply, variant))

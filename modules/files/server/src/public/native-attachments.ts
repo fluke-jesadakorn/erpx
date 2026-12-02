@@ -130,6 +130,7 @@ export class NativeSupplierBillLinkContentError extends NativeAttachmentReadErro
 export class NativeMessagingLinkContentError extends NativeAttachmentReadError {}
 export class NativeIncidentLinkContentError extends NativeAttachmentReadError {}
 export class NativeSupportTicketLinkContentError extends NativeAttachmentReadError {}
+export class NativeBrandLinkContentError extends NativeAttachmentReadError {}
 
 const failure = (code: string, status?: number, message?: string): never => {
   throw new NativeAttachmentReadError(code, status, message);
@@ -515,7 +516,7 @@ async function boundedJson(response: Response, preserveFreeze = false): Promise<
 }
 
 type DirectLinkContent = {
-  owner: 'supplier-bill' | 'messaging' | 'incident' | 'ticket';
+  owner: 'supplier-bill' | 'messaging' | 'incident' | 'ticket' | 'brand';
   expectedAttachmentId: string;
 };
 type LinkContentRoute = { owner: 'shared' } | DirectLinkContent;
@@ -553,6 +554,7 @@ function outgoing(
       headers.set('x-erpx-messaging-link-disabled', '1');
       headers.set('x-erpx-incident-link-disabled', '1');
       headers.set('x-erpx-ticket-link-disabled', '1');
+      headers.set('x-erpx-brand-link-disabled', '1');
     }
     if (Object.entries(captured).some(([name, value]) => incoming.get(name) !== value))
       headers.set('x-erpx-project-context-missing', '1');
@@ -798,6 +800,7 @@ export function createNativeAttachmentReadClient(
       if (owner === 'messaging') return verifiedOwnerLinkContent(response, NativeMessagingLinkContentError);
       if (owner === 'support-incident') return verifiedOwnerLinkContent(response, NativeIncidentLinkContentError);
       if (owner === 'support-ticket') return verifiedOwnerLinkContent(response, NativeSupportTicketLinkContentError);
+      if (owner === 'brand') return verifiedOwnerLinkContent(response, NativeBrandLinkContentError);
       if (!oneOf(owner, ['field', 'financeJournal', 'financePayment'] as const))
         return failure('NATIVE_ATTACHMENT_READ_RESPONSE_INVALID');
       return specializedContent(response, variant);
@@ -845,6 +848,17 @@ export function createNativeAttachmentReadClient(
     ) => directLinkContent(
       incoming, actor, holdingSlug, linkId, variant,
       { owner: 'ticket', expectedAttachmentId }, NativeSupportTicketLinkContentError,
+    ),
+    brandLinkContent: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      linkId: string,
+      variant: NativeAttachmentContentVariant,
+      expectedAttachmentId: string,
+    ) => directLinkContent(
+      incoming, actor, holdingSlug, linkId, variant,
+      { owner: 'brand', expectedAttachmentId }, NativeBrandLinkContentError,
     ),
     status: (
       incoming: Pick<Headers, 'get'>,

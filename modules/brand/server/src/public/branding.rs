@@ -1,5 +1,8 @@
 //! Native Branding owner facade. Consumers import only these named exports;
 //! no SQL relation or internal adapter path escapes the crate.
+pub use crate::adapters::brand_attachment_read_witness::{
+    BrandAttachmentReadWitness, lock_brand_attachment_witness_sources, read_brand_attachment_witness,
+};
 pub use crate::adapters::branding::{
     BrandAttachmentAccess, BrandAttachmentScope, BrandAttachmentTarget, BrandingError, PgBranding,
 };

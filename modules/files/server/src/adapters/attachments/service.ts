@@ -25,7 +25,6 @@ import {isEmployeeEvidenceAttachmentType,withEmployeeEvidenceAttachmentContentRe
 import {isFinanceAttachmentReadTarget} from '@erpx/finance-server/public/attachment-read-sources';
 import {withFinanceAttachmentContentRead} from '@erpx/finance-server/public/attachment-read';
 import {isTalentAttachmentReadTarget,withTalentAttachmentContentRead} from '@erpx/talent-server/public/attachment-read';
-import {isBrandAttachmentReadTarget,withBrandAttachmentContentRead} from '@erpx/brand-server/public/attachment-read';
 import {isOrganizationAttachmentReadTarget,withOrganizationAttachmentContentRead} from '@erpx/organization-server/public/attachment-read';
 import {isIamAttachmentReadTarget,withIamAttachmentContentRead} from '@erpx/identity-access-server/public/attachment-read';
 import {isCompanyReleaseAttachmentReadTarget,withCompanyReleaseAttachmentContentRead} from '@erpx/platform-administration-server/public/company-release-attachment-read';
@@ -407,6 +406,9 @@ export async function attachmentContent(db: SqlDatabase, files: FileStore, actor
     }
     if(selected?.targetType==='legal_item')return withLegalCanonicalAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&hasLegalEvidenceAttachmentReadParent(db))return withLegalEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
+    if (selected?.targetType === "holding_brand" || selected?.targetType === "branch_brand" || selected?.targetType === "company_storefront_brand") {
+        throw new ApiError(503, "BRAND_FILES_NATIVE_REQUIRED", "Brand files require their signed native reader.");
+    }
     if(selected&&isSocialAttachmentReadTarget(selected.targetType))return withSocialAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isEmployeeEvidenceAttachmentType(selected.targetType))return withEmployeeEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if (selected?.targetType === "supplier_bill") {
@@ -433,7 +435,6 @@ export async function attachmentContent(db: SqlDatabase, files: FileStore, actor
     if(selected&&isBenefitAttachmentReadTarget(selected.targetType))return withBenefitAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isQualityAttachmentReadTarget(selected.targetType))return withQualityAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isTalentAttachmentReadTarget(selected.targetType))return withTalentAttachmentContentRead(db,actor,linkId,selected,read,authorize);
-    if(selected&&isBrandAttachmentReadTarget(selected.targetType))return withBrandAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isOrganizationAttachmentReadTarget(selected.targetType))return withOrganizationAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isIamAttachmentReadTarget(selected.targetType))return withIamAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isCompanyReleaseAttachmentReadTarget(selected.targetType))return withCompanyReleaseAttachmentContentRead(db,actor,linkId,selected,read,authorize);

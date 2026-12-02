@@ -7,13 +7,23 @@ import { attachmentContent } from "@erpx/files-server/public/attachments/service
 import {
   createNativeAttachmentReadClient,
   nativeAttachmentReadConfiguration,
+  NativeBrandLinkContentError,
   NativeIncidentLinkContentError,
   NativeMessagingLinkContentError,
   NativeSupplierBillLinkContentError,
   NativeSupportTicketLinkContentError,
 } from "@erpx/files-server/public/native-attachments";
 
+const brandAttachmentOwner = {
+  read: "brandLinkContent",
+  changedCode: "BRAND_FILE_READ_CHANGED",
+  changedMessage: "The original Brand evidence, organization source or current account changed during its private read.",
+} as const;
+
 const nativeAttachmentOwners = {
+  holding_brand: brandAttachmentOwner,
+  branch_brand: brandAttachmentOwner,
+  company_storefront_brand: brandAttachmentOwner,
   messaging_room: {
     read: "messagingLinkContent",
     changedCode: "MESSAGING_FILE_READ_CHANGED",
@@ -68,6 +78,7 @@ export async function GET(
             native = await client[owner.read](request.headers, rendered, holdingSlug, link.id, variant, id);
           } catch (error) {
             if ((error instanceof NativeSupplierBillLinkContentError ||
+                 error instanceof NativeBrandLinkContentError ||
                  error instanceof NativeIncidentLinkContentError ||
                  error instanceof NativeSupportTicketLinkContentError ||
                  error instanceof NativeMessagingLinkContentError) && error.status !== undefined)

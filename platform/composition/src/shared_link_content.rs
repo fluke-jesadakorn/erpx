@@ -16,6 +16,8 @@ const CONTENT_OWNER: &str = "x-erpx-link-content-owner";
 const SUPPLIER_BILL_LINK_DISABLED: &str = "x-erpx-supplier-bill-link-disabled";
 const MESSAGING_LINK_DISABLED: &str = "x-erpx-messaging-link-disabled";
 const INCIDENT_LINK_DISABLED: &str = "x-erpx-incident-link-disabled";
+const BRAND_LINK_DISABLED: &str = "x-erpx-brand-link-disabled";
+const BRAND_ATTACHMENT_ID: &str = "x-erpx-brand-attachment-id";
 const TICKET_LINK_DISABLED: &str = "x-erpx-ticket-link-disabled";
 const SUPPLIER_BILL_ATTACHMENT_ID: &str = "x-erpx-supplier-bill-attachment-id";
 const MESSAGING_ATTACHMENT_ID: &str = "x-erpx-messaging-attachment-id";
@@ -54,12 +56,13 @@ enum Owner {
     SupportIncident,
     #[serde(rename = "support-ticket")]
     SupportTicket,
+    Brand,
 }
 
 impl Owner {
     fn specialized(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::Generic | Self::SupplierBill | Self::Messaging | Self::SupportIncident | Self::SupportTicket => None,
+            Self::Generic | Self::SupplierBill | Self::Messaging | Self::SupportIncident | Self::SupportTicket | Self::Brand => None,
             Self::Field => Some(("field-service", "field")),
             Self::FinanceJournal => Some(("finance/journal-files", "financeJournal")),
             Self::FinancePayment => Some(("finance/payment-files", "financePayment")),
@@ -174,7 +177,7 @@ async fn content(
                 .insert(CONTENT_OWNER, HeaderValue::from_static(label));
             response
         }
-        None if matches!(owner, Owner::SupplierBill | Owner::Messaging | Owner::SupportIncident | Owner::SupportTicket) => {
+        None if matches!(owner, Owner::SupplierBill | Owner::Messaging | Owner::SupportIncident | Owner::SupportTicket | Owner::Brand) => {
             let (label, path, disabled_header, changed_code, changed_message) = match owner {
                 Owner::Messaging => (
                     "messaging", "shared-messaging-content", MESSAGING_LINK_DISABLED,
@@ -185,6 +188,11 @@ async fn content(
                     "support-incident", "shared-incident-content", INCIDENT_LINK_DISABLED,
                     "SUPPORT_INCIDENT_FILE_READ_CHANGED",
                     "The original incident, eligible owner/reviewer, linked source or current account changed during its private read.",
+                ),
+                Owner::Brand => (
+                    "brand", "shared-brand-content", BRAND_LINK_DISABLED,
+                    "BRAND_FILE_READ_CHANGED",
+                    "The original Brand evidence, organization source or current account changed during its private read.",
                 ),
                 Owner::SupportTicket => (
                     "support-ticket", "shared-ticket-content", TICKET_LINK_DISABLED,
@@ -205,6 +213,7 @@ async fn content(
                     headers.remove(MESSAGING_ATTACHMENT_ID);
                     headers.remove(INCIDENT_ATTACHMENT_ID);
                     headers.remove(TICKET_ATTACHMENT_ID);
+                    headers.remove(BRAND_ATTACHMENT_ID);
                     dispatch(
                         routers.core,
                         &headers,
