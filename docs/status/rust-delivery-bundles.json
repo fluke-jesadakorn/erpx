@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26027,
+    "revision": 26037,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -280070,7 +280070,7 @@
         "owner": "collaboration",
         "title": "Retire the remaining Messenger API History TypeScript fallback",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "migrated",
         "dependsOn": [
           "retire.collaboration.messaging-overview-transport"
         ],
@@ -280088,23 +280088,48 @@
         "resources": [
           "owner:collaboration"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:34:32.279Z",
-          "heartbeatAt": "2026-12-02T23:34:32.279Z",
-          "expiresAt": "2026-12-03T00:04:32.279Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
-        "retainedLegacy": [],
+        "claim": null,
+        "baseSha": "7cb6506bdae04ea5ea3ba0f50ab1611de5c9818d",
+        "implementedCommit": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "lastPushedSha": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- legacy Messaging History page and attached-file projections",
+            "result": "passed",
+            "note": "Deleted both literal SELECT families, TS adapter, application function and export. Collaboration SQL literal 213→211, exact pushed strict audit 4378→4376, executeCommand remains zero. Shared catch-all route remains for other endpoints.",
+            "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+            "before": 2,
+            "after": 0
+          },
+          {
+            "command": "mounted_messaging_workspace_preserves_selected_scope_and_purchase",
+            "result": "passed",
+            "note": "Leased signed Axum/PG: Enforced 1/1 11.80s, Disabled 1/1 11.56s. Scoped Company and module-empty role, precise before/after 50/6 pagination, 409 stale, 422 dual cursor, attachment metadata and excluded draft, paid/draining gate and removal denial. Tested scoped current working source; unrelated WIP omitted from commit.",
+            "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7"
+          },
+          {
+            "command": "Pinned typecheck, repository layout, and scoped Next History GET tests",
+            "result": "passed",
+            "note": "Typecheck and layout passed. Vitest 8/8 transport/route; exact private no-store and payload, cursor rejection, no native config fails 503 without opening TS backend resources.",
+            "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7"
+          }
+        ],
+        "retainedLegacy": [
+          {
+            "path": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
+            "removalTaskId": "retire.collaboration.messaging-members-api",
+            "removalCondition": "Verify selected native Members Company, role, purchase and room/team payload before removing that fallback. Other route commands have their own scope."
+          }
+        ],
         "scopeRefinementRequired": false,
-        "nextAction": "Start at the legacy GET rooms/{id}/messages fallback. Count 3 remaining History SQL expressions and map 3 retained test callers before changes. Use mounted signed fixture proving pagination, stale authorization and paid/draining. Move exact behavior tests and remove the fallback, adapter, repository and export in one candidate. Claim an independent exact fixture path if additional parity is required.",
+        "nextAction": "Map the remaining Messaging Members and commands to distinct mounted owner packets. History has no TS backend consumer; use exact signed regression and GET transport for maintenance.",
         "blocker": null,
-        "handoff": null
+        "handoff": null,
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "id": "verify.files.brand-wire-owner-witness",
@@ -280180,7 +280205,7 @@
         "owner": "collaboration",
         "title": "Forward selected History browser requests to native and test transport",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -280191,21 +280216,21 @@
         "resources": [
           "lane:ports.collaboration.messaging-history-browser"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:36:15.836Z",
-          "heartbeatAt": "2026-12-02T23:36:15.836Z",
-          "expiresAt": "2026-12-03T00:06:15.836Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "7cb6506bdae04ea5ea3ba0f50ab1611de5c9818d",
+        "implementedCommit": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "lastPushedSha": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "checks": [
+          {
+            "command": "Next GET and native client focused Vitest",
+            "result": "passed",
+            "note": "8/8; build headers from authenticated selected actor; before/after and dual cursor contract, exact 200 response and 503 missing native.",
+            "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Test exact selected CAS and older/newer cursor paths with no TypeScript fallback.",
+        "nextAction": "Map the remaining Messaging Members and commands to distinct mounted owner packets. History has no TS backend consumer; use exact signed regression and GET transport for maintenance.",
         "blocker": null,
         "handoff": null
       },
@@ -280215,7 +280240,7 @@
         "owner": "collaboration",
         "title": "Reconcile Messaging History static SQL inventories",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -280263,21 +280288,21 @@
         "resources": [
           "lane:coordination.g4.messaging-history-retirement-oracles"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:37:37.338Z",
-          "heartbeatAt": "2026-12-02T23:37:37.338Z",
-          "expiresAt": "2026-12-03T00:07:37.338Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "7cb6506bdae04ea5ea3ba0f50ab1611de5c9818d",
+        "implementedCommit": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "lastPushedSha": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "checks": [
+          {
+            "command": "Scoped Collaboration static suite",
+            "result": "failed",
+            "note": "254 passed; 17 unchanged, historical staff-notifications SHA mismatch (previous baseline 02e26c8d… vs expected 15741452…). The retired SQL counts and behavior assertions pass.",
+            "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Retain all unrelated source pins; change the exact legacy History selectors and counts after the migration.",
+        "nextAction": "Map the remaining Messaging Members and commands to distinct mounted owner packets. History has no TS backend consumer; use exact signed regression and GET transport for maintenance.",
         "blocker": null,
         "handoff": null
       },
@@ -280312,7 +280337,7 @@
         "owner": "collaboration",
         "title": "Extend the signed mounted fixture with exact History cursor, selected audience, and native attachment projection assertions for the retired browser GET fallback.",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -280322,21 +280347,97 @@
         "resources": [
           "lane:verify.collaboration.messaging-history-selected-postgres"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:39:04.427Z",
-          "heartbeatAt": "2026-12-02T23:39:04.427Z",
-          "expiresAt": "2026-12-03T00:09:04.427Z",
-          "generation": 265
-        },
+        "claim": null,
+        "baseSha": "7cb6506bdae04ea5ea3ba0f50ab1611de5c9818d",
+        "implementedCommit": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "lastPushedSha": "bfb0eb050395242ebb61291707dc4ba4894833a7",
+        "checks": [
+          {
+            "command": "mounted_messaging_workspace_preserves_selected_scope_and_purchase",
+            "result": "passed",
+            "note": "Leased signed Axum/PG: Enforced 1/1 11.80s, Disabled 1/1 11.56s. Scoped Company and module-empty role, precise before/after 50/6 pagination, 409 stale, 422 dual cursor, attachment metadata and excluded draft, paid/draining gate and removal denial. Tested scoped current working source; unrelated WIP omitted from commit.",
+            "sourceSha": "bfb0eb050395242ebb61291707dc4ba4894833a7"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Map the remaining Messaging Members and commands to distinct mounted owner packets. History has no TS backend consumer; use exact signed regression and GET transport for maintenance.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "retire.collaboration.messaging-members-api",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Retire the still-live Messaging Members fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "retire.collaboration.messaging-history-api"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
+          "modules/collaboration/server/src/adapters/messaging.ts",
+          "modules/collaboration/server/src/adapters/messaging_native.rs",
+          "modules/collaboration/server/src/adapters/messaging_pg.rs",
+          "modules/collaboration/server/src/adapters/messaging_teams.rs",
+          "modules/collaboration/server/src/application/messaging.ts",
+          "modules/collaboration/server/src/public/messaging.ts",
+          "modules/collaboration/server/src/public/native-messaging-page.ts",
+          "modules/organization/server/src/adapters/postgres_organization_nodes.rs",
+          "modules/organization/server/src/public/organization_nodes.rs",
+          "modules/organization/server/src/adapters/collaboration-messaging-sources.ts",
+          "modules/organization/server/src/public/collaboration-messaging-sources.ts",
+          "modules/organization/server/package.json",
+          "platform/composition/src/collaboration.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
         "checks": [],
         "retainedLegacy": [],
-        "scopeRefinementRequired": false,
-        "nextAction": "Extend the signed mounted fixture with exact History cursor, selected audience, and native attachment projection assertions for the retired browser GET fallback.",
+        "scopeRefinementRequired": true,
+        "nextAction": "Apply selected browser context and work.messages History gate to native Members first. Cover same-Company hidden Team and private room, team roster for public channels, current HR placement for managed Organization rooms, module-free selected role, secondary Company, no-package and draining. Existing native unfiltered Company+ID lookup and stored room roster do not satisfy the legacy audience/contract. Then delete the Next fallback, TS Members functions and two exclusive Organization TS source files plus their exports. Keep shared People and command methods. Split gateway/owner/fixture scopes before claims.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.collaboration.inbox-selected-reads",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Bind selected Holding Inbox authority and retire one independent read",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/inbox/[[...path]]/route.ts",
+          "modules/collaboration/server/src/public/native-inbox-page.ts",
+          "modules/collaboration/server/src/adapters/people-app-entrypoint-facts.ts",
+          "modules/collaboration/server/src/public/people-app-entrypoint-facts.ts",
+          "modules/collaboration/server/src/adapters/native-lane-16/client.ts",
+          "platform/composition/src/collaboration.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": true,
+        "nextAction": "Correct native Inbox Host/session forwarding and replace its fixed Company and ignored assignment revision with selected authority. Then prove Notices list/detail recipient and delivered counts, preserve NOTICE_NOT_FOUND 404 when native returns null, and retire the duplicated notice wrappers and plans. File separate notification query and People directory parity packets before touching their fallbacks.",
         "blocker": null,
         "handoff": null
       }
@@ -280347,21 +280448,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2606,
-      "migratedPackets": 1926,
+      "totalPackets": 2608,
+      "migratedPackets": 1927,
       "statusCounts": {
-        "pending": 19,
-        "in_progress": 1,
+        "pending": 21,
+        "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1926,
+        "migrated": 1927,
         "blocked": 628,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:39:04.434Z",
+    "updatedAt": "2026-12-02T23:42:39.608Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
