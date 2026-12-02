@@ -19,7 +19,6 @@
     "./lib/operations-work-model": "./src/lib/operations-work-model.ts",
     "./public/native-routines-read": "./src/public/native-routines-read.ts",
     "./public/native/native-handover-ack": "./src/public/native/native-handover-ack.ts",
-    "./public/native/native-operations": "./src/public/native/native-operations.ts",
     "./public/native/native-staff-settings": "./src/public/native/native-staff-settings.ts"
   },
   "scripts": {

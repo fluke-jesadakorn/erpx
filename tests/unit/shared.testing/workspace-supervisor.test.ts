@@ -422,7 +422,7 @@ it('routes /api to the native service, strips browser context and resolves sessi
  }finally{await gateway.close();await new Promise<void>(done=>api.close(()=>done()));await new Promise<void>(done=>app.close(()=>done()));}
 },20000);
 
-it('proxies Handover, Social and supplier bill policy commands with selected session authority', async () => {
+it('proxies Handover, Social, supplier bill policy and Guided Intake with selected session authority', async () => {
   await free(3104);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-handover-')));
   const host = 'acme.jesadakorn.com';
@@ -436,6 +436,10 @@ it('proxies Handover, Social and supplier bill policy commands with selected ses
   const policyPath = '/api/v1/holdings/acme/supplier-bills/policy';
   const policyBodies: string[] = [];
   const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
+  const intakePath = '/api/v1/holdings/acme/assistant/intake';
+  const intakeBody = '{"message":"Prepare a guided request"}';
+  const intakeResponse = '{"data":{"enabled":true}}';
+  const intakeBodies: string[] = [];
   const upstream = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/internal/session-context?holding=acme') {
@@ -466,6 +470,16 @@ it('proxies Handover, Social and supplier bill policy commands with selected ses
       req.on('end', () => {
         policyBodies.push(body);
         res.end(policyResponse);
+      });
+      return;
+    }
+    if (req.url === intakePath) {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => {
+        intakeBodies.push(body);
+        res.end(intakeResponse);
       });
       return;
     }
@@ -576,6 +590,44 @@ it('proxies Handover, Social and supplier bill policy commands with selected ses
     expect(seen[2]?.headers).toMatchObject({
       'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'ops',
     });
+
+    seen.length = 0;
+    intakeBodies.length = 0;
+    const selection = {'x-erpx-context-company':'company', 'x-erpx-context-assignment':'assignment',
+      'x-erpx-context-revision':'3', 'x-erpx-context-assignment-version':'2'};
+    const intakeHeaders = {Cookie:cookie, Origin:origin, ...selection, 'x-erpx-context-user':'forged'};
+    expect(await call('OPTIONS', intakePath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS, POST'});
+    expect((await call('PUT', intakePath, intakeHeaders)).status).toBe(405);
+    expect((await call('GET', intakePath, {...intakeHeaders, Origin:''})).status).toBe(403);
+    expect((await call('HEAD', intakePath, {...intakeHeaders, Origin:'https://foreign.example.test'})).status).toBe(403);
+    expect((await call('GET', intakePath, {...intakeHeaders, Cookie:''})).status).toBe(401);
+    for (const name of Object.keys(selection)) {
+      const omitted: Record<string,string> = {...intakeHeaders};
+      delete omitted[name];
+      expect((await call('GET', intakePath, omitted)).status).toBe(409);
+    }
+    expect((await call('HEAD', intakePath, {...intakeHeaders, 'x-erpx-context-revision':'2'})).status).toBe(409);
+    expect((await call('POST', intakePath, intakeHeaders, intakeBody)).status).toBe(422);
+    expect((await call('POST', intakePath, {...intakeHeaders, Cookie:'x'.repeat(8193),
+      'Idempotency-Key':'guided-intake-001'}, intakeBody)).status).toBe(431);
+    expect((await call('GET', '/__erpx/booking' + intakePath, intakeHeaders)).status).toBe(404);
+    expect((await call('GET', intakePath.replace('/acme/', '/northstar/'), intakeHeaders)).status).toBe(404);
+    expect((await call('GET', intakePath + '?unused=' + 'x'.repeat(2800), intakeHeaders)).status).toBe(200);
+    expect((await call('HEAD', '/__erpx/apps' + intakePath, intakeHeaders)).status).toBe(200);
+    const scopedIntake = intakePath.replace('/acme/', '/acme/branches/bangkok/departments/ops/');
+    expect(await call('POST', '/__erpx/supply' + scopedIntake + '?ignored=true',
+      {...intakeHeaders, 'Idempotency-Key':'guided-intake-001'}, intakeBody))
+      .toEqual({status:200, allow:undefined, body:intakeResponse});
+    expect(intakeBodies).toEqual(['', '', intakeBody]);
+    expect(seen.map(({method,url}) => ({method,url}))).toEqual(
+      ['GET', 'HEAD', 'POST'].map(method => ({method,url:intakePath})),
+    );
+    for (const {headers} of seen) {
+      expect(headers).toMatchObject({...selection, origin, cookie,
+        'x-erpx-context-user':'reader', 'x-erpx-api-transport':'public'});
+    }
+    expect(seen[2]?.headers).toMatchObject({'idempotency-key':'guided-intake-001',
+      'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'ops'});
   };
 
   try {

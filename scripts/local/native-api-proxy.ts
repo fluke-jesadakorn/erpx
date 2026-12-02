@@ -77,6 +77,10 @@ export function nativeQualityUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_QUALITY_UNAVAILABLE", "The native Quality service is unavailable.");
 }
 
+export function nativeGuidedIntakeUnavailable(res: ServerResponse): void {
+  nativeApiError(res, 503, "NATIVE_GUIDED_INTAKE_UNAVAILABLE", "The native guided intake is unavailable.");
+}
+
 export function nativeSupplierBillPolicyUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_PROCUREMENT_UNAVAILABLE", "The native Procurement service is unavailable.");
 }
@@ -157,7 +161,7 @@ const commandContextAssertions = [
 ] as const;
 const recordRequestHeaders = ["origin", "content-type", "idempotency-key", ...commandContextAssertions];
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy"; shellPreference?: ShellPreference }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake"; shellPreference?: ShellPreference }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -167,6 +171,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (contextGuard === "social") return nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
     if (contextGuard === "request-preview") return nativeRequestPreviewUnavailable(res);
     if (contextGuard === "handover-ack") return nativeHandoverAckUnavailable(res);
+    if (contextGuard === "guided-intake") return nativeGuidedIntakeUnavailable(res);
     if (contextGuard === "supplier-bill-policy") return nativeSupplierBillPolicyUnavailable(res);
     if (contextGuard === "quotation-summary") return nativeApiError(res, 503, "SALES_UNAVAILABLE", "The quotation count is unavailable.");
     if (contextGuard === "navigation-command") return nativeApiError(res, 503, "NATIVE_WORK_NAVIGATION_UNAVAILABLE", "The native Work navigation is unavailable.");
@@ -180,7 +185,9 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   }
   if (recordAction && queryStart !== -1 && url.length - queryStart > 4096)
     return nativeApiError(res, 422, "RECORDS_REGISTRY_REQUEST_INVALID", "Choose a bounded Records query.");
-  const target = recordAction && queryStart !== -1 && req.method !== "DELETE" ? url.slice(0, queryStart) : url;
+  const guidedIntake = contextGuard === "guided-intake";
+  const target = queryStart !== -1 && (guidedIntake || (recordAction && req.method !== "DELETE"))
+    ? url.slice(0, queryStart) : url;
   if (qualityCommand && req.headers.origin !== undefined && req.headers.origin !== `https://${req.headers.host}`) {
     return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
   }
@@ -189,6 +196,21 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
     if (!req.headers["idempotency-key"])
       return nativeApiError(res, 422, "COMMAND_KEY_REQUIRED", "Idempotency-Key is required.");
+  }
+  if (guidedIntake) {
+    if (req.headers.origin !== `https://${req.headers.host}`)
+      return nativeApiError(res, 403, "ORIGIN_FORBIDDEN", "Use the application origin.");
+    const key = req.headers["idempotency-key"];
+    if (req.method === "POST" && (typeof key !== "string" || !/^[A-Za-z0-9_-]{8,100}$/.test(key)))
+      return nativeApiError(res, 422, "COMMAND_KEY_REQUIRED", "Use a valid Idempotency-Key.");
+    const invalidSelection = renderedSelectionHeaders.some(name => {
+      const value = req.headers[name];
+      return typeof value !== "string" || !value || Buffer.byteLength(value) > 200;
+    });
+    if (invalidSelection)
+      return nativeApiError(res, 409, "WORK_CONTEXT_CHANGED", "Your work role changed. Reload before retrying.");
+    if (Buffer.byteLength(req.headers.cookie ?? "") > 8192)
+      return nativeApiError(res, 431, "NATIVE_GUIDED_INTAKE_COOKIE_LIMIT", "Use a smaller session cookie.");
   }
   if ((requiresSession || routineCommand || workspace) && !req.headers.cookie) return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
   let context: Record<string, string> = {};
@@ -210,7 +232,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   if (contextGuard === "handover-ack" && (!context["x-erpx-context-company"] || !context["x-erpx-context-user"]))
     return nativeHandoverAckUnavailable(res);
   if (qualityMissing) return nativeApiError(res, 404, "NOT_FOUND", "Quality route not found.");
-  const requiresRenderedSelection = qualityCommand || contextGuard === "navigation-command" || contextGuard === "quotation-summary";
+  const requiresRenderedSelection = guidedIntake || qualityCommand || contextGuard === "navigation-command" || contextGuard === "quotation-summary";
   const missingSelection = requiresRenderedSelection && renderedSelectionHeaders.some(name => !req.headers[name]);
   const guardedCommandMethod = ["POST", "PATCH", "DELETE"].includes(req.method ?? "")
     || (!!contextGuard && req.method === "PUT");
@@ -218,7 +240,8 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const staleContext = checkContext && commandContextAssertions.some(name =>
     req.headers[name] !== undefined && req.headers[name] !== context[name]);
   if (missingSelection || staleContext) {
-    return nativeApiError(res, 409, "WORK_CONTEXT_CHANGED", "The work context changed.");
+    return nativeApiError(res, 409, "WORK_CONTEXT_CHANGED", guidedIntake
+      ? "Your work role changed. Reload before retrying." : "The work context changed.");
   }
   // The handover version is a command precondition, never actor authority.
   const handoverVersion = contextGuard === "handover-ack" && req.method === "POST"
@@ -229,7 +252,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: options.shellPreference || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: options.shellPreference || guidedIntake || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),

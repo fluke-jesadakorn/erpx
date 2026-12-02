@@ -16,8 +16,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, bro
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { nativeApiBase, nativeApiError, nativeApiPath, nativeHandoverAckUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
+import { nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { guidedIntakeAppAllowed, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -322,6 +322,11 @@ const server = createServer(async (req, res) => {
     nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
     return;
   }
+  if (holding && scoped && isHoldingGuidedIntakePath(scoped.url, holding.holdingSlug)) {
+    if (transport && !guidedIntakeAppAllowed(transport[1]!))
+      return nativeApiError(res, 404, "NOT_FOUND", "Not found.");
+    if (respondToHoldingQualityMethod(res, req.method)) return;
+  }
   if (socialAction && respondToSocialActionMethod(res, req.method)) return;
   if (holding && scoped && (isHoldingQualityPath(scoped.url, holding.holdingSlug) ||
       isHoldingAssignmentSelectionPath(scoped.url, holding.holdingSlug) || handover) &&
@@ -362,6 +367,7 @@ const server = createServer(async (req, res) => {
         else if (cutover === "routine-command") nativeApiError(res, 503, "NATIVE_ROUTINES_UNAVAILABLE", "The native Operations routine command is unavailable.");
         else if (cutover === "assignment-selection") nativeApiError(res, 503, "NATIVE_ASSIGNMENTS_UNAVAILABLE", "The native assignment selection service is unavailable.");
         else if (cutover === "request-preview") nativeRequestPreviewUnavailable(res);
+        else if (cutover === "guided-intake") nativeGuidedIntakeUnavailable(res);
         else if (cutover === "handover-ack") nativeHandoverAckUnavailable(res);
         else if (cutover === "supplier-bill-policy") nativeSupplierBillPolicyUnavailable(res);
         else if (cutover === "company-selection") nativeApiError(res, 503, "NATIVE_COMPANY_SELECTION_UNAVAILABLE", "The native Company selection service is unavailable.");
@@ -373,7 +379,7 @@ const server = createServer(async (req, res) => {
         else nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry is unavailable.");
       } else {
         await proxyNativeApi({ base: nativeBase, environment, req, res, url: nativeUrl, workspace: cutover && scoped ? scoped.workspace : undefined,
-          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "request-preview" || cutover === "handover-ack" || cutover === "supplier-bill-policy" ? cutover : undefined,
+          contextGuard: cutover === "social" || cutover === "plugins" || cutover === "navigation-command" || cutover === "quotation-summary" || cutover === "request-preview" || cutover === "handover-ack" || cutover === "supplier-bill-policy" || cutover === "guided-intake" ? cutover : undefined,
           requiresSession: (cutover === "routine-templates" || cutover === "routine-schedules") && ["GET", "HEAD"].includes(req.method ?? ""),
           recordAction: cutover === "record-action", routineCommand: cutover === "routine-command", qualityRead: cutover === "quality-read", qualityCommand: cutover === "quality-command", qualityMissing: cutover === "quality-missing" });
       }

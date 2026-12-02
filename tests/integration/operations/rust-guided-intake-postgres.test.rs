@@ -354,10 +354,15 @@ impl GuidedIntakeBackend for StubBackend {
 
     fn prepare<'a>(
         &'a self,
-        _: GuidedIntakeHttpRequest<'a>,
-        _: PrepareInput,
+        request: GuidedIntakeHttpRequest<'a>,
+        input: PrepareInput,
     ) -> Pin<Box<dyn Future<Output = Result<GuidedIntakeResult, BusinessError>> + Send + 'a>> {
-        Box::pin(async {
+        Box::pin(async move {
+            if request.headers.contains_key("x-erpx-api-transport") {
+                assert_eq!(request.key, Some("public-idempotency-key"));
+                assert_eq!(input.message, "Follow up");
+                assert_eq!(input.context_path, "/home");
+            }
             Ok(GuidedIntakeResult {
                 intent: IntakeIntent::Task,
                 summary: "Prepare a task".into(),
@@ -441,4 +446,58 @@ async fn router_enforces_exact_ingress_and_wraps_data() {
         value.get("data").and_then(|data| data.get("intent")).and_then(serde_json::Value::as_str),
         Some("task")
     );
+}
+
+#[tokio::test]
+async fn public_guided_intake_preserves_next_wire_and_private_transport() {
+    let app = router_with_backends([(
+        erpx_operations_server::public::guided_intake::GuidedIntakeTarget {
+            host: "acme.jesadakorn.com".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.jesadakorn.com".into(),
+        },
+        Arc::new(StubBackend) as Arc<dyn GuidedIntakeBackend>,
+    )]).unwrap();
+    let request = |method: &str, query: &str, body: &'static str, public: bool| {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1/holdings/acme/assistant/intake{query}"))
+            .header("host", "acme.jesadakorn.com")
+            .header("origin", "https://acme.jesadakorn.com")
+            .header("idempotency-key", "public-idempotency-key");
+        if public {
+            builder = builder.header("x-erpx-api-transport", "public");
+        }
+        builder.body(Body::from(body)).unwrap()
+    };
+    let send = |request: Request| {
+        let app = app.clone();
+        async move {
+            let response = app.oneshot(request).await.unwrap();
+            let (parts, bytes) = response.into_parts();
+            let body = erpx_platform_runtime_server::public::http_support::body::to_bytes(bytes, 64 * 1024).await.unwrap();
+            (parts, serde_json::from_slice::<serde_json::Value>(&body).unwrap())
+        }
+    };
+    let (parts, body) = send(request("GET", "?unrelated=ignored", "", true)).await;
+    assert_eq!(parts.status, StatusCode::OK);
+    assert_eq!(parts.headers["cache-control"], "private, no-store");
+    assert_eq!(body["data"]["actions"][0]["href"], "/holdings/acme/projects-routines/tasks/new");
+    let (parts, body) = send(request("POST", "?unrelated=ignored",
+        r#"{"message":" Follow up ","extra":"removed"}"#, true)).await;
+    assert_eq!(parts.status, StatusCode::OK);
+    assert_eq!(body.as_object().unwrap().len(), 1);
+    assert_eq!(body["data"]["intent"], "task");
+
+    let (parts, body) = send(request("POST", "", "{", true)).await;
+    assert_eq!(parts.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body["error"]["code"], "INTERNAL_ERROR");
+    let (parts, body) = send(request("POST", "", r#"{"message":"Follow up","contextPath":null}"#, true)).await;
+    assert_eq!(parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body, json!({"error":{"code":"VALIDATION_FAILED","message":"Invalid input: expected string, received null"}}));
+
+    let (parts, _) = send(request("GET", "?unrelated=ignored", "", false)).await;
+    assert_eq!(parts.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (parts, _) = send(request("POST", "", r#"{"message":"Follow up"}"#, false)).await;
+    assert_eq!(parts.status, StatusCode::UNPROCESSABLE_ENTITY);
 }

@@ -35,6 +35,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 const BODY_LIMIT: usize = 16 * 1024;
+const API_TRANSPORT_HEADER: HeaderName = HeaderName::from_static("x-erpx-api-transport");
 const STORE_ERROR: &str = "AI_STORE_UNAVAILABLE";
 
 fn invalid() -> BusinessError {
@@ -61,8 +62,13 @@ fn status(kind: FailureKind) -> StatusCode {
 }
 
 fn error_response(error: BusinessError) -> Response {
+    let status = if error.code == "INTERNAL_ERROR" {
+        StatusCode::INTERNAL_SERVER_ERROR
+    } else {
+        status(error.kind)
+    };
     (
-        status(error.kind),
+        status,
         Json(json!({"error":{"code":error.code,"message":error.message}})),
     )
         .into_response()
@@ -247,6 +253,54 @@ async fn body(request: Request) -> Result<Value, BusinessError> {
     Ok(value)
 }
 
+macro_rules! intake_expected_type {
+    ($expected:literal, $value:expr) => {
+        match $value {
+            None => concat!("Invalid input: expected ", $expected, ", received undefined"),
+            Some(Value::Null) => concat!("Invalid input: expected ", $expected, ", received null"),
+            Some(Value::Bool(_)) => concat!("Invalid input: expected ", $expected, ", received boolean"),
+            Some(Value::Number(_)) => concat!("Invalid input: expected ", $expected, ", received number"),
+            Some(Value::String(_)) => concat!("Invalid input: expected ", $expected, ", received string"),
+            Some(Value::Array(_)) => concat!("Invalid input: expected ", $expected, ", received array"),
+            Some(Value::Object(_)) => concat!("Invalid input: expected ", $expected, ", received object"),
+        }
+    };
+}
+
+async fn public_body(request: Request) -> Result<PrepareInput, BusinessError> {
+    let invalid_transport = || BusinessError::invalid("GUIDED_INTAKE_REQUEST_INVALID", "Review the guided-intake request.");
+    let validation = |message| BusinessError::invalid("VALIDATION_FAILED", message);
+    let bytes = to_bytes(request.into_body(), BODY_LIMIT).await.map_err(|_| invalid_transport())?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        BusinessError::new(FailureKind::Unavailable, "INTERNAL_ERROR", "The request could not be completed.")
+    })?;
+    let fields = value.as_object().ok_or_else(|| validation(intake_expected_type!("object", Some(&value))))?;
+    let raw_message = fields.get("message");
+    let message = raw_message.and_then(Value::as_str)
+        .ok_or_else(|| validation(intake_expected_type!("string", raw_message)))?
+        .trim_matches(|character: char| character == '\u{feff}' || (character.is_whitespace() && character != '\u{85}'));
+    match message.encode_utf16().count() {
+        0..=2 => return Err(validation("Too small: expected string to have >=3 characters")),
+        4001.. => return Err(validation("Too big: expected string to have <=4000 characters")),
+        _ => {}
+    }
+    let path = fields.get("contextPath");
+    let context_path = match path {
+        None => "/home",
+        Some(path) => path.as_str().ok_or_else(|| validation(intake_expected_type!("string", Some(path))))?,
+    };
+    match context_path.encode_utf16().count() {
+        0 => return Err(validation("Too small: expected string to have >=1 characters")),
+        1501.. => return Err(validation("Too big: expected string to have <=1500 characters")),
+        _ => {}
+    }
+    let normalized = json!({"message": message, "contextPath": context_path});
+    if message.len() > 4000 || context_path.len() > 1500 || normalized.to_string().len() > 16_000 {
+        return Err(invalid_transport());
+    }
+    Ok(PrepareInput { message: message.to_owned(), context_path: context_path.to_owned() })
+}
+
 async fn options(
     State(state): State<Arc<RouterState>>,
     Path(slug): Path<String>,
@@ -255,7 +309,8 @@ async fn options(
     let result = async move {
         let headers = request.headers().clone();
         let target = target(&state, &headers, &slug)?;
-        if request.uri().query().is_some_and(|query| !query.is_empty()) {
+        let public = unique_header(&headers, API_TRANSPORT_HEADER)? == Some("public");
+        if !public && request.uri().query().is_some_and(|query| !query.is_empty()) {
             return Err(invalid());
         }
         origin(target, &headers)?;
@@ -284,13 +339,18 @@ async fn prepare(
     let result = async move {
         let headers = request.headers().clone();
         let target = target(&state, &headers, &slug)?;
-        if request.uri().query().is_some_and(|query| !query.is_empty()) {
+        let public = unique_header(&headers, API_TRANSPORT_HEADER)? == Some("public");
+        if !public && request.uri().query().is_some_and(|query| !query.is_empty()) {
             return Err(invalid());
         }
         origin(target, &headers)?;
         let key = key(&headers)?;
-        content_type(&headers)?;
-        let input: PrepareInput = serde_json::from_value(body(request).await?).map_err(|_| invalid())?;
+        let input = if public {
+            public_body(request).await?
+        } else {
+            content_type(&headers)?;
+            serde_json::from_value(body(request).await?).map_err(|_| invalid())?
+        };
         if !input.valid() {
             return Err(invalid());
         }

@@ -803,11 +803,3 @@ export function nativeOperationsConfiguration(raw: string): NativeOperationsConf
     throw new NativeOperationsError('NATIVE_OPERATIONS_CONFIGURATION_INVALID');
   return value as unknown as NativeOperationsConfiguration;
 }
-
-// Guided-intake loopback transport. It lives behind this already-exported
-// adapter so the retained route needs no new package export or TS fallback.
-export {
-  nativeGuidedIntakeAvailable,
-  nativeGuidedIntakeOptions,
-  nativeGuidedIntakePrepare,
-} from './native-guided-intake';

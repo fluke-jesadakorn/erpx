@@ -24,7 +24,7 @@ use erpx_identity_access_server::public::{
     account_inbound_http::parse_inbound_account_request,
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
-        WorkAuthorizationRequest, WorkPermissionRequirement,
+        WorkAuthorizationRequest,
     },
     iam_mutation_guards::{IamGuardActor, IamGuardFacts, iam_mutation_guards},
     work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
@@ -784,12 +784,10 @@ fn parse_selection(
 
 fn access() -> WorkAuthorizationRequest {
     WorkAuthorizationRequest {
-        permission: WorkPermissionRequirement::AnyOf(
-            ["work.today", "work.actions", "work.handbook", "work.social", "work.messages", "self.service"]
-                .iter()
-                .map(|value| (*value).to_owned())
-                .collect(),
-        ),
+        // The original ingress required a current Holding Work selection. The
+        // live identity-based permission admits that principal; the sealed
+        // work/IAM guards and owner capabilities still gate actions and data.
+        permission: "iam.self".into(),
         module: None,
         destination: "assistant/intake".into(),
         api: true,

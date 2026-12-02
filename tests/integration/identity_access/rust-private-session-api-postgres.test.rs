@@ -821,3 +821,85 @@ async fn signed_holding_company_selection_persists_only_authorized_company() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn mounted_guided_intake_preserves_signed_public_options_and_denials() {
+    use erpx_identity_access_server::public::SystemAccountClock;
+    use erpx_platform_shared_server::public::Clock;
+    use serde_json::{Value, json};
+    use std::sync::atomic::Ordering;
+
+    account::with_system(|system| async move {
+        // Guided Intake's assembled authority uses the real clock. Keep the
+        // fixture's issued sessions and Work selection on that same time base.
+        system.scenario.clock.0.store(SystemAccountClock.now().get(), Ordering::SeqCst);
+        let p = finance_facts::setup_without_finance_references(system).await;
+        let pool = &p.system.holdings[0];
+
+        let mut config = document(&p.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            p.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let count_turns = || async {
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM ai_workspace_turns")
+                    .fetch_one(pool.raw()).await.unwrap()
+            };
+            let before = count_turns().await;
+            let send = |method: &str, origin: &str, revision: &str, token: Option<&str>, body: &'static str| {
+                let mut request = Request::builder()
+                    .method(method)
+                    .uri("/api/v1/holdings/acme/assistant/intake?legacy=ignored")
+                    .header("host", "acme.example.test")
+                    .header("origin", origin)
+                    .header("x-erpx-api-transport", "public")
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", revision)
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("idempotency-key", "guided-public-fixture");
+                if let Some(token) = token {
+                    request = request.header("cookie", format!("__Host-erpx-product={token}"));
+                }
+                let router = router.clone();
+                let request = request.body(Body::from(body)).unwrap();
+                async move {
+                    let response = router.oneshot(request).await.unwrap();
+                    let (parts, body) = response.into_parts();
+                    let bytes = to_bytes(body, 64 * 1024).await.unwrap();
+                    (parts, serde_json::from_slice::<Value>(&bytes).unwrap())
+                }
+            };
+            let origin = "https://acme.example.test";
+            let token = Some(p.maker_token.expose());
+            let (parts, value) = send("GET", origin, "7", token, "").await;
+            assert_eq!(parts.status, StatusCode::OK, "{value}");
+            assert_eq!(parts.headers["cache-control"], "private, no-store");
+            assert!(parts.headers.get("set-cookie").is_none());
+            let data = value["data"].as_object().unwrap();
+            assert_eq!(value.as_object().unwrap().len(), 1);
+            assert_eq!(data.len(), 2);
+            assert!(data["actions"].is_array());
+            assert!(data["unavailable"].is_null() || data["unavailable"].is_string());
+
+            let (parts, denial) = send("GET", origin, "7", None, "").await;
+            assert_eq!(parts.status, StatusCode::UNAUTHORIZED, "{denial}");
+            let (parts, denial) = send(
+                "POST", origin, "6", token,
+                r#"{"message":"  Prepare a follow-up  ","privateActor":"ignored"}"#,
+            ).await;
+            assert_eq!(parts.status, StatusCode::CONFLICT, "{denial}");
+            let (parts, denial) = send("POST", "https://northstar.example.test", "7", token, "{}").await;
+            assert_eq!(parts.status, StatusCode::FORBIDDEN, "{denial}");
+            assert_eq!(denial["error"]["code"], "ORIGIN_FORBIDDEN");
+            let (parts, denial) = send("POST", origin, "7", token, r#"{"message":" "}"#).await;
+            assert_eq!(parts.status, StatusCode::UNPROCESSABLE_ENTITY, "{denial}");
+            assert_eq!(denial["error"]["code"], "VALIDATION_FAILED");
+            assert_eq!(count_turns().await, before);
+        }).await;
+    }).await;
+}

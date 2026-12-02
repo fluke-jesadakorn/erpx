@@ -5,8 +5,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, pro
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
-import { nativeApiError, nativeHandoverAckUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { nativeApiError, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
+import { guidedIntakeAppAllowed, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -259,6 +259,18 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
     const actionSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(actionPath)?.[1];
     const action = actionSlug && normalizeHoldingNativePath(actionPath, actionSlug);
     if (actionSlug && action) {
+      if (isHoldingGuidedIntakePath(action.url, actionSlug)) {
+        if (holdingHostForHost(req.headers.host)?.holdingSlug !== actionSlug ||
+            (appTransport && !guidedIntakeAppAllowed(appTransport[1]!))) {
+          return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+        }
+        if (respondToHoldingQualityMethod(res, req.method)) return;
+        if (!config!.api) return nativeGuidedIntakeUnavailable(res);
+        void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
+          url: action.url, workspace: action.workspace, contextGuard: 'guided-intake' })
+          .catch(() => unavailable(res));
+        return;
+      }
       const policyLegacyMethods = supplierBillPolicyUsesLegacyMethods(req.method, target.native);
       if ((req.method === 'POST' || policyLegacyMethods) && isHoldingSupplierBillPolicyPath(action.url, actionSlug)) {
         if (holdingHostForHost(req.headers.host)?.holdingSlug !== actionSlug ||

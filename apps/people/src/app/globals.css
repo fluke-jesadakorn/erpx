@@ -2394,7 +2394,6 @@
 @source "../../../../modules/operations/server/src/public/work-package-obligation-sources.ts";
 @source "../../../../modules/operations/server/src/public/workflow-document-sources.ts";
 @source "../../../../modules/operations/server/src/public/workflow-flow-routing-facts.ts";
-@source "../../../../modules/operations/ui/src/adapters/server/native-guided-intake.ts";
 @source "../../../../modules/operations/ui/src/adapters/server/native-operations.ts";
 @source "../../../../modules/organization/server/src/adapters/access.ts";
 @source "../../../../modules/organization/server/src/adapters/ai-gateway-sources.ts";
@@ -4563,7 +4562,6 @@
 @source "../../../../platform/workplace/src/routes/api/ready/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/account/preferences/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/account/work-context/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/assistant/intake/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/assistant/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/content/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/attachment-links/[linkId]/withdraw/route.ts";
