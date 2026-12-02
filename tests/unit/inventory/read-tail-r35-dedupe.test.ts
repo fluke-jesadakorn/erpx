@@ -56,10 +56,10 @@ describe('Inventory read-tail r35 parameterized lot-balance guard dedupe', () =>
     const it = src('inventory-transit.ts');
     expect(it).not.toContain(`${prefix} AND quantity_milli>=?)`);
     expect(it).not.toContain(`${prefix} AND version=?)`);
-    expect(it).toContain(`lotBalanceGuardSql(' AND quantity_milli>=?')`);
-    expect(it).toContain(`lotBalanceGuardSql(' AND version=?')`);
-    expect(it).toContain('[lot_id,source_warehouse_id,quantity_milli]');
-    expect(it).toContain('[lot_id,target_warehouse_id,version]');
+    expect(it).not.toContain(`lotBalanceGuardSql(' AND quantity_milli>=?')`);
+    expect(it).not.toContain(`lotBalanceGuardSql(' AND version=?')`);
+    expect(it).not.toContain('[lot_id,source_warehouse_id,quantity_milli]');
+    expect(it).not.toContain('[lot_id,target_warehouse_id,version]');
   });
 
   test('r11-r34 helpers, locks, count sources, count adapters and native registry stay untouched', () => {

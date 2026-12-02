@@ -1,11 +1,13 @@
 import type {z} from 'zod';import type {WorkContext} from '@erpx/identity-access-server/public/authorization';import type {TransferRow as Row} from '@erpx/inventory-server/domain/transfers';import type {WorkItem} from "@erpx/work-projection-ui/lib/work-item";import type {prepareJournal} from '@erpx/finance-server/public/journal-planning';import type {prepareBusinessEvidence} from '@erpx/records-server/public/business-evidence';import {decimalToMinor,minorToDecimal} from "@erpx/finance-ui/lib/finance-money";import {samePerson} from "@erpx/identity-access-ui/lib/iam";import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";import {scaledAmount} from "@erpx/commerce-ui/lib/commerce-math";import {BusinessRuleError,type Clock} from '@erpx/platform-shared-server/index';import {transitDispatchSchema,transitReceiveSchema,transitLossSchema,transitLossDecisionSchema,transitCancelSchema,dateAfterDispatch,quantityAndValue,transitWorkItem} from '@erpx/inventory-server/domain/transit';
-export interface InventoryTransitRepository<Effect>{scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null):Promise<Row|null>;
+export interface InventoryTransitReadRepository{scopedTransit(id:string,companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null):Promise<Row|null>;
 transits(companyId:string,branchId:string | null,branchId2:string | null,branchId3:string | null):Promise<{results:Row[]}>;
 transitLines(id:string):Promise<{results:Row[]}>;
 transitLots(id:string):Promise<{results:Row[]}>;
 transitEvents(id:string):Promise<{results:Row[]}>;
 postingPeriods(companyId:string):Promise<{results:Row[]}>;
 lossAccounts(companyId:string,chart_id:string | number | null):Promise<{results:Row[]}>;
+}
+export interface InventoryTransitRepository<Effect> extends InventoryTransitReadRepository {
 prepareTransitNotice(key:string,id:string):Promise<Effect>;
 postingConfig(companyId:string):Promise<Row|null>;
 prepareTransit(id:string,id2:string | number | null,companyId:string,source_warehouse_id:string | number | null,target_warehouse_id:string | number | null,source_branch_id:string | number | null,target_branch_id:string | number | null,arrival_due_date:string | number | null,currency:string | number | null,chart_id:string | number | null,inventory_account_id:string | number | null,prepared_by:string | number | null,userId:string,now:number,now2:number):Effect;
@@ -58,12 +60,17 @@ prepareLossLot(quantity_milli:string | number | null,approved_value:string | num
 prepareCancellation(now:number,id:string):Effect;}
 export interface InventoryTransitCommands<Effect>{replay<Result=Record<string,unknown>>(actor:WorkContext,key:string,operation:string,id:string,input:unknown):Promise<Result|null>;commit<Result>(actor:WorkContext,key:string,operation:string,input:unknown,id:string,version:number,result:Result,effects:Effect[],scope?:Pick<WorkContext,'companyId'|'branchId'|'departmentId'>):Promise<Result>;}
 export interface InventoryTransitPorts<Effect>{repository:InventoryTransitRepository<Effect>;clock:Clock;commands:InventoryTransitCommands<Effect>;requirePermission(actor:WorkContext,permission:string):WorkContext;prepareJournal(actor:WorkContext,input:Parameters<typeof prepareJournal>[2],key:string,status:Parameters<typeof prepareJournal>[4]):Promise<{result:{id:string};steps:Effect[]}>;prepareEvidence(actor:WorkContext,input:Parameters<typeof prepareBusinessEvidence>[2]):Promise<{guards:Effect[];steps:Effect[]}|null>;}
-export function createInventoryTransitApplication<Effect>(ports:InventoryTransitPorts<Effect>){const r=ports.repository;function access(a:WorkContext){ports.requirePermission(a,'inventory.read');if(a.departmentId)throw new BusinessRuleError(403,'INVENTORY_SCOPE_REQUIRED','Use a Company or Branch inventory assignment.');}
-function sourceActor(a:WorkContext,d:Row){ports.requirePermission(a,'inventory.prepare');if(a.branchId&&a.branchId!==d.source_branch_id)throw new BusinessRuleError(403,'SOURCE_OPERATOR_REQUIRED','Use the source Branch or Company inventory assignment.');}
-function receiver(a:WorkContext,d:Row){ports.requirePermission(a,'inventory.prepare');if(a.branchId&&a.branchId!==d.target_branch_id)throw new BusinessRuleError(403,'RECEIVING_OPERATOR_REQUIRED','Use the receiving Branch or Company inventory assignment.');if(samePerson(a,d.dispatched_by)||samePerson(a,d.created_by))throw new BusinessRuleError(403,'INDEPENDENT_RECEIVER_REQUIRED','An independent receiving operator must record the physical outcome.');}
-function financeReviewer(a:WorkContext,d:Row,proposal:Row){ports.requirePermission(a,'finance.approve');if(a.branchId||samePerson(a,d.dispatched_by)||samePerson(a,proposal.actor_id))throw new BusinessRuleError(403,'INDEPENDENT_FINANCE_REQUIRED','A separate Company Finance approver must review the transit discrepancy.');}
-async function getTransit(a:WorkContext,id:string){access(a);const d=await r.scopedTransit(id,a.companyId,a.branchId,a.branchId,a.branchId);if(!d)throw new BusinessRuleError(404,'TRANSIT_NOT_FOUND','Transport record not found in this scope.');return d;}
-async function listTransit(a:WorkContext){access(a);return (await r.transits(a.companyId,a.branchId,a.branchId,a.branchId)).results;}
+function requireTransitReadAccess(requirePermission: InventoryTransitPorts<never>['requirePermission'], a: WorkContext) {
+  requirePermission(a, 'inventory.read');
+  if (a.departmentId) throw new BusinessRuleError(403, 'INVENTORY_SCOPE_REQUIRED', 'Use a Company or Branch inventory assignment.');
+}
+
+export function createInventoryTransitReadApplication(
+  r: InventoryTransitReadRepository,
+  requirePermission: InventoryTransitPorts<never>['requirePermission'],
+) {
+async function getTransit(a:WorkContext,id:string){requireTransitReadAccess(requirePermission,a);const d=await r.scopedTransit(id,a.companyId,a.branchId,a.branchId,a.branchId);if(!d)throw new BusinessRuleError(404,'TRANSIT_NOT_FOUND','Transport record not found in this scope.');return d;}
+async function listTransit(a:WorkContext){requireTransitReadAccess(requirePermission,a);return (await r.transits(a.companyId,a.branchId,a.branchId,a.branchId)).results;}
 async function transitDetail(a:WorkContext,id:string){const d=await getTransit(a,id);const [lines,lots,events,periods,accounts]=await Promise.all([
  r.transitLines(id),
  r.transitLots(id),
@@ -71,6 +78,16 @@ async function transitDetail(a:WorkContext,id:string){const d=await getTransit(a
  r.postingPeriods(a.companyId),
  hasPermission(a,'finance.approve')&&!a.branchId?r.lossAccounts(a.companyId,d.chart_id):Promise.resolve({results:[] as Row[]}),
  ]);return {transit:d,lines:lines.results,lots:lots.results,events:events.results.map<Row>(p=>({...p,can_review:hasPermission(a,'finance.approve')&&!a.branchId&&!samePerson(a,d.dispatched_by)&&!samePerson(a,p.actor_id)?1:0})),periods:periods.results,accounts:accounts.results,userId:a.userId,canDispatch:d.status==='awaiting_dispatch'&&hasPermission(a,'inventory.prepare')&&(!a.branchId||a.branchId===d.source_branch_id),canReceive:d.status==='in_transit'&&Number(d.receivable_count)>0&&hasPermission(a,'inventory.prepare')&&(!a.branchId||a.branchId===d.target_branch_id)&&!samePerson(a,d.dispatched_by)&&!samePerson(a,d.created_by),canReviewLoss:hasPermission(a,'finance.approve')&&!a.branchId&&!samePerson(a,d.dispatched_by)};}
+  return {getTransit,listTransit,transitDetail};
+}
+
+export function createInventoryTransitApplication<Effect>(ports:InventoryTransitPorts<Effect>){
+const r=ports.repository;
+const {getTransit,listTransit,transitDetail}=createInventoryTransitReadApplication(r,(actor,permission)=>ports.requirePermission(actor,permission));
+function access(a:WorkContext){requireTransitReadAccess((actor,permission)=>ports.requirePermission(actor,permission),a);}
+function sourceActor(a:WorkContext,d:Row){ports.requirePermission(a,'inventory.prepare');if(a.branchId&&a.branchId!==d.source_branch_id)throw new BusinessRuleError(403,'SOURCE_OPERATOR_REQUIRED','Use the source Branch or Company inventory assignment.');}
+function receiver(a:WorkContext,d:Row){ports.requirePermission(a,'inventory.prepare');if(a.branchId&&a.branchId!==d.target_branch_id)throw new BusinessRuleError(403,'RECEIVING_OPERATOR_REQUIRED','Use the receiving Branch or Company inventory assignment.');if(samePerson(a,d.dispatched_by)||samePerson(a,d.created_by))throw new BusinessRuleError(403,'INDEPENDENT_RECEIVER_REQUIRED','An independent receiving operator must record the physical outcome.');}
+function financeReviewer(a:WorkContext,d:Row,proposal:Row){ports.requirePermission(a,'finance.approve');if(a.branchId||samePerson(a,d.dispatched_by)||samePerson(a,proposal.actor_id))throw new BusinessRuleError(403,'INDEPENDENT_FINANCE_REQUIRED','A separate Company Finance approver must review the transit discrepancy.');}
 async function notice(key:string,id:string){return await r.prepareTransitNotice(key,id);}
 async function prepareTransit(a:WorkContext,t:Row,lines:Row[]):Promise<Effect[]>{
  const config=await r.postingConfig(a.companyId);if(!config)throw new BusinessRuleError(409,'COMMERCE_SETUP_REQUIRED','Configure inventory accounting before transport approval.');const id=`transit-${t.id}`,now=ports.clock.now(),steps:Effect[]=[r.prepareTransit(id,t.id,a.companyId,t.source_warehouse_id,t.target_warehouse_id,t.source_branch_id,t.target_branch_id,t.arrival_due_date,config.currency,config.chart_id,config.inventory_account_id,t.prepared_by,a.userId,now,now)];for(const line of lines){const transitLine=`transit-${line.id}`;steps.push(r.prepareTransitLine(transitLine,id,line.id,line.product_id,line.quantity_milli,line.value_minor));const allocations=(await r.transferLots(line.id)).results;for(const allocation of allocations)steps.push(r.prepareTransitLot(`transit-${allocation.id}`,transitLine,allocation.lot_id,allocation.quantity_milli,allocation.value_minor));}steps.push(await notice(id,id));return steps;

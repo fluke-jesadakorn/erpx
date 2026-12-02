@@ -371,7 +371,8 @@ describe('native Inventory scoped-field point reads',()=>{
     for(const file of ['inventory-transit.ts','transfer-purchases.ts']){
       const source=readFileSync(`${root}/modules/inventory/server/src/adapters/${file}`,'utf8');
       expect(source).not.toContain('scopedFieldSql');
-      expect(source).toContain(file==='inventory-transit.ts'?'lotBalanceVersion':'transferStatus');
+      if(file==='inventory-transit.ts') expect(source).not.toContain('lotBalanceVersion');
+      else expect(source).toContain('transferStatus');
     }
     const rust=readFileSync(`${root}/modules/inventory/server/src/adapters/native_command_sql.rs`,'utf8');
     expect(rust).toContain(`"${LOT_VERSION}"`);

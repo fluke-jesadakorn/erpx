@@ -36,7 +36,7 @@ describe('Inventory read-tail r33 parameterized scoped-field dedupe', () => {
   test('former inline literals are gone and both call sites use the native bridges with unchanged scope', () => {
     const transit = src('inventory-transit.ts');
     expect(transit).not.toContain("SELECT version FROM inventory_lot_balances WHERE lot_id=? AND warehouse_id=?");
-    expect(transit).toContain('lotBalanceVersion');
+    expect(transit).not.toContain('lotBalanceVersion');
     expect(transit).not.toContain('scopedFieldSql');
 
     const transfer = src('transfer-purchases.ts');

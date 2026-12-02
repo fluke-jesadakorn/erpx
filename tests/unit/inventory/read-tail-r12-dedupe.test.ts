@@ -43,7 +43,7 @@ describe('Inventory read-tail r12 byte-identical dedupe', () => {
     // Each identifier appears once in the import plus once per composed caller.
     const cases = [
       ['commerce-facts.ts', { noLaterLedgerMovementSql: 2, noLotBalanceSql: 2 }],
-      ['inventory-transit.ts', { noLaterLedgerMovementSql: 3, noLotBalanceSql: 2 }],
+      ['inventory-transit.ts', { noLaterLedgerMovementSql: 0, noLotBalanceSql: 0 }],
       ['production-command-sources.ts', { noLaterLedgerMovementSql: 3, noLotBalanceSql: 0 }],
     ] as const;
     for (const [name, counts] of cases) {

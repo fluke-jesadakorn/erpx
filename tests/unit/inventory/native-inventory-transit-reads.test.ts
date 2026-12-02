@@ -110,11 +110,11 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     expect(facts).toContain('INVENTORY_RD_ORDER_RESERVATIONS_BY_LINE');
     expect(facts).toContain('INVENTORY_RD_LOT_BALANCE_BY_LOT_WAREHOUSE');
     expect(transit).toContain('INVENTORY_RD_TRANSIT_EVENTS_WITH_RESOLUTION');
-    expect(transit).toContain('INVENTORY_RD_POSTED_TRANSIT_TRANSFER');
-    expect(transit).toContain('INVENTORY_RD_TRANSFER_BY_ID');
-    expect(transit).toContain('INVENTORY_RD_TRANSIT_DISPATCH_LINES');
+    expect(transit).not.toContain('INVENTORY_RD_POSTED_TRANSIT_TRANSFER');
+    expect(transit).not.toContain('INVENTORY_RD_TRANSFER_BY_ID');
+    expect(transit).not.toContain('INVENTORY_RD_TRANSIT_DISPATCH_LINES');
     expect(transit).toContain('INVENTORY_RD_TRANSIT_DETAIL_LOTS');
-    expect(transit).toContain('INVENTORY_RD_SELECTABLE_TRANSIT_LOTS');
+    expect(transit).not.toContain('INVENTORY_RD_SELECTABLE_TRANSIT_LOTS');
     // Bridge emits no SQL of its own.
     const bridge = src('native-inventory-read.ts');
     for (const lit of Object.values(RETIRED)) expect(bridge).not.toContain(lit);
@@ -141,7 +141,7 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     }
   });
 
-  it('retirement:ts-statements KPI is 300 after the r53 count-list head fold (strictly below r52 302)', () => {
+  it('retirement:ts-statements KPI drops from 274 to 272 after removing transit mutations', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -158,7 +158,7 @@ describe('native Inventory inventory-transit / commerce-facts fixed reads', () =
     // r54 folds 3 package-obligation stock heads into one kind-parameterized renderer: 300 -> 298.
     // Native transfer list/detail cutovers retired the two SELECT
     // authorities in inventory-transfers.ts: 276 -> 274.
-    expect(total).toBe(274);
+    expect(total).toBe(272);
     expect(total).toBeLessThan(299);
   });
 });

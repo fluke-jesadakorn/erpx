@@ -37,11 +37,10 @@ describe('Inventory read-tail r30 parameterized child-line dedupe', () => {
     const transit = src('inventory-transit.ts');
     for (const [table, fk] of sites) {
       expect(transit).not.toContain(`db.prepare('${preDedupe(table, fk)}')`);
-      expect(transit).toContain(`db.prepare(childLineRowsSql('${table}','${fk}'))`);
+      expect(transit).not.toContain(`db.prepare(childLineRowsSql('${table}','${fk}'))`);
       expect(transit).not.toMatch(lockRe);
     }
-    expect((transit.match(/childLineRowsSql\(/g) ?? []).length).toBe(2); // 2 call sites
-    expect(transit).toContain('childLineRowsSql,noLaterLedgerMovementSql'); // 1 import
+    expect(transit).not.toContain('childLineRowsSql');
   });
 
   test('r11-r29 helpers, count source adapters, native registry and lock statements stay untouched', () => {
