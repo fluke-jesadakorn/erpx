@@ -2107,8 +2107,6 @@
         "src/app/api/v1/holdings/[holdingSlug]/collaboration/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/page-layouts/[pageKey]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/records/search/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/posts/[id]/reaction/route.ts",
-        "src/app/api/v1/holdings/[holdingSlug]/posts/[id]/follow/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/posts/[id]/ai-drafts/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/posts/[id]/route.ts",
         "src/app/api/v1/holdings/[holdingSlug]/posts/[id]/task/route.ts",

@@ -267,38 +267,6 @@ export function nativeCreateComment(
   );
 }
 
-/** Browser-facing appreciation cut to the owner's native PUT route. */
-export function nativeSetPostReaction(
-  request: Request,
-  holdingSlug: string,
-  postId: string,
-  active: boolean,
-  key: string,
-) {
-  return call(
-    request,
-    holdingSlug,
-    `/posts/${encodeURIComponent(postId)}/reaction`,
-    { body: { active }, key, method: 'PUT' },
-  );
-}
-
-/** Browser-facing follow cut to the owner's native PUT route. */
-export function nativeSetPostFollow(
-  request: Request,
-  holdingSlug: string,
-  postId: string,
-  active: boolean,
-  key: string,
-) {
-  return call(
-    request,
-    holdingSlug,
-    `/posts/${encodeURIComponent(postId)}/follow`,
-    { body: { active }, key, method: 'PUT' },
-  );
-}
-
 export function nativePublishHandover(
   request: Request,
   holdingSlug: string,

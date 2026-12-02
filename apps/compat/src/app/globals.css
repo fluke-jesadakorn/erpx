@@ -7815,8 +7815,6 @@
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/operations/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/ai-drafts/route.ts";
-@source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/follow/route.ts";
-@source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/reaction/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/task-source/route.ts";
 @source "../../../../products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/posts/[id]/task/route.ts";

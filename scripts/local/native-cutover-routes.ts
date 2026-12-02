@@ -171,6 +171,22 @@ export function isHoldingRequestPreviewPath(url: string, holdingSlug: string): b
   return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/requests/preview`;
 }
 
+export function isHoldingSocialActionPath(url: string, holdingSlug: string): boolean {
+  const path = url.split('?', 1)[0];
+  const prefix = `/api/v1/holdings/${holdingSlug}/posts/`;
+  if (!path?.startsWith(prefix)) return false;
+  const match = /^([^/]+)\/(follow|reaction)$/.exec(path.slice(prefix.length));
+  try { return match !== null && validId(match[1]!); } catch { return false; }
+}
+
+export function respondToSocialActionMethod(response: ServerResponse, method?: string): boolean {
+  if (method === 'PUT') return false;
+  if (method === 'OPTIONS') response.writeHead(204, { Allow: 'OPTIONS, PUT' });
+  else response.writeHead(405);
+  response.end();
+  return true;
+}
+
 export function respondToPostOnlyMethod(response: ServerResponse, method?: string): boolean {
   if (method === 'POST') return false;
   response.writeHead(method === 'OPTIONS' ? 204 : 405, {
@@ -201,11 +217,12 @@ export function holdingNativeCutoverPath(url: string, holdingSlug: string, metho
   }
   if (owner === "plugins" && segment === undefined) return "plugins";
   if (owner === "feed" && segment === undefined) return "social";
-  if (owner === "posts" && segment && tail.length === 1 && tail[0] === "comments") {
-    try { if (validId(segment)) return "social"; } catch { return; }
-  }
-  if (owner === "posts" && segment && tail.length === 1 && tail[0] === "revisions" && (method === "GET" || method === "HEAD")) {
-    try { if (validId(segment)) return "social"; } catch { return; }
+  if (method === "PUT" && isHoldingSocialActionPath(url, holdingSlug)) return "social";
+  if (owner === "posts" && segment && tail.length === 1) {
+    const [action] = tail;
+    if (action === "comments" || (action === "revisions" && (method === "GET" || method === "HEAD"))) {
+      try { if (validId(segment)) return "social"; } catch { return; }
+    }
   }
   if (owner === "quality" && method === "POST" && segment === "specifications" && tail.length <= 1) {
     try {

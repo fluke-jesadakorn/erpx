@@ -422,7 +422,7 @@ it('routes /api to the native service, strips browser context and resolves sessi
  }finally{await gateway.close();await new Promise<void>(done=>api.close(()=>done()));await new Promise<void>(done=>app.close(()=>done()));}
 },20000);
 
-it('proxies Handover with selected session authority and preserves only the command version', async () => {
+it('proxies Handover and Social commands with selected session authority', async () => {
   await free(3104);
   const root = await realpath(await mkdtemp(join(tmpdir(), 'erpx-native-handover-')));
   const host = 'acme.jesadakorn.com';
@@ -430,6 +430,9 @@ it('proxies Handover with selected session authority and preserves only the comm
   const origin = `https://${host}`;
   const cookie = 'erpx_session=fixture';
   const seen: Array<{ method?: string; url?: string; headers: import('node:http').IncomingHttpHeaders }> = [];
+  const socialBodies: string[] = [];
+  const socialRoutes = ['follow', 'reaction'].map(action => `/api/v1/holdings/acme/posts/post-1/${action}`);
+  const socialResponse = '{"data":{"active":true}}';
   const upstream = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/internal/session-context?holding=acme') {
@@ -443,17 +446,30 @@ it('proxies Handover with selected session authority and preserves only the comm
       return;
     }
     seen.push({method: req.method, url: req.url, headers: req.headers});
+    if (req.method === 'PUT' && socialRoutes.includes(req.url ?? '')) {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => {
+        socialBodies.push(body);
+        res.end(socialResponse);
+      });
+      return;
+    }
     res.end('{"data":{"acknowledged":true}}');
   });
-  const call = (method: string, target: string, headers: Record<string, string> = {}) =>
-    new Promise<{status: number; allow?: string}>((resolve, reject) => {
+  const call = (method: string, target: string, headers: Record<string, string> = {}, body?: string) =>
+    new Promise<{status: number; allow?: string; body?: string}>((resolve, reject) => {
       const req = request({host:'127.0.0.1', port:3104, method, path:target,
         headers:{Host:host, ...headers}, agent:false}, res => {
-        res.resume();
-        res.on('end', () => resolve({status:res.statusCode!, allow:res.headers.allow}));
+        let received = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => received += chunk);
+        res.on('end', () => resolve({status:res.statusCode!, allow:res.headers.allow,
+          ...(body === undefined ? {} : {body: received})}));
       });
       req.on('error', reject);
-      req.end();
+      req.end(body);
     });
   const verify = async () => {
     seen.length = 0;
@@ -482,6 +498,32 @@ it('proxies Handover with selected session authority and preserves only the comm
     expect(seen[2]?.headers).toMatchObject({
       origin, 'idempotency-key':'handover-key-001', 'x-erpx-handover-version':version,
     });
+
+    seen.length = 0;
+    socialBodies.length = 0;
+    const body = '{"active":true}';
+    const commandHeaders = {Cookie:cookie, Origin:origin, 'Content-Type':'application/json',
+      'Idempotency-Key':'social-key-001', 'x-erpx-context-user':'forged'};
+    for (const route of socialRoutes) {
+      expect(await call('OPTIONS', route)).toEqual({status:204, allow:'OPTIONS, PUT'});
+      expect(await call('GET', '/__erpx/apps' + route)).toEqual({status:405, allow:undefined});
+      expect((await call('PUT', '/__erpx/sales' + route, commandHeaders, body)).status).toBe(404);
+      expect((await call('PUT', route.replace('/acme/', '/northstar/'), commandHeaders, body)).status).toBe(404);
+    }
+    expect((await call('PUT', socialRoutes[0]!, {}, body)).status).toBe(401);
+    expect((await call('PUT', socialRoutes[0]!, {
+      ...commandHeaders, 'x-erpx-context-company':'forged',
+    }, body)).status).toBe(409);
+    expect(await call('PUT', socialRoutes[0]!, commandHeaders, body))
+      .toEqual({status:200, allow:undefined, body:socialResponse});
+    expect(await call('PUT', '/__erpx/apps' + socialRoutes[1]!, commandHeaders, body))
+      .toEqual({status:200, allow:undefined, body:socialResponse});
+    expect(socialBodies).toEqual([body, body]);
+    expect(seen.map(({method,url}) => ({method,url}))).toEqual(socialRoutes.map(url => ({method:'PUT',url})));
+    for (const {headers} of seen) {
+      expect(headers).toMatchObject({origin, 'idempotency-key':'social-key-001',
+        'x-erpx-context-company':'company', 'x-erpx-context-user':'reader', 'x-erpx-api-transport':'public'});
+    }
   };
 
   try {
@@ -644,6 +686,14 @@ it('routes retired Holding entries and their transport aliases directly to Axum'
     const schedules = '/api/v1/holdings/acme/routine-schedules/schedule-1';
     expect((await get(3104, host, schedules)).status).toBe(401);
     const {holdingNativeCutoverPath, normalizeHoldingNativePath} = await import('../../../scripts/local/native-cutover-routes');
+    for (const action of ['follow', 'reaction']) {
+      const path = `/api/v1/holdings/acme/posts/post-1/${action}`;
+      expect(holdingNativeCutoverPath(path + '?ignored=1', 'acme', 'PUT')).toBe('social');
+      expect(holdingNativeCutoverPath(path + '/more', 'acme', 'PUT')).toBeUndefined();
+      expect(holdingNativeCutoverPath(path.replace('post-1', '%2F'), 'acme', 'PUT')).toBeUndefined();
+      expect(holdingNativeCutoverPath(path, 'northstar', 'PUT')).toBeUndefined();
+      expect(holdingNativeCutoverPath(path, 'acme', 'POST')).toBeUndefined();
+    }
     const navigationRead = '/api/v1/holdings/acme/branches/bangkok/navigation';
     for (const path of [navigationRead, `${navigationRead}?include=attention`]) {
       const scoped = normalizeHoldingNativePath(path, 'acme');

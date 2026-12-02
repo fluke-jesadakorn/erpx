@@ -5,7 +5,7 @@ import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
 import { nativeApiError, nativeHandoverAckUnavailable, nativeRequestPreviewUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -232,20 +232,27 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
     }
     const url = req.url ?? '/';
     const appTransport = /^\/__erpx\/([^/]+)(\/api\/.*)$/.exec(url);
-    const handoverPath = appTransport?.[2] ?? url;
-    const handoverSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(handoverPath)?.[1];
-    const handover = handoverSlug && normalizeHoldingNativePath(handoverPath, handoverSlug);
-    if (handoverSlug && handover && isHoldingHandoverAckPath(handover.url, handoverSlug)) {
-      if (holdingHostForHost(req.headers.host)?.holdingSlug !== handoverSlug ||
-          (appTransport && appTransport[1] !== 'apps')) {
-        return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+    const actionPath = appTransport?.[2] ?? url;
+    const actionSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(actionPath)?.[1];
+    const action = actionSlug && normalizeHoldingNativePath(actionPath, actionSlug);
+    if (actionSlug && action) {
+      const handover = isHoldingHandoverAckPath(action.url, actionSlug);
+      const social = isHoldingSocialActionPath(action.url, actionSlug);
+      if (handover || social) {
+        if (holdingHostForHost(req.headers.host)?.holdingSlug !== actionSlug ||
+            (appTransport && appTransport[1] !== 'apps')) {
+          return nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
+        }
+        if (handover ? respondToHoldingQualityMethod(res, req.method) : respondToSocialActionMethod(res, req.method)) return;
+        if (!config!.api) {
+          if (handover) return nativeHandoverAckUnavailable(res);
+          return nativeApiError(res, 503, 'NATIVE_SOCIAL_UNAVAILABLE', 'The native Feed is unavailable.');
+        }
+        void proxyNativeApi({base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
+          url: action.url, workspace: action.workspace, contextGuard: handover ? 'handover-ack' : 'social'})
+          .catch(() => unavailable(res));
+        return;
       }
-      if (respondToHoldingQualityMethod(res, req.method)) return;
-      if (!config!.api) return nativeHandoverAckUnavailable(res);
-      void proxyNativeApi({base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
-        url: handover.url, workspace: handover.workspace, contextGuard: 'handover-ack'})
-        .catch(() => unavailable(res));
-      return;
     }
     const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
     const scoped = holdingSlug === undefined ? undefined : normalizeHoldingNativePath(url, holdingSlug);

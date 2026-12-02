@@ -15,7 +15,7 @@ import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
 import { nativeApiBase, nativeApiError, nativeApiPath, nativeHandoverAckUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingHandoverAckPath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, normalizeHoldingNativePath, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToSocialActionMethod, respondToShellPreferenceMethod, shellPreferenceRoute } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -293,10 +293,12 @@ const server = createServer(async (req, res) => {
   const appUrl = transport && holding ? transport[2]! : requestUrl;
   const scoped = holding && normalizeHoldingNativePath(appUrl, holding.holdingSlug);
   const handover = holding && scoped && isHoldingHandoverAckPath(scoped.url, holding.holdingSlug);
-  if (handover && transport && transport[1] !== 'apps') {
+  const socialAction = holding && scoped && isHoldingSocialActionPath(scoped.url, holding.holdingSlug);
+  if ((handover || socialAction) && transport && transport[1] !== 'apps') {
     nativeApiError(res, 404, 'NOT_FOUND', 'Not found.');
     return;
   }
+  if (socialAction && respondToSocialActionMethod(res, req.method)) return;
   if (holding && scoped && (isHoldingQualityPath(scoped.url, holding.holdingSlug) ||
       isHoldingAssignmentSelectionPath(scoped.url, holding.holdingSlug) || handover) &&
       !["GET", "HEAD", "POST"].includes(req.method ?? "")) {
