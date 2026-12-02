@@ -176,12 +176,9 @@ pub async fn pms_record_source_visible(
     )
 }
 
-const PMS_SOURCE_VISIBLE_SQL: &str = r#"
-    SELECT source.kind,
-        CASE WHEN jsonb_typeof(source.data->'requestedBy')='string' THEN source.data->>'requestedBy' END,
-        CASE WHEN jsonb_typeof(source.data->'recordedBy')='string' THEN source.data->>'recordedBy' END,
-        CASE WHEN jsonb_typeof(source.data->'userId')='string' THEN source.data->>'userId' END
-    FROM (
+macro_rules! pms_point_sources {
+    () => {
+        r#"
         SELECT p.company_id, p.branch_id, r.kind, r.data_json::jsonb AS data, 1 AS precedence
         FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
         WHERE r.id=$1 AND p.company_id=$2
@@ -197,24 +194,28 @@ const PMS_SOURCE_VISIBLE_SQL: &str = r#"
         FROM pms_charge_corrections c
         JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id
         WHERE c.id=$1 AND p.company_id=$2
-    ) source
-    WHERE ($3::text IS NULL OR source.branch_id=$3) AND $4::text IS NULL
-      AND EXISTS (
-        SELECT 1
-        FROM organization_nodes node
-        WHERE node.id=source.branch_id AND node.company_id=source.company_id AND node.status='active'
-      )
-      AND EXISTS (
+"#
+    };
+}
+
+macro_rules! pms_point_source_readable {
+    ($user:literal, $assignment:literal) => {
+        concat!(r#"
+      EXISTS (
         SELECT 1
         FROM assignments pa
-        WHERE pa.user_id=$5 AND pa.company_id=source.company_id
-          AND ($6::text IS NULL OR pa.id=$6)
+        WHERE pa.user_id="#, $user, r#" AND pa.company_id=source.company_id
+          "#, $assignment, r#"
           AND pa.revoked_at IS NULL
           AND iam_assignment_active(pa.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
           AND iam_principal_active(pa.user_id,pa.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
           AND pa.valid_from<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint
           AND pa.valid_until>floor(extract(epoch FROM clock_timestamp())*1000)::bigint
           AND (pa.scope_kind='holding' OR (pa.scope_kind='branch' AND pa.scope_node_id=source.branch_id))
+          AND EXISTS (
+            SELECT 1 FROM organization_nodes node
+            WHERE node.id=source.branch_id AND node.company_id=source.company_id AND node.status='active'
+          )
           AND (
             iam_role_allows(pa.role,pa.company_id,'pms.read')
             OR (source.kind IN ('guest_account','transfer') AND iam_role_allows(pa.role,pa.company_id,'finance.read'))
@@ -247,9 +248,68 @@ const PMS_SOURCE_VISIBLE_SQL: &str = r#"
             ELSE FALSE
           END
       )
+"#)
+    };
+}
+
+const PMS_SOURCE_VISIBLE_SQL: &str = concat!(
+    r#"
+    SELECT source.kind,
+        CASE WHEN jsonb_typeof(source.data->'requestedBy')='string' THEN source.data->>'requestedBy' END,
+        CASE WHEN jsonb_typeof(source.data->'recordedBy')='string' THEN source.data->>'recordedBy' END,
+        CASE WHEN jsonb_typeof(source.data->'userId')='string' THEN source.data->>'userId' END
+    FROM ("#,
+    pms_point_sources!(),
+    r#") source
+    WHERE ($3::text IS NULL OR source.branch_id=$3) AND $4::text IS NULL
+      AND "#,
+    pms_point_source_readable!("$5", "AND ($6::text IS NULL OR pa.id=$6)"),
+    r#"
     ORDER BY source.precedence
     LIMIT 1
-"#;
+"#
+);
+
+/// One actual same-Company PMS-link candidate. Link audience checks use
+/// `readable`, while package checks use `kind` independently.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PmsSocialLinkedSource {
+    pub kind: String,
+    pub readable: bool,
+}
+
+/// Read all candidates for one PMS link using exactly the supplied audience
+/// assignment. The Social policy owns post audience and purchased history.
+pub async fn read_pms_social_linked_sources(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    id: &RecordId,
+    user: &UserId,
+    assignment: &AssignmentId,
+) -> Result<Vec<PmsSocialLinkedSource>, Error> {
+    if !connection.is_in_transaction() {
+        return Err(PersistenceError::new("PMS_SOURCE_TRANSACTION_REQUIRED").into());
+    }
+    let rows: Vec<(String, bool)> = sqlx::query_as(PMS_SOCIAL_LINKED_SOURCES_SQL)
+        .bind(id.as_str())
+        .bind(company.as_str())
+        .bind(user.as_str())
+        .bind(assignment.as_str())
+        .fetch_all(connection)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(kind, readable)| PmsSocialLinkedSource { kind, readable })
+        .collect())
+}
+
+const PMS_SOCIAL_LINKED_SOURCES_SQL: &str = concat!(
+    "SELECT source.kind, ",
+    pms_point_source_readable!("$3", "AND pa.id=$4"),
+    " AS readable FROM (",
+    pms_point_sources!(),
+    ") source ORDER BY source.precedence",
+);
 
 pub async fn lock_record_sources(c: &mut PgConnection) -> Result<(), Error> {
     if !c.is_in_transaction() {
