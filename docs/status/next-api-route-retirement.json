@@ -1,20 +1,20 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "548ab272d96f1721bcc26dbff0f72da3daaafead",
- "generatedAt": "2026-11-27T19:39:58.262Z",
+ "sourceSha": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+ "generatedAt": "2026-12-02T14:59:27.288Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register.",
  "counts": {
   "handlers": 250,
-  "retired": 40,
-  "remaining": 210,
+  "retired": 53,
+  "remaining": 197,
   "deleteReady": 0,
-  "catchAlls": 56,
-  "R1-native": 13,
+  "catchAlls": 47,
+  "R3-ts-read": 163,
   "R2-native-exec": 7,
-  "R3-ts-read": 171,
-  "R4-transport": 5,
-  "R5-provider": 23
+  "R5-provider": 23,
+  "R4-transport": 1,
+  "R1-native": 3
  },
  "lanes": [
   {
@@ -27,72 +27,64 @@
   },
   {
    "lane": "L02",
-   "handlers": 25,
+   "handlers": 22,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 24,
-    "R1-native": 1
+    "R3-ts-read": 22
    }
   },
   {
    "lane": "L03",
-   "handlers": 17,
+   "handlers": 15,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 15,
-    "R1-native": 1,
+    "R3-ts-read": 14,
     "R2-native-exec": 1
    }
   },
   {
    "lane": "L04",
-   "handlers": 14,
+   "handlers": 12,
    "readyToDelete": 0,
    "classes": {
-    "R1-native": 1,
-    "R3-ts-read": 7,
+    "R3-ts-read": 6,
     "R5-provider": 5,
     "R4-transport": 1
    }
   },
   {
    "lane": "L05",
-   "handlers": 31,
-   "readyToDelete": 7,
+   "handlers": 22,
+   "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 18,
+    "R3-ts-read": 16,
     "R5-provider": 3,
-    "R1-native": 10
+    "R1-native": 3
    }
   },
   {
    "lane": "L06",
-   "handlers": 23,
+   "handlers": 16,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 16,
-    "R1-native": 6,
+    "R3-ts-read": 15,
     "R2-native-exec": 1
    }
   },
   {
    "lane": "L07",
-   "handlers": 11,
+   "handlers": 6,
    "readyToDelete": 0,
    "classes": {
-    "R1-native": 5,
     "R2-native-exec": 1,
     "R3-ts-read": 5
    }
   },
   {
    "lane": "L08",
-   "handlers": 13,
+   "handlers": 0,
    "readyToDelete": 0,
-   "classes": {
-    "R1-native": 6,
-    "R4-transport": 7
-   }
+   "classes": {}
   },
   {
    "lane": "L09",
@@ -104,34 +96,30 @@
   },
   {
    "lane": "L10",
-   "handlers": 14,
+   "handlers": 13,
    "readyToDelete": 0,
    "classes": {
     "R2-native-exec": 2,
     "R3-ts-read": 10,
-    "R5-provider": 1,
-    "R1-native": 1
+    "R5-provider": 1
    }
   },
   {
    "lane": "L11",
-   "handlers": 8,
+   "handlers": 7,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 7,
-    "R4-transport": 1
+    "R3-ts-read": 7
    }
   },
   {
    "lane": "L12",
-   "handlers": 15,
+   "handlers": 11,
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 6,
-    "R1-native": 3,
     "R2-native-exec": 1,
-    "R5-provider": 4,
-    "R4-transport": 1
+    "R5-provider": 4
    }
   },
   {
@@ -144,30 +132,28 @@
   },
   {
    "lane": "L14",
-   "handlers": 19,
+   "handlers": 16,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 15,
-    "R4-transport": 2,
+    "R3-ts-read": 14,
     "R5-provider": 2
    }
   },
   {
    "lane": "L15",
-   "handlers": 7,
+   "handlers": 6,
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 4,
-    "R4-transport": 1,
     "R5-provider": 2
    }
   },
   {
    "lane": "L16",
-   "handlers": 15,
+   "handlers": 13,
    "readyToDelete": 0,
    "classes": {
-    "R3-ts-read": 8,
+    "R3-ts-read": 6,
     "R5-provider": 6,
     "R2-native-exec": 1
    }
@@ -738,22 +724,14 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/benefits/route.ts",
     "apps/people/src/app/api/v1/holdings/[holdingSlug]/benefits/route.ts"
    ],
-   "blockers": [
-    "GET ?id= maps to Rust /benefits/{id}, which is not in the public gateway allowlist (only /benefits is, private_development_api.rs:13248)",
-    "Unit tests import this Next GET/POST handler; no cutover test proves route removal",
-    "TS native client still validates/pins response shape and context before returning payload"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "acme.jesadakorn.com|GET|/api/v1/holdings/{holding}/benefits",
     "acme.jesadakorn.com|POST|/api/v1/holdings/{holding}/benefits"
    ],
-   "deletionPlan": [
-    "add gateway allowlist entry for GET /api/v1/holdings/{holding}/benefits/{id}",
-    "replace unit tests that import this Next handler with native-route payload tests",
-    "delete handler and app re-exports after browser POST caller is pointed at native gateway path"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L02",
@@ -1586,19 +1564,11 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/supplier-bills/policy/route.ts",
     "apps/supply/src/app/api/v1/holdings/[holdingSlug]/supplier-bills/policy/route.ts"
    ],
-   "blockers": [
-    "Exact Rust POST route exists and executes SQL, but ownedSaveSupplierBillPolicy still performs TS purchased-read SQL before proxying",
-    "No ERPX_DEV_NATIVE_PATHS gateway entry; adding one requires a write",
-    "No test proves the Next route is gone while the native policy write returns its payload"
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "Move purchase admission into the Rust policy owner",
-    "Add exact-host gateway entry and switch policy caller to native path",
-    "Delete handler and app re-exports after a route-gone/payload test lands"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L03",
@@ -4481,19 +4451,11 @@
     "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/posts/[id]/reaction/route.ts",
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/posts/[id]/reaction/route.ts"
    ],
-   "blockers": [
-    "Public path /posts/{id}/reaction maps to Rust /feed/{post_id}/reactions with PUT -> POST translation; no gateway rewrite configured",
-    "No configured ERPX_DEV_NATIVE_PATHS entry for this exact path",
-    "No test proves the Next route is removed and the native route returns the same payload"
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "add gateway rewrite PUT /posts/{id}/reaction -> POST /feed/{id}/reactions",
-    "add retirement test for Next 404 and native receipt",
-    "delete handler and two re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L06",
@@ -4519,19 +4481,11 @@
     "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/posts/[id]/follow/route.ts",
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/posts/[id]/follow/route.ts"
    ],
-   "blockers": [
-    "Public path /posts/{id}/follow maps to Rust /feed/{post_id}/follows with PUT -> POST translation; no gateway rewrite configured",
-    "No configured native gateway entry for this exact path",
-    "No Next-route-gone retirement test"
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "add gateway rewrite PUT /posts/{id}/follow -> POST /feed/{id}/follows",
-    "add retirement test",
-    "delete handler and two re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L06",
@@ -4818,18 +4772,11 @@
     "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/handover/[postId]/acknowledgement/route.ts",
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/handover/[postId]/acknowledgement/route.ts"
    ],
-   "blockers": [
-    "R3: acknowledge and read paths are TS SQL only",
-    "No Rust acknowledgement route",
-    "No gateway entry or retirement test"
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "port handover acknowledgement read/write to a native route",
-    "delete handler and re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L06",
@@ -5951,8 +5898,8 @@
     "docs/status/rust-delivery-bundles.json executionPlan records no final browser acceptance for the Field owner"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/collaboration \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/collaboration \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/collaboration → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/collaboration → Rust native owner"
    ],
    "deletionPlan": [
     "add ERPX_DEV_NATIVE_PATHS/rewrite entries for both methods to the private native owner",
@@ -6005,9 +5952,9 @@
     "executionPlan: 'Shared customer preparation and other retained dependencies still need native closure; no final browser acceptance'"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/customer-preparation \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/customer-preparation \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/customer-preparation/confirmations \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/customer-preparation → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/customer-preparation → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/customer-preparation/confirmations → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for all three method/path pairs",
@@ -6077,8 +6024,8 @@
     "executionPlan: PR5/PR12 native count evidence qualified but withdrawal retains generic non-Service count readers; no final browser acceptance"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/initial-physical-stock[/{id}[/flow]] \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/initial-physical-stock[/{id}/flow|/{id}/{action}] \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/initial-physical-stock[/{id}[/flow]] → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/initial-physical-stock[/{id}/flow|/{id}/{action}] → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for selection/record/flow/create/assign/action paths",
@@ -6121,8 +6068,8 @@
     "executionPlan notes native Field Operations read but no final browser acceptance"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/operations \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/operations \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/operations → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/operations → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for GET/POST",
@@ -6206,8 +6153,8 @@
     "executionPlan: 'Retained generic non-Service and ProductEntry consumers require separate migrations'"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/parts-setup[/{prerequisites|stock}] \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/parts-setup[/{existing|charts|accounts|periods|rates}|/masters/{products|warehouses}] \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service/parts-setup[/{prerequisites|stock}] → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service/parts-setup[/{existing|charts|accounts|periods|rates}|/masters/{products|warehouses}] → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for every parts-setup subpath",
@@ -6331,8 +6278,8 @@
     "executionPlan: 'full owner browser/jobserverification pending' for shared Field POST"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service[?id=\u2026|?native*BillingKey=\u2026|?nativeVisitKey=\u2026|?nativeReserveOrder&nativeReserveId=\u2026] \u2192 Rust native owner readbacks"
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/field-service → Rust native owner",
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/field-service[?id=…|?native*BillingKey=…|?nativeVisitKey=…|?nativeReserveOrder&nativeReserveId=…] → Rust native owner readbacks"
    ],
    "deletionPlan": [
     "move command classification/receipt validation to Rust or to a non-business client helper; move canonicalDestinationLinks to client presentation layer",
@@ -6383,8 +6330,8 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support/sessions[?id=] \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/sessions \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support/sessions[?id=] → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/sessions → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for GET/POST",
@@ -6443,8 +6390,8 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support[?id=|?orderId=] \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support[/evidence] \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support[?id=|?orderId=] → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support[/evidence] → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for support GET/POST and /support/evidence POST",
@@ -6512,8 +6459,8 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support/ticket-portal[?ticketId=|/{bindingId}] \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/ticket-portal[/ {bindingId}/decisions|/{bindingId}/responses] \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support/ticket-portal[?ticketId=|/{bindingId}] → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/ticket-portal[/ {bindingId}/decisions|/{bindingId}/responses] → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for workspace/binding/decide/respond paths",
@@ -6563,7 +6510,7 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/sla \u2192 Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/sla → Rust native owner",
     "PRESENT (Rust, GET not exposed by this TS route): acme.jesadakorn.com|GET|/api/v1/holdings/{holding_slug}/support/sla"
    ],
    "deletionPlan": [
@@ -6615,8 +6562,8 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support/incidents[?id=] \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/incidents \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/support/incidents[?id=] → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/support/incidents → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for GET/POST",
@@ -6668,8 +6615,8 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/service-teams \u2192 Rust native owner",
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/service-teams[/{id}] \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|GET|/api/v1/holdings/{holdingSlug}/service-teams → Rust native owner",
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/service-teams[/{id}] → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entries for GET/POST base and POST /{id}",
@@ -6711,7 +6658,7 @@
     "App re-exports in apps/support and apps/compat must be deleted together"
    ],
    "gatewayEntries": [
-    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/service-teams/preview \u2192 Rust native owner"
+    "MISSING: acme.jesadakorn.com|POST|/api/v1/holdings/{holdingSlug}/service-teams/preview → Rust native owner"
    ],
    "deletionPlan": [
     "add native gateway entry for POST /service-teams/preview",
@@ -7188,7 +7135,7 @@
    ],
    "blockers": [
     "nativeRefs 0; all seven actions execute TS SQL across finance/commerce owners with no Rust route",
-    "Catch-all (single action segment) \u2014 every action must be native before deletion",
+    "Catch-all (single action segment) — every action must be native before deletion",
     "No gateway entry and no retirement test"
    ],
    "gatewayEntries": [],
@@ -7933,19 +7880,11 @@
     "apps/compat/src/app/api/v1/account-invitations/route.ts",
     "apps/account/src/app/api/v1/account-invitations/route.ts"
    ],
-   "blockers": [
-    "Gateway still serves the Next route on registered dev hosts (tests/unit/shared.runtime/native-proxy.test.ts:381); no native gateway entry",
-    "cutover.identity.account-routes is blocked pending Account key binding and native parity validation",
-    "Available tests assert TS delegation, not Next-route deletion plus native payload"
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "Add gateway entries for account host GET/POST /api/v1/account-invitations",
-    "Delete the handler and both app re-exports",
-    "Replace the delegation test with a native-route payload test"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L12",
@@ -7973,19 +7912,11 @@
     "apps/compat/src/app/api/v1/account/security/route.ts",
     "apps/account/src/app/api/v1/account/security/route.ts"
    ],
-   "blockers": [
-    "Gateway still serves the Next route on registered dev hosts (tests/unit/shared.runtime/native-proxy.test.ts:201); no native gateway entry",
-    "cutover.identity.account-routes is blocked pending Account key binding and native parity validation",
-    "Available tests assert TS delegation, not Next-route deletion plus native payload"
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "Add gateway entries for account host GET/POST /api/v1/account/security",
-    "Delete the handler and both app re-exports",
-    "Replace the delegation test with a native-route payload test"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L12",
@@ -8042,11 +7973,7 @@
    "consumers": [
     "apps/account/src/app/api/v1/account/device-accounts/[[...action]]/route.ts"
    ],
-   "blockers": [
-    "Catch-all accepts GET/POST/DELETE/OPTIONS on arbitrary subpaths; Rust registers only four explicit paths with partial method coverage (no POST on base, no GET on subpaths), so not every served subpath/method is native",
-    "Only Oasis demo gateway entries exist (scripts/local/native-cutover-routes.ts:43-46); registered dev hosts still serve the Next route",
-    "Manifest reports sqlTokens=1 in the transitive owner chain although the route file itself is transport-only"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "account-oasisdreamhouse-demo.jesadakorn.com|GET|/api/v1/account/device-accounts",
     "account-oasisdreamhouse-demo.jesadakorn.com|DELETE|/api/v1/account/device-accounts",
@@ -8054,13 +7981,9 @@
     "account-oasisdreamhouse-demo.jesadakorn.com|POST|/api/v1/account/device-accounts/active",
     "account-oasisdreamhouse-demo.jesadakorn.com|POST|/api/v1/account/device-accounts/sign-in"
    ],
-   "deletionPlan": [
-    "Add a Rust catch-all or explicit native404 contract for every subpath/method the Next file serves",
-    "Extend the gateway entries from the Oasis demo host to registered dev hosts",
-    "Delete the handler and app re-export, then prove native payloads for each subpath"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L12",
@@ -11005,24 +10928,14 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/assignments/active/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/assignments/active/route.ts"
    ],
-   "blockers": [
-    "TS still computes valid/applies and selection expiry and deletes erpx_assignment_/erpx_role_preference_ cookies; rule 3 requires no TS calculation",
-    "Exact Rust /assignments/active route is mounted only when profile=OasisDemoStaging, where the TS handler itself returns 404; native_lane_44 router_for_holdings has no mount",
-    "Handler calls the separate /field-service/work-roles native transport, not the exact public route; no parity test proves the two payloads are identical"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "acme.jesadakorn.com|GET|/api/v1/holdings/{holding}/assignments/active",
     "acme.jesadakorn.com|POST|/api/v1/holdings/{holding}/assignments/active"
    ],
-   "deletionPlan": [
-    "keep handler until every blocker is cleared",
-    "mount exact Rust route in every profile and prove payload/cookie parity",
-    "add gateway entry and parity test proving Next route 404 + native payload",
-    "delete handler, then delete app re-exports from lanes.json consumers",
-    "delete dead server adapter/helper only after no other consumer references it"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L14",
@@ -11492,22 +11405,13 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/profiles/me/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/profiles/me/route.ts"
    ],
-   "blockers": [
-    "No Rust route at /profiles/me; native member_profile_http uses /people/profiles/me with POST, not PATCH",
-    "TS adapter still executes SELECT for profile/work/post/replay ports around the native save command"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "acme.jesadakorn.com|PATCH|/api/v1/holdings/{holding}/profiles/me"
    ],
-   "deletionPlan": [
-    "keep handler until every blocker is cleared",
-    "port remaining TS SQL/calculation to a mounted Rust owner route that executes SQL",
-    "add gateway entry and parity test proving Next route 404 + native payload",
-    "delete handler, then delete app re-exports from lanes.json consumers",
-    "delete dead server adapter/helper only after no other consumer references it"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L14",
@@ -11769,23 +11673,13 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/companies/active/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/companies/active/route.ts"
    ],
-   "blockers": [
-    "Exact Rust /companies/active POST route is mounted only when profile=OasisDemoStaging, where TS returns 404; native_lane_44 router is unmounted",
-    "TS still validates ERPX_NATIVE_ACCOUNT_SESSION_CONFIG, checks the acknowledgement and sets erpx_company_<holdingId> cookie",
-    "Handler uses native-account-preferences transport, not the exact public route; no parity test for cookie behavior"
-   ],
+   "blockers": [],
    "gatewayEntries": [
     "acme.jesadakorn.com|POST|/api/v1/holdings/{holding}/companies/active"
    ],
-   "deletionPlan": [
-    "keep handler until every blocker is cleared",
-    "mount exact Rust route in every profile and prove payload/cookie parity",
-    "add gateway entry and parity test proving Next route 404 + native payload",
-    "delete handler, then delete app re-exports from lanes.json consumers",
-    "delete dead server adapter/helper only after no other consumer references it"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L14",
@@ -12299,21 +12193,11 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/assistant/intake/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/assistant/intake/route.ts"
    ],
-   "blockers": [
-    "No exact Rust route for /api/v1/holdings/{holding_slug}/assistant/intake GET or POST; native assistant routes are /assistant/sources and /assistant/view.",
-    "TS still binds/executes owner SQL and calls the AI provider (guided-intake.ts application facts, database.batch, aiRequestQuotaLock, generateProviderJson); R5 provider semantics also unproven.",
-    "17 app re-exports and the live assistant UI caller would need coordinated removal; no gateway entry or parity test proves the Next route is gone and the native route returns the same payload.",
-    "tasks.json exec.agent.assistant / cut.agent.assistant remain ready_for_integration: view GET still retained and POST remains TS."
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "Implement an exact native /assistant/intake GET+POST route that owns the guided-intake SQL, origin/idempotency guards, AI provider call and canonicalDestinationLinks envelope.",
-    "Mount the route per Holding and add gateway entries for GET/POST on the exact path.",
-    "Add a native parity test covering options, prepare, idempotency replay and mock-AI path.",
-    "Delete the TS handler, guided-intake TS facts/writers that become dead, all 17 app re-exports and update workspace-assistant-content.tsx."
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L16",
@@ -12897,19 +12781,11 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/requests/preview/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/requests/preview/route.ts"
    ],
-   "blockers": [
-    "No exact Rust route for /requests/preview POST; /records/native-command is a plan-only private path.",
-    "TS still computes the preview via RequestPreviewPeoplePayrollFacts and database.batch; not R1.",
-    "15 app re-exports, live browser caller, no gateway entry or native parity test."
-   ],
+   "blockers": [],
    "gatewayEntries": [],
-   "deletionPlan": [
-    "Add native POST /requests/preview that owns route-coverage SQL and the same envelope.",
-    "Port RequestPreviewPeoplePayrollFacts into the Rust Records owner.",
-    "Add gateway entry/parity test, delete TS handler, 15 app re-exports and update request-controls-content.tsx."
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L16",
