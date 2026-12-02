@@ -263,3 +263,216 @@ where
     }
     Ok(result)
 }
+
+#[cfg(feature = "existing-business")]
+mod brand_publication {
+    use super::*;
+    use erpx_brand_server::public::branding::{
+        BrandActor, BrandAttachmentAccess, BrandAttachmentTarget, PgBranding,
+    };
+    use erpx_identity_access_server::public::{
+        effective_authority::AuthorizedWorkContext,
+        selected_command_authority::require_selected_actor_current,
+    };
+    use erpx_workflow_server::public::commands::CommandDisposition;
+
+    // All three Brand source policies share version 1. The owner field is
+    // intentionally closed to the existing publication purposes.
+    fn publication_policy(set: &FieldBindSet) -> Result<BrandAttachmentTarget, BusinessError> {
+        match (
+            set.target_type.as_str(),
+            set.purpose_key.as_str(),
+            set.component_kind.as_str(),
+        ) {
+            ("holding_brand", "primary" | "inverse", "publication") => {
+                Ok(BrandAttachmentTarget::Holding)
+            }
+            ("branch_brand", "primary" | "inverse", "publication") => {
+                Ok(BrandAttachmentTarget::Branch)
+            }
+            ("company_storefront_brand", "logo", "publication") => {
+                Ok(BrandAttachmentTarget::CompanyStorefront)
+            }
+            _ => Err(BusinessError::invalid(
+                "ATTACHMENT_POLICY_UNKNOWN",
+                "This file purpose is not registered for the selected record and context.",
+            )),
+        }
+    }
+
+    struct Selected<'a, C> {
+        context: &'a AuthorizedWorkContext,
+        clock: &'a C,
+    }
+
+    impl<C: Clock + Sync> Selected<'_, C> {
+        async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
+            require_selected_actor_current(c, self.context, self.clock.now().get()).await
+        }
+    }
+
+    impl<C: Clock + Sync> PgCommandAuthority for Selected<'_, C> {
+        async fn lock_sources(
+            &mut self,
+            c: &mut PgConnection,
+            _: &WorkflowRequest,
+        ) -> Result<(), Error> {
+            self.require_current(c).await
+        }
+
+        async fn authorize(
+            &mut self,
+            c: &mut PgConnection,
+            _: &WorkflowRequest,
+        ) -> Result<CommandActor, Error> {
+            self.require_current(c).await?;
+            Ok(crate::brand_identity::command_actor(self.context)?)
+        }
+
+        async fn verify_command(
+            &mut self,
+            c: &mut PgConnection,
+            _: &CommandActor,
+            _: &WorkflowRequest,
+            _: CommandDisposition,
+        ) -> Result<(), Error> {
+            self.require_current(c).await
+        }
+    }
+
+    struct Owner<'a, C> {
+        actor: BrandActor,
+        clock: &'a C,
+    }
+
+    impl<C: Clock + Sync> Owner<'_, C> {
+        async fn require_target(
+            &self,
+            c: &mut PgConnection,
+            set: &FieldBindSet,
+            expected: i64,
+            access: BrandAttachmentAccess,
+        ) -> Result<(), Error> {
+            let target = publication_policy(set)?;
+            let scope = PgBranding::new(c, &self.actor, self.clock.now().get())
+                .authorize_attachment_target(target, &set.target_id, access)
+                .await?;
+            if scope.version != expected {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "ATTACHMENT_TARGET_CHANGED",
+                    "The record changed before evidence was bound.",
+                )
+                .into());
+            }
+            Ok(())
+        }
+    }
+
+    impl<C: Clock + Sync> GenericBindOwner for Owner<'_, C> {
+        fn require_sources<'a>(
+            &'a mut self,
+            _: &'a mut PgConnection,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            // Brand's current target checks lock the active assignment.
+            // The caller supplies the selected serializable Files unit.
+            Box::pin(async { Ok(()) })
+        }
+
+        fn prepare<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            actor: &'a CommandActor,
+            set: &'a FieldBindSet,
+            expected: i64,
+        ) -> PgWorkFuture<'a, i64, BusinessError> {
+            Box::pin(async move {
+                if actor != &self.actor.command {
+                    return Err(changed());
+                }
+                self.require_target(c, set, expected, BrandAttachmentAccess::Bind)
+                    .await?;
+                Ok(1)
+            })
+        }
+
+        fn step<'a>(
+            &'a mut self,
+            _: &'a mut PgConnection,
+            _: &'a CommandActor,
+            _: &'a FieldBindSet,
+            _: i64,
+            _: i64,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            // Publication-source binding never changes the owner version.
+            Box::pin(async { Err(changed()) })
+        }
+
+        fn retain<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a FieldBindSet,
+            version: i64,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                self.require_target(c, set, version, BrandAttachmentAccess::Bind)
+                    .await
+            })
+        }
+
+        fn verify_replay<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            set: &'a FieldBindSet,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                self.require_target(c, set, set.expected_version, BrandAttachmentAccess::Read)
+                    .await
+            })
+        }
+    }
+
+    /// Bind a Brand publication source through the same selected unit as its
+    /// Files manifest, audit event and Workflow receipt. The shared dispatcher
+    /// supplies enabled Files mode and an already-selected write context.
+    pub async fn bind_brand_publication_in_unit<C, I>(
+        c: &mut PgConnection,
+        current: &AuthorizedWorkContext,
+        clock: &C,
+        identifiers: &mut I,
+        set_id: &str,
+        key: &str,
+        expected: i64,
+    ) -> Result<GenericBindResult, Error>
+    where
+        C: Clock + Sync,
+        I: IdentifierSource,
+    {
+        let mut authority = Selected {
+            context: current,
+            clock,
+        };
+        authority.require_current(c).await?;
+        let mut owner = Owner {
+            actor: crate::brand_identity::brand_actor(current)?,
+            clock,
+        };
+        bind_in_unit(
+            c,
+            &mut authority,
+            clock,
+            identifiers,
+            &mut owner,
+            &current.selection().workspace().company_id,
+            current.user_id().as_str(),
+            set_id,
+            key,
+            expected,
+        )
+        .await
+    }
+}
+
+#[cfg(feature = "existing-business")]
+pub use brand_publication::bind_brand_publication_in_unit;

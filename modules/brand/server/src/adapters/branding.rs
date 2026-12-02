@@ -184,19 +184,30 @@ impl<'c> PgBranding<'c> {
                 "Workspace brand not found.",
             ),
             BrandAttachmentTarget::Branch => (
-                self.branch_inner(target_id).await?.is_some(),
+                sqlx::query_scalar::<_, bool>(
+                    "SELECT true FROM organization_nodes
+                     WHERE id=$1 AND company_id=$2 AND kind='branch' AND status='active'
+                     FOR SHARE",
+                )
+                .bind(target_id)
+                .bind(self.actor.company_id())
+                .fetch_optional(&mut *self.connection)
+                .await?
+                .is_some(),
                 "Branch brand not found.",
             ),
             BrandAttachmentTarget::CompanyStorefront => {
                 let exists = target_id == self.actor.company_id();
                 let exists = if exists && access == BrandAttachmentAccess::Bind {
-                    sqlx::query_scalar(
-                        "SELECT EXISTS(SELECT 1 FROM organization_nodes
-                         WHERE id=$1 AND kind='company' AND status='active')",
+                    sqlx::query_scalar::<_, bool>(
+                        "SELECT true FROM organization_nodes
+                         WHERE id=$1 AND kind='company' AND status='active'
+                         FOR SHARE",
                     )
                     .bind(target_id)
-                    .fetch_one(&mut *self.connection)
+                    .fetch_optional(&mut *self.connection)
                     .await?
+                    .is_some()
                 } else {
                     exists
                 };

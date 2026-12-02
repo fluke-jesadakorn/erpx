@@ -2374,3 +2374,93 @@ async fn mounted_admin_branding_browser_preserves_signed_reads_and_patch_targets
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn selected_brand_publication_binds_and_replays_without_bumping_owner() {
+    use erpx_identity_access_server::public::effective_authority::{
+        HoldingWorkSourcePreparation, WorkAuthorizationRequest,
+    };
+    use erpx_platform_composition::generic_attachment_bind::bind_brand_publication_in_unit;
+    use erpx_platform_runtime_server::public::postgres::PgWorkFuture;
+    use erpx_platform_shared_server::public::{BusinessError, IdentifierSource, RecordId};
+    use sqlx::PgConnection;
+
+    #[derive(Clone, Copy)]
+    struct Sources;
+    impl HoldingWorkSourcePreparation for Sources {
+        fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    struct Ids;
+    impl IdentifierSource for Ids {
+        fn next(&mut self) -> RecordId {
+            RecordId::new(uuid::Uuid::new_v4().to_string()).unwrap()
+        }
+    }
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let pool = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES ('*','custom_brand_files','Brand attachment fixture',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+               VALUES ('*','custom_brand_files',1,'["company.owner","records.read"]','[]','["holding"]','fixture',0);
+               UPDATE assignments SET role='custom_brand_files', modules_json='["brand"]'
+               WHERE id='finance-fixture-a';
+               INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,
+                   staging_key,status,created_by,expires_at,created_at,updated_at)
+               VALUES ('brand-files-upload','holding_brand','h001','primary','brand.png','image/png',10,
+                   'brand-files-staging','ready','fixture-a',10000,1000,1000);
+               INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,
+                   media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+                   source_state,scanned_at,scanner_definition_at)
+               VALUES ('brand-files-source','brand-files-upload','holding_brand','h001','primary',
+                   'brand-files-original',1,'brand.png','image/png',10,repeat('a',64),'fixture-a',
+                   1000,'company','image/png','available',1100,1100);
+               INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,
+                   expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,
+                   created_by,created_at,updated_at)
+               VALUES ('brand-files-set','company','holding_brand','h001','publication','primary',
+                   1,1,'internal','[]',1,1,'draft','fixture-a',1000,1000);
+               INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+               VALUES ('brand-files-link','brand-files-set','brand-files-source','draft','fixture-a',1000,10000);"#,
+        )
+        .execute(pool.raw()).await.unwrap();
+        let mut outputs = Vec::new();
+        for _ in 0..2 {
+            let input = prepared.maker_selection.clone();
+            let clock = prepared.system.scenario.clock.clone();
+            let output = prepared.authorizer.execute_with_selected_ingress_deferred(
+                "acme.example.test",
+                prepared.maker.clone(),
+                move || Ok(input),
+                (WorkAuthorizationRequest {
+                    permission: "records.read".into(), module: None,
+                    destination: "brand/identity".into(), api: true,
+                }, Sources),
+                |_| Ok::<_, BusinessError>(()),
+                move |c, actor, ()| {
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        bind_brand_publication_in_unit(
+                            c, actor, clock.as_ref(), &mut Ids,
+                            "brand-files-set", "bind-brand-files-fixture", 1,
+                        ).await
+                    })
+                },
+            ).await.unwrap().unwrap();
+            assert_eq!(output.version, 1);
+            assert_eq!(output.manifest[0].source_id, "brand-files-source");
+            outputs.push(output);
+        }
+        assert_eq!(outputs[0], outputs[1]);
+        let version_and_writes: (String, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT operation FROM command_receipts WHERE command_id='bind-brand-files-fixture'),
+                    (SELECT count(*) FROM attachment_events WHERE set_id='brand-files-set' AND action='set.bound'),
+                    (SELECT count(*) FROM audit_events WHERE command_id='bind-brand-files-fixture' AND record_version=1)"
+        ).fetch_one(pool.raw()).await.unwrap();
+        assert_eq!(version_and_writes, ("attachment.publication-source.bind".to_owned(), 1, 1));
+    }).await
+}
