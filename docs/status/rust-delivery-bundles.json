@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25317,
+    "revision": 25360,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T16:46:10.455Z",
-      "expiresAt": "2026-12-02T17:16:10.455Z",
+      "heartbeatAt": "2026-12-02T17:04:03.169Z",
+      "expiresAt": "2026-12-02T17:34:03.169Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -271067,7 +271067,10 @@
         "dependsOn": [
           "cutover.files.attachment-link-withdraw",
           "migrate.files.bind-generic-contract",
-          "migrate.files.bind-generic-witness"
+          "migrate.files.bind-generic-witness",
+          "migrate.files.bind-generic-workflow",
+          "migrate.files.brand-attachment-authority",
+          "verify.files.bind-replay-owner-authority"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271087,7 +271090,7 @@
         "resources": [
           "migrate.files.bind-generic-owner"
         ],
-        "nextAction": "Compose Rust same-transaction owner authorization and CAS with the completed GenericRecordBindKind/CurrentGenericBindSet. Reuse PgCommandLedger source-ordered receipt/authority and Finance bind_in_unit. Preserve PMS Front direct caller migration, and render dynamic required count/purpose on public errors before switching the gateway."
+        "nextAction": "Wire concrete selected target authority and owner CAS into Rust Generic bind. Brand publication authority and workflow receipts are available; Finance whole-command executes on the existing unit. Preserve PMS Front, exact count/purpose error and generic owner set before gateway deletion."
       },
       {
         "id": "cutover.files.attachment-set-bind",
@@ -271687,6 +271690,475 @@
           "cutover.files.ordinary-attachment-content"
         ],
         "nextAction": "Wire the actual per-target read grant, signed in-unit deny audit, local verified original/preview store, legacy rollback/leave/admission/header rules and gateway parity. Then delete all eighteen tracked Next route files."
+      },
+      {
+        "id": "migrate.files.bind-generic-workflow",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Compose generic Files bind with the source-ordered Rust workflow ledger",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.files.bind-generic-contract",
+          "migrate.files.bind-generic-witness"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "47062c5af1e558b8fa886577d45059cbf3fca00b",
+        "implementedCommit": "d75757282e25c520c18234e163b84ce05d21a78b",
+        "lastPushedSha": "d75757282e25c520c18234e163b84ce05d21a78b",
+        "checks": [
+          {
+            "sourceSha": "d75757282e25c520c18234e163b84ce05d21a78b",
+            "command": "cargo check --locked -p erpx-platform-composition --features field-service --lib",
+            "result": "passed",
+            "note": "Checked native generic workflow composition."
+          },
+          {
+            "sourceSha": "d75757282e25c520c18234e163b84ce05d21a78b",
+            "command": "cargo test --locked -p erpx-platform-composition --features finance-field-write --test field_service_http_parity_postgres -- --exact generic_bind_workflow_steps_once_and_recovers_its_receipt",
+            "result": "passed",
+            "note": "1 leased PostgreSQL test; scoped synthetic owner version CAS, durable receipt/audit, exact replay and changed read authority denial."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "codex-lead",
+          "at": "2026-12-02T17:07:10.312Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Provide in-unit receipt, replay verification, Files effects and current typed owner CAS port. Require owner authority before effects; keep ingress disabled until all legacy target ports are composed."
+        },
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "platform/composition/src/generic_attachment_bind.rs",
+          "platform/composition/src/lib.rs",
+          "tests/integration/field_service/rust-http-parity-postgres.test.rs"
+        ],
+        "resources": [
+          "migrate.files.bind-generic-workflow"
+        ],
+        "nextAction": "Compose target-specific signed authority and CAS or Finance binder before enabling the public route."
+      },
+      {
+        "id": "migrate.files.brand-attachment-authority",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Port Brand file target read and publication binding authority to Rust",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.files.bind-generic-contract",
+          "migrate.files.bind-generic-witness"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "47062c5af1e558b8fa886577d45059cbf3fca00b",
+        "implementedCommit": "2f0edae121cac49f7da4aaa33a4a02c0f734bc49",
+        "lastPushedSha": "2f0edae121cac49f7da4aaa33a4a02c0f734bc49",
+        "checks": [
+          {
+            "sourceSha": "2f0edae121cac49f7da4aaa33a4a02c0f734bc49",
+            "command": "leased PostgreSQL Brand attachment target authority",
+            "result": "passed",
+            "note": "1 passed; effective Company write permission, read-only authority, holding/company/branch isolation, inactive branch."
+          },
+          {
+            "sourceSha": "2f0edae121cac49f7da4aaa33a4a02c0f734bc49",
+            "command": "cargo test --locked -p erpx-brand-server --test branding_postgres",
+            "result": "failed",
+            "note": "10 passed, 1 existing workspace case expected MODULE_FORBIDDEN but authorize_workspace_brand returned workspace."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "modules/brand/server/src/adapters/branding.rs",
+          "modules/brand/server/src/public/branding.rs",
+          "tests/integration/brand/rust-branding-postgres.test.rs"
+        ],
+        "resources": [
+          "migrate.files.brand-attachment-authority"
+        ],
+        "nextAction": "Wire the selected Brand target port into Generic bind and canonical content. Reconcile the independent existing workspace module-oracle failure separately."
+      },
+      {
+        "id": "cutover.brand.admin-branding-catchall",
+        "goalId": "G4",
+        "owner": "brand",
+        "title": "Cut over Admin branding catch-all and retire three Next routes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+        "implementedCommit": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+        "lastPushedSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+        "checks": [
+          {
+            "command": "retirement:next-routes",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "Catch-all shared handler and both re-export routes are gone. Three separate TypeScript bridges are also gone.",
+            "before": 1035,
+            "after": 1032,
+            "deletedPaths": [
+              "apps/admin/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+              "apps/compat/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+              "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts"
+            ]
+          },
+          {
+            "command": "leased PostgreSQL mounted_admin_branding_browser_preserves_signed_reads_and_patch_targets",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "1 passed; signed GET/HEAD, scope, validation, exact Storefront/Holding/Branch PATCH, one receipt/replay and private alias separation."
+          },
+          {
+            "command": "Rust Branding native HTTP test",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "2 passed."
+          },
+          {
+            "command": "Vitest attachment-probe-verification.test.ts",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "7 passed; direct guarded transport, method semantics and retired routes."
+          },
+          {
+            "command": "cargo build --locked -p erpx-platform-composition --features private-development-api,files-scan-worker --bin erpx-server",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "Built and deployed to development only."
+          },
+          {
+            "command": "Public Holding dev Branding smoke",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "Anonymous GET 401, OPTIONS 204, POST 405, private alias 404 even when a browser sends the marker."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "generic_core_scout",
+          "at": "2026-12-02T17:06:27.338Z",
+          "previousStatus": "in_progress",
+          "reason": "released with work preserved",
+          "nextAction": "Implement signed GET/PATCH public compatibility distinct from internal read routes and prove exact legacy shape/validation/authorization before all three deletions."
+        },
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "apps/admin/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+          "apps/compat/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+          "products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
+          "modules/brand/server/src/adapters/branding_http.rs",
+          "platform/composition/src/branding.rs",
+          "platform/composition/src/private_development_api.rs",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/compiled-workspace-gateway.ts",
+          "scripts/local/native-api-proxy.ts",
+          "scripts/local/native-cutover-routes.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs",
+          "tests/unit/brand/attachment-probe-verification.test.ts",
+          "modules/brand/ui/package.json",
+          "modules/brand/ui/src/lib/native-branding.ts",
+          "modules/brand/ui/src/adapters/server/native-branding-page.ts",
+          "modules/brand/ui/src/adapters/server/native-branding.ts",
+          "platform/catalogue/src/capability-delivery.ts",
+          "modules/brand/server/src/public/branding_http.rs"
+        ],
+        "resources": [
+          "cutover.brand.admin-branding-catchall"
+        ],
+        "nextAction": "Closed: 1035 to 1032 tracked Next routes; no remaining R1-native rows in current inventory.",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
+      },
+      {
+        "id": "verify.integration.branding-catchall-build-inputs",
+        "goalId": "G4",
+        "owner": "integration",
+        "title": "Retire exact Branding catch-all build inputs and register Git route deletions",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+        "implementedCommit": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+        "lastPushedSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+        "checks": [
+          {
+            "command": "Exact Git Next build inputs and generated references",
+            "result": "passed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "Eight CSS and fifteen Turbo route/bridge inputs plus one product export retired. Narrow active capability pointers updated."
+          },
+          {
+            "command": "bun run docs:check",
+            "result": "failed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "Existing scenario.workflow missing from the capability generator."
+          },
+          {
+            "command": "git archive candidate bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+            "note": "4,400 strict static findings; seven retired since the prior milestone, audit not complete."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "apps/admin/src/app/globals.css",
+          "apps/admin/turbo.json",
+          "apps/compat/src/app/globals.css",
+          "products/admin/ui/package.json",
+          "docs/status/next-api-route-retirement.json",
+          "docs/status/ts-backend-cutover-evidence.md",
+          "docs/status/business-acceptance-manifest.json",
+          "docs/status/capability-delivery-matrix.md",
+          "platform/catalogue/src/business-readiness.generated.json"
+        ],
+        "resources": [
+          "verify.integration.branding-catchall-build-inputs"
+        ],
+        "nextAction": "Exact package/CSS/Turbo and generated refs retired. Global audit and the separate docs generator failure remain in G4."
+      },
+      {
+        "id": "verify.files.bind-replay-owner-authority",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Require exact owner read authority on Generic bind receipt replay",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "migrate.files.bind-generic-workflow"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "d75757282e25c520c18234e163b84ce05d21a78b",
+        "implementedCommit": "b859fa821d41b70193c3e40f8623ac8c2249184b",
+        "lastPushedSha": "b859fa821d41b70193c3e40f8623ac8c2249184b",
+        "checks": [
+          {
+            "command": "leased PostgreSQL generic bind workflow replay",
+            "result": "passed",
+            "sourceSha": "b859fa821d41b70193c3e40f8623ac8c2249184b",
+            "note": "Composes actual Workflow receipt and Files manifest in one unit. Existing live Workflow denial and additional record-owner read denial both prevent replay."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "platform/composition/src/generic_attachment_bind.rs",
+          "tests/integration/field_service/rust-http-parity-postgres.test.rs"
+        ],
+        "resources": [
+          "verify.files.bind-replay-owner-authority"
+        ],
+        "nextAction": "Owner-specific implementations must verify current read authority for their retained target."
+      },
+      {
+        "id": "retire.identity_access.legacy-agent-governance-facts",
+        "goalId": "G4",
+        "owner": "identity-access",
+        "title": "Remove replaced TypeScript Agent governance eligibility readers",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "b859fa821d41b70193c3e40f8623ac8c2249184b",
+        "implementedCommit": "ee71880ba278ac9605ac549d8723efeb46491282",
+        "lastPushedSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:agent-governance-facts",
+            "result": "passed",
+            "sourceSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+            "note": "Exact legacy eligibility adapter and wrapper are gone.",
+            "before": 2,
+            "after": 0
+          },
+          {
+            "command": "leased PostgreSQL mounted_agents_root_preserves_signed_workspace_and_command_contract",
+            "result": "passed",
+            "sourceSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+            "note": "1/1 on signed composed Axum owner."
+          },
+          {
+            "command": "focused identity access retirement and Agent HTTP",
+            "result": "passed",
+            "sourceSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+            "note": "Strict scope count and native HTTP, each 2/2."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/agent-governance-facts.ts",
+          "modules/identity-access/server/src/public/agent-governance-facts.ts",
+          "modules/identity-access/server/package.json",
+          "tests/unit/identity_access/read-tail-r30-dedupe.test.ts",
+          "platform/contracts/src/ownership.json"
+        ],
+        "resources": [
+          "retire.identity_access.legacy-agent-governance-facts"
+        ],
+        "nextAction": "Strict adapter statements 2 to 0, global 4407 to 4405. Broader SSO hash and Agent fixture failures are separate."
+      },
+      {
+        "id": "verify.integration.agent-governance-source-coverage",
+        "goalId": "G4",
+        "owner": "integration",
+        "title": "Update source coverage for the retired Agent governance adapter and wrapper",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "b859fa821d41b70193c3e40f8623ac8c2249184b",
+        "implementedCommit": "ee71880ba278ac9605ac549d8723efeb46491282",
+        "lastPushedSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+        "checks": [
+          {
+            "command": "scoped generated source coverage candidate JSON",
+            "result": "passed",
+            "sourceSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+            "note": "Deleted exact two stale paths without staging inherited unrelated coverage."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "verify.integration.agent-governance-source-coverage"
+        ],
+        "nextAction": "Exact source coverage pointers removed with candidate."
+      },
+      {
+        "id": "retire.organization.legacy-gpo-source-adapter",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Retire Organization TypeScript GPO source adapter replaced by Axum",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+        "implementedCommit": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+        "lastPushedSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+        "checks": [
+          {
+            "command": "retirement:ts-statements:organization-legacy-gpo-source",
+            "result": "passed",
+            "sourceSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+            "note": "Deleted adapter and public barrel; independent People Payroll contract unaffected.",
+            "before": 5,
+            "after": 0
+          },
+          {
+            "command": "leased Position GPO PostgreSQL and native HTTP suites",
+            "result": "passed",
+            "sourceSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+            "note": "13 passed: 9 PG, 4 HTTP including scoped overview parity."
+          },
+          {
+            "command": "Vitest Organization dedupe and People Payroll compatibility",
+            "result": "passed",
+            "sourceSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+            "note": "17 passed including retirement and preservation assertions."
+          },
+          {
+            "command": "Git candidate strict audit extraction",
+            "result": "passed",
+            "sourceSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+            "note": "Five exact Organization findings removed; global 4,405 to 4,400."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/gpo-sources.ts",
+          "modules/organization/server/src/public/gpo-sources.ts",
+          "modules/organization/server/package.json",
+          "platform/contracts/src/ownership.json",
+          "tests/unit/organization/read-tail-r40-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r50-dedupe.test.ts",
+          "tests/unit/organization/read-tail-r51-dedupe.test.ts",
+          "tests/unit/people_payroll/read-tail-r17-dedupe.test.ts"
+        ],
+        "resources": [
+          "retire.organization.legacy-gpo-source-adapter"
+        ],
+        "nextAction": "Closed with zero legacy Organization GPO calls; preserve independent People Payroll adapter."
+      },
+      {
+        "id": "verify.integration.organization-gpo-source-coverage",
+        "goalId": "G4",
+        "owner": "integration",
+        "title": "Remove retired Organization GPO build source pointers",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "ee71880ba278ac9605ac549d8723efeb46491282",
+        "implementedCommit": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+        "lastPushedSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+        "checks": [
+          {
+            "command": "Scoped generated source coverage JSON",
+            "result": "passed",
+            "sourceSha": "42c66e5fb40b308a40c3f975db52acc80c3cbc02",
+            "note": "Exact two Org pointers removed without staging unrelated WIP."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "allowedPaths": [
+          "docs/ux-ui/standard-coverage.json"
+        ],
+        "resources": [
+          "verify.integration.organization-gpo-source-coverage"
+        ],
+        "nextAction": "Exact stale generated pointers removed."
       }
     ],
     "migrationProgress": {
@@ -271695,21 +272167,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2574,
-      "migratedPackets": 1897,
+      "totalPackets": 2577,
+      "migratedPackets": 1900,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1897,
+        "migrated": 1900,
         "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T17:02:40.609Z",
+    "updatedAt": "2026-12-02T17:23:30.586Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",

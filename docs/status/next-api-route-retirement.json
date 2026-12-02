@@ -1,20 +1,20 @@
 {
  "version": 1,
  "planRef": "docs/production-plan.md#rust-migration-current",
- "sourceSha": "d7d43f5c76365dbc57ad4a750e99d401e3d2390b",
- "generatedAt": "2026-12-02T17:02:11.817427Z",
+ "sourceSha": "43aafbd34ddbad2df4b7dfebe8f7d5df9077d9c7",
+ "generatedAt": "2026-12-02T17:22:50.210177Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
   "handlers": 250,
-  "retired": 58,
-  "remaining": 192,
+  "retired": 59,
+  "remaining": 191,
   "deleteReady": 0,
-  "catchAlls": 47,
+  "catchAlls": 46,
   "R3-ts-read": 161,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
-  "R1-native": 1
+  "R1-native": 0
  },
  "lanes": [
   {
@@ -54,12 +54,12 @@
   },
   {
    "lane": "L05",
-   "handlers": 19,
+   "handlers": 18,
    "readyToDelete": 0,
    "classes": {
     "R3-ts-read": 15,
     "R5-provider": 3,
-    "R1-native": 1
+    "R1-native": 0
    }
   },
   {
@@ -3721,18 +3721,21 @@
    "deleteReady": false,
    "rust": [
     {
-     "path": "/api/v1/holdings/{holding_slug}/branding",
+     "path": "/api/v1/holdings/{holding_slug}/branding-browser",
      "methods": [
       "GET",
-      "POST"
+      "HEAD",
+      "PATCH"
      ],
      "executesSql": true,
      "planOnly": false
     },
     {
-     "path": "/api/v1/holdings/{holding_slug}/branding/presentation",
+     "path": "/api/v1/holdings/{holding_slug}/branding-browser/{*path}",
      "methods": [
-      "GET"
+      "GET",
+      "HEAD",
+      "PATCH"
      ],
      "executesSql": true,
      "planOnly": false
@@ -3742,18 +3745,13 @@
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts",
     "apps/admin/src/app/api/v1/holdings/[holdingSlug]/branding/[[...path]]/route.ts"
    ],
-   "blockers": [
-    "Method mismatch: Next PATCH maps to native POST; no Rust PATCH route",
-    "Catch-all subpaths storefront, holding and branches/{id} collapse into one native command body",
-    "No configured gateway entry with PATCH-to-POST rewrite"
+   "blockers": [],
+   "gatewayEntries": [
+    "Registered Holding Admin scopes GET, HEAD, PATCH and OPTIONS /api/v1/holdings/{holdingSlug}/branding and catch-all suffix, dispatched to private Axum browser adapter."
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Add gateway rewrite for PATCH to native POST or move browser callers to POST",
-    "Prove every catch-all subpath is native, then delete handler and re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L05",
@@ -12884,16 +12882,16 @@
   }
  ],
  "routeFiles": {
-  "current": 1065,
-  "app": 904,
-  "handlers": 161,
+  "current": 1062,
+  "app": 902,
+  "handlers": 160,
   "baseline": {
    "app": 1044,
    "handlers": 181,
    "total": 1225
   },
-  "retired": 160,
-  "retiredApp": 140,
-  "retiredHandlers": 20
+  "retired": 163,
+  "retiredApp": 142,
+  "retiredHandlers": 21
  }
 }
