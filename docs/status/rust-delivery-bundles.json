@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 26010,
+    "revision": 26027,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-withdraw-verified",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T16:19:53.170Z",
-      "heartbeatAt": "2026-12-02T23:21:16.828Z",
-      "expiresAt": "2026-12-02T23:51:16.828Z",
+      "heartbeatAt": "2026-12-02T23:34:31.447Z",
+      "expiresAt": "2026-12-03T00:04:31.447Z",
       "generation": 265,
       "tokenHash": "ccedbe80d845485f973ff4f1a40865f71a2ce156ab99803d5dd3baea7365b605"
     },
@@ -279755,7 +279755,7 @@
         "owner": "files",
         "title": "Retire obsolete Brand snapshot statement wire kinds",
         "kind": "coordination",
-        "status": "pending",
+        "status": "done",
         "dependsOn": [
           "retire.files.brand-private-reader"
         ],
@@ -279771,13 +279771,22 @@
           "lane:retire.files.brand-private-wire-sql"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "5a9858c74250d8ca18127b45a48a48ec5c3658e0",
+        "implementedCommit": "e0a30329246c12359373bfd89aa741c08ba588e0",
+        "lastPushedSha": "e0a30329246c12359373bfd89aa741c08ba588e0",
+        "checks": [
+          {
+            "command": "retirement:Brand SQL-producing wire kinds",
+            "note": "Two legacy statement planners and ingress cases removed. Exact 400 denial remains; valid standard notification INSERT plan still returns 200.",
+            "result": "passed",
+            "sourceSha": "e0a30329246c12359373bfd89aa741c08ba588e0",
+            "before": 2,
+            "after": 0
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Remove now-unreachable Brand attachment image wire kinds, move their projection assertions onto the same-connection Brand witness, then prove both old kinds reject and record 2→0.",
+        "nextAction": "Brand private bytes and source verification are owned by the Rust file reader. Continue the next Generic Files path with a live TypeScript runtime caller.",
         "blocker": null,
         "handoff": null
       },
@@ -280061,7 +280070,7 @@
         "owner": "collaboration",
         "title": "Retire the remaining Messenger API History TypeScript fallback",
         "kind": "migration",
-        "status": "pending",
+        "status": "in_progress",
         "dependsOn": [
           "retire.collaboration.messaging-overview-transport"
         ],
@@ -280079,7 +280088,14 @@
         "resources": [
           "owner:collaboration"
         ],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:34:32.279Z",
+          "heartbeatAt": "2026-12-02T23:34:32.279Z",
+          "expiresAt": "2026-12-03T00:04:32.279Z",
+          "generation": 265
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -280087,6 +280103,240 @@
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
         "nextAction": "Start at the legacy GET rooms/{id}/messages fallback. Count 3 remaining History SQL expressions and map 3 retained test callers before changes. Use mounted signed fixture proving pagination, stale authorization and paid/draining. Move exact behavior tests and remove the fallback, adapter, repository and export in one candidate. Claim an independent exact fixture path if additional parity is required.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.brand-wire-owner-witness",
+        "goalId": "G4",
+        "owner": "brand",
+        "title": "Keep row-witness parity in Brand leased PostgreSQL",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/brand/rust-branding-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.files.brand-wire-owner-witness"
+        ],
+        "claim": null,
+        "baseSha": "5a9858c74250d8ca18127b45a48a48ec5c3658e0",
+        "implementedCommit": "e0a30329246c12359373bfd89aa741c08ba588e0",
+        "lastPushedSha": "e0a30329246c12359373bfd89aa741c08ba588e0",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-brand-server --test branding_postgres private_brand_witness_tracks_only_the_exact_owner_rows -- --exact",
+            "note": "1/1 with leased PostgreSQL and full Holding migrations; exact row image, organization scopes and null slots.",
+            "result": "passed",
+            "sourceSha": "e0a30329246c12359373bfd89aa741c08ba588e0"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Brand private bytes and source verification are owned by the Rust file reader. Continue the next Generic Files path with a live TypeScript runtime caller.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.files.brand-wire-rejected",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Prove the old signed Brand wire kinds are rejected while Brand Axum file bytes work",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.files.brand-wire-rejected"
+        ],
+        "claim": null,
+        "baseSha": "5a9858c74250d8ca18127b45a48a48ec5c3658e0",
+        "implementedCommit": "e0a30329246c12359373bfd89aa741c08ba588e0",
+        "lastPushedSha": "e0a30329246c12359373bfd89aa741c08ba588e0",
+        "checks": [
+          {
+            "command": "retired_brand_statement_kinds_are_rejected_by_signed_ingress",
+            "note": "1/1 leased PostgreSQL 11.88s; valid signed selected caller, both retired kinds 400 NOTIFICATION_STATEMENT_INVALID with no SQL returned, unrelated notification plan 200.",
+            "result": "passed",
+            "sourceSha": "e0a30329246c12359373bfd89aa741c08ba588e0"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Brand private bytes and source verification are owned by the Rust file reader. Continue the next Generic Files path with a live TypeScript runtime caller.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.collaboration.messaging-history-browser",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Forward selected History browser requests to native and test transport",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/native-messaging-attachment-projection.test.ts",
+          "modules/collaboration/server/src/public/native-messaging-page.ts"
+        ],
+        "resources": [
+          "lane:ports.collaboration.messaging-history-browser"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:36:15.836Z",
+          "heartbeatAt": "2026-12-02T23:36:15.836Z",
+          "expiresAt": "2026-12-03T00:06:15.836Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Test exact selected CAS and older/newer cursor paths with no TypeScript fallback.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "coordination.g4.messaging-history-retirement-oracles",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Reconcile Messaging History static SQL inventories",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/collaboration/native-agent-read.test.ts",
+          "tests/unit/collaboration/native-audience-witness.test.ts",
+          "tests/unit/collaboration/native-handover-read.test.ts",
+          "tests/unit/collaboration/native-image-projection.test.ts",
+          "tests/unit/collaboration/native-inbox-read.test.ts",
+          "tests/unit/collaboration/native-lane-15.test.ts",
+          "tests/unit/collaboration/native-lane-16.test.ts",
+          "tests/unit/collaboration/native-messaging-attachment-purchase.test.ts",
+          "tests/unit/collaboration/native-queued-reply-guard.test.ts",
+          "tests/unit/collaboration/native-social-activity-read.test.ts",
+          "tests/unit/collaboration/native-social-feed-read.test.ts",
+          "tests/unit/collaboration/native-web-push-read.test.ts",
+          "tests/unit/collaboration/native-witness-projection.test.ts",
+          "tests/unit/collaboration/native-work-obligation-facts.test.ts",
+          "tests/unit/collaboration/native-work-social-guard-read.test.ts",
+          "tests/unit/collaboration/read-tail-r31-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r32-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r33-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r34-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r35-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r37-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r38-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r39-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r40-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r41-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r42-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r43-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r44-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r45-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r46-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r47-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r48-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r49-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r50-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r51-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r52-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r53-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r54-dedupe.test.ts",
+          "tests/unit/collaboration/read-tail-r55-dedupe.test.ts"
+        ],
+        "resources": [
+          "lane:coordination.g4.messaging-history-retirement-oracles"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:37:37.338Z",
+          "heartbeatAt": "2026-12-02T23:37:37.338Z",
+          "expiresAt": "2026-12-03T00:07:37.338Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Retain all unrelated source pins; change the exact legacy History selectors and counts after the migration.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "cutover.runtime.public-operator-readiness",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Cut public operator readiness over to the native jobs heartbeat",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [],
+        "resources": [
+          "owner:platform-runtime"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": true,
+        "nextAction": "Bind the existing Rust operator-readiness owner to an exact Control heartbeat and the ERPX_DATA_DIR maintenance flag. Prove 200/503 body and cache parity plus automatic HEAD/OPTIONS on registered Holding, Account, retired dev Console, loopback, compiled gateway and future direct standalone paths. Preserve foundation migration diagnostics on their own ingress and avoid a duplicate Axum GET. Remove the 22 app route wrappers and shared TS readiness implementation only after all ingress profiles are verified.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "verify.collaboration.messaging-history-selected-postgres",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Extend the signed mounted fixture with exact History cursor, selected audience, and native attachment projection assertions for the retired browser GET fallback.",
+        "kind": "coordination",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:verify.collaboration.messaging-history-selected-postgres"
+        ],
+        "claim": {
+          "runId": "run-20261202-withdraw-verified",
+          "agentId": "asset_gateway_audit",
+          "claimedAt": "2026-12-02T23:39:04.427Z",
+          "heartbeatAt": "2026-12-02T23:39:04.427Z",
+          "expiresAt": "2026-12-03T00:09:04.427Z",
+          "generation": 265
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Extend the signed mounted fixture with exact History cursor, selected audience, and native attachment projection assertions for the retired browser GET fallback.",
         "blocker": null,
         "handoff": null
       }
@@ -280097,11 +280347,11 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2605,
+      "totalPackets": 2606,
       "migratedPackets": 1926,
       "statusCounts": {
         "pending": 19,
-        "in_progress": 0,
+        "in_progress": 1,
         "ready_for_integration": 25,
         "integrating": 0,
         "migrated": 1926,
@@ -280111,7 +280361,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:33:39.069Z",
+    "updatedAt": "2026-12-02T23:39:04.434Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
