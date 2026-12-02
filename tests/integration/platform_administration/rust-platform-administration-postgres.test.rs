@@ -933,7 +933,18 @@ impl PlatformHttpBackend for HttpBackend {
         request: PlatformHttpCommandRequest<'a>,
     ) -> PlatformHttpFuture<'a, PlatformHttpResponse> {
         Box::pin(async move {
-            let data = match request.command {
+            let (key, command) = match request.command {
+                PlatformHttpCommand::PublicProvision(command) => {
+                    let (key, input) = command.parse()?;
+                    let slot = self.slots.iter().find(|slot| slot.id == input.holding_id)
+                        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "RESOURCE_SLOT_NOT_FOUND",
+                            "This Holding resource slot is not configured."))?;
+                    (key.as_str().to_owned(), PlatformHttpCommand::Provision(input.with_configured_slot(slot)))
+                }
+                command => (request.key.unwrap().as_str().to_owned(), command),
+            };
+            let data = match command {
+                PlatformHttpCommand::PublicProvision(_) => unreachable!(),
                 PlatformHttpCommand::Provision(input) => {
                     let slot = self
                         .slots
@@ -952,7 +963,7 @@ impl PlatformHttpBackend for HttpBackend {
                             self.store.as_ref(),
                             slot,
                             &input,
-                            request.key.as_str(),
+                            &key,
                             self.now,
                         )
                         .await?,
@@ -979,7 +990,7 @@ impl PlatformHttpBackend for HttpBackend {
                             self.store.as_ref(),
                             &self.holding,
                             &input,
-                            request.key.as_str(),
+                            &key,
                             self.now,
                         )
                         .await?,
@@ -998,7 +1009,7 @@ impl PlatformHttpBackend for HttpBackend {
                         self.store.as_ref(),
                         &self.holding,
                         &input,
-                        request.key.as_str(),
+                        &key,
                         self.now,
                     )
                     .await?,
@@ -1085,6 +1096,28 @@ async fn actual_router_reads_and_provisions_over_postgres_with_target_and_key_ne
             assert_eq!(body["data"]["provisioning"]["availableSlots"][0]["id"], "h004");
             assert_eq!(body["context"]["holdingId"], "erpx");
 
+            let (status, body) = http(
+                addr,
+                "GET /api/v1/platform/operations/provision HTTP/1.1\r\nHost: erpx-internal.example.test\r\nConnection: close\r\n\r\n".into(),
+            ).await;
+            assert_eq!(status, 200);
+            assert_eq!(body, serde_json::json!({"data":{
+                "rows":[],
+                "availableSlots":[serde_json::to_value(&slots[0]).unwrap()],
+            }}));
+            let browser_body = serde_json::json!({
+                "holdingId": "h004", "slug": "northstar", "displayName": "  Northstar ",
+                "reason": "Reviewed onboarding and verified the isolated resource health.",
+                "writeBinding": "IGNORED_BODY_BINDING",
+            }).to_string();
+            let (status, browser_reply) = http(
+                addr,
+                format!("POST /api/v1/platform/operations/provision HTTP/1.1\r\nHost: erpx-internal.example.test\r\nOrigin: https://erpx-internal.example.test\r\nx-erpx-api-transport: public\r\nIdempotency-Key: platform-http-provision-1\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{browser_body}", browser_body.len()),
+            ).await;
+            assert_eq!(status, 200, "{browser_reply}");
+            assert!(browser_reply.get("context").is_none());
+            assert_eq!(browser_reply["data"]["displayName"], "Northstar");
+
             let provision = serde_json::json!({
                 "holdingId": "h004",
                 "slug": "northstar",
@@ -1105,6 +1138,8 @@ async fn actual_router_reads_and_provisions_over_postgres_with_target_and_key_ne
             .await;
             assert_eq!(status, 200);
             assert_eq!(body["data"]["slug"], "northstar");
+            assert_eq!(body["data"], browser_reply["data"]);
+            assert_eq!(body["context"]["holdingId"], "erpx");
             assert_eq!(body["data"]["status"], "active");
             let (status, body) = http(
                 addr,

@@ -31,11 +31,15 @@ use erpx_platform_administration_server::public::platform_operations::{
     PgPlatformAdministration, PlatformActor, PlatformHoldingIdentity, PlatformHttpBackend,
     PlatformHttpCommand, PlatformHttpCommandRequest, PlatformHttpFuture, PlatformHttpResponse,
     PlatformHttpTarget, PlatformResourceSlot, platform_operations_snapshot, provision_holding,
-    recover_dead_letter_job, run_holding_migration,
+    recover_dead_letter_job, require_platform_admin, run_holding_migration,
 };
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
-use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, HoldingId};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgTransactionError, PgWorkFuture,
+};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, HoldingId,
+};
 use serde_json::Value;
 use sqlx::PgConnection;
 use std::sync::Arc;
@@ -76,6 +80,125 @@ fn forbidden_platform() -> BusinessError {
         "PLATFORM_OPERATIONS_FORBIDDEN",
         "A current Platform assignment is required.",
     )
+}
+
+#[derive(Clone)]
+enum OperationsSelection {
+    Private(String),
+    Public {
+        rendered: Option<String>,
+        cookie: Option<String>,
+        provider_session: bool,
+    },
+}
+
+async fn selected_operations_assignment(
+    control: &DatabasePool,
+    current: &AuthorizedWorkContext,
+    selection: &OperationsSelection,
+    now: i64,
+) -> Result<(String, String), BusinessError> {
+    let OperationsSelection::Public {
+        rendered,
+        cookie,
+        provider_session,
+    } = selection
+    else {
+        let OperationsSelection::Private(id) = selection else {
+            unreachable!()
+        };
+        let role = sqlx::query_scalar(
+            "SELECT role FROM platform_assignments WHERE id=$1 AND user_id=$2
+             AND revoked_at IS NULL AND valid_from <= $3 AND valid_until > $3",
+        )
+        .bind(id)
+        .bind(current.user_id().as_str())
+        .bind(now)
+        .fetch_optional(control.raw())
+        .await
+        .map_err(|_| database_unavailable())?
+        .ok_or_else(forbidden_platform)?;
+        return Ok((id.clone(), role));
+    };
+    let user = current.user_id().as_str();
+    let session = current.session_id().as_str();
+    let (revoked, selected, role, published, needs_emergency): (
+        bool,
+        Option<String>,
+        Option<String>,
+        bool,
+        bool,
+    ) = sqlx::query_as(
+        "WITH preferences AS (
+           SELECT COALESCE(
+             (SELECT assignment_id FROM admin_provider_contexts
+              WHERE user_id=$1 AND session_id=$2 AND $3), $4,
+             (SELECT platform_assignment_id FROM account_workspace_preferences WHERE user_id=$1)
+           ) AS selected
+         ), choice AS (
+           SELECT a.id,a.role FROM platform_assignments a CROSS JOIN preferences p
+           WHERE a.user_id=$1 AND a.revoked_at IS NULL AND a.valid_from<=$5 AND a.valid_until>$5
+             AND left(a.role,9)='platform_' AND iam_assignment_active(a.id,$5)
+             AND iam_principal_active(a.user_id,'platform',$5)
+           ORDER BY (a.id=p.selected) DESC NULLS LAST,a.valid_until,a.id LIMIT 1
+         )
+         SELECT EXISTS(SELECT 1 FROM iam_revoked_sessions
+                       WHERE user_id=$1 AND session_id=$2 AND company_id='platform'),
+                (SELECT id FROM choice), (SELECT role FROM choice),
+                EXISTS(SELECT 1 FROM choice JOIN iam_roles r ON r.id=choice.role
+                  JOIN iam_role_revisions v ON v.company_id=r.company_id
+                    AND v.role_id=r.id AND v.revision=r.published_revision
+                  WHERE r.company_id IN('*','platform') AND r.status='active'),
+                EXISTS(SELECT 1 FROM iam_members
+                       WHERE company_id='platform' AND user_id=$1 AND login_policy='emergency')
+                AND NOT EXISTS(SELECT 1 FROM iam_emergency_sessions
+                  WHERE company_id='platform' AND user_id=$1 AND session_id=$2 AND expires_at>$5)",
+    )
+    .bind(user)
+    .bind(session)
+    .bind(provider_session)
+    .bind(cookie)
+    .bind(now)
+    .fetch_one(control.raw())
+    .await
+    .map_err(|_| database_unavailable())?;
+    if revoked {
+        return Err(BusinessError::new(
+            FailureKind::Unauthenticated,
+            "SESSION_REVOKED",
+            "Sign in again to continue.",
+        ));
+    }
+    let selected = (selected.zip(role)).ok_or_else(forbidden_platform)?;
+    if !published {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ROLE_UNAVAILABLE",
+            "This role is unavailable.",
+        ));
+    }
+    if needs_emergency {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "EMERGENCY_ACCESS_REQUIRED",
+            "Verify MFA and activate a temporary emergency session in account security.",
+        ));
+    }
+    if rendered.as_ref().is_some_and(|id| id != &selected.0) {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "PLATFORM_CONTEXT_CHANGED",
+            "Your Platform role changed. Reload and review.",
+        ));
+    }
+    if !matches!(selected.1.as_str(), "platform_admin" | "platform_auditor") {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "WORK_CONTEXT_CHANGED",
+            "Your work role changed. Reload and review before submitting.",
+        ));
+    }
+    Ok(selected)
 }
 
 fn resource_slot_not_found() -> BusinessError {
@@ -275,7 +398,6 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
             if request.company_id != company {
                 return Err(scope());
             }
-            request.mutation = false;
             Ok(request)
         }
     }
@@ -286,6 +408,29 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
         proof: DeviceProof,
         input: Input,
         platform_assignment_id: String,
+    ) -> Result<PlatformHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        self.read_operations_selected(
+            host,
+            proof,
+            move || {
+                let mut request = input()?;
+                request.mutation = false;
+                Ok(request)
+            },
+            OperationsSelection::Private(platform_assignment_id),
+        )
+        .await
+    }
+
+    async fn read_operations_selected<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        selection: OperationsSelection,
     ) -> Result<PlatformHttpResponse, Error>
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
@@ -313,7 +458,7 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
                     let slots = slots.clone();
                     let holdings = holdings.clone();
                     let control = control.clone();
-                    let platform_assignment_id = platform_assignment_id.clone();
+                    let selection = selection.clone();
                     let clock = clock.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding
@@ -323,17 +468,14 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
                         }
                         current.require_permission("manage_erpx.access")?;
                         let now = clock.now().get();
-                        let role: String = sqlx::query_scalar(
-                            "SELECT role FROM platform_assignments WHERE id=$1 AND user_id=$2 \
-                             AND revoked_at IS NULL AND valid_from <= $3 AND valid_until > $3",
-                        )
-                        .bind(&platform_assignment_id)
-                        .bind(current.user_id().as_str())
-                        .bind(now)
-                        .fetch_optional(control.raw())
-                        .await
-                        .map_err(|_| database_unavailable())?
-                        .ok_or_else(forbidden_platform)?;
+                        if matches!(selection, OperationsSelection::Public { .. })
+                            && current.selection().assignment().scope_kind != WorkScopeKind::Holding
+                        {
+                            return Err(scope().into());
+                        }
+                        let (platform_assignment_id, role) =
+                            selected_operations_assignment(&control, current, &selection, now)
+                                .await?;
                         if !matches!(role.as_str(), "platform_admin" | "platform_auditor") {
                             return Err(forbidden_platform().into());
                         }
@@ -503,6 +645,33 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
+        self.command_selected(
+            host,
+            proof,
+            move || {
+                let mut request = input()?;
+                request.mutation = false;
+                Ok(request)
+            },
+            OperationsSelection::Private(platform_assignment_id),
+            Some(key),
+            command,
+        )
+        .await
+    }
+
+    async fn command_selected<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        selection: OperationsSelection,
+        key: Option<String>,
+        command: PlatformHttpCommand,
+    ) -> Result<PlatformHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
         let holding = self.configuration.holding.clone();
         let holding_slug = self.configuration.holding_slug.clone();
         let company = self.configuration.company.clone();
@@ -526,7 +695,7 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
                     let slots = slots.clone();
                     let holdings = holdings.clone();
                     let control = control.clone();
-                    let platform_assignment_id = platform_assignment_id.clone();
+                    let selection = selection.clone();
                     let key = key.clone();
                     let command = command.clone();
                     let clock = clock.clone();
@@ -538,17 +707,14 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
                         }
                         current.require_permission("manage_erpx.access")?;
                         let now = clock.now().get();
-                        let role: String = sqlx::query_scalar(
-                            "SELECT role FROM platform_assignments WHERE id=$1 AND user_id=$2 \
-                             AND revoked_at IS NULL AND valid_from <= $3 AND valid_until > $3",
-                        )
-                        .bind(&platform_assignment_id)
-                        .bind(current.user_id().as_str())
-                        .bind(now)
-                        .fetch_optional(control.raw())
-                        .await
-                        .map_err(|_| database_unavailable())?
-                        .ok_or_else(forbidden_platform)?;
+                        if matches!(selection, OperationsSelection::Public { .. })
+                            && current.selection().assignment().scope_kind != WorkScopeKind::Holding
+                        {
+                            return Err(scope().into());
+                        }
+                        let (platform_assignment_id, role) =
+                            selected_operations_assignment(&control, current, &selection, now)
+                                .await?;
                         if !matches!(role.as_str(), "platform_admin" | "platform_auditor") {
                             return Err(forbidden_platform().into());
                         }
@@ -557,7 +723,33 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationService<C> {
                             assignment_id: platform_assignment_id.clone(),
                             role: role.clone(),
                         };
+                        let (key, command) = match command {
+                            PlatformHttpCommand::PublicProvision(command) => {
+                                let (key, input) = command.parse()?;
+                                require_platform_admin(&actor)?;
+                                let slot = slots
+                                    .iter()
+                                    .find(|slot| slot.id == input.holding_id)
+                                    .ok_or_else(resource_slot_not_found)?;
+                                (
+                                    key.as_str().to_owned(),
+                                    PlatformHttpCommand::Provision(
+                                        input.with_configured_slot(slot),
+                                    ),
+                                )
+                            }
+                            other => (
+                                key.ok_or_else(|| {
+                                    BusinessError::invalid(
+                                        "COMMAND_KEY_REQUIRED",
+                                        "Idempotency-Key is required.",
+                                    )
+                                })?,
+                                other,
+                            ),
+                        };
                         let data = match command {
+                            PlatformHttpCommand::PublicProvision(_) => unreachable!(),
                             PlatformHttpCommand::Provision(input) => {
                                 let slot = slots
                                     .iter()
@@ -663,6 +855,70 @@ impl<C: Clock + Send + Sync + 'static> PlatformAdministrationBackend<C> {
         }
     }
 
+    fn public_provision_context(
+        &self,
+        host: &str,
+        headers: &HeaderMap,
+        mutation: bool,
+    ) -> Result<
+        (
+            DeviceProof,
+            impl FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+            OperationsSelection,
+        ),
+        BusinessError,
+    > {
+        let inbound = parse_inbound_account_request(&self.policy, headers)?;
+        if self.service.configuration.holding.as_str() != "h003"
+            || !matches!(inbound.audience(), RequestAudience::Holding { .. })
+        {
+            return Err(not_found());
+        }
+        let rendered = unique_header(
+            headers,
+            HeaderName::from_static("x-erpx-platform-assignment"),
+        )?
+        .map(str::to_owned);
+        let cookie = unique_header(headers, HeaderName::from_static("cookie"))?
+            .unwrap_or_default()
+            .split(';')
+            .filter_map(|item| item.trim().split_once('='))
+            .find(|(name, _)| *name == "erpx_assignment_platform")
+            .map(|(_, value)| {
+                let raw = format!("v={}", value.replace('+', "%2B"));
+                url::form_urlencoded::parse(raw.as_bytes())
+                    .next()
+                    .map(|(_, value)| value.into_owned())
+                    .unwrap_or_default()
+            });
+        let captured = CapturedHoldingMutation::capture(headers, None, None);
+        let company = self.service.company().clone();
+        let missing_platform = mutation && rendered.is_none();
+        let workspace = move || {
+            if missing_platform {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "WORK_CONTEXT_CHANGED",
+                    "Reload Manage ERPX before submitting.",
+                ));
+            }
+            if mutation {
+                captured.resolve()
+            } else {
+                captured.resolve_read(company)
+            }
+        };
+        Ok((
+            inbound.into_proof(),
+            workspace,
+            OperationsSelection::Public {
+                rendered,
+                cookie,
+                provider_session: host == "admin.jesadakorn.com",
+            },
+        ))
+    }
+
     fn context(
         &self,
         headers: &HeaderMap,
@@ -736,6 +992,15 @@ impl<C: Clock + Send + Sync + 'static> PlatformHttpBackend for PlatformAdministr
         request: PlatformHttpReadRequest<'a>,
     ) -> PlatformHttpFuture<'a, PlatformHttpResponse> {
         Box::pin(async move {
+            if request.provision {
+                let (proof, workspace, selection) =
+                    self.public_provision_context(request.host, request.headers, false)?;
+                return self
+                    .service
+                    .read_operations_selected(request.host, proof, workspace, selection)
+                    .await
+                    .map_err(business);
+            }
             let (proof, selection, platform_assignment_id) = self.context(request.headers)?;
             self.service
                 .read_operations(
@@ -754,8 +1019,30 @@ impl<C: Clock + Send + Sync + 'static> PlatformHttpBackend for PlatformAdministr
         request: PlatformHttpCommandRequest<'a>,
     ) -> PlatformHttpFuture<'a, PlatformHttpResponse> {
         Box::pin(async move {
+            if matches!(&request.command, PlatformHttpCommand::PublicProvision(_)) {
+                let (proof, workspace, selection) =
+                    self.public_provision_context(request.host, request.headers, true)?;
+                return self
+                    .service
+                    .command_selected(
+                        request.host,
+                        proof,
+                        workspace,
+                        selection,
+                        None,
+                        request.command,
+                    )
+                    .await
+                    .map_err(business);
+            }
             let (proof, selection, platform_assignment_id) = self.context(request.headers)?;
-            let key = request.key.as_str().to_owned();
+            let key = request
+                .key
+                .ok_or_else(|| {
+                    BusinessError::invalid("COMMAND_KEY_REQUIRED", "Idempotency-Key is required.")
+                })?
+                .as_str()
+                .to_owned();
             let command = request.command.clone();
             self.service
                 .command(

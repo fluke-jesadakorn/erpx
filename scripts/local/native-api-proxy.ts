@@ -194,6 +194,14 @@ function directReadPreconditions(headers: IncomingHttpHeaders, workspace?: Holdi
   return Object.fromEntries(Object.entries(preconditions).filter(([, value]) => value !== undefined));
 }
 
+function provisionPreconditions(headers: IncomingHttpHeaders): IncomingHttpHeaders {
+  const assignment = headers["x-erpx-platform-assignment"];
+  return {
+    ...workspacePreferencePreconditions(headers),
+    ...(assignment === undefined ? {} : { "x-erpx-platform-assignment": assignment }),
+  };
+}
+
 export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; directHoldingResource?: DirectHoldingResource }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
@@ -213,6 +221,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   };
   const url = options.url ?? req.url ?? "/";
   const queryStart = url.indexOf("?");
+  const platformProvision = url.split("?", 1)[0] === "/api/v1/platform/operations/provision";
   const directHoldingResource = options.directHoldingResource;
   const withdrawal = directHoldingResource === "attachment-link-withdraw";
   const signedDirectRoute = withdrawal || directHoldingResource === "customer-reviews/counts" || directHoldingResource === "finance" || directHoldingResource === "agents";
@@ -309,6 +318,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       method: req.method,
       path: options.shellPreference || options.portalTicketAcknowledgement || options.directHoldingResource || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
+        ...(platformProvision ? provisionPreconditions(req.headers) : {}),
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
         ...(options.directHoldingResource && !signedDirectRoute ? directReadPreconditions(req.headers, workspace) : {}),
         ...(withdrawal ? { "content-type": "application/json" } : {}),

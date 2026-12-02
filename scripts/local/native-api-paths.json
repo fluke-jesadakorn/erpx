@@ -152,6 +152,41 @@
     },
     {
       "host": "admin.jesadakorn.com",
+      "method": "GET",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "POST",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "HEAD",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "OPTIONS",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "PUT",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "DELETE",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
+      "method": "PATCH",
+      "path": "/api/v1/platform/operations/provision"
+    },
+    {
+      "host": "admin.jesadakorn.com",
       "method": "POST",
       "path": "/api/v1/platform/operations/migrate"
     },

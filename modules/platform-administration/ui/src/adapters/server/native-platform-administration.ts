@@ -146,15 +146,6 @@ export type NativePlatformExecutiveQuery = {
   group?: string;
   page?: number;
 };
-export type NativePlatformProvisioningResult = {
-  id: string;
-  holdingId: string;
-  slug: string;
-  displayName: string;
-  status: string;
-  version: number;
-  activatedAt: number;
-};
 export type NativePlatformRecoveryResult = {
   eventId: string;
   holdingId: string;
@@ -630,31 +621,6 @@ const executiveSources = (
   };
 };
 
-function result(value: unknown, actor: NativePlatformAdminActor): NativePlatformProvisioningResult {
-  const row = fields(value, ['data', 'context']);
-  context(row.context, actor);
-  const data = fields(row.data, [
-    'id',
-    'holdingId',
-    'slug',
-    'displayName',
-    'status',
-    'version',
-    'activatedAt',
-  ]);
-  if (
-    !identifier(data.id) ||
-    !identifier(data.holdingId) ||
-    !slug(data.slug) ||
-    !text(data.displayName, 120) ||
-    data.status !== 'active' ||
-    !integer(data.version, 1) ||
-    !integer(data.activatedAt)
-  )
-    return fail('NATIVE_PLATFORM_ADMIN_RESPONSE_INVALID');
-  return data as NativePlatformProvisioningResult;
-}
-
 function recovery(value: unknown, actor: NativePlatformAdminActor): NativePlatformRecoveryResult {
   const row = fields(value, ['data', 'context']);
   context(row.context, actor);
@@ -1048,27 +1014,6 @@ export function createNativePlatformAdminClient(
           actor,
           `/executive?${params}`,
           undefined,
-        ),
-        actor,
-      );
-    },
-    async provision(
-      incoming: Pick<Headers, 'get'>,
-      actor: NativePlatformAdminActor,
-      body: unknown,
-      idempotencyKey: string,
-    ): Promise<NativePlatformProvisioningResult> {
-      if (!object(body)) throw new NativePlatformAdminError('NATIVE_PLATFORM_ADMIN_REQUEST_INVALID');
-      return result(
-        await call(
-          transport,
-          config,
-          incoming,
-          actor,
-          '/operations/provision',
-          JSON.stringify(body),
-          idempotencyKey,
-          incoming.get('origin') ?? undefined,
         ),
         actor,
       );

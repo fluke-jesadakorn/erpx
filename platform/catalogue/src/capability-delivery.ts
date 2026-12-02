@@ -126,7 +126,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 6,
     "status": "flow_accepted",
     "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx; modules/platform-administration/ui/src/components/platform-holding-provisioning.tsx",
-    "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+    "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
     "service": "modules/platform-administration/server/src/public/platform-operations.ts",
     "schema": "migrations/postgres/control/0016_platform_holding_provisioning.sql",
     "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs",
@@ -134,13 +134,13 @@ const delivery: Record<string, ModuleDelivery> = {
     "overrides": {
       "feature-holdings": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+        "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Provision available Holding resource slot; Inspect current binding and runtime operational state. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-connectors": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+        "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "test": "tests/integration/shared.evidence/engineering-platform-access.test.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Register and transition platform connectors. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
@@ -163,14 +163,14 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "feature-projections-events": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+        "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Inspect durable event projections and dead letters; Review/retry current failed event once. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
       },
       "feature-migration-runs": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx; modules/platform-administration/ui/src/components/platform-migration-run.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+        "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
         "service": "modules/platform-administration/server/src/public/platform-operations.ts; platform/runtime/server/src/adapters/runtime/migrations.ts",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/holding-write/0275_migration_receipts.sql; migrations/postgres/holding-read/0002_migration_receipts.sql",
         "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
@@ -186,7 +186,7 @@ const delivery: Record<string, ModuleDelivery> = {
       },
       "feature-platform-audit": {
         "ui": "products/admin/ui/src/routes/holdings/[holdingSlug]/erpx-management/page.tsx",
-        "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+        "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
         "schema": "migrations/postgres/control/0015_platform_migration_runs.sql; migrations/postgres/control/0016_platform_holding_provisioning.sql; migrations/postgres/control",
         "test": "tests/integration/identity_access/iam.test.ts; tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",
         "gap": "Recorded 2026-10-03 engineering acceptance covers: Search durable scope-specific audit history; Review command recovery audit and original receipt. Off-machine durability, production RPO/RTO and physical provisioning acceptance require separate operational evidence. Independent Company business/release acceptance remains separate; this result belongs to the recorded candidate, not every later source revision."
@@ -1087,7 +1087,7 @@ const delivery: Record<string, ModuleDelivery> = {
     "stage": 6,
     "status": "flow_accepted",
     "ui": "platform/workplace/src/routes/holdings/[holdingSlug]/_presenters/manage-erpx/screen.tsx",
-    "api": "products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts",
+    "api": "modules/platform-administration/server/src/adapters/platform_http.rs",
     "service": "modules/platform-administration/server/src/public/platform-operations.ts",
     "schema": "migrations/postgres/control",
     "test": "tests/integration/platform_administration/rust-platform-administration-postgres.test.rs; tests/journeys/shared.workplace-journeys/demo-workplace-platform-lifecycle.spec.ts",

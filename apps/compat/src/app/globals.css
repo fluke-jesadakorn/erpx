@@ -7618,7 +7618,6 @@
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/commercial/[[...path]]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/context/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/iam/[[...path]]/route.ts";
-@source "../../../../products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/platform/page-layouts/[pageKey]/route.ts";
 @source "../../../../products/admin/ui/src/routes/api/v1/stripe/webhook/route.ts";
 @source "../../../../products/admin/ui/src/routes/holdings/[holdingSlug]/@record/administration/agents/records/agent_assignment/[id]/[recordSection]/page.tsx";

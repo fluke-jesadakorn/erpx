@@ -6,7 +6,7 @@
 //! Holding `erpx` scope before calling the owner application. The router never
 //! mints a session, Platform role, Holding scope or permission.
 use crate::domain::platform_operations::{
-    ProvisionHoldingInput, RecoverDeadLetterInput, RunHoldingMigrationInput,
+    PlatformResourceSlot, ProvisionHoldingInput, RecoverDeadLetterInput, RunHoldingMigrationInput,
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Request, Response, Router, State,
@@ -31,9 +31,64 @@ struct RecoverDeadLetterRequest {
     reason: String,
 }
 
+/// The browser selects a configured slot by ID. The owner resolves its bindings.
+#[derive(Clone, Debug)]
+pub struct PublicProvisionHoldingInput {
+    pub holding_id: String,
+    pub slug: String,
+    pub display_name: String,
+    pub reason: String,
+}
+
+impl PublicProvisionHoldingInput {
+    pub fn with_configured_slot(self, slot: &PlatformResourceSlot) -> ProvisionHoldingInput {
+        ProvisionHoldingInput {
+            holding_id: self.holding_id,
+            slug: self.slug,
+            display_name: self.display_name,
+            reason: self.reason,
+            write_binding: slot.write.clone(),
+            read_binding: slot.read.clone(),
+            files_binding: slot.files.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PublicProvisionHoldingCommand {
+    body: Option<erpx_platform_runtime_server::public::http_support::body::Bytes>,
+    origin: Result<bool, BusinessError>,
+    key: Result<Option<String>, BusinessError>,
+}
+
+impl PublicProvisionHoldingCommand {
+    /// Validate in the owner's authenticated command unit.
+    pub fn parse(self) -> Result<(CommandKey, PublicProvisionHoldingInput), BusinessError> {
+        let body = self
+            .body
+            .ok_or_else(|| malformed("BODY_TOO_LARGE", "Use a smaller Platform request."))?;
+        let input = parse_public_provision(&body)?;
+        let invalid = || {
+            malformed(
+                "NATIVE_PLATFORM_ADMIN_REQUEST_INVALID",
+                "Review the Platform Administration request.",
+            )
+        };
+        let key = self
+            .key?
+            .ok_or_else(invalid)
+            .and_then(|key| CommandKey::new(key).map_err(|_| invalid()))?;
+        if !self.origin? {
+            return Err(invalid());
+        }
+        Ok((key, input))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum PlatformHttpCommand {
     Provision(ProvisionHoldingInput),
+    PublicProvision(PublicProvisionHoldingCommand),
     Recover {
         holding_id: String,
         input: RecoverDeadLetterInput,
@@ -44,12 +99,13 @@ pub enum PlatformHttpCommand {
 pub struct PlatformHttpReadRequest<'a> {
     pub host: &'a str,
     pub headers: &'a HeaderMap,
+    pub provision: bool,
 }
 
 pub struct PlatformHttpCommandRequest<'a> {
     pub host: &'a str,
     pub headers: &'a HeaderMap,
-    pub key: &'a CommandKey,
+    pub key: Option<&'a CommandKey>,
     pub command: PlatformHttpCommand,
 }
 
@@ -186,7 +242,7 @@ impl PlatformHttpService {
         self.targets.get(host).ok_or_else(missing)
     }
 
-    pub async fn read(&self, headers: &HeaderMap) -> Response {
+    pub async fn read(&self, headers: &HeaderMap, provision: bool) -> Response {
         let target = match self.target(headers) {
             Ok(target) => target,
             Err(error) => return error_response(error),
@@ -196,9 +252,18 @@ impl PlatformHttpService {
             .read(PlatformHttpReadRequest {
                 host: &target.host,
                 headers,
+                provision,
             })
             .await
         {
+            Ok(reply) if provision => match reply.data.get("provisioning") {
+                Some(data) => bounded(serde_json::json!({"data":data})),
+                None => error_response(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "PLATFORM_REPLY_INVALID",
+                    "The Platform reply could not be rendered.",
+                )),
+            },
             Ok(reply) => bounded(reply.value()),
             Err(error) => error_response(error),
         }
@@ -212,6 +277,37 @@ impl PlatformHttpService {
     ) -> Response {
         match self.command_result(headers, body, operation).await {
             Ok(response) => response,
+            Err(error) => error_response(error),
+        }
+    }
+
+    async fn public_provision(
+        &self,
+        headers: &HeaderMap,
+        body: Option<erpx_platform_runtime_server::public::http_support::body::Bytes>,
+    ) -> Response {
+        let target = match self.target(headers) {
+            Ok(target) => target,
+            Err(error) => return error_response(error),
+        };
+        let command = PlatformHttpCommand::PublicProvision(PublicProvisionHoldingCommand {
+            body,
+            origin: unique_header(headers, header::ORIGIN)
+                .map(|origin| origin == Some(target.origin.as_str())),
+            key: unique_header(headers, HeaderName::from_static("idempotency-key"))
+                .map(|value| value.map(str::to_owned)),
+        });
+        match target
+            .backend
+            .command(PlatformHttpCommandRequest {
+                host: &target.host,
+                headers,
+                key: None,
+                command,
+            })
+            .await
+        {
+            Ok(reply) => bounded(serde_json::json!({"data":reply.data})),
             Err(error) => error_response(error),
         }
     }
@@ -296,7 +392,7 @@ impl PlatformHttpService {
             .command(PlatformHttpCommandRequest {
                 host: &target.host,
                 headers,
-                key: &key,
+                key: Some(&key),
                 command,
             })
             .await?;
@@ -315,7 +411,13 @@ pub fn platform_router(targets: Vec<PlatformHttpTarget>) -> Result<Router, Busin
     let service = Arc::new(PlatformHttpService::new(targets)?);
     Ok(Router::new()
         .route("/api/v1/platform/operations", get(read_operations))
-        .route("/api/v1/platform/operations/provision", post(provision))
+        .route(
+            "/api/v1/platform/operations/provision",
+            get(read_provision)
+                .post(provision)
+                .options(provision_options)
+                .fallback(provision_method_not_allowed),
+        )
         .route("/api/v1/platform/operations/recover", post(recover))
         .route("/api/v1/platform/operations/migrate", post(migrate))
         .with_state(Arc::new(PlatformHttpState { service })))
@@ -325,13 +427,140 @@ async fn read_operations(
     State(state): State<Arc<PlatformHttpState>>,
     headers: HeaderMap,
 ) -> Response {
-    state.service.read(&headers).await
+    state.service.read(&headers, false).await
 }
+async fn read_provision(
+    State(state): State<Arc<PlatformHttpState>>,
+    headers: HeaderMap,
+) -> Response {
+    state.service.read(&headers, true).await
+}
+
+async fn provision_options(
+    State(state): State<Arc<PlatformHttpState>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(error) = state.service.target(&headers) {
+        return error_response(error);
+    }
+    (
+        StatusCode::NO_CONTENT,
+        [(header::ALLOW, "GET, HEAD, OPTIONS, POST")],
+    )
+        .into_response()
+}
+
+async fn provision_method_not_allowed(
+    State(state): State<Arc<PlatformHttpState>>,
+    headers: HeaderMap,
+) -> Response {
+    match state.service.target(&headers) {
+        Ok(_) => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
+fn public_transport(headers: &HeaderMap) -> bool {
+    matches!(
+        unique_header(headers, HeaderName::from_static("x-erpx-api-transport")),
+        Ok(Some("public"))
+    )
+}
+
+fn js_space(character: char) -> bool {
+    character == '\u{feff}' || (character.is_whitespace() && character != '\u{85}')
+}
+
+fn parse_public_provision(body: &[u8]) -> Result<PublicProvisionHoldingInput, BusinessError> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| malformed("INVALID_JSON", "Provide a provisioning command."))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| malformed("COMMAND_REQUIRED", "Provide a provisioning command."))?;
+    let text = |name| {
+        let message = match object.get(name) {
+            Some(serde_json::Value::String(value)) => return Ok(value.as_str()),
+            Some(serde_json::Value::Null) => "Invalid input: expected string, received null",
+            Some(serde_json::Value::Bool(_)) => "Invalid input: expected string, received boolean",
+            Some(serde_json::Value::Number(_)) => "Invalid input: expected string, received number",
+            Some(serde_json::Value::Array(_)) => "Invalid input: expected string, received array",
+            Some(serde_json::Value::Object(_)) => "Invalid input: expected string, received object",
+            None => "Invalid input: expected string, received undefined",
+        };
+        Err(malformed("VALIDATION_FAILED", message))
+    };
+    let holding = text("holdingId")?;
+    if !(3..=24).contains(&holding.len())
+        || !holding
+            .bytes()
+            .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit())
+    {
+        return Err(malformed(
+            "VALIDATION_FAILED",
+            "Invalid string: must match pattern /^[a-z0-9]{3,24}$/",
+        ));
+    }
+    let slug = text("slug")?;
+    if !(3..=40).contains(&slug.len())
+        || !slug.as_bytes()[0].is_ascii_lowercase()
+        || !slug
+            .bytes()
+            .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == b'-')
+    {
+        return Err(malformed(
+            "VALIDATION_FAILED",
+            "Invalid string: must match pattern /^[a-z][a-z0-9-]{2,39}$/",
+        ));
+    }
+    let display = text("displayName")?.trim_matches(js_space);
+    match display.encode_utf16().count() {
+        0..2 => {
+            return Err(malformed(
+                "VALIDATION_FAILED",
+                "Too small: expected string to have >=2 characters",
+            ));
+        }
+        121.. => {
+            return Err(malformed(
+                "VALIDATION_FAILED",
+                "Too big: expected string to have <=120 characters",
+            ));
+        }
+        _ => {}
+    }
+    let reason = text("reason")?.trim_matches(js_space);
+    match reason.encode_utf16().count() {
+        0..10 => {
+            return Err(malformed(
+                "VALIDATION_FAILED",
+                "Too small: expected string to have >=10 characters",
+            ));
+        }
+        1001.. => {
+            return Err(malformed(
+                "VALIDATION_FAILED",
+                "Too big: expected string to have <=1000 characters",
+            ));
+        }
+        _ => {}
+    }
+    Ok(PublicProvisionHoldingInput {
+        holding_id: holding.to_owned(),
+        slug: slug.to_owned(),
+        display_name: display.to_owned(),
+        reason: reason.to_owned(),
+    })
+}
+
 async fn provision(
     State(state): State<Arc<PlatformHttpState>>,
     headers: HeaderMap,
     request: Request,
 ) -> Response {
+    if public_transport(&headers) {
+        let body = to_bytes(request.into_body(), BODY_LIMIT).await.ok();
+        return state.service.public_provision(&headers, body).await;
+    }
     let body = match to_bytes(request.into_body(), BODY_LIMIT).await {
         Ok(body) => body,
         Err(_) => {
@@ -422,7 +651,7 @@ mod tests {
             Box::pin(async move {
                 self.seen.lock().unwrap().push(format!(
                     "command:{}:{:?}",
-                    request.key.as_str(),
+                    request.key.unwrap().as_str(),
                     request.command
                 ));
                 Ok(PlatformHttpResponse {
@@ -547,7 +776,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            let _ = erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
         });
         let (status, body) = http(
             addr,

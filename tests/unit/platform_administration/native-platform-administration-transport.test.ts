@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createServer } from 'node:http';
+import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -52,7 +52,7 @@ import {
 import { platformAdminActor, nativePlatformAdminAvailable, nativePlatformMigrate, nativePlatformOperationsForPresentation, nativePlatformExecutiveForPresentation, nativePlatformExecutiveSourcesForPresentation } from '../../../modules/platform-administration/ui/src/lib/native-platform-administration';
 import { GET as forecastGet } from '@erpx/product-admin-ui/routes/api/v1/platform/billing/forecast/route';
 import { canonicalDestinationLinks } from '@erpx/work-projection-ui/lib/destination-links';
-import { nativeApiPath } from '../../../scripts/local/native-api-proxy';
+import { nativeApiPath, proxyNativeApi } from '../../../scripts/local/native-api-proxy';
 import { expandNativeApiPaths, loadNativeApiPaths } from '../../../scripts/local/native-api-paths';
 
 const config = (overrides: Record<string, unknown> = {}) =>
@@ -279,37 +279,82 @@ describe('native Platform Administration transport', () => {
   });
 
   it('sends one keyed provisioning command with the exact origin and returns the receipt', async () => {
-    const response = {
-      data: {
-        id: 'holding-provisioning-1',
-        holdingId: 'h004',
-        slug: 'northstar',
-        displayName: 'Northstar',
-        status: 'active',
-        version: 2,
-        activatedAt: 2,
-      },
-      context,
-    };
-    const transport = vi.fn().mockResolvedValue(ok(response));
-    const client = createNativePlatformAdminClient(JSON.parse(config()), transport as never);
-    const body = {
+    const provisionPath = '/api/v1/platform/operations/provision';
+    const host = 'admin.jesadakorn.com';
+    const origin = `https://${host}`;
+    const command = {
       holdingId: 'h004',
       slug: 'northstar',
       displayName: 'Northstar',
       reason: 'Reviewed onboarding and verified health.',
     };
-    const result = await client.provision(incoming(), actor, body, 'platform-provision-key-1');
-    expect(result).toEqual(response.data);
-    const [method, url, headers, sent] = transport.mock.calls[0]!;
-    expect(method).toBe('POST');
-    expect(url.toString()).toBe('http://127.0.0.1:44991/api/v1/platform/operations/provision');
-    expect(headers.get('origin')).toBe('https://erpx-internal.example.test');
-    expect(headers.get('idempotency-key')).toBe('platform-provision-key-1');
-    expect(headers.get('content-type')).toBe('application/json');
-    expect(headers.get('x-erpx-method')).toBe('POST');
-    expect(headers.get('x-erpx-request-method')).toBe('POST');
-    expect(JSON.parse(sent)).toEqual(body);
+    const receipt = { data: {
+      id: 'holding-provisioning-1', holdingId: 'h004', slug: 'northstar',
+      displayName: 'Northstar', status: 'active', version: 2, activatedAt: 2,
+    } };
+    const observed: { method: string | undefined; headers: IncomingHttpHeaders; body: string }[] = [];
+    const upstream = createServer(async (request, response) => {
+      let body = '';
+      request.setEncoding('utf8');
+      for await (const chunk of request) body += chunk;
+      observed.push({ method: request.method, headers: request.headers, body });
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify(request.url === provisionPath ? receipt : {}));
+    });
+    const listen = (server: ReturnType<typeof createServer>) => new Promise<URL>(resolve => {
+      server.listen(0, '127.0.0.1', () => resolve(new URL(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      )));
+    });
+    const base = await listen(upstream);
+    const gateway = createServer((req, res) => {
+      void proxyNativeApi({ base, req, res }).catch(() => res.writeHead(500).end());
+    });
+    try {
+      const ingress = await listen(gateway);
+      const headers = {
+        origin,
+        'content-type': 'application/json',
+        'idempotency-key': 'platform-provision-key-1',
+        'x-erpx-api-transport': 'off',
+        'x-erpx-context-revision': '7',
+        'x-erpx-context-assignment': 'rendered-holding',
+        'x-erpx-context-assignment-version': '3',
+        'x-erpx-context-company': 'erpx',
+        'x-erpx-platform-assignment': 'rendered-platform',
+        'x-erpx-platform-role': 'forged-admin',
+        'x-erpx-context-user': 'forged-user',
+      };
+      const result = await fetch(new URL(provisionPath, ingress), {
+        method: 'POST', headers, body: JSON.stringify(command),
+      });
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual(receipt);
+      expect(observed).toHaveLength(1);
+      expect(observed[0]?.method).toBe('POST');
+      expect(JSON.parse(observed[0]!.body)).toEqual(command);
+      expect(observed[0]?.headers).toMatchObject({
+        origin,
+        'content-type': 'application/json',
+        'idempotency-key': 'platform-provision-key-1',
+        'x-erpx-api-transport': 'public',
+        'x-erpx-context-revision': '7',
+        'x-erpx-context-assignment': 'rendered-holding',
+        'x-erpx-context-assignment-version': '3',
+        'x-erpx-context-company': 'erpx',
+        'x-erpx-platform-assignment': 'rendered-platform',
+      });
+      expect(observed[0]?.headers['x-erpx-context-user']).toBeUndefined();
+      expect(observed[0]?.headers['x-erpx-platform-role']).toBeUndefined();
+      const unrelated = await fetch(new URL('/api/v1/platform/operations/recover', ingress), { headers });
+      await unrelated.json();
+      expect(observed[1]?.headers['x-erpx-platform-assignment']).toBeUndefined();
+      expect(observed[1]?.headers['x-erpx-context-revision']).toBeUndefined();
+    } finally {
+      await Promise.all([gateway, upstream].map(server =>
+        new Promise<void>((resolve, reject) =>
+          server.close(error => error ? reject(error) : resolve()))));
+    }
   });
 
   it('sends a reviewed dead-letter recovery and rejects malformed receipts', async () => {
@@ -561,11 +606,11 @@ describe('native Platform Administration transport', () => {
       ) as never,
     );
     await expect(
-      denied.provision(
+      denied.recover(
         incoming(),
         actor,
         { holdingId: 'h004' },
-        'platform-provision-key-2',
+        'platform-recover-key-2',
       ),
     ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
   });
@@ -789,6 +834,7 @@ describe('native Admin API route retirement', () => {
   ];
   const retiredFiles = [
     'products/admin/ui/src/routes/api/v1/platform/operations/route.ts',
+    'products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts',
     'products/admin/ui/src/routes/api/v1/platform/operations/migrate/route.ts',
     'products/admin/ui/src/routes/api/v1/platform/operations/recover/route.ts',
     'products/admin/ui/src/routes/api/v1/platform/billing/ai-gateway/route.ts',
@@ -800,6 +846,7 @@ describe('native Admin API route retirement', () => {
   ];
   const appReexports = [
     'apps/admin/src/app/api/v1/platform/operations/route.ts',
+    'apps/admin/src/app/api/v1/platform/operations/provision/route.ts',
     'apps/admin/src/app/api/v1/platform/operations/migrate/route.ts',
     'apps/admin/src/app/api/v1/platform/operations/recover/route.ts',
     'apps/admin/src/app/api/v1/platform/billing/ai-gateway/route.ts',
@@ -809,6 +856,7 @@ describe('native Admin API route retirement', () => {
     'apps/admin/src/app/api/v1/holdings/[holdingSlug]/ai-providers/[[...path]]/route.ts',
     'apps/admin/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
     'apps/compat/src/app/api/v1/platform/operations/route.ts',
+    'apps/compat/src/app/api/v1/platform/operations/provision/route.ts',
     'apps/compat/src/app/api/v1/platform/operations/migrate/route.ts',
     'apps/compat/src/app/api/v1/platform/operations/recover/route.ts',
     'apps/compat/src/app/api/v1/platform/billing/ai-gateway/route.ts',
@@ -819,11 +867,10 @@ describe('native Admin API route retirement', () => {
     'apps/compat/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
   ];
 
-  it('keeps the nine retired handlers and every app re-export unresolvable', () => {
-    expect(retiredFiles).toHaveLength(9);
+  it('keeps the ten retired handlers and every app re-export unresolvable', () => {
+    expect(retiredFiles).toHaveLength(10);
     for (const file of [...retiredFiles, ...appReexports])
       expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(false);
-    expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/platform/operations/provision/route.ts', import.meta.url))).toBe(true);
     expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/platform/billing/forecast/route.ts', import.meta.url))).toBe(true);
     expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/holdings/[holdingSlug]/billing/target/route.ts', import.meta.url))).toBe(true);
     expect(existsSync(new URL('../../../products/admin/ui/src/routes/api/v1/platform/billing/target/route.ts', import.meta.url))).toBe(false);
@@ -837,6 +884,13 @@ describe('native Admin API route retirement', () => {
   it('routes every retired path and method to the native owner by exact gateway entry', () => {
     expect(platformEntries).toEqual([
       'admin.jesadakorn.com|GET|/api/v1/platform/operations',
+      'admin.jesadakorn.com|GET|/api/v1/platform/operations/provision',
+      'admin.jesadakorn.com|POST|/api/v1/platform/operations/provision',
+      'admin.jesadakorn.com|HEAD|/api/v1/platform/operations/provision',
+      'admin.jesadakorn.com|OPTIONS|/api/v1/platform/operations/provision',
+      'admin.jesadakorn.com|PUT|/api/v1/platform/operations/provision',
+      'admin.jesadakorn.com|DELETE|/api/v1/platform/operations/provision',
+      'admin.jesadakorn.com|PATCH|/api/v1/platform/operations/provision',
       'admin.jesadakorn.com|POST|/api/v1/platform/operations/migrate',
       'admin.jesadakorn.com|POST|/api/v1/platform/operations/recover',
       'admin.jesadakorn.com|GET|/api/v1/platform/executive',
@@ -879,6 +933,10 @@ describe('native Admin API route retirement', () => {
       expect(nativeApiPath(environment, url, host, method), `${host} ${method} ${url}`).toBe(true);
       expect(nativeApiPath(environment, url, 'unregistered.example.test', method)).toBe(false);
     }
+    const provision = '/api/v1/platform/operations/provision';
+    expect(nativeApiPath(environment, provision, 'erpx-internal.jesadakorn.com', 'GET')).toBe(false);
+    expect(nativeApiPath(environment, provision, 'acme.jesadakorn.com', 'POST')).toBe(false);
+    expect(nativeApiPath(environment, provision, 'admin.jesadakorn.com', 'TRACE')).toBe(false);
     expect(nativeApiPath(environment, '/api/v1/platform/executive', 'admin.jesadakorn.com', 'POST')).toBe(false);
     expect(nativeApiPath(environment, '/api/v1/platform/billing/forecast?holdingId=h001', 'admin.jesadakorn.com', 'GET')).toBe(false);
     expect(nativeApiPath(environment, '/api/v1/platform/billing/target?holdingId=h001', 'admin.jesadakorn.com', 'GET')).toBe(true);

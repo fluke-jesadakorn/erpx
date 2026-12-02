@@ -10,7 +10,6 @@ import {
   type NativePlatformMigrationResult,
   type NativePlatformOperationsSnapshot,
   type NativePlatformOperationsSummary,
-  type NativePlatformProvisioningResult,
   type NativePlatformRecoveryResult,
 } from '../adapters/server/native-platform-administration';
 
@@ -119,16 +118,6 @@ export async function nativePlatformExecutiveSourcesForPresentation(
     Pick<NativePlatformExecutiveQuery, 'page'>,
 ): Promise<NativePlatformExecutiveSources> {
   return requiredNativeClient().executiveSources(incoming, platformAdminActor(work, platform), query);
-}
-
-export async function nativePlatformProvision(
-  work: PlatformAdminWorkInput,
-  platform: PlatformAdminPlatformInput,
-  incoming: Pick<Headers, 'get'>,
-  body: unknown,
-  idempotencyKey: string,
-): Promise<NativePlatformProvisioningResult> {
-  return requiredNativeClient().provision(incoming, platformAdminActor(work, platform), body, idempotencyKey);
 }
 
 export async function nativePlatformRecover(

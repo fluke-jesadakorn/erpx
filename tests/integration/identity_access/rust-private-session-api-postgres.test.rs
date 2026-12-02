@@ -1987,3 +1987,168 @@ async fn exercise_mounted_files_withdraw(finance_provider: bool) {
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_platform_provision_requires_the_current_holding_and_platform_assignment() {
+    use erpx_identity_access_server::public::{
+        HoldingOrigin,
+        account_holding_bindings::{ConfiguredAccountHolding, ConfiguredHoldingRegistry},
+        account_sso::{AccountSso, PostgresAccountSso, SsoPolicy, SystemSsoCryptography},
+    };
+    use erpx_platform_runtime_server::public::postgres::{
+        MigrationTrack, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::{Clock, HoldingId};
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        account::database::with_database(3, move |internal| async move {
+            const HOST: &str = "admin.jesadakorn.com";
+            const ORIGIN: &str = "https://admin.jesadakorn.com";
+            const AUDIENCE: &str = "holding:development:h003:admin.jesadakorn.com";
+            const PATH: &str = "/api/v1/platform/operations/provision";
+            let files = load_migrations(
+                account::fixture::migration_root(), MigrationTrack::HoldingWrite,
+            ).await.unwrap();
+            migrate_database(&internal, MigrationTrack::HoldingWrite, &files).await.unwrap();
+            let mut config = document(&system).await;
+            config["holdings"].as_array_mut().unwrap().push(json!({
+                "holdingId":"h003","slug":"erpx","host":HOST,
+                "writeBinding":"HOLDING_H003_DB","readBinding":"HOLDING_H003_READ_DB",
+                "filesBinding":"HOLDING_H003_FILES","database":fixture::database(&internal).await,
+            }));
+            config["platformAdministrationCompanies"] = json!([
+                {"holdingId":"h003","companyId":"erpx"},
+            ]);
+            sqlx::query("INSERT INTO holding_bindings(holding_id,slug,display_name,write_binding,read_binding,files_binding) VALUES('h003','erpx','Synthetic ERPX','HOLDING_H003_DB','HOLDING_H003_READ_DB','HOLDING_H003_FILES')")
+                .execute(system.control.raw()).await.unwrap();
+            let mut policy = account::fixture::account::policy();
+            policy.holdings.push(HoldingOrigin {
+                origin: ORIGIN.into(), host: HOST.into(), audience: AUDIENCE.into(),
+            });
+            let registry = Arc::new(ConfiguredHoldingRegistry::new(
+                &policy,
+                [("h001", "acme"), ("h002", "northstar"), ("h003", "erpx")]
+                    .into_iter()
+                    .map(|(id, slug)| {
+                        let key = id.to_ascii_uppercase();
+                        ConfiguredAccountHolding {
+                            holding_id: HoldingId::new(id).unwrap(), slug: slug.into(),
+                            write_binding: format!("HOLDING_{key}_DB"),
+                            read_binding: format!("HOLDING_{key}_READ_DB"),
+                            files_binding: format!("HOLDING_{key}_FILES"),
+                        }
+                    }).collect(),
+            ).unwrap());
+            let sso_policy = SsoPolicy::new(policy).unwrap();
+            let sso = AccountSso::new(
+                sso_policy.clone(),
+                Arc::new(PostgresAccountSso::from_control_database(
+                    system.control.clone(), sso_policy, system.scenario.clock.clone(), registry,
+                )),
+                Arc::new(SystemSsoCryptography),
+                Arc::new(SystemAuthenticationSecrets),
+                system.scenario.clock.clone(),
+            );
+            let central = account::login(&system, "a@example.test", None).await;
+            let start = sso.start(AUDIENCE, None).await.unwrap();
+            let grant = sso.authorize(start.transaction_id, &start.state, start.challenge, &central)
+                .await.unwrap().unwrap();
+            let child = sso.consume(AUDIENCE, &grant.code, &start.state, start.browser_cookie)
+                .await.unwrap();
+            let now = system.scenario.clock.now().get();
+            sqlx::raw_sql("INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status) VALUES('erpx','company','erpx','Synthetic ERPX','erpx','active'); INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','custom_provision','Provision fixture',false,1,'active'); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_provision',1,'[\"manage_erpx.access\",\"module.platform_administration.read\"]','[]','[\"holding\"]','synthetic-fixture',0)")
+                .execute(internal.raw()).await.unwrap();
+            sqlx::query("INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind) VALUES('provision-holding','fixture-a','custom_provision','[\"platform_administration\"]','erpx',$1,$2,3,'holding')")
+                .bind(now-1000).bind(now+3_600_000).execute(internal.raw()).await.unwrap();
+            sqlx::query("INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at) VALUES($1,'fixture-a','erpx','provision-holding',3,7,$2,$3)")
+                .bind(&child.result.session_id).bind(now+3_600_000).bind(now).execute(internal.raw()).await.unwrap();
+            sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES('provision-auditor','fixture-a','platform_auditor','[]',$1,$2),('provision-admin','fixture-a','platform_admin','[]',$1,$3)")
+                .bind(now-1000).bind(now+3_600_000).bind(now+7_200_000)
+                .execute(system.control.raw()).await.unwrap();
+            sqlx::raw_sql("INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('*','platform_provision_custom','Custom Platform fixture',false,1,'active'); INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','platform_provision_custom',1,'[]','[]','[\"platform\"]','synthetic-fixture',0)")
+                .execute(system.control.raw()).await.unwrap();
+            sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES('provision-custom','fixture-a','platform_provision_custom','[]',$1,$2)")
+                .bind(now-1000).bind(now+7_200_001).execute(system.control.raw()).await.unwrap();
+            let runtime = assemble_development_api(
+                DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+                system.scenario.clock.clone(), Arc::new(SystemAuthenticationSecrets),
+            ).await.unwrap();
+            let router = runtime.router();
+            check_and_close(runtime, async {
+                let command = r#"{"holdingId":"unknown","slug":"provision-proof","displayName":"Provision proof","reason":"Prove current Platform and Holding authority."}"#;
+                let send = |method: &str, token: Option<&str>, selection: Option<&str>,
+                            cookie_hint: Option<&str>, revision: Option<&str>, origin: Option<&str>, body: &'static str| {
+                    let mut request = Request::builder().method(method).uri(PATH)
+                        .header("host", HOST)
+                        .header("x-erpx-api-transport", "public")
+                        .header("idempotency-key", "public-provision-proof");
+                    if let Some(origin) = origin {
+                        request = request.header("origin", origin);
+                    }
+                    if let Some(token) = token {
+                        let hint = cookie_hint.map(|id| format!("; erpx_assignment_platform={id}")).unwrap_or_default();
+                        request = request.header("cookie", format!("__Host-erpx-product={token}{hint}"));
+                    }
+                    if let Some(id) = selection {
+                        request = request.header("x-erpx-platform-assignment", id);
+                    }
+                    if let Some(revision) = revision {
+                        request = request.header("x-erpx-context-revision", revision)
+                            .header("x-erpx-context-company", "erpx")
+                            .header("x-erpx-context-assignment", "provision-holding")
+                            .header("x-erpx-context-assignment-version", "3");
+                    }
+                    let request = request.body(Body::from(body)).unwrap();
+                    let router = router.clone();
+                    async move {
+                        let response = router.oneshot(request).await.unwrap();
+                        let (parts, body) = response.into_parts();
+                        let bytes = to_bytes(body, 128 * 1024).await.unwrap();
+                        (parts.status, serde_json::from_slice::<Value>(&bytes).unwrap())
+                    }
+                };
+                let token = Some(child.token.expose());
+                let (status, value) = send("GET", None, None, None, None, None, "").await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+                let (status, value) = send("GET", token, None, None, None, None, "").await;
+                assert_eq!(status, StatusCode::OK, "{value}");
+                assert_eq!(value.as_object().unwrap().len(), 1);
+                assert_eq!(value["data"]["rows"], json!([]));
+                assert_eq!(value["data"]["availableSlots"][0]["id"], "h004");
+                let (status, value) = send("GET", token, None, Some("provision-custom"), None, None, "").await;
+                assert_eq!(status, StatusCode::CONFLICT, "{value}");
+                assert_eq!(value["error"]["code"], "WORK_CONTEXT_CHANGED");
+                let (status, value) = send("POST", None, None, None, None, None, "not json").await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+                let (status, value) = send("POST", token, None, None, None, None, "not json").await;
+                assert_eq!(status, StatusCode::CONFLICT, "{value}");
+                assert_eq!(value["error"]["code"], "WORK_CONTEXT_CHANGED");
+                let (status, value) = send("POST", token, Some("provision-admin"), Some("provision-admin"), Some("7"), None, command).await;
+                assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+                assert_eq!(value["error"]["code"], "NATIVE_PLATFORM_ADMIN_REQUEST_INVALID");
+                let (status, value) = send("POST", token, Some("provision-admin"), Some("provision-admin"), Some("7"), None, "not json").await;
+                assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+                assert_eq!(value["error"]["code"], "INVALID_JSON");
+                let (status, value) = send("POST", token, Some("provision-auditor"), None, Some("7"), Some(ORIGIN), command).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
+                assert_eq!(value["error"]["code"], "FORBIDDEN");
+                let (status, value) = send("POST", token, Some("provision-admin"), None, Some("7"), Some(ORIGIN), command).await;
+                assert_eq!(status, StatusCode::CONFLICT, "{value}");
+                assert_eq!(value["error"]["code"], "PLATFORM_CONTEXT_CHANGED");
+                let (status, value) = send("POST", token, Some("provision-admin"), Some("provision-admin"), Some("6"), Some(ORIGIN), command).await;
+                assert_eq!(status, StatusCode::CONFLICT, "{value}");
+                assert_eq!(value["error"]["code"], "WORK_CONTEXT_CHANGED");
+                let (status, value) = send("POST", token, Some("provision-admin"), Some("provision-admin"), Some("7"), Some(ORIGIN), command).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+                assert_eq!(value["error"]["code"], "RESOURCE_SLOT_NOT_FOUND");
+                sqlx::query("INSERT INTO iam_revoked_sessions(session_id,company_id,user_id,revoked_at) VALUES($1,'platform','fixture-a',$2)")
+                    .bind(&child.result.session_id).bind(now).execute(system.control.raw()).await.unwrap();
+                let (status, value) = send("GET", token, None, None, None, None, "").await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+                assert_eq!(value["error"]["code"], "SESSION_REVOKED");
+
+            }).await;
+        }).await;
+    }).await;
+}
