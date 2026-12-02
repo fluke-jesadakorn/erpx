@@ -729,3 +729,117 @@ async fn replay_returns_the_retained_actual_receipt() {
     assert_eq!(receipt, prior);
     assert_eq!(repository.commits, 0);
 }
+
+#[tokio::test]
+async fn allocation_decision_paths_use_the_native_allocation_project() {
+    use erpx_platform_runtime_server::public::http_support::serve;
+    use erpx_projects_server::public::project_actuals_http::{
+        ProjectActualsHttpBackend, ProjectActualsHttpFuture, ProjectActualsHttpResponse,
+        ProjectActualsHttpTarget, ProjectCostAllocationDecisionHttpRequest,
+        ProjectCostAllocationHttpRequest, ProjectWorkLogDecisionHttpRequest,
+        ProjectWorkLogHttpRequest, project_actuals_router,
+    };
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    struct CostDecisions;
+
+    impl ProjectActualsHttpBackend for CostDecisions {
+        fn list_cost_sources<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a erpx_platform_runtime_server::public::http_support::HeaderMap,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            unreachable!()
+        }
+
+        fn save_work_log<'a>(
+            &'a self,
+            _: ProjectWorkLogHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            unreachable!()
+        }
+
+        fn decide_work_log<'a>(
+            &'a self,
+            _: ProjectWorkLogDecisionHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            unreachable!()
+        }
+
+        fn create_cost<'a>(
+            &'a self,
+            _: ProjectCostAllocationHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            unreachable!()
+        }
+
+        fn decide_cost<'a>(
+            &'a self,
+            request: ProjectCostAllocationDecisionHttpRequest<'a>,
+        ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+            Box::pin(async move {
+                assert_eq!(request.allocation_id, "allocation");
+                let mut repository = repo();
+                repository.review = Some(CostAllocationFact {
+                    id: "allocation".into(),
+                    project_id: "project".into(),
+                    journal_line_id: "line".into(),
+                    amount_minor: 1_000,
+                    state: "draft".into(),
+                    version: 1,
+                    created_by: "creator".into(),
+                    branch_id: None,
+                    department_id: None,
+                    journal_status: "posted".into(),
+                });
+                let receipt = decide_cost_allocation(
+                    &actor(&["finance.approve"]),
+                    &mut repository,
+                    request.allocation_id,
+                    request.input,
+                    request.key,
+                    NOW,
+                )
+                .await?;
+                assert_eq!(repository.last_cost.unwrap().project_id, "project");
+                Ok(ProjectActualsHttpResponse {
+                    data: serde_json::to_value(receipt).unwrap(),
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+    }
+
+    let router = project_actuals_router(vec![ProjectActualsHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(CostDecisions),
+    }])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { serve(listener, router).await });
+    let body = r#"{"action":"approve","expectedVersion":1,"reason":"Review the allocation."}"#;
+    let expected = serde_json::json!({"id": "allocation", "version": 2, "state": "approved"});
+    for path in [
+        "/api/v1/holdings/acme/projects/different-project/cost-allocations/allocation/decision",
+        "/api/v1/holdings/acme/projects/cost-allocations/allocation/decision",
+    ] {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nContent-Type: application/json\r\nIdempotency-Key: {KEY}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len(),
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).await.unwrap();
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        let (_, body) = reply.split_once("\r\n\r\n").unwrap();
+        let response: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(response["data"], expected);
+    }
+    server.abort();
+}

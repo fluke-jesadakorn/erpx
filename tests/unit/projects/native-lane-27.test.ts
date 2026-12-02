@@ -17,6 +17,8 @@ import {
   type ProjectActualsActor,
 } from "../../../modules/projects/server/src/adapters/native-lane-27/client";
 
+import { nativeProjectCommand } from "../../../modules/projects/server/src/adapters/native-project-commands";
+
 const ENV = "ERPX_NATIVE_PROJECTS_CONFIG";
 
 /** Exact development value for ERPX_NATIVE_PROJECTS_CONFIG. */
@@ -90,6 +92,53 @@ it("carries the signed project cost-source scope and preserves exact native amou
   transport.mockResolvedValue(reply({ ...context, departmentId: "other" }));
   await expect(readProjectCostSources(scoped, "project-1", headers, env, transport))
     .rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED" });
+});
+
+it("routes allocation-only reviews directly to the signed native owner", async () => {
+  const paths: Array<string | undefined> = [];
+  const server = createServer((request, response) => {
+    paths.push(request.url);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({
+      data: { id: "allocation-1", version: 2, state: "approved" },
+      context: {
+        userId: "user-1", holdingId: "h001", companyId: "company-1",
+        branchId: null, departmentId: null, branchSlug: null, departmentSlug: null,
+        assignmentId: "assignment-1", assignmentVersion: 3, revision: 2,
+        role: "reviewer", assignmentScopeKind: "holding", modules: ["projects"],
+        permissions: ["finance.approve"], expiresAt: Date.now() + 60_000,
+      },
+    }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const previous = process.env[ENV];
+  try {
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("missing loopback port");
+    process.env[ENV] = JSON.stringify({ ...configValue, privateBaseUrl: `http://127.0.0.1:${address.port}` });
+    const headers = {
+      host: "acme.jesadakorn.com", origin: "https://acme.jesadakorn.com", cookie: "session=fixture",
+      "x-erpx-context-company": "company-1", "x-erpx-context-assignment": "assignment-1",
+      "x-erpx-context-revision": "2", "x-erpx-context-assignment-version": "3",
+    };
+    const input = {
+      operation: "cost-allocation.review", recordId: "allocation-1", key: "review-allocation-1",
+      body: { action: "approve", expectedVersion: 1, reason: "Review the allocation." },
+    } as const;
+    for (const projectId of [undefined, "project-1"]) {
+      const request = new Request("https://acme.jesadakorn.com", { method: "POST", headers });
+      await expect(nativeProjectCommand(request, "acme", { ...input, projectId }))
+        .resolves.toEqual({ id: "allocation-1", version: 2, state: "approved" });
+    }
+    expect(paths).toEqual([
+      "/api/v1/holdings/acme/projects/cost-allocations/allocation-1/decision",
+      "/api/v1/holdings/acme/projects/project-1/cost-allocations/allocation-1/decision",
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env[ENV];
+    else process.env[ENV] = previous;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 const workLog = {
@@ -211,7 +260,7 @@ describe("native lane 27 projects actuals transport", () => {
     walk(root);
     // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
     // visible-row head (1) are native; other owners keep the shared heads (66).
-    expect(total).toBe(58); // current TS SELECT total 58 (r46 native evaluation reads)
+    expect(total).toBe(57); // Native allocation decisions resolve the project in Rust.
   });
 
   it("pins the native SQL and result oracle", () => {

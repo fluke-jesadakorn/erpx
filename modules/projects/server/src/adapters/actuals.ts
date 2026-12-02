@@ -46,5 +46,3 @@ export async function listProjectCostAllocations(actor: WorkContext, projectId: 
 export async function listProjectCostSources(actor: WorkContext, projectId: string) {
     return nativeProjectCostSources(actor, projectId);
 }
-
-export async function projectCostAllocationProjectId(actor:WorkContext,id:string){const {write}=await holdingResources(actor.holdingId);const row=await write.prepare("SELECT project_id FROM staff_project_cost_allocations WHERE id=? AND company_id=?").bind(id,actor.companyId).first<{project_id:string}>();if(!row)throw new ApiError(404,"PROJECT_COST_NOT_FOUND","Project cost allocation not found.");return row.project_id;}

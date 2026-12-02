@@ -638,6 +638,57 @@ async fn projects_cost_sources_use_signed_composition_and_live_postgres_rows() {
             let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
             assert_eq!(status, expected, "{}", String::from_utf8_lossy(&body));
         }
+
+        sqlx::query(
+            "INSERT INTO staff_projects(id,company_id,title,description,owner_user_id,version,created_at,updated_at,lifecycle_status) \
+             VALUES('review-project','company','Reviewed Project','Synthetic fixture','fixture-a',1,0,0,'active')",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO staff_project_cost_allocations(id,company_id,project_id,journal_line_id,             amount_minor,state,version,created_by,created_at,updated_at)              VALUES('review-by-allocation','company','review-project','project-expense-line',1250,'draft',1,'fixture-b',0,0)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let make_decision = |path| {
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header("host", "acme.example.test")
+                .header("origin", origin)
+                .header("cookie", &cookie)
+                .header("idempotency-key", "project-allocation-review-by-id")
+                .header("content-type", "application/json")
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "finance-fixture-a")
+                .header("x-erpx-context-revision", "7")
+                .header("x-erpx-context-assignment-version", "3")
+                .body(Body::from(r#"{"action":"approve","expectedVersion":1,"reason":"Reviewed expense allocation."}"#))
+                .unwrap()
+        };
+        for path in [
+            "/api/v1/holdings/acme/projects/cost-allocations/review-by-allocation/decision",
+            "/api/v1/holdings/acme/projects/review-project/cost-allocations/review-by-allocation/decision",
+        ] {
+            let response = send(make_decision(path)).await;
+            let status = response.status();
+            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(
+                reply["data"],
+                serde_json::json!({"id":"review-by-allocation","version":2,"state":"approved"}),
+            );
+        }
+        let stored: (String, String, i64, Option<String>) = sqlx::query_as(
+            "SELECT project_id,state,version,approved_by FROM staff_project_cost_allocations              WHERE company_id='company' AND id='review-by-allocation'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(stored, ("review-project".into(), "approved".into(), 2, Some("fixture-a".into())));
     })
     .await;
 }

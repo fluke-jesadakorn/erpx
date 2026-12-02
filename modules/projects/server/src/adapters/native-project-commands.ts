@@ -22,7 +22,7 @@ export type NativeProjectCommandOperation =
 
 export type NativeProjectCommandInput = Readonly<{
   operation: NativeProjectCommandOperation;
-  /** Existing project id; absent only for a `project.save` create. */
+  /** Existing project id, omitted for project creation or allocation-only review. */
   projectId?: string;
   /** Present for revisions, decisions and transitions; absent for creates. */
   recordId?: string;
@@ -162,7 +162,11 @@ function path(
       ? '/api/v1/holdings/{slug}/projects'
       : `/api/v1/holdings/{slug}/projects/${encodeURIComponent(projectId)}`;
   }
-  if (projectId === undefined) return undefined;
+  if (projectId === undefined) {
+    return operation === 'cost-allocation.review' && recordId
+      ? `/api/v1/holdings/{slug}/projects/cost-allocations/${encodeURIComponent(recordId)}/decision`
+      : undefined;
+  }
   const root = `/api/v1/holdings/{slug}/projects/${encodeURIComponent(projectId)}`;
   switch (operation) {
     case 'work-log.save':
@@ -413,7 +417,11 @@ export async function nativeProjectCommand(
       throw new ApiError(422, 'PROJECTS_REQUEST_INVALID', 'Review the Projects request.');
     if (input.projectId !== undefined && !identifier(input.projectId))
       throw new ApiError(422, 'PROJECTS_REQUEST_INVALID', 'Review the Projects request.');
-  } else if (input.projectId === undefined || !identifier(input.projectId)) {
+  } else if (
+    input.projectId === undefined
+      ? input.operation !== 'cost-allocation.review'
+      : !identifier(input.projectId)
+  ) {
     throw new ApiError(422, 'PROJECTS_REQUEST_INVALID', 'Review the Projects request.');
   }
   if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(input.key))

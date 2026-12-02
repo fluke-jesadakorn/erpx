@@ -205,6 +205,10 @@ pub fn project_actuals_router(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/cost-allocations/{allocation_id}/decision",
             post(decide_cost),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/projects/cost-allocations/{allocation_id}/decision",
+            post(decide_cost_by_id),
+        )
         .with_state(Arc::new(ProjectActualsHttpState {
             targets: configured,
         })))
@@ -432,6 +436,24 @@ async fn decide_cost(
     Path((slug, project_id, allocation_id)): Path<(String, String, String)>,
     request: Request,
 ) -> Response {
+    decide_cost_request(state, slug, Some(project_id), allocation_id, request).await
+}
+
+async fn decide_cost_by_id(
+    State(state): State<Arc<ProjectActualsHttpState>>,
+    Path((slug, allocation_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    decide_cost_request(state, slug, None, allocation_id, request).await
+}
+
+async fn decide_cost_request(
+    state: Arc<ProjectActualsHttpState>,
+    slug: String,
+    project_id: Option<String>,
+    allocation_id: String,
+    request: Request,
+) -> Response {
     let result = async move {
         if request.uri().query().is_some() {
             return Err(request_invalid());
@@ -440,7 +462,10 @@ async fn decide_cost(
         let key = unique_header(request.headers(), "idempotency-key")?;
         let key = command_facts(target, request.headers(), key)?.to_owned();
         let headers = request.headers().clone();
-        let _project_id = RecordId::new(project_id).map_err(|_| request_invalid())?;
+        if let Some(project_id) = project_id {
+            RecordId::new(project_id).map_err(|_| request_invalid())?;
+        }
+        // Company and project authority come from the allocation in the native unit.
         let allocation_id = RecordId::new(allocation_id).map_err(|_| request_invalid())?;
         let input: DecideCostAllocationCommand = body(request).await?;
         let input = input.normalize();

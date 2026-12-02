@@ -2242,6 +2242,36 @@ impl<C: Clock + Send + Sync + 'static> ProjectsBackend<C> {
             },
         ))
     }
+
+    fn selected_context(
+        &self,
+        headers: &HeaderMap,
+    ) -> Result<(DeviceProof, HoldingWorkspaceRequest), BusinessError> {
+        let (proof, mut selection) = self.context(headers)?;
+        if unique_request_header(headers, "x-erpx-context-company")?
+            != Some(selection.company_id.as_str())
+        {
+            return Err(scope());
+        }
+        selection.expected = Some(ExpectedWorkSelection {
+            revision: unique_request_header(headers, "x-erpx-context-revision")?
+                .ok_or_else(scope)?
+                .parse()
+                .map_err(|_| scope())?,
+            assignment_id: AssignmentId::new(
+                unique_request_header(headers, "x-erpx-context-assignment")?
+                    .ok_or_else(scope)?,
+            )?,
+            assignment_version: unique_request_header(
+                headers,
+                "x-erpx-context-assignment-version",
+            )?
+            .ok_or_else(scope)?
+            .parse()
+            .map_err(|_| scope())?,
+        });
+        Ok((proof, selection))
+    }
 }
 
 pub struct ProjectAttachmentReadBackend<C> {
@@ -2691,29 +2721,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectActualsHttpBackend for ProjectsBac
         headers: &'a HeaderMap,
     ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
         Box::pin(async move {
-            let (proof, mut selection) = self.context(headers)?;
-            if unique_request_header(headers, "x-erpx-context-company")?
-                != Some(selection.company_id.as_str())
-            {
-                return Err(scope());
-            }
-            selection.expected = Some(ExpectedWorkSelection {
-                revision: unique_request_header(headers, "x-erpx-context-revision")?
-                    .ok_or_else(scope)?
-                    .parse()
-                    .map_err(|_| scope())?,
-                assignment_id: AssignmentId::new(
-                    unique_request_header(headers, "x-erpx-context-assignment")?
-                        .ok_or_else(scope)?,
-                )?,
-                assignment_version: unique_request_header(
-                    headers,
-                    "x-erpx-context-assignment-version",
-                )?
-                .ok_or_else(scope)?
-                .parse()
-                .map_err(|_| scope())?,
-            });
+            let (proof, selection) = self.selected_context(headers)?;
             self.service
                 .list_cost_sources(host, proof, move || Ok(selection), project_id.to_owned())
                 .await
@@ -2786,7 +2794,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectActualsHttpBackend for ProjectsBac
         request: ProjectCostAllocationDecisionHttpRequest<'a>,
     ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            let (proof, selection) = self.selected_context(request.headers)?;
             self.service
                 .decide_cost(
                     request.host,
