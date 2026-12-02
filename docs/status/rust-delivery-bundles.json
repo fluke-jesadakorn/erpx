@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25561,
+    "revision": 25568,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -274046,7 +274046,9 @@
         "dependsOn": [
           "cutover.files.link-content-owner-selection",
           "migrate.files.canonical-content-candidates",
-          "verify.files.project-link-local-bytes"
+          "verify.files.project-link-local-bytes",
+          "migrate.files.project-mounted-read-authority",
+          "ports.files.scoped-project-link-target"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -274080,7 +274082,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Project original/preview, checksum and audit passed with real LocalOriginalStore. Next compose Project bytes inside a signed shared Files link unit: keep Journal, Payment, Field precedence; identify scoped Project target before any fallthrough using Files project_attachment_link_target_id. Reuse exact Projects Company, selected records.read/module/actor, and the Holding project_store already provisioned by files-scan-worker. Declared Project denial or absent provider must not continue to generic. Use a distinct private method/path until the Field router collision is resolved. Prove a signed mounted provider on production-equivalent features, then remove the old Project TS byte handoff.",
+        "nextAction": "Mounted Projects no longer hardcodes inactive staff and the Files link target port returns scoped Project claims without exposing foreign links. Compose a dedicated shared Project branch after existing signed Journal, Payment and Field selection; reuse the exact native registered Holding LocalOriginalStore, full staff/Project/draft authorization and the current byte audit. Add production-equivalent signed same-transaction fixture with actual original/preview through common ingress, then remove the direct Project TS handoff. Full link-content retirement still requires native generic owner bytes and header parity for all 18 routes.",
         "blocker": null,
         "handoff": null
       },
@@ -274131,6 +274133,90 @@
         "nextAction": "Reuse actual local store and signed Project link authorization in the shared Files content flow. See cutover.files.link-content for the explicit runtime mount and parity work.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "migrate.files.project-mounted-read-authority",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Bind mounted Project attachment reads to active staff authority",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "verify.files.project-link-local-bytes"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/projects.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-project-mounted-read-authority"
+        ],
+        "claim": null,
+        "baseSha": "e17c46ded0387b04541485f496e473ae5c7dc85c",
+        "implementedCommit": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f",
+        "lastPushedSha": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_shared_files_bind_applies_project_and_replays_once --nocapture",
+            "result": "passed",
+            "sourceSha": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f",
+            "note": "Signed mounted read gives active staff a 200 Project list; suspended staff and no staff get 409 on list and by-link. Missing link 404 preserves unrelated owner fallback. An authorized Project link with no configured byte provider is 503. Existing bind replay stays exact."
+          },
+          {
+            "command": "bun run structure:check; bun run docs:check; git diff --cached --check",
+            "result": "passed",
+            "sourceSha": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed current staff authority and same-unit scoped Project link lookup in cutover.files.link-content.",
+        "blocker": null,
+        "handoff": null
+      },
+      {
+        "id": "ports.files.scoped-project-link-target",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Expose the exact scoped Project link classifier to composition",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "verify.files.project-link-local-bytes"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/files/server/src/adapters/project_attachment.rs",
+          "modules/files/server/src/public/project_attachment.rs"
+        ],
+        "resources": [
+          "lane:files-scoped-project-link-classification"
+        ],
+        "claim": null,
+        "baseSha": "e17c46ded0387b04541485f496e473ae5c7dc85c",
+        "implementedCommit": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f",
+        "lastPushedSha": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact mounted_shared_files_bind_applies_project_and_replays_once --nocapture",
+            "result": "passed",
+            "sourceSha": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f",
+            "note": "Signed mounted read gives active staff a 200 Project list; suspended staff and no staff get 409 on list and by-link. Missing link 404 preserves unrelated owner fallback. An authorized Project link with no configured byte provider is 503. Existing bind replay stays exact."
+          },
+          {
+            "command": "bun run structure:check; bun run docs:check; git diff --cached --check",
+            "result": "passed",
+            "sourceSha": "9c938be15c50f89ca6c4aec27b25690bb9ceab7f"
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Use the signed current staff authority and same-unit scoped Project link lookup in cutover.files.link-content.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -274153,7 +274239,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T19:57:34.753Z",
+    "updatedAt": "2026-12-02T20:02:35.126Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
