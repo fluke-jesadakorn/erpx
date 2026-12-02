@@ -170,7 +170,7 @@ describe('Collaboration read-tail r46 KPI pins', () => {
     // Three byte-identical post-id heads -> one owner-local renderer; the
     // four r45 settlement heads stay retired at 338. Net: 338 -> 336.
     // r47 merged the two owner/version guards into one renderer: 336 -> 335.
-    expect(total).toBe(220);
+    expect(total).toBe(218);
     expect(total).toBeLessThan(338);
   });
 });

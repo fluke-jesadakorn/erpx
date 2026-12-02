@@ -1,8 +1,6 @@
 import {collaborationNotificationSnapshotSources as operationsSnapshotSources} from '@erpx/operations-server/public/collaboration-notification-snapshot-sources';
 const operationsSources=operationsSnapshotSources();
 import "server-only";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import {nativeOwnerWriteSystemUnscoped} from "@erpx/collaboration-server/adapters/native-owner-write";
 import {socialPostDraftById} from './read-tail-sql';
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativeSystemNotificationStatement } from './native-system-notification';
@@ -40,12 +38,5 @@ export function HandoverCollaborationFacts(database: SqlDatabase) {
             return (await ownerRead(database, 'system', 'social_handover_acknowledgements', [postId, version, ...ids])).all<{
                 user_id: string;
             }>();
-        },
-        guard7(key: string, value: "handover-recipient", postId: string, userId: string, postId2: string, userId2: string, version: number) {
-            return assertion(database, key, value, `EXISTS(SELECT 1 FROM social_post_participants WHERE post_id=? AND user_id=?)
-        AND NOT EXISTS(SELECT 1 FROM social_handover_acknowledgements WHERE post_id=? AND user_id=? AND post_version=?)`, [postId, userId, postId2, userId2, version]);
-        },
-        stageAcknowledgeHandoverEffect(postId: string, userId: string, version: number, now: number, key: string) {
-            return nativeOwnerWriteSystemUnscoped(database, 'handover_ack_insert', [postId, userId, version, now, key], `handover-ack:${key}`, now);
         } };
 }

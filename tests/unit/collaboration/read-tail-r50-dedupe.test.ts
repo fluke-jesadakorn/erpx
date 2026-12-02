@@ -180,7 +180,7 @@ describe('Collaboration read-tail r50 KPI pins', () => {
     // Two byte-identical revision aggregate heads -> one alias-parameterized
     // renderer with two thin wrappers. Net: 333 -> 332.
     // r51 folded the shared count head: 332 -> 331.
-    expect(total).toBe(220);
+    expect(total).toBe(218);
     expect(total).toBeLessThan(333);
   });
 });

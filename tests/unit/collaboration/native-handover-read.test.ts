@@ -25,10 +25,10 @@ describe('Social-post handover read family on the native planner', () => {
     expect(facts).not.toContain('AND NOT EXISTS(SELECT 1 FROM social_task_origins o WHERE o.task_id=t.id)');
   });
 
-  it('leaves the guard, draft reader and owner write untouched', () => {
+  it('retains the draft reader after retiring the acknowledgement writer', () => {
     expect(facts).toContain("socialPostDraftById('body,participants_json,sources_json,published_post_id'");
-    expect(facts).toContain("EXISTS(SELECT 1 FROM social_post_participants WHERE post_id=? AND user_id=?)");
-    expect(facts).toContain("nativeOwnerWriteSystemUnscoped(database, 'handover_ack_insert'");
+    expect(facts).not.toContain("'handover_ack_insert'");
+    expect(facts).not.toContain('handover-recipient');
   });
 });
 
@@ -43,7 +43,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(220);
+    expect(total).toBe(218);
     expect(total).toBeLessThan(300);
   });
 });
