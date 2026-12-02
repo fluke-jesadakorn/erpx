@@ -3311,6 +3311,257 @@ async fn mounted_shared_supplier_bill_content_reads_verified_bytes_and_audits() 
             let version: i64 = sqlx::query_scalar("SELECT version FROM finance_invoices WHERE id='mounted-bill'")
                 .fetch_one(db).await.unwrap();
             assert_eq!(version, 1);
+
+            sqlx::raw_sql(
+                "DROP TRIGGER mounted_bill_file_source_change ON attachment_access_events;
+                 DROP FUNCTION mounted_bill_file_source_change();",
+            ).execute(db).await.unwrap();
+
+            use erpx_commercial_server::public::purchases::current_package_catalogue;
+            use erpx_finance_server::public::supplier_bill::SupplierBillPostInput;
+            use erpx_platform_composition::finance_journal_detail::{
+                FinanceJournalDetailService, FinanceJournalReadConfiguration,
+            };
+            use erpx_platform_composition::finance_journal_review::FinanceJournalEnvironment;
+            use erpx_platform_shared_server::public::{CommandKey, CompanyId, HoldingId};
+
+            const AP_KEY: &str = "mounted-retained-purchase-original";
+            put(AP_KEY, ORIGINAL);
+            prepared.create("mounted-retained-goods", false).await.unwrap();
+            prepared.review(
+                "journal-mounted-retained-goods",
+                "mounted-retained-goods-post",
+                finance_facts::post(),
+            ).await.unwrap();
+            sqlx::raw_sql(
+                r#"INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,control_kind,
+                    is_control,created_at,updated_at)
+                    VALUES('mounted-bill-ap','company','chart','2100','Payables','liability','THB','payable',1,0,0),
+                          ('mounted-bill-clearing','company','chart','2150','Receipt clearing','liability','THB','none',0,0,0);
+                   INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                     due_date,subtotal_minor,tax_minor,state,version,created_by,created_at,updated_at)
+                   VALUES('mounted-purchase-order','company','purchase','MOUNTED-PO','mounted-bill-supplier',
+                     'THB','2026-01-02','2026-02-01',100,0,'fulfilled',1,'fixture-a',0,0);
+                   INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,
+                     created_at,journal_id,invoice_id,version,completion_kind,completion_note)
+                   VALUES('mounted-purchase-receipt','mounted-purchase-order','MOUNTED-GR','2026-01-05',
+                     'fixture-a',0,'journal-mounted-retained-goods',NULL,1,'goods','');
+                   INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,
+                     due_date,currency,subtotal_minor,tax_minor,total_minor,outstanding_minor,
+                     debit_account_id,credit_account_id,source_type,source_id,source_version,status,
+                     version,line_revision,line_mode,created_by,created_at,updated_at)
+                   VALUES('mounted-purchase-bill','company','mounted-bill-supplier','payable','MOUNTED-PURCHASE-AP',
+                     '2026-01-02','2026-02-01','THB',100,0,100,100,'mounted-bill-clearing','mounted-bill-ap',
+                     'commerce_fulfillment','mounted-purchase-receipt',2,'draft',1,1,'whole_document','fixture-a',0,0);
+                   UPDATE commerce_fulfillments SET invoice_id='mounted-purchase-bill',version=version+1
+                     WHERE id='mounted-purchase-receipt';
+                   INSERT INTO money_transaction_snapshots(company_id,source_type,source_id,amount_kind,
+                     transaction_date,currency,currency_scale,amount_units,usd_units,captured_at)
+                   VALUES('company','finance_invoice','mounted-purchase-bill','draft:v1','2026-01-02','THB',2,100,100,0);
+                   INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,component_ref,
+                     purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,
+                     state,created_by,created_at,updated_at)
+                   VALUES('mounted-purchase-set','company','supplier_bill','mounted-purchase-bill','action','invoice-review',
+                     'bill_match_support',1,1,'confidential','{}',1,10,'draft','fixture-a',0,0);
+                   INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+                     declared_bytes,actual_bytes,checksum_sha256,staging_key,final_key,status,created_by,expires_at,created_at,updated_at)
+                   SELECT 'mounted-purchase-upload','company','supplier_bill','mounted-purchase-bill','bill_match_support',
+                     original_name,media_type,bytes,bytes,checksum_sha256,'mounted-purchase-staging',
+                     'mounted-retained-purchase-original','ready','fixture-a',4102444800000,0,0
+                   FROM attachments WHERE id='mounted-bill-source';
+                   INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,
+                     original_name,media_type,bytes,checksum_sha256,created_by,created_at,company_id,
+                     detected_media_type,source_state,scanned_at,scanner_definition_at)
+                   SELECT 'mounted-purchase-source','mounted-purchase-upload','supplier_bill','mounted-purchase-bill',
+                     'bill_match_support','mounted-retained-purchase-original',1,original_name,media_type,bytes,
+                     checksum_sha256,'fixture-a',0,'company',detected_media_type,'available',scanned_at,scanner_definition_at
+                   FROM attachments WHERE id='mounted-bill-source';
+                   INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+                   VALUES('mounted-purchase-link','mounted-purchase-set','mounted-purchase-source','draft','fixture-a',0,4102444800000);"#,
+            ).execute(db).await.unwrap();
+
+            let service = FinanceJournalDetailService::new(
+                prepared.authorizer.clone(),
+                FinanceJournalReadConfiguration::new(
+                    FinanceJournalEnvironment::Development,
+                    HoldingId::new("h001").unwrap(),
+                    CompanyId::new("company").unwrap(),
+                    Arc::new(current_package_catalogue().unwrap()),
+                ).unwrap(),
+                clock.clone(),
+            );
+            let review_selection = prepared.reviewer_selection.clone();
+            let posted = service.post_supplier_bill(
+                "acme.example.test", prepared.reviewer.clone(), move || Ok(review_selection),
+                CommandKey::new("mounted-retained-purchase-post").unwrap(), "mounted-purchase-bill".into(),
+                SupplierBillPostInput {
+                    period_id:"period".into(), entry_date:"2026-01-10".into(), expected_version:Some(1),
+                    fx_rate:None, attachment_set_ids:vec!["mounted-purchase-set".into()],
+                    fx_gain_account_id:None, fx_loss_account_id:None,
+                },
+            ).await.unwrap();
+            assert_eq!(posted.data.status, "posted");
+            sqlx::query("UPDATE attachments SET legal_hold=1 WHERE id='mounted-purchase-source'")
+                .execute(db).await.unwrap();
+
+            // Apply fixture package transitions with the same durable before/after
+            // evidence the native purchase reader consumes.
+            let transition = |package: &'static str, state: &'static str| async move {
+                let mut tx = db.begin().await.unwrap();
+                let prior: Value = sqlx::query_scalar(
+                    "SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',
+                       package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,
+                       'reason',reason,'evidence',evidence)
+                     FROM company_package_grants WHERE company_id='company' AND package_id=$1",
+                ).bind(package).fetch_one(&mut *tx).await.unwrap();
+                sqlx::query("UPDATE company_package_grants SET state=$2,version=version+1 WHERE company_id='company' AND package_id=$1")
+                    .bind(package).bind(state).execute(&mut *tx).await.unwrap();
+                sqlx::query(
+                    "INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                       before_json,after_json,created_at)
+                     SELECT 'mounted-bill-'||package_id||'-'||state,company_id,package_id,'fixture-a','fixture',$2,
+                       jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                         'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                     FROM company_package_grants WHERE company_id='company' AND package_id=$1",
+                ).bind(package).bind(prior).execute(&mut *tx).await.unwrap();
+                tx.commit().await.unwrap();
+            };
+            transition("finance", "draining").await;
+            let standalone = get(SHARED, "mounted-bill-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(standalone.status(), StatusCode::OK);
+            assert_eq!(to_bytes(standalone.into_body(), 65536).await.unwrap().as_ref(), ORIGINAL);
+            put("mounted-bill-tax-original", ORIGINAL);
+            put("mounted-bill-tax-preview", PREVIEW);
+            sqlx::raw_sql(
+                r#"INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,
+                     expected_target_version,policy_version,classification,audience_json,state,created_by,created_at,updated_at)
+                   VALUES('mounted-tax-set','company','supplier_bill','mounted-bill','record','tax_document',
+                     1,1,'confidential','{}','draft','fixture-a',0,0);
+                   INSERT INTO upload_intents(id,company_id,owner_type,owner_id,purpose,original_name,media_type,
+                     declared_bytes,staging_key,status,created_by,expires_at,created_at,updated_at)
+                   SELECT 'mounted-tax-upload-'||f.id,'company','supplier_bill','mounted-bill','tax_document',
+                     original_name,media_type,bytes,'mounted-tax-staging-'||f.id,f.status,'fixture-a',4102444800000,0,0
+                   FROM attachments CROSS JOIN (VALUES('ready','ready'),('pending','uploaded')) f(id,status)
+                   WHERE attachments.id='mounted-bill-source';
+                   INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,
+                     media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+                     source_state,scanned_at,scanner_definition_at,preview_object_key,preview_bytes,preview_checksum_sha256,preview_media_type)
+                   SELECT 'mounted-tax-source-'||f.id,'mounted-tax-upload-'||f.id,'supplier_bill','mounted-bill','tax_document',
+                     f.object_key,1,original_name,media_type,bytes,checksum_sha256,'fixture-a',0,'company',detected_media_type,
+                     f.state,CASE WHEN f.state='available' THEN scanned_at END,
+                     CASE WHEN f.state='available' THEN scanner_definition_at END,
+                     CASE WHEN f.state='available' THEN 'mounted-bill-tax-preview' END,
+                     CASE WHEN f.state='available' THEN preview_bytes END,
+                     CASE WHEN f.state='available' THEN preview_checksum_sha256 END,
+                     CASE WHEN f.state='available' THEN preview_media_type END
+                   FROM attachments CROSS JOIN (VALUES
+                     ('ready','mounted-bill-tax-original','available'),
+                     ('pending','mounted-bill-tax-quarantine','quarantined')
+                   ) f(id,object_key,state) WHERE attachments.id='mounted-bill-source';
+                   INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+                   VALUES('mounted-tax-link','mounted-tax-set','mounted-tax-source-ready','draft','fixture-a',0,4102444800000),
+                         ('mounted-tax-pending-link','mounted-tax-set','mounted-tax-source-pending','draft','fixture-a',0,4102444800000);"#,
+            ).execute(db).await.unwrap();
+            for (variant, exact) in [("original", ORIGINAL), ("preview", PREVIEW)] {
+                let tax = get(SHARED, "mounted-tax-link", variant, "7", true, false).await.unwrap();
+                assert_eq!(tax.status(), StatusCode::OK);
+                assert_eq!(tax.headers()[OWNER_HEADER], "supplier-bill");
+                assert_eq!(to_bytes(tax.into_body(), 65536).await.unwrap().as_ref(), exact);
+            }
+            let pending = get(SHARED, "mounted-tax-pending-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(pending.headers()[OWNER_HEADER], "supplier-bill");
+            let (status, body) = read_error(pending).await;
+            assert_eq!(status, StatusCode::LOCKED, "{body}");
+            assert_eq!(body["error"]["code"], "ATTACHMENT_NOT_AVAILABLE");
+            let pending_audit: Vec<(String, Option<String>)> = sqlx::query_as(
+                "SELECT outcome,reason FROM attachment_access_events WHERE link_id='mounted-tax-pending-link'",
+            ).fetch_all(db).await.unwrap();
+            assert_eq!(pending_audit, [("denied".into(), Some("ATTACHMENT_NOT_AVAILABLE".into()))]);
+            transition("finance", "inactive").await;
+            sqlx::raw_sql(
+                r#"INSERT INTO company_package_grants(company_id,package_id,package_version,state,
+                     starts_at,version,reason,evidence,updated_at)
+                   VALUES('company','supply',1,'active',0,1,'Purchase History fixture','Synthetic evidence',0);
+                   INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,
+                     before_json,after_json,created_at)
+                   SELECT 'mounted-bill-supply',company_id,package_id,'fixture-a','fixture',NULL,
+                     jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                      'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),0
+                   FROM company_package_grants WHERE company_id='company' AND package_id='supply';"#,
+            ).execute(db).await.unwrap();
+            transition("supply", "draining").await;
+            if enforced {
+                let (status, body) = read_error(get(SHARED, "mounted-bill-link", "original", "7", true, false).await.unwrap()).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+                assert_eq!(body["error"]["code"], "PACKAGE_REQUIRED");
+            }
+            sqlx::raw_sql(
+                r#"CREATE FUNCTION mounted_purchase_snapshot_check() RETURNS trigger LANGUAGE plpgsql AS $$
+                   BEGIN
+                     IF NOT EXISTS(SELECT 1 FROM finance_invoices i JOIN attachment_sets s ON s.target_id=i.id
+                       JOIN attachment_links l ON l.set_id=s.id WHERE l.id=NEW.link_id
+                       AND i.status='posted' AND i.version=2 AND s.state='bound' AND l.state='bound') THEN
+                       RAISE EXCEPTION 'SUPPLIER_BILL_FILE_STALE_FIRST_SNAPSHOT';
+                     END IF;
+                     RETURN NEW;
+                   END $$;
+                   CREATE CONSTRAINT TRIGGER mounted_purchase_snapshot_check AFTER INSERT ON attachment_access_events
+                     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.link_id='mounted-purchase-link')
+                     EXECUTE FUNCTION mounted_purchase_snapshot_check();"#,
+            ).execute(db).await.unwrap();
+
+            let purchases = || sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM attachment_access_events WHERE link_id='mounted-purchase-link' AND outcome='allowed'",
+            ).fetch_one(db);
+            for (fault, code) in [
+                ("UPDATE commerce_orders SET due_date='2026-12-31' WHERE id='mounted-purchase-order'", "SUPPLIER_BILL_FILE_READ_CHANGED"),
+                ("UPDATE finance_parties SET name='Deferred supplier edit' WHERE id='mounted-bill-supplier'", "SUPPLIER_BILL_FILE_READ_CHANGED"),
+                ("UPDATE assignments SET revoked_at=1,version=version+1 WHERE id='finance-fixture-a'", "ATTACHMENT_FILE_READ_CHANGED"),
+            ] {
+                let change = format!(
+                    "CREATE FUNCTION mounted_purchase_fault() RETURNS trigger LANGUAGE plpgsql AS $$
+                     BEGIN {fault}; RETURN NEW; END $$;
+                     CREATE CONSTRAINT TRIGGER mounted_purchase_fault AFTER INSERT ON attachment_access_events
+                     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                     WHEN (NEW.link_id='mounted-purchase-link' AND NEW.outcome='allowed')
+                     EXECUTE FUNCTION mounted_purchase_fault();"
+                );
+                // The trigger body is selected from the three fixed fixture edits above.
+                sqlx::raw_sql(sqlx::AssertSqlSafe(change)).execute(db).await.unwrap();
+                let response = get(SHARED, "mounted-purchase-link", "original", "7", true, false).await.unwrap();
+                assert_eq!(response.headers()[OWNER_HEADER], "supplier-bill");
+                let (status, body) = read_error(response).await;
+                assert_eq!(status, StatusCode::CONFLICT, "{fault}: {body}");
+                assert_eq!(body["error"]["code"], code, "{fault}");
+                assert_eq!(purchases().await.unwrap(), 0);
+                sqlx::raw_sql(
+                    "DROP TRIGGER mounted_purchase_fault ON attachment_access_events; DROP FUNCTION mounted_purchase_fault();",
+                ).execute(db).await.unwrap();
+            }
+            let sources: (String, String, Option<i64>, i64) = sqlx::query_as(
+                "SELECT o.due_date,p.name,a.revoked_at,a.version FROM commerce_orders o
+                 JOIN finance_parties p ON p.id=o.party_id CROSS JOIN assignments a
+                 WHERE o.id='mounted-purchase-order' AND a.id='finance-fixture-a'",
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(sources, ("2026-02-01".into(), "Fixture supplier".into(), None, 3));
+            let retained = get(SHARED, "mounted-purchase-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(retained.status(), StatusCode::OK);
+            assert_eq!(retained.headers()[OWNER_HEADER], "supplier-bill");
+            assert_eq!(to_bytes(retained.into_body(), 65536).await.unwrap().as_ref(), ORIGINAL);
+            assert_eq!(purchases().await.unwrap(), 1);
+            let hold: (i64, Option<i64>) = sqlx::query_as(
+                "SELECT legal_hold,revoked_at FROM attachments WHERE id='mounted-purchase-source'",
+            ).fetch_one(db).await.unwrap();
+            assert_eq!(hold, (1, None));
+
+            sqlx::query("UPDATE assignments SET revoked_at=$1,version=version+1 WHERE id='finance-fixture-a'")
+                .bind(now).execute(db).await.unwrap();
+            let revoked = get(SHARED, "mounted-purchase-link", "original", "7", true, false).await.unwrap();
+            assert_eq!(revoked.status(), StatusCode::CONFLICT);
+            assert!(revoked.headers().get(OWNER_HEADER).is_none());
+            let (_, revoked) = read_error(revoked).await;
+            assert!(revoked.get("error").is_some());
+            assert_eq!(purchases().await.unwrap(), 1);
         }).await;
     }).await;
 }

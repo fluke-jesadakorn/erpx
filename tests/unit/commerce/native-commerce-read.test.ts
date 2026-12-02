@@ -10,7 +10,7 @@ import {
 } from '../../../modules/commerce/server/src/adapters/native-commerce-read';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   COMMERCE_ACTIVE_WAREHOUSES_SQL,
   COMMERCE_BILLING_TEST_SOURCE_KEY_SQL,
@@ -547,26 +547,20 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
   });
 
   it('owns the supplier-bill attachment receipt-id read as a native kind', async () => {
-    const sql =
-      "SELECT f.id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id AND o.company_id=? AND o.kind='purchase' WHERE f.invoice_id=? ORDER BY f.id";
     const plans = readFileSync(adapters('native_commerce_read_sql.rs'), 'utf8');
     expect(plans).toContain(
       'pub const RD_SUPPLIER_BILL_RECEIPT_IDS: &str = "commerce_rd_supplier_bill_receipt_ids";',
     );
-    expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_SUPPLIER_BILL_RECEIPT_IDS,');
     expect(plans).toContain('fn supplier_bill_receipt_ids_keep_their_exact_literal()');
-    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
-      "export const RD_SUPPLIER_BILL_RECEIPT_IDS = 'commerce_rd_supplier_bill_receipt_ids';",
-    );
-    const source = await readFile(adapters('supplier-bill-attachment-sources.ts'), 'utf8');
-    expect(source).not.toContain('SELECT ');
-    expect(source).toContain(
-      'nativeCommerceReadAll<{id:string}>(RD_SUPPLIER_BILL_RECEIPT_IDS,[companyId,invoiceId],database)',
-    );
-    expect(source).toContain(
-      "commerceAttachmentReadSourceImage(database,companyId,'commerce_fulfillment',receipt.id)",
-    );
+    expect(plans).toContain('pub async fn supplier_bill_receipt_ids(');
+    expect(plans).toContain('sqlx::query_scalar(supplier_bill_receipt_ids_sql!("$1", "$2"))');
+    expect(plans).toContain('.fetch_all(connection)');
+    const publicSource = await readFile(adapters('../public/native_commerce_read_sql.rs'), 'utf8');
+    expect(publicSource).toContain('supplier_bill_receipt_ids');
+    expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).not.toContain('RD_SUPPLIER_BILL_RECEIPT_IDS');
+    expect(existsSync(adapters('supplier-bill-attachment-sources.ts'))).toBe(false);
+    expect(existsSync(adapters('../public/supplier-bill-attachment-sources.ts'))).toBe(false);
   });
 
   it('owns both POS private-image product reads as native kinds', async () => {

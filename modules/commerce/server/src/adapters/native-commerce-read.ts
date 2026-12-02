@@ -47,7 +47,6 @@ export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';
 export const RD_EXPENSE_PREREQUISITE_SETTINGS_SOURCE = 'commerce_rd_expense_prerequisite_settings_source';
 
 /** Allow-listed supplier-bill attachment receipt-id read. */
-export const RD_SUPPLIER_BILL_RECEIPT_IDS = 'commerce_rd_supplier_bill_receipt_ids';
 
 /** Allow-listed POS private-image product reads. */
 export const RD_POS_PRODUCT_VERSION = 'commerce_rd_pos_product_version';

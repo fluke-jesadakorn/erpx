@@ -387,7 +387,17 @@ pub(crate) async fn read_supplier_bill_link_content(
             .await?;
     }
     let now = clock.now();
-    require_selected_actor_current(connection, current, now.get()).await?;
+    require_selected_actor_current(connection, current, now.get())
+        .await
+        .map_err(|error| match error {
+            PgTransactionError::Business(_) => BusinessError::new(
+                FailureKind::Conflict,
+                "ATTACHMENT_FILE_READ_CHANGED",
+                "The private file routing, evidence or current authority changed while it was being read.",
+            )
+            .into(),
+            error => error,
+        })?;
     routing.require_current(connection).await?;
     if read_private_attachment_source(connection, company, &id)
         .await?

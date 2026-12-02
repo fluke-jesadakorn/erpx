@@ -1124,7 +1124,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1295,7 +1295,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1339,7 +1339,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1384,7 +1384,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1430,7 +1430,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1505,16 +1505,16 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
 describe('finance read-tail r35 parameterized workforce actor scope family', () => {
-  // One byte-identical parameterized prefix shared by three private attachment
+  // One byte-identical parameterized prefix shared by two private attachment
   // readers. The caller keeps its WHERE clause and binds; row-lock variants,
   // tax assertion guards and every r15-r34 helper stay untouched.
   const PREFIX = 'SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE ';
-  const SITES = ['attachment-read.ts', 'supplier-bill-attachment-read.ts', 'tax-signature-attachment-read.ts'];
+  const SITES = ['attachment-read.ts', 'tax-signature-attachment-read.ts'];
 
   it('exposes the exact prefix with no row-lock or tax assertion text', () => {
     expect(WORKFORCE_ACTOR_SCOPE_SQL).toBe(PREFIX);
@@ -1522,7 +1522,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     expect(WORKFORCE_ACTOR_SCOPE_SQL).not.toMatch(/finance_current_tax_entries/);
   });
 
-  it('removes every inline prefix from all three call sites', async () => {
+  it('removes every inline prefix from the retained call sites', async () => {
     for (const file of SITES) {
       const text = await readFile(new URL('../../../modules/finance/server/src/adapters/' + file, import.meta.url), 'utf8');
       expect(text.includes(PREFIX)).toBe(false);
@@ -1554,7 +1554,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1631,7 +1631,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1685,7 +1685,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1798,7 +1798,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -1916,7 +1916,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 
@@ -2040,7 +2040,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(1552);
+    expect(total).toBe(1545);
   });
 });
 

@@ -27,7 +27,6 @@ import {isHospitalityAttachmentReadTarget,withHospitalityAttachmentContentRead} 
 import {isEmployeeEvidenceAttachmentType,withEmployeeEvidenceAttachmentContentRead} from '@erpx/files-server/adapters/employee-evidence-read';
 import {isFinanceAttachmentReadTarget} from '@erpx/finance-server/public/attachment-read-sources';
 import {withFinanceAttachmentContentRead} from '@erpx/finance-server/public/attachment-read';
-import {withSupplierBillAttachmentContentRead} from '@erpx/finance-server/public/supplier-bill-attachment-read';
 import {isTalentAttachmentReadTarget,withTalentAttachmentContentRead} from '@erpx/talent-server/public/attachment-read';
 import {isBrandAttachmentReadTarget,withBrandAttachmentContentRead} from '@erpx/brand-server/public/attachment-read';
 import {isOrganizationAttachmentReadTarget,withOrganizationAttachmentContentRead} from '@erpx/organization-server/public/attachment-read';
@@ -411,7 +410,9 @@ export async function attachmentContent(db: SqlDatabase, files: FileStore, actor
     if(selected&&hasLegalEvidenceAttachmentReadParent(db))return withLegalEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isSocialAttachmentReadTarget(selected.targetType))return withSocialAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isEmployeeEvidenceAttachmentType(selected.targetType))return withEmployeeEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
-    if(selected?.targetType==='supplier_bill')return withSupplierBillAttachmentContentRead(db,actor,linkId,selected,read,authorize);
+    if (selected?.targetType === "supplier_bill") {
+        throw new ApiError(503, "SUPPLIER_BILL_NATIVE_REQUIRED", "Supplier Bill files require their signed native reader.");
+    }
     if(selected&&isFinanceAttachmentReadTarget(selected.targetType))return withFinanceAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected&&isHospitalityAttachmentReadTarget(selected.targetType))return withHospitalityAttachmentContentRead(db,actor,linkId,selected,read,authorize);
     if(selected?.targetType==='support_incident')return withSupportIncidentAttachmentContentRead(db,actor,linkId,selected,read,authorize);
