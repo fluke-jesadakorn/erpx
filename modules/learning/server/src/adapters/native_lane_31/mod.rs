@@ -14,7 +14,11 @@ mod postgres;
 
 pub use application::{EvidenceFuture, EvidenceReader, EvidenceService};
 pub use domain::{
-    EvidenceCursor, EvidenceKind, EvidenceQuery, EvidenceRow, EvidenceSearchQuery, LaneTarget,
+    CompletionBreakdown, EvidenceCursor, EvidenceKind, EvidenceQuery, EvidenceRow,
+    EvidenceSearchQuery, LaneTarget, LearningMetricAuthority, LearningMetricProjection,
+    LearningMetricRow, LearningMetricScope, OverdueBreakdown,
 };
 pub use http::{router, router_for_holdings, router_with_reader};
-pub use postgres::{COMPLETION_SQL, OVERDUE_SQL, PgEvidenceReader};
+pub use postgres::{
+    COMPLETION_SQL, OVERDUE_SQL, PgEvidenceReader, read_learning_metric_projection,
+};

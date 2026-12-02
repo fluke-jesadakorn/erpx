@@ -16,6 +16,56 @@ pub enum EvidenceKind {
     Overdue,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LearningMetricProjection {
+    Completions {
+        from: i64,
+        to_exclusive: i64,
+        breakdown: CompletionBreakdown,
+    },
+    OverdueRequired {
+        breakdown: OverdueBreakdown,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CompletionBreakdown {
+    Month,
+    Branch,
+    Department,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OverdueBreakdown {
+    Course,
+    Status,
+    Branch,
+    Department,
+}
+
+/// Row scope from the authenticated assignment, independent of the selected
+/// branch and department filters.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LearningMetricAuthority<'a> {
+    Holding,
+    Branch(&'a str),
+    Department(&'a str),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LearningMetricScope<'a> {
+    pub company: &'a str,
+    pub branch: Option<&'a str>,
+    pub department: Option<&'a str>,
+    pub authority: LearningMetricAuthority<'a>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LearningMetricRow {
+    pub label: String,
+    pub value: String,
+}
+
 impl EvidenceKind {
     pub fn parse(value: &str) -> Option<Self> {
         match value {

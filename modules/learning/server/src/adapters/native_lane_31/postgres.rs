@@ -6,12 +6,106 @@
 //! No predicate or projection is accepted from the caller.
 
 use super::application::{EvidenceFuture, EvidenceReader};
-use super::domain::{EvidenceKind, EvidenceQuery, EvidenceRow, EvidenceSearchQuery, unavailable};
+use super::domain::{
+    CompletionBreakdown, EvidenceKind, EvidenceQuery, EvidenceRow, EvidenceSearchQuery,
+    LearningMetricAuthority, LearningMetricProjection, LearningMetricRow, LearningMetricScope,
+    OverdueBreakdown, invalid, unavailable,
+};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::BusinessError;
-use sqlx::{Postgres, QueryBuilder, Row};
+use sqlx::{PgConnection, Postgres, QueryBuilder, Row};
+
+const BRANCH_LABEL: &str = "COALESCE((SELECT n.display_name FROM organization_nodes n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Branch')";
+const DEPARTMENT_LABEL: &str = "COALESCE((SELECT n.display_name FROM organization_nodes n WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned')";
+
+/// Reads the aggregate within the caller's authorized transaction. Composition
+/// must check the current assignment, purchased history, and feature
+/// availability on this same connection before invoking the owner reader.
+pub async fn read_learning_metric_projection(
+    connection: &mut PgConnection,
+    projection: LearningMetricProjection,
+    scope: LearningMetricScope<'_>,
+) -> Result<Vec<LearningMetricRow>, BusinessError> {
+    let (label, completion_range) = match projection {
+        LearningMetricProjection::Completions {
+            from,
+            to_exclusive,
+            breakdown,
+        } => {
+            if from >= to_exclusive {
+                return Err(invalid());
+            }
+            let label = match breakdown {
+                CompletionBreakdown::Month => {
+                    "to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')"
+                }
+                CompletionBreakdown::Branch => BRANCH_LABEL,
+                CompletionBreakdown::Department => DEPARTMENT_LABEL,
+            };
+            (label, Some((from, to_exclusive)))
+        }
+        LearningMetricProjection::OverdueRequired { breakdown } => {
+            let label = match breakdown {
+                OverdueBreakdown::Course => "c.title",
+                OverdueBreakdown::Status => "a.status",
+                OverdueBreakdown::Branch => BRANCH_LABEL,
+                OverdueBreakdown::Department => DEPARTMENT_LABEL,
+            };
+            (label, None)
+        }
+    };
+
+    let mut query = QueryBuilder::<Postgres>::new("SELECT ");
+    query
+        .push(label)
+        .push(" label,count(*)::text value FROM learning_assignments a")
+        .push(" JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id");
+    if completion_range.is_some() {
+        query.push(" JOIN learning_assignment_events e ON e.assignment_id=a.id");
+    }
+    query.push(" WHERE a.company_id=").push_bind(scope.company);
+    if let Some(branch) = scope.branch {
+        query.push(" AND a.branch_id=").push_bind(branch);
+    }
+    if let Some(department) = scope.department {
+        query.push(" AND a.department_id=").push_bind(department);
+    }
+    match scope.authority {
+        LearningMetricAuthority::Holding => {}
+        LearningMetricAuthority::Branch(branch) => {
+            query.push(" AND a.branch_id=").push_bind(branch);
+        }
+        LearningMetricAuthority::Department(department) => {
+            query.push(" AND a.department_id=").push_bind(department);
+        }
+    }
+    if let Some((from, to_exclusive)) = completion_range {
+        query
+            .push(" AND e.action='complete' AND e.status='completed' AND e.created_at>=")
+            .push_bind(from)
+            .push(" AND e.created_at<")
+            .push_bind(to_exclusive);
+    } else {
+        query
+            .push(" AND c.required_for IS NOT NULL")
+            .push(" AND a.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')")
+            .push(" AND a.status IN ('assigned','in_progress')");
+    }
+    query.push(" GROUP BY 1 ORDER BY 1");
+
+    query
+        .build_query_as::<(String, String)>()
+        .fetch_all(connection)
+        .await
+        .map(|rows| {
+            rows.into_iter()
+                .map(|(label, value)| LearningMetricRow { label, value })
+                .collect()
+        })
+        .map_err(|_| unavailable())
+}
 
 /// Byte-identical completion projection (was `${completionEvidenceColumns}` +
 /// the FROM/JOIN/WHERE/LIMIT tail in `learning.ts`). Positional binds replace
@@ -319,7 +413,10 @@ mod tests {
             "(SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('visible',TRUE) ORDER BY a.id) FROM learning_assignments a WHERE a.company_id=?)",
         ] {
             assert!(expected.starts_with("(SELECT jsonb_agg("));
-            assert!(expected.ends_with(" ORDER BY a.id) FROM learning_assignments a WHERE a.company_id=?)"));
+            assert!(
+                expected
+                    .ends_with(" ORDER BY a.id) FROM learning_assignments a WHERE a.company_id=?)")
+            );
             assert!(!expected.to_uppercase().contains("INSERT"));
             assert!(!expected.to_uppercase().contains("DELETE FROM"));
             assert!(!expected.to_uppercase().contains("FOR UPDATE"));

@@ -20,6 +20,10 @@ use erpx_learning_server::public::learning::{
     change_assignment, change_course, create_assignment, create_course, learning_detail,
     learning_workspace, revoke_certificate, utc_date,
 };
+use erpx_learning_server::public::native_lane_31::{
+    CompletionBreakdown, LearningMetricAuthority, LearningMetricProjection, LearningMetricScope,
+    OverdueBreakdown, read_learning_metric_projection,
+};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
@@ -424,6 +428,102 @@ fn actor_branch(actor: LearningActor, branch: &str, department: Option<&str>) ->
         department_id: department.map(|value| RecordId::new(value).unwrap()),
         ..actor
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn executive_metric_projection_preserves_row_scope_and_date_boundaries() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().begin().await.unwrap();
+        let from = 1_735_689_600_000_i64; // 2025-01-01T00:00:00Z
+        let to_exclusive = from + 86_400_000;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id)
+             VALUES
+              ('company','company','company','Learning Company','company'),
+              ('branch','branch','north','North Branch','company');
+             INSERT INTO learning_assignments(
+                 id,company_id,branch_id,department_id,course_id,course_version,
+                 learner_id,due_date,status,created_by,created_at,updated_at
+             ) VALUES
+              ('metric-selected','company','branch','department','course-required',2,'learner','2020-01-01','assigned','fixture',0,0),
+              ('metric-peer','company','branch','other-department','course-required',2,'peer','2020-01-01','in_progress','fixture',0,0),
+              ('metric-other','company','other-branch','department','course-required',2,'outside','2020-01-01','assigned','fixture',0,0),
+              ('metric-optional','company','branch','department','course-plain',2,'learner','2020-01-01','assigned','fixture',0,0),
+              ('metric-future','company','branch','department','course-required',2,'learner','9999-01-01','assigned','fixture',0,0),
+              ('metric-foreign','foreign','branch','department','course-foreign',2,'foreign','2020-01-01','assigned','fixture',0,0);",
+        )
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO learning_assignment_events(
+                 id,assignment_id,version,action,actor_id,reason,status,created_at
+             ) VALUES
+              ('metric-before','metric-selected',1,'complete','fixture','before start','completed',$1::bigint-1),
+              ('metric-start','metric-selected',2,'complete','fixture','at start','completed',$1),
+              ('metric-last','metric-selected',3,'complete','fixture','before end','completed',$2::bigint-1),
+              ('metric-end','metric-selected',4,'complete','fixture','at end','completed',$2),
+              ('metric-other-event','metric-other',1,'complete','fixture','outside branch','completed',$1),
+              ('metric-foreign-event','metric-foreign',1,'complete','fixture','outside company','completed',$1);",
+        )
+        .bind(from)
+        .bind(to_exclusive)
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+        let scope = LearningMetricScope {
+            company: "company",
+            branch: None,
+            department: Some("department"),
+            authority: LearningMetricAuthority::Branch("branch"),
+        };
+        let rows = read_learning_metric_projection(
+            &mut connection,
+            LearningMetricProjection::Completions {
+                from,
+                to_exclusive,
+                breakdown: CompletionBreakdown::Month,
+            },
+            scope,
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((&*rows[0].label, &*rows[0].value), ("2025-01", "2"));
+
+        let rows = read_learning_metric_projection(
+            &mut connection,
+            LearningMetricProjection::OverdueRequired {
+                breakdown: OverdueBreakdown::Branch,
+            },
+            scope,
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((&*rows[0].label, &*rows[0].value), ("North Branch", "1"));
+
+        let rows = read_learning_metric_projection(
+            &mut connection,
+            LearningMetricProjection::OverdueRequired {
+                breakdown: OverdueBreakdown::Status,
+            },
+            LearningMetricScope {
+                department: None,
+                ..scope
+            },
+        )
+        .await
+        .unwrap();
+        let labels_and_counts: Vec<_> = rows
+            .iter()
+            .map(|row| (row.label.as_str(), row.value.as_str()))
+            .collect();
+        assert_eq!(labels_and_counts, [("assigned", "1"), ("in_progress", "1")]);
+        connection.rollback().await.unwrap();
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
