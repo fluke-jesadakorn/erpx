@@ -135,6 +135,16 @@ export function normalizeHoldingNativePath(url: string, holdingSlug: string): { 
   return { url: canonicalQualityAction(prefix + path, prefix), workspace: { branch, department: nestedDepartment ?? department } };
 }
 
+export function holdingLeaveCalendarRoute(url: string) {
+  const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
+  if (!holdingSlug) return;
+  const route = normalizeHoldingNativePath(url, holdingSlug);
+  const path = route.url.split('?', 1)[0]!;
+  const canonical = `/api/v1/holdings/${holdingSlug}/leave/calendar`;
+  if (path === canonical || path === canonical + '/')
+    return { ...route, url: canonical + route.url.slice(path.length), holdingSlug };
+}
+
 export function isHoldingQualityPath(url: string, holdingSlug: string): boolean {
   const path = url.split("?", 1)[0];
   const root = `/api/v1/holdings/${holdingSlug}/quality`;

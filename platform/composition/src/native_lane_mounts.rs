@@ -1951,19 +1951,6 @@ pub fn mount(
         ).map_err(|_| "PRIVATE_API_ORGANIZATION_ACCEPTANCE_INVALID")?,
     );
 
-    // People & Payroll: leave calendar month.
-    router = router.merge(
-        erpx_people_payroll_server::public::native_leave_calendar::router_for_holdings(
-            config.holdings.iter().enumerate().map(|(i, holding)| (
-                erpx_people_payroll_server::public::native_leave_calendar::LeaveCalendarTarget {
-                    host: holding.host.clone(),
-                    holding_slug: holding.registration.slug.clone(),
-                },
-                pools[i + 1].clone(),
-            )).collect(),
-        ).map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LEAVE_CALENDAR_INVALID")?,
-    );
-
     // People & Payroll: project worker-startup people options.
     router = router.merge(
         erpx_people_payroll_server::public::native_r3_worker_people_options::router(

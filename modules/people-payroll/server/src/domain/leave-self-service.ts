@@ -93,9 +93,6 @@ export type LeaveListRow = {
   decision_note: string | null;
   leave_type_name: string | null;
 };
-export const leaveMonthSchema = z
-  .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a valid calendar month.");
 export type LeaveCalendarMonth = {
   month: string;
   requests: LeaveListRow[];

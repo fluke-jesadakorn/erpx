@@ -4,12 +4,14 @@
 //! lives in `postgres`. No TypeScript SQL or business fallback exists for this
 //! operation.
 
-use super::application::{LeaveCalendarQuery, LeaveCalendarRead, leave_calendar_month};
+use super::application::{
+    CalendarFuture, LeaveCalendarQuery, LeaveCalendarRead, leave_calendar_month,
+};
 use super::domain::{LeaveCalendarMonth, invalid, missing, valid_id, valid_month};
 use super::postgres::{PgLeaveCalendarAuthority, PgLeaveCalendarRead};
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
-    StatusCode, header, routing::get, serde_json,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Query, Request, Response, Router,
+    State, StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -59,6 +61,22 @@ impl LeaveCalendarAuthority for UnconfiguredAuthority {
 pub struct LeaveCalendarTarget {
     pub host: String,
     pub holding_slug: String,
+}
+
+/// The composed backend verifies the signed request and performs the current
+/// Work and Commercial checks in the same Holding unit as the calendar read.
+pub struct LeaveCalendarHttpRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub month: &'a str,
+}
+
+pub trait LeaveCalendarHttpBackend: Send + Sync {
+    fn read<'a>(
+        &'a self,
+        request: LeaveCalendarHttpRequest<'a>,
+    ) -> CalendarFuture<'a, LeaveCalendarMonth>;
 }
 
 struct CalendarState {
@@ -151,9 +169,9 @@ fn month_value(query: Option<&str>) -> Result<Option<String>, BusinessError> {
     Ok(found)
 }
 
-fn configure(
-    entries: impl IntoIterator<Item = (LeaveCalendarTarget, Arc<dyn LeaveCalendarRead>)>,
-) -> Result<BTreeMap<(String, String), Arc<dyn LeaveCalendarRead>>, BusinessError> {
+fn configure<T>(
+    entries: impl IntoIterator<Item = (LeaveCalendarTarget, T)>,
+) -> Result<BTreeMap<(String, String), T>, BusinessError> {
     let mut configured = BTreeMap::new();
     for (target, reader) in entries {
         if target.host.is_empty()
@@ -169,6 +187,82 @@ fn configure(
         return Err(configuration_invalid());
     }
     Ok(configured)
+}
+
+type CalendarBackends = BTreeMap<(String, String), Arc<dyn LeaveCalendarHttpBackend>>;
+
+pub fn composed_calendar_router(
+    targets: Vec<(LeaveCalendarTarget, Arc<dyn LeaveCalendarHttpBackend>)>,
+) -> Result<Router, BusinessError> {
+    Ok(Router::new()
+        .route(
+            "/api/v1/holdings/{holding_slug}/leave/calendar",
+            get(composed_calendar),
+        )
+        .with_state(Arc::new(configure(targets)?)))
+}
+
+fn request_host(headers: &HeaderMap) -> Result<&str, BusinessError> {
+    unique_header(headers, header::HOST)?
+        .filter(|host| !host.is_empty())
+        .ok_or_else(missing)
+}
+
+fn request_month(request: &Request) -> Result<String, BusinessError> {
+    let month = month_value(request.uri().query())?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(super::domain::month_required)?;
+    if !valid_month(&month) {
+        return Err(super::domain::month_invalid());
+    }
+    Ok(month)
+}
+
+fn browser_month(request: &Request) -> Result<String, BusinessError> {
+    Query::<Vec<(String, String)>>::try_from_uri(request.uri())
+        .map_err(|_| invalid())?
+        .0
+        .into_iter()
+        .find_map(|(key, value)| (key == "month").then_some(value))
+        .filter(|value| !value.is_empty())
+        .ok_or_else(super::domain::month_required)
+}
+
+fn calendar_response(result: Result<LeaveCalendarMonth, BusinessError>) -> Response {
+    match result {
+        Ok(data) => bounded(CalendarResponse { data }),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn composed_calendar(
+    State(targets): State<Arc<CalendarBackends>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        let host = request_host(&headers)?;
+        let backend = targets
+            .get(&(host.to_owned(), slug.clone()))
+            .ok_or_else(missing)?;
+        let month = browser_month(&request)?;
+        backend
+            .read(LeaveCalendarHttpRequest {
+                host,
+                holding_slug: &slug,
+                headers: &headers,
+                month: &month,
+            })
+            .await
+    }
+    .await;
+    let mut response = calendar_response(result);
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    response
 }
 
 fn finish(
@@ -246,22 +340,14 @@ async fn calendar(
 ) -> Response {
     let result = async move {
         let headers = request.headers().clone();
-        let host = unique_header(&headers, header::HOST)?
-            .filter(|host| !host.is_empty())
-            .ok_or_else(missing)?
-            .to_owned();
+        let host = request_host(&headers)?.to_owned();
         let reader = state
             .targets
             .get(&(host.clone(), slug.clone()))
             .ok_or_else(missing)?
             .clone();
 
-        let raw_month = month_value(request.uri().query())?
-            .filter(|value| !value.is_empty())
-            .ok_or_else(super::domain::month_required)?;
-        if !valid_month(&raw_month) {
-            return Err(super::domain::month_invalid());
-        }
+        let raw_month = request_month(&request)?;
 
         let company = unique_header(&headers, CONTEXT_COMPANY)?
             .filter(|value| valid_id(value))
@@ -293,14 +379,10 @@ async fn calendar(
         state.authority.authorize(&authority).await?;
         let mut query = LeaveCalendarQuery::try_new(&company, &user, &raw_month)?;
         query.authority = Some(authority);
-        let month = leave_calendar_month(reader.as_ref(), &query).await?;
-        Ok::<_, BusinessError>(CalendarResponse { data: month })
+        leave_calendar_month(reader.as_ref(), &query).await
     }
     .await;
-    match result {
-        Ok(body) => bounded(body),
-        Err(error) => error_response(error),
-    }
+    calendar_response(result)
 }
 
 #[cfg(test)]
@@ -373,6 +455,66 @@ mod tests {
         );
         assert!(router_with_reader(reader.clone(), vec![]).is_err());
         assert!(router_with_reader(reader, vec![target("acme.test", "Acme")]).is_err());
+    }
+
+    #[tokio::test]
+    async fn composed_ingress_preserves_authority_headers_and_browser_month_decoding() {
+        struct ComposedProbe(Mutex<Vec<(String, String, String, HeaderMap)>>);
+        impl LeaveCalendarHttpBackend for ComposedProbe {
+            fn read<'a>(
+                &'a self,
+                request: LeaveCalendarHttpRequest<'a>,
+            ) -> CalendarFuture<'a, LeaveCalendarMonth> {
+                Box::pin(async move {
+                    self.0.lock().unwrap().push((
+                        request.host.into(),
+                        request.holding_slug.into(),
+                        request.month.into(),
+                        request.headers.clone(),
+                    ));
+                    Ok(LeaveCalendarMonth {
+                        month: request.month.into(),
+                        requests: vec![],
+                        holidays: vec![],
+                    })
+                })
+            }
+        }
+
+        let backend = Arc::new(ComposedProbe(Mutex::new(vec![])));
+        let router =
+            composed_calendar_router(vec![(target("acme.test", "acme"), backend.clone())]).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router).await;
+        });
+        let get = |host: &str, query: &str| {
+            format!(
+                "GET /api/v1/holdings/acme/leave/calendar{query} HTTP/1.1\r\nHost: {host}\r\n\
+                 Cookie: account=synthetic\r\nX-ERPX-Context-Assignment: rendered-role\r\nConnection: close\r\n\r\n"
+            )
+        };
+        assert_eq!(http(addr, get("other.test", "?month=2026-11")).await.0, 404);
+        assert_eq!(http(addr, get("acme.test", "")).await.0, 422);
+        assert_eq!(
+            http(addr, get("acme.test", "?m%6Fnth=2026%2D11&month=2026-12"))
+                .await
+                .0,
+            200,
+        );
+        server.abort();
+
+        let seen = backend.0.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        let (host, slug, month, headers) = &seen[0];
+        assert_eq!(
+            (host.as_str(), slug.as_str(), month.as_str()),
+            ("acme.test", "acme", "2026-11")
+        );
+        assert_eq!(headers[header::COOKIE], "account=synthetic");
+        assert_eq!(headers[CONTEXT_ASSIGNMENT], "rendered-role");
     }
 
     struct Deny(Arc<Mutex<Vec<LeaveCalendarAuthorityContext>>>);

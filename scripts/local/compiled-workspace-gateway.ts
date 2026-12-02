@@ -5,8 +5,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, pro
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
-import { nativeApiError, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingSharedWriteAppAllowed, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { nativeApiError, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeLeaveCalendarUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
+import { holdingSharedWriteAppAllowed, holdingLeaveCalendarRoute, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -270,6 +270,20 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
       if (!config!.api) return nativePortalTicketUnavailable(res);
       void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
         url: actionPath, portalTicketAcknowledgement: true }).catch(() => unavailable(res));
+      return;
+    }
+    const calendar = holdingLeaveCalendarRoute(actionPath);
+    if (calendar) {
+      if (holdingHostForHost(req.headers.host)?.holdingSlug !== calendar.holdingSlug ||
+          (appTransport && !['people', 'apps'].includes(appTransport[1]!)) ||
+          (req.method !== 'GET' && req.method !== 'HEAD')) {
+        res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
+      if (!config!.api) return nativeLeaveCalendarUnavailable(res);
+      void proxyNativeApi({ base: new URL(`http://127.0.0.1:${config!.api}`), req, res,
+        url: calendar.url, workspace: calendar.workspace, leaveCalendar: true }).catch(() => unavailable(res));
       return;
     }
     const actionSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(actionPath)?.[1];

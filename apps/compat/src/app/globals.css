@@ -4179,6 +4179,7 @@
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-9/client.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-9/flow-routing-client.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lane-9/person-route-client.ts";
+@source "../../../../modules/people-payroll/server/src/adapters/native-leave-calendar-read.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-leave-policies.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-lifecycle-notification.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/native-organization-access.ts";
@@ -7087,7 +7088,6 @@
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests/[id]/transition/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests/preview/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave-requests/route.ts";
-@source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave/summary/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/approve/route.ts";
 @source "../../../../platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/media-publications/[publicationId]/revoke/route.ts";

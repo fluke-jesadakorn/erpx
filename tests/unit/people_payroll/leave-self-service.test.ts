@@ -1,4 +1,5 @@
-import { beforeEach,afterEach,describe, expect, it,vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createServer, type IncomingHttpHeaders } from "node:http";
 import { boundarySegment, calculateLeaveDays, dateRange } from "@erpx/people-payroll-ui/lib/leave-self-service";
 
 describe("leave working-day calculation", () => {
@@ -136,8 +137,8 @@ it('scopes the opaque Workforce draft identity to the original employee account,
 });
 
 
-const pageReads=vi.hoisted(()=>({summary:vi.fn(),month:vi.fn(),list:vi.fn(),calendar:vi.fn(),resources:vi.fn()}));
-vi.mock("@erpx/people-payroll-server/adapters/leave-self-service",async()=>({leaveListFilterSchema:(await import('@erpx/people-payroll-server/domain/leave-self-service')).leaveListFilterSchema,leaveSummary:pageReads.summary,leaveCalendarMonth:pageReads.month,listOwnLeavePage:pageReads.list}));
+const pageReads=vi.hoisted(()=>({summary:vi.fn(),list:vi.fn(),calendar:vi.fn(),resources:vi.fn()}));
+vi.mock("@erpx/people-payroll-server/adapters/leave-self-service",async()=>({leaveListFilterSchema:(await import('@erpx/people-payroll-server/domain/leave-self-service')).leaveListFilterSchema,leaveSummary:pageReads.summary,listOwnLeavePage:pageReads.list}));
 vi.mock("@erpx/work-projection-server/public/calendar/index",()=>({calendarData:pageReads.calendar}));
 vi.mock("@erpx/platform-runtime-server/public/runtime",()=>({holdingResources:pageReads.resources}));
 import {leavePageSnapshot} from '@erpx/people-payroll-server/public/leave-page-snapshot';
@@ -145,19 +146,92 @@ import {LeaveSelfService} from '@erpx/people-payroll-ui/components/leave/leave-s
 import type {CalendarItem} from '@erpx/work-projection-ui/lib/calendar';
 const ownPageRow={id:'original-leave',number:'LV-1',start_date:'2026-10-16',end_date:'2026-10-17',start_segment:'full',end_segment:'full',calculated_units:2,days:2,state:'approved',cancellation_state:null,version:7,created_at:1,updated_at:2,decision_note:'PRIVATE_DECISION_NOTE',leave_type_name:'Annual leave'};
 const teamPageRow:CalendarItem={id:'approved-busy',source:'leave',sourceId:'coworker-leave',kind:'leave',title:'Team member away',description:'PRIVATE_MEDICAL_DESCRIPTION',allDay:true,startDate:'2026-10-16',endDate:'2026-10-18',startsAt:null,endsAt:null,timezone:'Asia/Bangkok',departmentId:'private-department',branchId:'private-branch',participants:[{id:'private-user',name:'PRIVATE_PERSON'}],owner:'private-owner',status:'approved',version:3,permittedActions:['approve'],warnings:[],history:[{action:'PRIVATE_REVIEW',actor:'private-reviewer',at:1}],redacted:true,details:{private:true,location:'PRIVATE_LOCATION'}};
-const snapshotActor:WorkContext={holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company',branchId:null,departmentId:null,userId:'employee',name:'Employee',email:'employee@example.test',assignmentId:'assignment',role:'employee',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,assignments:[],workspaces:[],modules:[]};
+const snapshotActor:WorkContext={holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company',branchId:null,departmentId:null,userId:'employee',name:'Employee',email:'employee@example.test',assignmentId:'assignment',role:'employee',scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Holding',companyId:'company'},assignmentScope:'holding',inherited:false,assignments:[],workspaces:[],modules:[],authority:{sessionId:'server-only',assignmentVersion:7,revision:13}};
+const snapshotHeaders = new Headers({
+  host: 'holding.example.test',
+  cookie: 'session=original; erpx_company_holding=company',
+  'x-erpx-context-company': 'foreign',
+  'x-erpx-context-assignment': 'foreign',
+  'x-erpx-workspace-branch': 'forged',
+});
+const nativeMonth = vi.fn<(request: {
+  url?: string; method?: string; headers: IncomingHttpHeaders;
+}) => { status: number; body: unknown }>();
+const monthReply = {
+  month: '2026-10',
+  requests: [ownPageRow],
+  holidays: [{ holiday_date: '2026-10-23', name: 'Assigned holiday' }],
+};
 describe('Leave initial server content and private view projection',()=>{
- beforeEach(()=>{for(const read of Object.values(pageReads))read.mockReset();pageReads.resources.mockResolvedValue({write:'original-db'});pageReads.summary.mockResolvedValue({asOf:1,setupRequired:false,setupMessage:null,policy:{id:'private-policy',name:'Annual policy',version:1,timezone:'Asia/Bangkok'},balances:[{type:{id:'annual',name:'Annual leave',tracked:true,evidence_note:'PRIVATE_POLICY_DETAILS'},available:10,reserved:2,used:3,accrued:15}],upcoming:[],pending:[],history:[{decision_note:'PRIVATE_SUMMARY_HISTORY'}],holidays:[],purchase:drainingWorkforce});pageReads.month.mockResolvedValue({month:'2026-10',requests:[ownPageRow],holidays:[{holiday_date:'2026-10-23',name:'Assigned holiday'}]});pageReads.list.mockResolvedValue({items:[ownPageRow],hasMore:true,nextCursor:'original-cursor'});pageReads.calendar.mockResolvedValue({items:[teamPageRow,{...teamPageRow,id:'not-redacted',redacted:false},{...teamPageRow,id:'pending',status:'pending_approval'}],sources:[{source:'leave',status:'ready'}],nextCursor:null});workFetch.mockReset();});
+ const api = createServer((request, response) => {
+   const { status, body } = nativeMonth({ url: request.url, method: request.method, headers: request.headers });
+   response.writeHead(status, { 'Content-Type': 'application/json' });
+   response.end(JSON.stringify(body));
+ });
+ let nativeBase: string;
+ beforeAll(async () => {
+   await new Promise<void>((resolve, reject) => {
+     api.once('error', reject);
+     api.listen(0, '127.0.0.1', resolve);
+   });
+   const address = api.address();
+   if (!address || typeof address === 'string') throw new Error('Expected a loopback test address');
+   nativeBase = `http://127.0.0.1:${address.port}`;
+ });
+ afterAll(async () => {
+   await new Promise<void>((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
+ });
+ beforeEach(() => {
+   vi.stubEnv('ERPX_NATIVE_LEAVE_CALENDAR_API', nativeBase);
+   nativeMonth.mockReset().mockReturnValue({ status: 200, body: { data: monthReply } });
+ });
+ afterEach(() => vi.unstubAllEnvs());
+ beforeEach(()=>{for(const read of Object.values(pageReads))read.mockReset();pageReads.resources.mockResolvedValue({write:'original-db'});pageReads.summary.mockResolvedValue({asOf:1,setupRequired:false,setupMessage:null,policy:{id:'private-policy',name:'Annual policy',version:1,timezone:'Asia/Bangkok'},balances:[{type:{id:'annual',name:'Annual leave',tracked:true,evidence_note:'PRIVATE_POLICY_DETAILS'},available:10,reserved:2,used:3,accrued:15}],upcoming:[],pending:[],history:[{decision_note:'PRIVATE_SUMMARY_HISTORY'}],holidays:[],purchase:drainingWorkforce});pageReads.list.mockResolvedValue({items:[ownPageRow],hasMore:true,nextCursor:'original-cursor'});pageReads.calendar.mockResolvedValue({items:[teamPageRow,{...teamPageRow,id:'not-redacted',redacted:false},{...teamPageRow,id:'pending',status:'pending_approval'}],sources:[{source:'leave',status:'ready'}],nextCursor:null});workFetch.mockReset();});
  it('renders authorized own requests, holidays and redacted team dates in initial HTML, without private reader snapshots or mount loading placeholders',async()=>{
-  const snapshot=await leavePageSnapshot(snapshotActor,{month:'2026-10',filter:'approved'}),html=renderToStaticMarkup(createElement(LeaveSelfService,{base:'/holdings/test',initial:snapshot.summary,initialMonth:snapshot.month,initialFilter:snapshot.filter,snapshot}));
+  const snapshot=await leavePageSnapshot(snapshotActor,{month:'2026-10',filter:'approved'},snapshotHeaders),html=renderToStaticMarkup(createElement(LeaveSelfService,{base:'/holdings/test',initial:snapshot.summary,initialMonth:snapshot.month,initialFilter:snapshot.filter,snapshot}));
+  expect(nativeMonth).toHaveBeenCalledExactlyOnceWith({
+    method: 'GET', url: '/api/v1/holdings/holding/leave/calendar?month=2026-10',
+    headers: expect.objectContaining({
+      host: 'holding.example.test', cookie: snapshotHeaders.get('cookie'),
+      'x-erpx-context-company': 'company', 'x-erpx-context-assignment': 'assignment',
+      'x-erpx-context-revision': '13', 'x-erpx-context-assignment-version': '7',
+    }),
+  });
+  expect(nativeMonth.mock.calls[0][0].headers).not.toHaveProperty('x-erpx-workspace-branch');
   expect(html).toContain('Annual leave');expect(html).toContain('Assigned holiday');expect(html).toContain('Team member away');expect(html).toContain('Load more requests');expect(html).not.toContain('Loading this month');expect(html).not.toContain('Loading your requests');expect(html).not.toContain('Request leave');expect(workFetch).not.toHaveBeenCalled();
-  expect(snapshot.team.map(item=>item.id)).toEqual(['approved-busy']);expect(JSON.stringify(snapshot)).not.toContain('PRIVATE_');expect(snapshot.summary).not.toHaveProperty('history');expect(snapshot.summary).not.toHaveProperty('asOf');expect(snapshot.requests[0]).not.toHaveProperty('decision_note');expect(snapshot.team[0]).not.toHaveProperty('details');expect(pageReads.month).toHaveBeenCalledExactlyOnceWith(snapshotActor,'2026-10');expect(pageReads.list).toHaveBeenCalledExactlyOnceWith(snapshotActor,{filter:'approved',limit:10});expect(pageReads.calendar).toHaveBeenCalledExactlyOnceWith('original-db',snapshotActor,{date:'2026-10-01',view:'month',mode:'team',layers:'leave',cursor:'0',limit:'200'});
+  expect(snapshot.team.map(item=>item.id)).toEqual(['approved-busy']);expect(JSON.stringify(snapshot)).not.toContain('PRIVATE_');expect(snapshot.summary).not.toHaveProperty('history');expect(snapshot.summary).not.toHaveProperty('asOf');expect(snapshot.requests[0]).not.toHaveProperty('decision_note');expect(snapshot.team[0]).not.toHaveProperty('details');expect(pageReads.list).toHaveBeenCalledExactlyOnceWith(snapshotActor,{filter:'approved',limit:10});expect(pageReads.calendar).toHaveBeenCalledExactlyOnceWith('original-db',snapshotActor,{date:'2026-10-01',view:'month',mode:'team',layers:'leave',cursor:'0',limit:'200'});
  });
  it('reads every original Calendar page while keeping its partial-source status explicit',async()=>{
   pageReads.calendar.mockResolvedValueOnce({items:[teamPageRow],sources:[{source:'leave',status:'ready'}],nextCursor:200}).mockResolvedValueOnce({items:[{...teamPageRow,id:'second-busy'}],sources:[{source:'leave',status:'error',message:'PRIVATE_FAILURE'}],nextCursor:null});
-  const snapshot=await leavePageSnapshot(snapshotActor,{month:'2026-10',filter:'all'});expect(snapshot.team.map(item=>item.id)).toEqual(['approved-busy','second-busy']);expect(snapshot.teamError).toContain('Some approved team absences');expect(snapshot.calendarError).toBe('');expect(JSON.stringify(snapshot)).not.toContain('PRIVATE_');expect(pageReads.calendar.mock.calls[1][2].cursor).toBe('200');
+  const snapshot=await leavePageSnapshot(snapshotActor,{month:'2026-10',filter:'all'},snapshotHeaders);expect(snapshot.team.map(item=>item.id)).toEqual(['approved-busy','second-busy']);expect(snapshot.teamError).toContain('Some approved team absences');expect(snapshot.calendarError).toBe('');expect(JSON.stringify(snapshot)).not.toContain('PRIVATE_');expect(pageReads.calendar.mock.calls[1][2].cursor).toBe('200');
  });
  it('keeps independent reader failures retryable without serializing database errors or pretending the missing list is empty history',async()=>{
-  pageReads.month.mockRejectedValue(Error('PRIVATE_DATABASE_SECRET'));pageReads.list.mockRejectedValue(Error('PRIVATE_QUERY'));const snapshot=await leavePageSnapshot(snapshotActor,{month:'2026-10',filter:'all'}),html=renderToStaticMarkup(createElement(LeaveSelfService,{base:'/holdings/test',initial:snapshot.summary,initialMonth:snapshot.month,initialFilter:snapshot.filter,snapshot}));expect(snapshot.calendar).toBeNull();expect(snapshot.calendarError).toContain('Retry');expect(snapshot.listError).toContain('Retry');expect(html).toContain('Your requests could not be loaded');expect(html).not.toContain('No leave requests yet');expect(JSON.stringify(snapshot)).not.toContain('PRIVATE_');
+  nativeMonth.mockReturnValueOnce({ status: 503, body: { error: { code: 'READ_FAILED', message: 'PRIVATE_DATABASE_SECRET' } } });
+  pageReads.list.mockRejectedValue(Error('PRIVATE_QUERY'));const snapshot=await leavePageSnapshot(snapshotActor,{month:'2026-10',filter:'all'},snapshotHeaders),html=renderToStaticMarkup(createElement(LeaveSelfService,{base:'/holdings/test',initial:snapshot.summary,initialMonth:snapshot.month,initialFilter:snapshot.filter,snapshot}));expect(snapshot.calendar).toBeNull();expect(snapshot.calendarError).toContain('Retry');expect(snapshot.listError).toContain('Retry');expect(html).toContain('Your requests could not be loaded');expect(html).not.toContain('No leave requests yet');expect(JSON.stringify(snapshot)).not.toContain('PRIVATE_');
+ });
+ it('uses rendered department scope and rejects a native reply for a different month', async () => {
+   const actor: WorkContext = {
+     ...snapshotActor, branchId: 'branch', departmentId: 'department',
+     scope: {
+       ...snapshotActor.scope, kind: 'department', branchId: 'branch', branchSlug: 'north',
+       departmentId: 'department', departmentSlug: 'finance', departmentName: 'Finance',
+     },
+   };
+   nativeMonth.mockReturnValueOnce({ status: 200, body: { data: { ...monthReply, month: '2026-11' } } });
+   const snapshot = await leavePageSnapshot(actor, { month: '2026-10', filter: 'all' }, snapshotHeaders);
+   expect(nativeMonth.mock.calls[0][0].headers).toMatchObject({
+     'x-erpx-workspace-branch': 'north', 'x-erpx-workspace-department': 'finance',
+   });
+   expect(snapshot.calendar).toBeNull();
+   expect(snapshot.calendarError).toContain('Retry');
+   expect(snapshot.team.map(item => item.id)).toEqual(['approved-busy']);
+ });
+ it('refuses the production listener as a development native target', async () => {
+   vi.stubEnv('NODE_ENV', 'development');
+   vi.stubEnv('ERPX_NATIVE_LEAVE_CALENDAR_API', 'http://127.0.0.1:3101');
+   const snapshot = await leavePageSnapshot(snapshotActor, { month: '2026-10' }, snapshotHeaders);
+   expect(nativeMonth).not.toHaveBeenCalled();
+   expect(snapshot.calendarError).toContain('Retry');
+   expect(snapshot.requests).toHaveLength(1);
  });
 });

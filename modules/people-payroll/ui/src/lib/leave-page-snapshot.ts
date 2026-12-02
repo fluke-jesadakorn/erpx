@@ -1,8 +1,8 @@
-import type { leaveCalendarMonth, leaveSummary } from "@erpx/people-payroll-server/public/leave-self-service";
+import type { LeaveCalendarMonth, leaveSummary } from "@erpx/people-payroll-server/public/leave-self-service";
 import type { CalendarItem } from "@erpx/work-projection-ui/lib/calendar";
 
 type Summary = Awaited<ReturnType<typeof leaveSummary>>;
-type Month = Awaited<ReturnType<typeof leaveCalendarMonth>>;
+type Month = LeaveCalendarMonth;
 export type LeavePageRow = Pick<Month["requests"][number], "id" | "start_date" | "end_date" | "calculated_units" | "days" | "state" | "cancellation_state" | "leave_type_name">;
 export type LeavePageMonth = { month: string; requests: LeavePageRow[]; holidays: Month["holidays"] };
 export type LeavePageSummary = Pick<Summary, "setupRequired" | "setupMessage" | "purchase"> & {

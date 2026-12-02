@@ -169,7 +169,22 @@ export function nativePortalTicketUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_CUSTOMER_TICKET_PORTAL_UNAVAILABLE", "The native customer ticket-portal service is unavailable.");
 }
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean }): Promise<void> {
+export function nativeLeaveCalendarUnavailable(res: ServerResponse): void {
+  nativeApiError(res, 503, "NATIVE_LEAVE_CALENDAR_UNAVAILABLE", "The native People Payroll leave-calendar service is unavailable.");
+}
+
+function leaveCalendarPreconditions(headers: IncomingHttpHeaders, workspace?: HoldingNativeWorkspace): IncomingHttpHeaders {
+  const preconditions = {
+    ...workspacePreferencePreconditions(headers),
+    "x-erpx-context-user": headers["x-erpx-context-user"],
+    "x-erpx-requested-company": headers["x-erpx-requested-company"],
+    "x-erpx-workspace-branch": workspace?.branch,
+    "x-erpx-workspace-department": workspace?.department,
+  };
+  return Object.fromEntries(Object.entries(preconditions).filter(([, value]) => value !== undefined));
+}
+
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview" | "handover-ack" | "supplier-bill-policy" | "guided-intake" | "member-profile"; shellPreference?: ShellPreference; portalTicketAcknowledgement?: boolean; leaveCalendar?: boolean }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -222,10 +237,10 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     if (Buffer.byteLength(req.headers.cookie ?? "") > 8192)
       return nativeApiError(res, 431, "NATIVE_GUIDED_INTAKE_COOKIE_LIMIT", "Use a smaller session cookie.");
   }
-  if ((requiresSession || routineCommand || workspace) && !req.headers.cookie) return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
+  if (!options.leaveCalendar && (requiresSession || routineCommand || workspace) && !req.headers.cookie) return nativeApiError(res, 401, "UNAUTHENTICATED", "Sign in to continue.");
   let context: Record<string, string> = {};
   try {
-    if (!options.shellPreference && !options.portalTicketAcknowledgement) context = await nativeSessionContext(base, req, url, workspace);
+    if (!options.shellPreference && !options.portalTicketAcknowledgement && !options.leaveCalendar) context = await nativeSessionContext(base, req, url, workspace);
   } catch (error) {
     if (requiresSession || routineCommand || workspace) {
       if (error instanceof NativeSessionError) {
@@ -262,9 +277,10 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
       host: base.hostname,
       port: Number(base.port || 80),
       method: req.method,
-      path: options.shellPreference || options.portalTicketAcknowledgement || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
+      path: options.shellPreference || options.portalTicketAcknowledgement || options.leaveCalendar || guidedIntake || memberProfile || contextGuard === "supplier-bill-policy" ? target : nativeApiRewrite(environment ?? process.env, target),
       headers: { ...stripInternalHeaders(req.headers), ...context,
         ...(options.shellPreference === "workspace" ? workspacePreferencePreconditions(req.headers) : {}),
+        ...(options.leaveCalendar ? leaveCalendarPreconditions(req.headers, workspace) : {}),
         ...(handoverVersion === undefined ? {} : { "x-erpx-handover-version": handoverVersion }),
         "x-erpx-api-transport": "public" },
     }, response => {
@@ -275,6 +291,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
     upstream.once("error", () => {
       if (res.headersSent) res.destroy();
       else if (options.portalTicketAcknowledgement) nativePortalTicketUnavailable(res);
+      else if (options.leaveCalendar) nativeLeaveCalendarUnavailable(res);
       else if (options.shellPreference) nativeApiError(res, 503, "NATIVE_PREFERENCES_UNAVAILABLE", "The native preference service is unavailable.");
       else if (recordAction) nativeApiError(res, 503, "NATIVE_RECORD_REGISTRY_UNAVAILABLE", "The native Records registry service is unavailable.");
       else if (quality) nativeQualityUnavailable(res);

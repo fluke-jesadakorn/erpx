@@ -11,7 +11,7 @@ import { today } from "@erpx/work-projection-ui/lib/calendar-date";
 import { workFetch } from "@erpx/work-projection-ui/lib/work-fetch";
 import { MonthGrid } from "@erpx/work-projection-ui/components/calendar/month-grid";
 import { MonthNavigation } from "@erpx/work-projection-ui/components/calendar/month-navigation";
-import type { leaveCalendarMonth } from "@erpx/people-payroll-server/public/leave-self-service";
+import type { LeaveCalendarMonth } from "@erpx/people-payroll-server/public/leave-self-service";
 import { leavePageRow, leavePageTeam, type LeavePageMonth, type LeavePageRow, type LeavePageSnapshot, type LeavePageSummary } from "@erpx/people-payroll-ui/lib/leave-page-snapshot";
 import styles from "@erpx/people-payroll-ui/components/leave/leave-self-service.module.css";
 
@@ -115,7 +115,7 @@ export function LeaveSelfService({
         const body = await response.json();
         if (!response.ok)
           throw new Error(body.error?.message ?? "Your leave calendar could not be loaded.");
-        const data = body.data as Awaited<ReturnType<typeof leaveCalendarMonth>>;
+        const data = body.data as LeaveCalendarMonth;
         return { month: data.month, requests: data.requests.map(leavePageRow), holidays: data.holidays };
       });
 

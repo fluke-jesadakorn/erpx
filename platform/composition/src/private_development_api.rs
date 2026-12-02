@@ -3498,6 +3498,56 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_HOLDING_ADDRESS_CONFIGURATION_INVALID")?,
         );
     }
+    #[cfg(feature = "existing-business")]
+    if !config.holdings.is_empty() {
+        use erpx_identity_access_server::public::work_context::HoldingWorkContextInspector;
+        use erpx_people_payroll_server::public::native_leave_calendar::{
+            LeaveCalendarHttpBackend, LeaveCalendarTarget, composed_calendar_router,
+        };
+        let calendars = config
+            .holdings
+            .iter()
+            .zip(pools.iter().skip(1))
+            .map(|(holding, pool)| {
+                let inspector = Arc::new(
+                    HoldingWorkContextInspector::new(
+                        pools[0].clone(),
+                        pool.clone(),
+                        holding.registration.holding_id.clone(),
+                        (*config.policy).clone(),
+                        clock.clone(),
+                        config.holdings_registry.clone(),
+                    )
+                    .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LEAVE_CALENDAR_INVALID")?,
+                );
+                let backend = crate::people_payroll::LeaveCalendarBackend {
+                    inspector: inspector.clone(),
+                    preferences: crate::native_account_preferences::NativeAccountPreferenceService {
+                        control: pools[0].clone(),
+                        inspector,
+                        policy: config.policy.clone(),
+                        registry: config.holdings_registry.clone(),
+                        clock: Arc::new(SharedClock(clock.clone())),
+                    },
+                    policy: config.policy.clone(),
+                    scopes: Arc::new(FinanceJournalReadScopeHeaders),
+                    clock: clock.clone(),
+                    holding_id: holding.registration.holding_id.as_str().into(),
+                };
+                Ok((
+                    LeaveCalendarTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                    },
+                    Arc::new(backend) as Arc<dyn LeaveCalendarHttpBackend>,
+                ))
+            })
+            .collect::<Result<Vec<_>, &'static str>>()?;
+        router = router.merge(
+            composed_calendar_router(calendars)
+                .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LEAVE_CALENDAR_INVALID")?,
+        );
+    }
     if !config.finance_journal_reads.is_empty()
         || !config.pos_companies.is_empty()
         || !config.crm_companies.is_empty()
@@ -14055,6 +14105,12 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         }
         _ => false,
     };
+    let leave_calendar = matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+        && matches!(state.policy.audience(host), Some(erpx_identity_access_server::public::RequestAudience::Holding { .. }))
+        && matches!(
+            request.uri().path().split('/').collect::<Vec<_>>().as_slice(),
+            ["", "api", "v1", "holdings", slug, "leave", "calendar"] if !slug.is_empty()
+        );
     let maintenance = match request
         .uri()
         .path()
@@ -14174,6 +14230,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || maintenance
         || assets
         || payroll
+        || leave_calendar
         || quality
         || quality_work_context
         || pms

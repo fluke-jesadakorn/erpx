@@ -4,10 +4,12 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { calendarData } from "@erpx/work-projection-server/public/calendar/index";
 import { today } from "@erpx/work-projection-ui/lib/calendar-date";
 import { leavePageRow, leavePageTeam, type LeavePageSnapshot } from "@erpx/people-payroll-ui/lib/leave-page-snapshot";
-import { leaveCalendarMonth, leaveListFilterSchema, leaveSummary, listOwnLeavePage } from "@erpx/people-payroll-server/adapters/leave-self-service";
+import { leaveListFilterSchema, leaveSummary, listOwnLeavePage } from "@erpx/people-payroll-server/adapters/leave-self-service";
+import { nativeLeaveCalendarMonth } from "./native-leave-calendar-read";
 
-/** Calls the original authorized readers, with no internal HTTP or private Work snapshot. */
-export async function leavePageSnapshot(actor: WorkContext, query: { month?: string | string[]; filter?: string | string[] }): Promise<LeavePageSnapshot> {
+export async function leavePageSnapshot(
+  actor: WorkContext, query: { month?: string | string[]; filter?: string | string[] }, incoming: Pick<Headers, "get">,
+): Promise<LeavePageSnapshot> {
   const summary = await leaveSummary(actor), currentDate = today(summary.policy?.timezone ?? "Asia/Bangkok");
   const month = typeof query.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month) ? query.month : currentDate.slice(0, 7);
   const parsedFilter = leaveListFilterSchema.safeParse(typeof query.filter === "string" ? query.filter : "all"), filter = parsedFilter.success ? parsedFilter.data : "all";
@@ -24,7 +26,9 @@ export async function leavePageSnapshot(actor: WorkContext, query: { month?: str
     }
     return { items, failed };
   };
-  const [own, availability, list] = await Promise.allSettled([leaveCalendarMonth(actor, month), team(), listOwnLeavePage(actor, { filter, limit: 10 })]);
+  const [own, availability, list] = await Promise.allSettled([
+    nativeLeaveCalendarMonth(actor, month, incoming), team(), listOwnLeavePage(actor, { filter, limit: 10 }),
+  ]);
   return {
     summary: {
       setupRequired: summary.setupRequired, setupMessage: summary.setupMessage, purchase: summary.purchase,

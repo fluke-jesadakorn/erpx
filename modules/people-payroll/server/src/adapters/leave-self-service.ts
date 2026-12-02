@@ -121,29 +121,6 @@ function serviceContext(provided?: SqlDatabase,providedOwned=false): LeaveSelfSe
         readListOwnLeavePagePage(args: unknown[], value: number, clauses: string[]) {
             return rows<LeaveListRow>(database, ppRd27LeaveRequestListSql(clauses.join(" AND ")), ...args, value);
         },
-        readLeaveCalendarMonthRequestsholidays(companyId: string, engagement_id: string, userId: string, end: string, start: string) {
-            return rows<LeaveListRow>(database, `SELECT r.id,r.number,r.start_date,r.end_date,r.start_segment,r.end_segment,r.calculated_units,r.days,r.state,r.cancellation_state,r.version,r.created_at,r.updated_at,r.decision_note,t.name leave_type_name
-        FROM leave_requests r LEFT JOIN leave_types t ON t.id=r.leave_type_id
-        WHERE r.company_id=? AND r.engagement_id=? AND r.created_by=?
-          AND r.state IN ('draft','pending_approval','approved')
-          AND r.start_date::date<=?::date
-          AND coalesce(r.end_date::date,r.start_date::date+greatest(r.days,1)::int-1)>=?::date
-        ORDER BY r.start_date,r.id`, companyId, engagement_id, userId, end, start);
-        },
-        readLeaveCalendarMonthRequestsholidays2(companyId: string, engagement_id: string, end: string, start: string, end2: string, start2: string, start3: string, end3: string) {
-            return rows<{
-                holiday_date: string;
-                name: string;
-            }>(database, `SELECT DISTINCT h.holiday_date,h.name
-        FROM leave_policy_assignments a
-        JOIN leave_policy_versions p ON p.id=a.policy_version_id AND p.company_id=a.company_id
-        JOIN leave_holidays h ON h.calendar_id=a.holiday_calendar_id
-        WHERE a.company_id=? AND a.engagement_id=? AND a.holiday_calendar_id IS NOT NULL
-          AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
-          AND p.effective_from<=? AND (p.effective_to IS NULL OR p.effective_to>=?)
-          AND h.holiday_date BETWEEN ? AND ?
-        ORDER BY h.holiday_date,h.name`, companyId, engagement_id, end, start, end2, start2, start3, end3);
-        },
         readSaveSelfServiceLeaveEffect(engagement_id: string) { return database.prepare('SELECT id FROM hr_engagements WHERE id=? FOR UPDATE').bind(engagement_id).first(); },
         readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string) {
             return database.prepare('SELECT * FROM leave_requests WHERE id=? AND company_id=? AND created_by=? FOR UPDATE').bind(id, companyId, userId).first<{
@@ -332,7 +309,7 @@ export async function listOwnLeavePage(context: WorkContext, raw: {
     limit?: number | string;
     cursor?: string;
 }) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).listOwnLeavePage(context, raw))); }
-export async function leaveCalendarMonth(context: WorkContext, rawMonth: string) { return withWorkforcePurchasedRead(context,tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx)).leaveCalendarMonth(context, rawMonth))); }
+
 export async function createSelfServiceLeave(context: WorkContext, raw: z.infer<typeof leaveCreateSchema>, key: string) { return withWorkforcePurchasedCommand(context,{key,operation:"leave.self.create",purpose:"new-work",resultKind:"leave"},tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx,Boolean(tx))).createSelfServiceLeave(context,raw,key))); }
 export async function editSelfServiceLeave(context: WorkContext, id: string, raw: z.infer<typeof leaveEditSchema>, key: string) { return withWorkforcePurchasedCommand(context,{key,operation:raw.saveOnly?"leave.self.save":"leave.self.submit",purpose:"new-work",target:{kind:"leave",id}},tx=>invoke(() => createLeaveSelfServiceApplication(serviceContext(tx,Boolean(tx))).editSelfServiceLeave(context,id,raw,key))); }
 export async function normalizeLegacyLeave(context: WorkContext, input: {

@@ -436,6 +436,8 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const policyPath = '/api/v1/holdings/acme/supplier-bills/policy';
   const policyBodies: string[] = [];
   const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
+  const calendarPath = '/api/v1/holdings/acme/leave/calendar';
+  let calendarContextRequests = 0;
   const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
   const portalBody = '{"responseId":"response-123","expectedBindingVersion":2,"responseVersion":1}';
   const portalResponse = '{"data":{"status":"acknowledged"}}';
@@ -450,6 +452,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/internal/session-context?holding=acme') {
       if (req.headers.cookie === 'erpx_session=portal-fixture') portalContextRequests++;
+      if (req.headers.cookie === 'erpx_session=leave-fixture') calendarContextRequests++;
       if (req.headers.host !== host || req.headers.cookie !== cookie) {
         res.writeHead(401);
         res.end('{"error":{"code":"UNAUTHENTICATED","message":"Sign in to continue."}}');
@@ -478,6 +481,11 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === calendarPath) {
+      if (!req.url.includes('?month=')) res.writeHead(422);
+      res.end('{"data":{"month":"2026-12","requests":[],"holidays":[]}}');
       return;
     }
     if (req.method === 'POST' && req.url?.split('?', 1)[0] === portalPath) {
@@ -616,6 +624,34 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
     });
 
     seen.length = 0;
+    const calendarCookie = 'erpx_session=leave-fixture';
+    const calendarSelection = {
+      'x-erpx-context-company':'company',
+      'x-erpx-context-assignment':'assignment',
+      'x-erpx-context-revision':'8',
+      'x-erpx-context-assignment-version':'2',
+      'x-erpx-requested-company':'company',
+    };
+    const scopedCalendar = calendarPath.replace('/acme/', '/acme/branches/bangkok/departments/people/');
+    const calendarQuery = '?month=2026%2D12&month=unused';
+    const calendarHeaders = { Cookie:calendarCookie, ...calendarSelection, 'x-erpx-private':'forged',
+      'x-erpx-workspace-branch':'forged', 'x-erpx-workspace-department':'forged' };
+    expect((await call('OPTIONS', calendarPath)).status).toBe(404);
+    expect((await call('GET', '/__erpx/sales' + calendarPath, calendarHeaders)).status).toBe(404);
+    expect((await call('GET', calendarPath.replace('/acme/', '/northstar/'), calendarHeaders)).status).toBe(404);
+    expect((await call('GET', calendarPath)).status).toBe(422);
+    expect((await call('GET', '/__erpx/people' + scopedCalendar + calendarQuery, calendarHeaders)).status).toBe(200);
+    expect((await call('HEAD', '/__erpx/apps' + calendarPath + '/' + calendarQuery, calendarHeaders)).status).toBe(200);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET', calendarPath], ['GET', calendarPath + calendarQuery], ['HEAD', calendarPath + calendarQuery],
+    ]);
+    expect(seen[1]?.headers).toMatchObject({host, cookie:calendarCookie, ...calendarSelection,
+      'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'people', 'x-erpx-api-transport':'public'});
+    expect(seen[1]?.headers['x-erpx-private']).toBeUndefined();
+    expect(seen[2]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+    expect(calendarContextRequests).toBe(0);
+    seen.length = 0;
+
     const portalCookie = 'erpx_session=portal-fixture';
     const portalHeaders = { Cookie:portalCookie, Origin:origin, 'Idempotency-Key':'portal-ack-0001',
       'Content-Type':'application/json', 'x-erpx-context-user':'forged' };

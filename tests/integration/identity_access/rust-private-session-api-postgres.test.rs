@@ -1027,3 +1027,103 @@ async fn mounted_member_profile_patch_preserves_native_and_historical_replays() 
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn composed_leave_calendar_reads_with_the_signed_selected_role_and_workforce_history() {
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        let db = &system.holdings[0];
+        sqlx::raw_sql("INSERT INTO hr_people(id,company_id,user_id,legal_name,country_code,status,created_by,created_at,updated_at)
+            VALUES('calendar-person','company','fixture-a','Example employee','TH','active','fixture-a',0,0);
+          INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+            VALUES('calendar-engagement','calendar-person','company','branch','department','employee','salaried','active','2000-01-01','Engineer','THB','fixture-a',0,0);
+          INSERT INTO employees(id,user_id,company_id,branch_id,display_name,person_id,created_at)
+            VALUES('calendar-employee','fixture-a','company','branch','Example employee','calendar-person',0);
+          UPDATE assignments SET valid_from=0 WHERE id IN ('finance-fixture-a','finance-fixture-b');
+          INSERT INTO leave_requests(id,number,employee_id,company_id,branch_id,start_date,days,state,version,created_by,created_at,updated_at,person_id,engagement_id)
+            VALUES('calendar-request','CAL-1','calendar-employee','company','branch','2026-11-16',1,'approved',2,'fixture-a',0,0,'calendar-person','calendar-engagement'),
+              ('calendar-foreign','CAL-2','calendar-employee','company','branch','2026-11-16',1,'approved',1,'fixture-b',0,0,'calendar-person','calendar-engagement')")
+            .execute(db.raw()).await.unwrap();
+        let config = DevelopmentApiConfiguration::parse(&document(system).await.to_string()).unwrap();
+        let runtime = assemble_development_api(config, system.scenario.clock.clone(), Arc::new(SystemAuthenticationSecrets))
+            .await.unwrap();
+        let router = runtime.router();
+        let signed = format!("__Host-erpx-product={}", prepared.maker_token.expose());
+        let credential = format!("__Host-erpx-product={}; erpx_company_h001=company", prepared.maker_token.expose());
+        let request = |query: &str, cookie: Option<&str>, version: Option<&str>| {
+            let mut request = Request::builder()
+                .uri(format!("/api/v1/holdings/acme/leave/calendar{query}"))
+                .header("host", "acme.example.test");
+            if let Some(value) = cookie {
+                request = request.header("cookie", value);
+            }
+            if let Some(version) = version {
+                request = request.header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", version)
+                    .header("x-erpx-context-user", "fixture-a");
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        check_and_close(runtime, async {
+            let unsigned_missing = router.clone().oneshot(request("", None, None)).await.unwrap();
+            assert_eq!(unsigned_missing.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(unsigned_missing.headers()["cache-control"], "private, no-store");
+            for query in ["?month=2026-11", "?month=bad"] {
+                let unsigned = router.clone().oneshot(request(query, None, None)).await.unwrap();
+                assert_eq!(unsigned.status(), StatusCode::UNAUTHORIZED);
+                let body = to_bytes(unsigned.into_body(), 32768).await.unwrap();
+                assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["error"]["code"], "UNAUTHENTICATED");
+            }
+            if std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT").as_deref() == Ok("enforced") {
+                let no_purchase = router.clone().oneshot(request("?month=2026-11", Some(&credential), None)).await.unwrap();
+                assert_eq!(no_purchase.status(), StatusCode::FORBIDDEN);
+                let bytes = to_bytes(no_purchase.into_body(), 32768).await.unwrap();
+                assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"], "PACKAGE_REQUIRED");
+                let mut purchase = db.raw().begin().await.unwrap();
+                sqlx::raw_sql("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,version,reason,evidence,updated_at)
+                    VALUES('company','people',1,'active',0,1,'Synthetic purchase','Fixture calendar',0),
+                    ('company','people-workforce',1,'active',0,1,'Synthetic purchase','Fixture calendar',0);
+                    INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at)
+                    SELECT 'calendar-grant-'||package_id,company_id,package_id,'fixture-a','calendar-purchase',NULL,
+                        jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,
+                            'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),updated_at
+                    FROM company_package_grants WHERE company_id='company' AND package_id IN ('people','people-workforce')")
+                    .execute(&mut *purchase).await.unwrap();
+                purchase.commit().await.unwrap();
+            }
+            for version in [None, Some("3")] {
+                let response = router.clone().oneshot(request("?month=2026%2D11&month=2026-12", Some(&credential), version)).await.unwrap();
+                let status = response.status();
+                let body = to_bytes(response.into_body(), 32768).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(value["data"]["month"], "2026-11");
+                assert_eq!(value["data"]["requests"].as_array().unwrap().len(), 1);
+                assert_eq!(value["data"]["requests"][0]["id"], "calendar-request");
+                assert_eq!(value["data"]["holidays"], serde_json::json!([]));
+            }
+            let mut nominated = request("?month=2026-11", Some(&signed), None);
+            nominated.headers_mut().insert("x-erpx-requested-company", "company".parse().unwrap());
+            assert_eq!(router.clone().oneshot(nominated).await.unwrap().status(), StatusCode::OK);
+            let mut company_hint = request("?month=2026-11", Some(&signed), None);
+            company_hint.headers_mut().insert("x-erpx-context-company", "company".parse().unwrap());
+            assert_eq!(router.clone().oneshot(company_hint).await.unwrap().status(), StatusCode::OK);
+            let unique_company = router.clone().oneshot(request("?month=2026-11", Some(&signed), None)).await.unwrap();
+            assert_eq!(unique_company.status(), StatusCode::OK);
+            sqlx::query("INSERT INTO account_company_preferences(user_id,holding_id,company_id,updated_at) VALUES('fixture-a','h001','company',0)")
+                .execute(system.control.raw()).await.unwrap();
+            let remembered = router.clone().oneshot(request("?month=2026-11", Some(&signed), None)).await.unwrap();
+            assert_eq!(remembered.status(), StatusCode::OK);
+            let stale = router.clone().oneshot(request("?month=2026-11", Some(&credential), Some("2"))).await.unwrap();
+            assert_eq!(stale.status(), StatusCode::CONFLICT);
+            let bytes = to_bytes(stale.into_body(), 32768).await.unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["error"]["code"], "WORK_CONTEXT_CHANGED");
+            sqlx::query("UPDATE assignments SET version=4 WHERE id='finance-fixture-a'").execute(db.raw()).await.unwrap();
+            let outdated = router.oneshot(request("?month=2026-11", Some(&credential), None)).await.unwrap();
+            assert!(outdated.status().is_client_error(), "{}", outdated.status());
+        }).await;
+    }).await;
+}

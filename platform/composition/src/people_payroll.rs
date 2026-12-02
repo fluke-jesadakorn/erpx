@@ -8,7 +8,7 @@ use erpx_commercial_server::public::purchase_command_boundary::{
 };
 use erpx_commercial_server::public::purchases::{
     CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest,
-    PurchaseWitness, current_package_catalogue,
+    PurchaseWitness, current_package_catalogue, lock_purchase_read_sources,
 };
 use erpx_finance_server::public::{
     FinanceActor, FinanceCollation, JournalAuthority, JournalDraft, JournalError, JournalStatus,
@@ -16,12 +16,19 @@ use erpx_finance_server::public::{
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::parse_inbound_account_request,
+    account_companies::read_account_companies,
+    account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request},
+    account_work_roles::{lock_account_work_roles, read_account_work_roles},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest, WorkPermissionRequirement,
     },
-    work_context::{HoldingWorkspaceRequest, WorkScopeKind},
+    work_context::{HoldingWorkContextInspector, HoldingWorkspaceRequest, WorkScopeKind},
+};
+use erpx_people_payroll_server::public::native_leave_calendar::{
+    CalendarFuture, LeaveCalendarAuthorityContext, LeaveCalendarHttpBackend,
+    LeaveCalendarHttpRequest, LeaveCalendarMonth, PgLeaveCalendarAuthority,
+    read_authorized_on_connection,
 };
 use erpx_people_payroll_server::public::payroll_run::PgPayrollCommand;
 use erpx_people_payroll_server::public::payroll_run::{
@@ -1176,4 +1183,316 @@ impl<C: Clock + Send + Sync + 'static> PayrollReadHttpBackend for PeoplePayrollB
 #[allow(dead_code)]
 fn _router(targets: Vec<PayrollReadHttpTarget>) -> Result<axum::Router, BusinessError> {
     people_payroll_router(targets)
+}
+
+/// Binds the employee calendar to the same Holding transaction as the current
+/// selected role and Commercial history capability, without a People grant.
+pub(crate) struct LeaveCalendarBackend<C> {
+    pub inspector: Arc<HoldingWorkContextInspector>,
+    pub preferences: crate::native_account_preferences::NativeAccountPreferenceService<C>,
+    pub policy: Arc<AccountPolicy>,
+    pub scopes: Arc<dyn BusinessScopeSlugs>,
+    pub clock: Arc<dyn Clock + Send + Sync>,
+    pub holding_id: String,
+}
+
+#[derive(Clone, Copy)]
+struct LeaveCalendarSources(PackageEnforcementMode);
+
+impl HoldingWorkSourcePreparation for LeaveCalendarSources {
+    fn prepare<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            lock_account_work_roles(connection, false).await?;
+            if self.0 != PackageEnforcementMode::Disabled {
+                lock_purchase_read_sources(connection).await?;
+            }
+            Ok(())
+        })
+    }
+}
+
+struct WorkforceHistory<'a> {
+    holding: &'a HoldingId,
+    company: &'a CompanyId,
+    mode: PackageEnforcementMode,
+    now: TimestampMillis,
+}
+impl PgLeaveCalendarAuthority for WorkforceHistory<'_> {
+    fn authorize<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        _: &'a LeaveCalendarAuthorityContext,
+    ) -> CalendarFuture<'a, ()> {
+        Box::pin(async move {
+            if self.mode != PackageEnforcementMode::Disabled {
+                let catalogue = current_package_catalogue()?;
+                PgCompanyPurchaseReader::new(
+                    self.holding.clone(),
+                    self.company.clone(),
+                    connection,
+                    &catalogue,
+                )
+                .inspect(
+                    &PurchaseRequest {
+                        capabilities: vec!["people.workforce".into()],
+                        purpose: CapabilityPurpose::History,
+                        mode: self.mode,
+                    },
+                    self.now,
+                )
+                .await
+                .map_err(business)?
+                .require_allowed()?;
+            }
+            Ok(())
+        })
+    }
+}
+
+fn calendar_context_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "WORK_CONTEXT_CHANGED",
+        "Your work role changed. Reload and review before retrying.",
+    )
+}
+
+#[derive(Clone)]
+struct CalendarReadSelection {
+    company: Option<CompanyId>,
+    branch: Option<String>,
+    department: Option<String>,
+    user: Option<UserId>,
+}
+
+fn calendar_header<'a>(
+    headers: &'a HeaderMap,
+    name: &str,
+) -> Result<Option<&'a str>, BusinessError> {
+    let mut values = headers.get_all(name).iter();
+    let first = values
+        .next()
+        .map(|value| value.to_str().map_err(|_| calendar_context_changed()))
+        .transpose()?;
+    if values.next().is_some() {
+        return Err(calendar_context_changed());
+    }
+    Ok(first)
+}
+
+impl<C> LeaveCalendarBackend<C> {
+    fn read_selection(&self, headers: &HeaderMap) -> Result<CalendarReadSelection, BusinessError> {
+        let (branch, department) = self.scopes.slugs(headers)?;
+        let key = format!("erpx_company_{}=", self.holding_id);
+        let mut cookies = headers
+            .get_all("cookie")
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|cookie| cookie.split(';'))
+            .filter_map(|pair| pair.trim().strip_prefix(&key));
+        let cookie = cookies.next();
+        if cookies.next().is_some() {
+            return Err(calendar_context_changed());
+        }
+        let company = calendar_header(headers, "x-erpx-requested-company")?
+            .or(calendar_header(headers, "x-erpx-context-company")?)
+            .or(cookie)
+            .map(|value| CompanyId::new(value).map_err(|_| calendar_context_changed()))
+            .transpose()?;
+        let user = calendar_header(headers, "x-erpx-context-user")?
+            .map(|value| UserId::new(value).map_err(|_| calendar_context_changed()))
+            .transpose()?;
+        Ok(CalendarReadSelection {
+            company,
+            branch,
+            department,
+            user,
+        })
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> LeaveCalendarHttpBackend for LeaveCalendarBackend<C> {
+    fn read<'a>(
+        &'a self,
+        request: LeaveCalendarHttpRequest<'a>,
+    ) -> CalendarFuture<'a, LeaveCalendarMonth> {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "NOT_FOUND",
+                    "Not found.",
+                ));
+            }
+            let selection = self.read_selection(request.headers);
+            let headers = request.headers.clone();
+            let mode = payroll_purchase_mode()?;
+            let clock = self.clock.clone();
+            let host = request.host.to_owned();
+            let month = request.month.to_owned();
+            let holding_slug = request.holding_slug.to_owned();
+            let proof = inbound.into_proof();
+            // The preference nominates a Company. The Holding transaction
+            // independently verifies the same session and current Work authority.
+            let preferences = if selection
+                .as_ref()
+                .is_ok_and(|selection| selection.company.is_none())
+            {
+                let hint = self
+                    .preferences
+                    .read(host.clone(), proof.clone())
+                    .await
+                    .map_err(|error| {
+                        let error = business(error);
+                        if error.kind == FailureKind::Unauthenticated {
+                            BusinessError::new(
+                                FailureKind::Unauthenticated,
+                                "UNAUTHENTICATED",
+                                "Sign in to continue.",
+                            )
+                        } else {
+                            error
+                        }
+                    })?;
+                Some((hint.session_id, hint.company.map(|company| company.company_id)))
+            } else {
+                None
+            };
+            self.inspector
+                .with_holding_account(
+                    request.host,
+                    proof,
+                    LeaveCalendarSources(mode),
+                    move |connection, account| {
+                        let preferences = preferences.clone();
+                        let (clock, host, month, holding_slug, selection, headers) = (
+                            clock.clone(),
+                            host.clone(),
+                            month.clone(),
+                            holding_slug.clone(),
+                            selection.clone(),
+                            headers.clone(),
+                        );
+                        Box::pin(async move {
+                            let selectors = selection?;
+                            let now = clock.now();
+                            let company = if let Some(company) = selectors.company {
+                                company
+                            } else {
+                                if preferences.as_ref().map(|(session, _)| session.as_str())
+                                    != Some(account.session_id().as_str())
+                                {
+                                    return Err(BusinessError::new(
+                                        FailureKind::Conflict,
+                                        "WORK_CONTEXT_CHANGED",
+                                        "The current account changed.",
+                                    ).into());
+                                }
+                                if let Some((_, Some(company))) = preferences {
+                                    CompanyId::new(company)?
+                                } else {
+                                    let eligible =
+                                        read_account_companies(connection, account, now.get())
+                                            .await?;
+                                    let [company] = eligible.as_slice() else {
+                                        return Err(BusinessError::new(
+                                            FailureKind::Conflict,
+                                            "COMPANY_REQUIRED",
+                                            "Choose a Company to continue.",
+                                        )
+                                        .into());
+                                    };
+                                    CompanyId::new(company.id.clone())?
+                                }
+                            };
+                            let mut headers = headers;
+                            let has_rendered_role = [
+                                "x-erpx-context-assignment",
+                                "x-erpx-context-revision",
+                                "x-erpx-context-assignment-version",
+                            ]
+                            .into_iter()
+                            .any(|header| headers.contains_key(header));
+                            if !has_rendered_role {
+                                // A Company-only header also served as an initial-read hint.
+                                let company_hint =
+                                    calendar_header(&headers, "x-erpx-context-company")?;
+                                if company_hint.is_some_and(|value| value != company.as_str()) {
+                                    return Err(calendar_context_changed().into());
+                                }
+                                headers.remove("x-erpx-context-company");
+                            }
+                            let input = CapturedHoldingMutation::capture(
+                                &headers,
+                                selectors.branch,
+                                selectors.department,
+                            )
+                            .resolve_read(company)?;
+                            let scope = account.workspace(input);
+                            let current =
+                                read_account_work_roles(connection, &scope, now.get(), false)
+                                    .await?;
+                            let selection = current
+                                .selection()
+                                .filter(|selection| selection.expires_at > now.get())
+                                .ok_or_else(calendar_context_changed)?;
+                            let assignment_id = selection
+                                .assignment_id
+                                .as_deref()
+                                .ok_or_else(calendar_context_changed)?;
+                            let assignment_version = selection
+                                .assignment_version
+                                .ok_or_else(calendar_context_changed)?;
+                            let selected = current.eligible().any(|choice| {
+                                choice.assignment().id.as_str() == assignment_id
+                                    && choice.assignment().version == assignment_version
+                            });
+                            let work = scope.request();
+                            if !selected
+                                || selectors
+                                    .user
+                                    .as_ref()
+                                    .is_some_and(|user| user != current.user_id())
+                                || work.expected.as_ref().is_some_and(|expected| {
+                                    expected.assignment_id.as_str() != assignment_id
+                                        || expected.assignment_version != assignment_version
+                                        || expected.revision != selection.revision
+                                })
+                            {
+                                return Err(calendar_context_changed().into());
+                            }
+                            let context = LeaveCalendarAuthorityContext {
+                                host,
+                                holding_slug,
+                                company_id: work.company_id.as_str().into(),
+                                user_id: current.user_id().as_str().into(),
+                                assignment_id: assignment_id.into(),
+                                revision: selection.revision,
+                                assignment_version,
+                            };
+                            let history = WorkforceHistory {
+                                holding: &work.holding_id,
+                                company: &work.company_id,
+                                mode,
+                                now,
+                            };
+                            let calendar = read_authorized_on_connection(
+                                connection, &context, &month, &history,
+                            )
+                            .await?;
+                            current
+                                .require_current(connection, &scope, clock.now().get())
+                                .await?;
+                            Ok(calendar)
+                        })
+                    },
+                )
+                .await
+                .map_err(business)
+        })
+    }
 }

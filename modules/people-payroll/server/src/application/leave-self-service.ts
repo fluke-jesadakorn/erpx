@@ -7,7 +7,7 @@ import type { availableLeaveEvidence } from "@erpx/people-payroll-server/public/
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 import type { RosterCommands } from '@erpx/people-payroll-server/application/people-roster';
-import { type Policy, type LeaveType, evidencePolicy, workweek, leaveListPageSchema, leaveCursorSchema, type LeaveListRow, leaveMonthSchema, type LeaveCalendarMonth, leaveEditSchema, leaveAdminSchema } from '@erpx/people-payroll-server/domain/leave-self-service';
+import { type Policy, type LeaveType, evidencePolicy, workweek, leaveListPageSchema, leaveCursorSchema, type LeaveListRow, leaveEditSchema, leaveAdminSchema } from '@erpx/people-payroll-server/domain/leave-self-service';
 type Tail<Value extends unknown[]> = Value extends [
     unknown,
     ...infer Rest
@@ -61,11 +61,6 @@ export interface LeaveSelfServiceRepository<Effect> {
         name: string;
     })[]>;
     readListOwnLeavePagePage(args: unknown[], value: number, clauses: string[]): Promise<(LeaveListRow)[]>;
-    readLeaveCalendarMonthRequestsholidays(companyId: string, engagement_id: string, userId: string, end: string, start: string): Promise<(LeaveListRow)[]>;
-    readLeaveCalendarMonthRequestsholidays2(companyId: string, engagement_id: string, end: string, start: string, end2: string, start2: string, start3: string, end3: string): Promise<({
-        holiday_date: string;
-        name: string;
-    })[]>;
     readSaveSelfServiceLeaveEffect(engagement_id: string): Promise<Record<string, unknown> | null>;
     readSaveSelfServiceLeaveRow(id: string, companyId: string, userId: string): Promise<{
         version: number;
@@ -341,26 +336,6 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
                 : null,
         };
     }
-    async function leaveCalendarMonth(context: WorkContext, rawMonth: string): Promise<LeaveCalendarMonth> {
-        const month = leaveMonthSchema.parse(rawMonth), start = `${month}-01`, end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0))
-            .toISOString()
-            .slice(0, 10);
-        await ports.prepare(context.holdingId);
-        let staff;
-        try {
-            staff = await ports.activeStaff(context.companyId, context.userId);
-        }
-        catch (error) {
-            if (!(error instanceof BusinessRuleError) || error.code !== "STAFF_LINK_REQUIRED")
-                throw error;
-            return { month, requests: [], holidays: [] };
-        }
-        const [requests, holidays] = await Promise.all([
-            repository.readLeaveCalendarMonthRequestsholidays(context.companyId, staff.engagement_id, context.userId, end, start),
-            repository.readLeaveCalendarMonthRequestsholidays2(context.companyId, staff.engagement_id, end, start, end, start, start, end),
-        ]);
-        return { month, requests, holidays };
-    }
     async function createSelfServiceLeave(context: WorkContext, raw: z.infer<typeof leaveCreateSchema>, key: string) {
         return saveSelfServiceLeave(context, null, leaveCreateSchema.parse(raw), key);
     }
@@ -573,5 +548,5 @@ export function createLeaveSelfServiceApplication<Effect>(ports: LeaveSelfServic
         await runLeaveAccruals(new Date(ports.clock.now()).toISOString().slice(0,10),context.companyId);
         return ports.commands.commit(context, key, "leave.policy.manage", input, context.companyId, 1, { id }, statements);
     }
-    return { previewLeave, leaveSummary, listOwnLeavePage, leaveCalendarMonth, createSelfServiceLeave, editSelfServiceLeave, normalizeLegacyLeave, listOwnLeave, administerLeave, runLeaveAccruals, leaveAdministration, applyAdministration, applySelfService };
+    return { previewLeave, leaveSummary, listOwnLeavePage, createSelfServiceLeave, editSelfServiceLeave, normalizeLegacyLeave, listOwnLeave, administerLeave, runLeaveAccruals, leaveAdministration, applyAdministration, applySelfService };
 }

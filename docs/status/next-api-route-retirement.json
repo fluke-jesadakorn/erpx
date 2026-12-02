@@ -6,13 +6,13 @@
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register.",
  "counts": {
   "handlers": 250,
-  "retired": 38,
-  "remaining": 212,
+  "retired": 39,
+  "remaining": 211,
   "deleteReady": 0,
   "catchAlls": 56,
-  "R1-native": 11,
+  "R1-native": 12,
   "R2-native-exec": 7,
-  "R3-ts-read": 173,
+  "R3-ts-read": 172,
   "R4-transport": 5,
   "R5-provider": 23
  },
@@ -1281,28 +1281,31 @@
    "methods": [
     "GET"
    ],
-   "class": "R3-ts-read",
+   "class": "R1-native",
    "catchAll": false,
    "deleteReady": false,
-   "rust": [],
+   "rust": [
+    {
+     "path": "/api/v1/holdings/{holding_slug}/leave/calendar",
+     "methods": [
+      "GET"
+     ],
+     "executesSql": true,
+     "planOnly": false
+    }
+   ],
    "consumers": [
     "apps/launcher/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts",
     "apps/compat/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts",
     "apps/people/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts"
    ],
-   "blockers": [
-    "No exact Rust route for /leave/calendar",
-    "month validation and leaveCalendarMonth still TS SQL",
-    "Gateway entry not present"
+   "blockers": [],
+   "gatewayEntries": [
+    "Registered Holding GET and HEAD /api/v1/holdings/{holdingSlug}/leave/calendar, including workspace aliases"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "complete Rust route for every subpath/method",
-    "remove TS SQL/business fallback",
-    "add gateway entry and cutover test, then delete handler and app re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "medium",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L02",
