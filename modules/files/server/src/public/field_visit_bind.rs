@@ -5,5 +5,6 @@ pub use crate::domain::field_visit_bind::{
 };
 
 pub use crate::adapters::field_visit_bind::{
-    CurrentFieldBindSet, read_field_bind_set, read_owner_record_bind_set, verify_field_bind_replay,
+    CurrentFieldBindSet, CurrentGenericBindSet, read_field_bind_set, read_generic_bind_set,
+    read_owner_record_bind_set, verify_field_bind_replay,
 };

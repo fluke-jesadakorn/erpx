@@ -1552,3 +1552,107 @@ mod support_intake_http {
         );
     }
 }
+#[tokio::test]
+async fn generic_bind_requires_current_attestation_and_retains_serializable_files_evidence() {
+    use erpx_files_server::public::field_visit_bind::read_generic_bind_set;
+    use erpx_platform_shared_server::public::CompanyId;
+
+    fixture::with_database(2, |pool| async move {
+        migrate(&pool).await;
+        let (set, link) = seed(
+            &pool,
+            "generic-bind",
+            "company",
+            "iam_review",
+            "review-1",
+            "draft",
+            "draft",
+            "actor",
+            None,
+            None,
+        )
+        .await;
+        sqlx::raw_sql(
+            "INSERT INTO upload_intents(id, owner_type, owner_id, purpose, original_name,
+                 media_type, declared_bytes, staging_key, status, created_by, expires_at,
+                 created_at, updated_at)
+             VALUES ('generic-upload','iam_review','review-1','manual','review.pdf',
+                 'application/pdf',10,'generic-staging','ready','actor',10000,1000,1000);
+             INSERT INTO attachments(id, upload_id, owner_type, owner_id, purpose, object_key,
+                 revision, original_name, media_type, bytes, checksum_sha256, created_by,
+                 created_at, company_id, detected_media_type, source_state, scanned_at,
+                 scanner_definition_at)
+             VALUES ('generic-source','generic-upload','iam_review','review-1','manual',
+                 'generic-object',1,'review.pdf','application/pdf',10,repeat('a',64),'actor',
+                 1000,'company','application/pdf','available',1100,1100);
+             INSERT INTO attachment_events(id, company_id, set_id, actor_id, action,
+                 details_json, created_at)
+             VALUES ('generic-old-attestation','company','set-generic-bind','actor',
+                 'sanitization.attested','{}',1200),
+                ('generic-later-reuse','company','set-generic-bind','actor','link.reused','{}',1250);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        sqlx::query("UPDATE attachment_links SET attachment_id='generic-source' WHERE id=$1")
+            .bind(&link)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+        let attempt_set = set.clone();
+        let attempt = run(&pool, move |connection| {
+            Box::pin(async move {
+                let company = CompanyId::new("company").unwrap();
+                let current = read_generic_bind_set(connection, &company, &attempt_set).await?;
+                current.apply(connection, "record_document", 1, "actor", "generic-bind-key", 1300).await
+            })
+        })
+        .await;
+        assert!(matches!(attempt, Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_SANITIZATION_ATTESTATION_REQUIRED"));
+
+        sqlx::query(
+            "INSERT INTO attachment_events(id,company_id,set_id,actor_id,action,details_json,created_at)
+             VALUES ('generic-new-attestation','company',$1,'actor','sanitization.attested','{}',1250)",
+        )
+        .bind(&set)
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let bind_set = set.clone();
+        let manifest = run(&pool, move |connection| {
+            Box::pin(async move {
+                let company = CompanyId::new("company").unwrap();
+                let other = CompanyId::new("other").unwrap();
+                let foreign = read_generic_bind_set(connection, &other, &bind_set).await;
+                assert!(matches!(foreign, Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_SET_NOT_FOUND"));
+
+                let current = read_generic_bind_set(connection, &company, &bind_set).await?;
+                let old_policy = current.prepare(connection, 2).await;
+                assert!(matches!(old_policy, Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_BINDING_CONTEXT"));
+                current.apply(connection, "record_document", 1, "actor", "generic-bind-key", 1300).await
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(manifest.len(), 1);
+        assert_eq!(manifest[0].link_id, link);
+        assert_eq!(manifest[0].source_id, "generic-source");
+        assert_eq!(manifest[0].checksum_sha256, "a".repeat(64));
+
+        run(&pool, move |connection| {
+            Box::pin(async move {
+                let company = CompanyId::new("company").unwrap();
+                let current = read_generic_bind_set(connection, &company, &set).await?;
+                current.verify_replay(connection, "record_document", "generic-bind-key", "actor", &manifest).await?;
+                let foreign = current.verify_replay(connection, "record_document", "generic-bind-key", "other-actor", &manifest).await;
+                assert!(matches!(foreign, Err(PgTransactionError::Business(error)) if error.code == "ATTACHMENT_SET_CHANGED"));
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+    })
+    .await;
+}

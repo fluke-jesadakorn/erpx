@@ -94,6 +94,42 @@ pub fn prepare_owner_record_bind(
             "The file policy changed.",
         ));
     }
+    prepare_manifest(set)
+}
+
+pub(crate) fn prepare_generic_manifest(
+    set: &FieldBindSet,
+    policy_version: i64,
+) -> Result<Vec<FieldBindManifestItem>, BusinessError> {
+    if set.state != "draft" {
+        return Err(fail(
+            FailureKind::Conflict,
+            "ATTACHMENT_SET_LOCKED",
+            "A file set was already bound or closed.",
+        ));
+    }
+    if set.policy_version != policy_version {
+        return Err(fail(
+            FailureKind::Conflict,
+            "ATTACHMENT_BINDING_CONTEXT",
+            "The file policy changed.",
+        ));
+    }
+    prepare_manifest(set)
+}
+
+pub(crate) fn requires_sanitization_attestation(target_type: &str) -> bool {
+    matches!(
+        target_type,
+        "iam_review"
+            | "iam_migration"
+            | "company_release_acceptance"
+            | "people_provision_operation"
+            | "company_provisioning"
+    )
+}
+
+fn prepare_manifest(set: &FieldBindSet) -> Result<Vec<FieldBindManifestItem>, BusinessError> {
     let links: Vec<_> = set.links.iter().filter(|l| l.state == "draft").collect();
     if links.is_empty() {
         return Err(fail(
