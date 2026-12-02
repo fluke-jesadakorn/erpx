@@ -2386,3 +2386,227 @@ async fn final_root_projection_sources_match_native_oracle_under_postgres_fence(
     })
     .await;
 }
+#[path = "../../support/rust-postgres.rs"]
+mod generic_bind_pg;
+
+#[tokio::test]
+async fn generic_bind_workflow_steps_once_and_recovers_its_receipt() {
+    use erpx_platform_composition::generic_attachment_bind::{GenericBindOwner, bind_in_unit};
+    use erpx_platform_runtime_server::public::postgres::{
+        MigrationTrack, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::{
+        AssignmentId, IdentifierSource, RecordId, TimestampMillis, UserId,
+    };
+    use erpx_workflow_server::public::commands::{
+        CommandActor, CommandDisposition, CommandField, PgCommandAuthority, WorkflowRequest,
+    };
+    use sqlx::PgConnection;
+
+    type BindError = PgTransactionError<BusinessError>;
+
+    struct TestClock;
+    impl Clock for TestClock {
+        fn now(&self) -> TimestampMillis {
+            TimestampMillis::new(2000)
+        }
+    }
+    struct Ids;
+    impl IdentifierSource for Ids {
+        fn next(&mut self) -> RecordId {
+            RecordId::new(uuid::Uuid::new_v4().to_string()).unwrap()
+        }
+    }
+    struct Authority {
+        deny_replay: bool,
+    }
+    impl PgCommandAuthority for Authority {
+        async fn lock_sources(
+            &mut self,
+            _: &mut PgConnection,
+            _: &WorkflowRequest,
+        ) -> Result<(), BindError> {
+            Ok(())
+        }
+        async fn authorize(
+            &mut self,
+            _: &mut PgConnection,
+            _: &WorkflowRequest,
+        ) -> Result<CommandActor, BindError> {
+            Ok(CommandActor {
+                user_id: UserId::new("actor").unwrap(),
+                assignment_id: AssignmentId::new("assignment").unwrap(),
+                role: "holding_owner".into(),
+                company_id: CompanyId::new("company").unwrap(),
+                branch_id: CommandField::Null,
+                department_id: CommandField::Null,
+                authority: CommandField::Omitted,
+                iam: CommandField::Omitted,
+                assignment_scope_kind: "holding".into(),
+                assignment_scope_node_id: None,
+            })
+        }
+        async fn verify_command(
+            &mut self,
+            _: &mut PgConnection,
+            _: &CommandActor,
+            _: &WorkflowRequest,
+            disposition: CommandDisposition,
+        ) -> Result<(), BindError> {
+            if self.deny_replay && disposition == CommandDisposition::Replay {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "FILES_TEST_READ_DENIED",
+                    "The target is no longer visible.",
+                )
+                .into());
+            }
+            Ok(())
+        }
+    }
+    struct Owner;
+    impl GenericBindOwner for Owner {
+        fn require_sources<'a>(
+            &'a mut self,
+            _: &'a mut PgConnection,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn prepare<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a erpx_files_server::public::field_visit_bind::FieldBindSet,
+            expected: i64,
+        ) -> PgWorkFuture<'a, i64, BusinessError> {
+            Box::pin(async move {
+                let actual: i64 =
+                    sqlx::query_scalar("SELECT version FROM generic_test_records WHERE id=$1")
+                        .bind(&set.target_id)
+                        .fetch_one(c)
+                        .await?;
+                assert_eq!(actual, expected);
+                Ok(1)
+            })
+        }
+
+        fn step<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a erpx_files_server::public::field_visit_bind::FieldBindSet,
+            expected: i64,
+            next: i64,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                let result = sqlx::query(
+                    "UPDATE generic_test_records SET version=$1 WHERE id=$2 AND version=$3",
+                )
+                .bind(next)
+                .bind(&set.target_id)
+                .bind(expected)
+                .execute(c)
+                .await?;
+                assert_eq!(result.rows_affected(), 1);
+                Ok(())
+            })
+        }
+
+        fn retain<'a>(
+            &'a mut self,
+            c: &'a mut PgConnection,
+            _: &'a CommandActor,
+            set: &'a erpx_files_server::public::field_visit_bind::FieldBindSet,
+            version: i64,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                let actual: i64 =
+                    sqlx::query_scalar("SELECT version FROM generic_test_records WHERE id=$1")
+                        .bind(&set.target_id)
+                        .fetch_one(c)
+                        .await?;
+                assert_eq!(actual, version);
+                Ok(())
+            })
+        }
+    }
+
+    generic_bind_pg::with_database(2, |pool| async move {
+        let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../migrations/postgres");
+        let track = MigrationTrack::HoldingWrite;
+        let files = load_migrations(&migrations, track).await.unwrap();
+        migrate_database(&pool, track, &files).await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE generic_test_records (id text primary key, version bigint not null);
+             INSERT INTO generic_test_records VALUES ('record-1', 1);
+             INSERT INTO organization_nodes(id, kind, slug, display_name, status, company_id, hierarchy_revision)
+             VALUES ('company', 'company', 'company', 'Company', 'active', 'company', 1);
+             INSERT INTO upload_intents(id,owner_type,owner_id,purpose,original_name,media_type,declared_bytes,
+                 staging_key,status,created_by,expires_at,created_at,updated_at)
+             VALUES ('upload-1','record','record-1','manual','file.pdf','application/pdf',10,
+                 'staging-1','ready','actor',10000,1000,1000);
+             INSERT INTO attachments(id,upload_id,owner_type,owner_id,purpose,object_key,revision,original_name,
+                 media_type,bytes,checksum_sha256,created_by,created_at,company_id,detected_media_type,
+                 source_state,scanned_at,scanner_definition_at)
+             VALUES ('source-1','upload-1','record','record-1','manual','original-1',1,'file.pdf',
+                 'application/pdf',10,repeat('a',64),'actor',1000,'company','application/pdf','available',1100,1100);
+             INSERT INTO attachment_sets(id,company_id,target_type,target_id,component_kind,purpose_key,expected_target_version,
+                 policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
+             VALUES ('set-1','company','record','record-1','record','manual',1,1,'internal','[]',1,5,'draft','actor',1000,1000);
+             INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+             VALUES ('link-1','set-1','source-1','draft','actor',1000,10000);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let company = CompanyId::new("company").unwrap();
+        let mut first = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *first)
+            .await
+            .unwrap();
+        let expected = bind_in_unit(
+            &mut first, &mut Authority { deny_replay: false }, &TestClock,
+            &mut Ids, &mut Owner, &company, "actor", "set-1", "generic-files-bind", 1,
+        )
+        .await
+        .unwrap();
+        assert_eq!(expected.version, 2);
+        assert_eq!(expected.manifest[0].link_id, "link-1");
+        first.commit().await.unwrap();
+        let mut retry = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *retry)
+            .await
+            .unwrap();
+        let replay = bind_in_unit(
+            &mut retry, &mut Authority { deny_replay: false }, &TestClock,
+            &mut Ids, &mut Owner, &company, "actor", "set-1", "generic-files-bind", 1,
+        )
+        .await
+        .unwrap();
+        assert_eq!(replay, expected);
+        let denied = bind_in_unit(
+            &mut retry, &mut Authority { deny_replay: true }, &TestClock,
+            &mut Ids, &mut Owner, &company, "actor", "set-1", "generic-files-bind", 1,
+        )
+        .await;
+        assert!(matches!(
+            denied,
+            Err(PgTransactionError::Business(error)) if error.code == "FILES_TEST_READ_DENIED"
+        ));
+        let writes: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT version FROM generic_test_records WHERE id='record-1'),
+                (SELECT count(*) FROM command_receipts WHERE command_id='generic-files-bind'),
+                (SELECT count(*) FROM attachment_events WHERE set_id='set-1' AND action='set.bound')",
+        )
+        .fetch_one(&mut *retry)
+        .await
+        .unwrap();
+        assert_eq!(writes, (2, 1, 1));
+        retry.commit().await.unwrap();
+    })
+    .await;
+}

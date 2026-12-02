@@ -424,6 +424,8 @@ pub mod field_attachment;
 
 #[cfg(feature = "field-service")]
 pub mod field_attachment_bind;
+#[cfg(feature = "field-service")]
+pub mod generic_attachment_bind;
 
 #[cfg(feature = "field-service")]
 pub mod field_attachment_intake;
