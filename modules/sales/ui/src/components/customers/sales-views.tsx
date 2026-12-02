@@ -34,15 +34,17 @@ import { nativeCrmPipeline } from "@erpx/sales-ui/public/native-crm-pipeline-pag
 import { HubEmpty, HubPagination, HubSegments } from "@erpx/sales-ui/components/customers/hub-shell";
 import { HubCreate, HubCursor, HubFilters, HubTable, hubPage } from "@erpx/sales-ui/components/customers/hub-list";
 import styles from "@erpx/sales-ui/components/customers/hub.module.css";
+import { headers } from "next/headers";
 
 export async function SalesTodayView({ actor, base, query }: { actor: WorkContext; base: string; query: HubQuery }) {
+  const cookie = (await headers()).get("cookie");
   // An order-linked CTA bypasses the CRM pipeline hub gate: the follow-up
   // owner port has already scoped this actual quotation or Sales order.
   const linkedSource = query.new === "1" && !!queryValue(query, "orderId");
   const data = await salesToday(actor, linkedSource ? { ...query, kind: "all" } : query), rows = hubPage(data.items, query);
   const newForm = query.new === "1" && (data.canCreateFollowup || linkedSource);
   const source = newForm && query.orderId ? await customerFollowupWorkspace(actor, queryValue(query, "orderId")) : null;
-  const orders = newForm && !source ? (await workOrderRows(actor)).filter(row => ["quote", "sales"].includes(String(row.kind))) : [];
+  const orders = newForm && !source ? (await workOrderRows(actor, undefined, cookie)).filter(row => ["quote", "sales"].includes(String(row.kind))) : [];
   const showCreate = data.canCreateFollowup || (linkedSource && !!source);
   return <>
     <div className={styles.filterRow}>

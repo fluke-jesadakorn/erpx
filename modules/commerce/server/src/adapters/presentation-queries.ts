@@ -1,10 +1,10 @@
 import "server-only";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { commerceEntrypointFinanceFacts } from "@erpx/finance-server/public/commerce-entrypoint-facts";
-import {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
+import {nativeEmployeeRequestDetailVariant,type NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
+import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests-contract';
 import { commerceEntrypointInventoryFacts } from "@erpx/inventory-server/public/commerce-entrypoint-facts";
 import { commerceEntrypointRecordFacts } from "@erpx/records-server/public/commerce-entrypoint-facts";
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
 
 type ReadArguments<F extends (...args: never[]) => unknown> = Parameters<F> extends [unknown, ...infer Rest] ? Rest : never;
 
@@ -13,9 +13,9 @@ export async function commercePresentationQueries(holdingId: string) {
   const { write } = await holdingResources(holdingId);
   return {
     commerceEntrypointFinanceFacts: (...args: ReadArguments<typeof commerceEntrypointFinanceFacts>) => commerceEntrypointFinanceFacts(write, ...args),
-    employeeRequestDetail: (...args: ReadArguments<typeof employeeRequestDetail>) => employeeRequestDetail(write, ...args),
+    employeeRequestDetail: async (...args: [actor: Parameters<typeof nativeEmployeeRequestDetailVariant>[0], id: string, cookie?: string | null]) => await nativeEmployeeRequestDetailVariant(args[0], args[1], args[2] ?? null) as unknown as NativeEmployeeRequestDetail,
     commerceEntrypointInventoryFacts: (...args: ReadArguments<typeof commerceEntrypointInventoryFacts>) => commerceEntrypointInventoryFacts(write, ...args),
     commerceEntrypointRecordFacts: (...args: ReadArguments<typeof commerceEntrypointRecordFacts>) => commerceEntrypointRecordFacts(write, ...args),
-    getEmployeeRequest: (...args: ReadArguments<typeof getEmployeeRequest>) => getEmployeeRequest(write, ...args),
+    getEmployeeRequest: async (...args: [actor: Parameters<typeof nativeEmployeeRequestDetailVariant>[0], id: string, cookie?: string | null]) => (await nativeEmployeeRequestDetailVariant(args[0], args[1], args[2] ?? null, { includeEvidence: false })).request as unknown as EmployeeRequest,
   };
 }

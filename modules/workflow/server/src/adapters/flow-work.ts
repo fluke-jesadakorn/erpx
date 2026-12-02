@@ -33,10 +33,10 @@ async function payrollWorkRows(actor: WorkContext): Promise<Record<string, strin
   if (rows === undefined) throw new ApiError(503, 'NATIVE_PEOPLE_PAYROLL_UNAVAILABLE', 'The native People Payroll reader is unavailable.');
   return rows.map(row => ({ ...row, company_id: actor.companyId }));
 }
-function application(provided?: SqlDatabase) {
+function application(provided?: SqlDatabase, cookie: string | null = null) {
     let write = provided!;
     return createFlowWorkApplication({ prepare: async (holding) => { if (!provided)
-            write = (await holdingResources(holding)).write; }, policyRead: (key, read) => policyRead(write, key, read), resolveFlow: (actor, kind, id) => fromNative(() => resolveFlow(write, actor, kind, id)), requireFlowAccess: (actor, kind, id) => fromNative(async () => { await requireFlowAccess(actor, kind, id, write); }), workRows: (actor, kind, reference) => fromNative(async () => {
+            write = (await holdingResources(holding)).write; }, policyRead: (key, read) => policyRead(write, key, read), resolveFlow: (actor, kind, id) => fromNative(() => resolveFlow(write, actor, kind, id)), requireFlowAccess: (actor, kind, id) => fromNative(async () => { await requireFlowAccess(actor, kind, id, write, cookie); }), workRows: (actor, kind, reference) => fromNative(async () => {
             if (reference && kind === 'payroll') return payrollWorkRows(actor);
             if (reference && kind === 'order') return commerceWorkReferenceRows(write,actor);
             if (reference && (kind === 'invoice' || kind === 'journal'))
@@ -133,5 +133,5 @@ async function currentOwnerItems(actor:WorkContext,items:WorkItem[]){
  for(const filter of [currentFinancialItems,currentPayrollItems,currentCommerceItems,currentCountItems,currentTransferItems,currentPeopleItems,currentProjectItems,currentLearningItems,currentLegalItems,currentCRMItems,currentMarketingItems,currentFollowupItems,currentWorkforceItems,currentBenefitItems,currentServiceItems,currentWorkTaskItems])items=await filter(actor,items);
  return items;
 }
-export async function enrichFlowWork(actor: WorkContext, items: WorkItem[]) { const authorized=await currentOwnerItems(actor,items);return currentOwnerItems(actor,await invoke(() => application().enrichFlowWork(actor, authorized))); }
-export async function otherFlowWork(actor: WorkContext, reference = false): Promise<WorkItem[]> { return currentOwnerItems(actor,await invoke(() => application().otherFlowWork(actor, reference))); }
+export async function enrichFlowWork(actor: WorkContext, items: WorkItem[], cookie: string | null = null) { const authorized=await currentOwnerItems(actor,items);return currentOwnerItems(actor,await invoke(() => application(undefined, cookie).enrichFlowWork(actor, authorized))); }
+export async function otherFlowWork(actor: WorkContext, reference = false, cookie: string | null = null): Promise<WorkItem[]> { return currentOwnerItems(actor,await invoke(() => application(undefined, cookie).otherFlowWork(actor, reference))); }

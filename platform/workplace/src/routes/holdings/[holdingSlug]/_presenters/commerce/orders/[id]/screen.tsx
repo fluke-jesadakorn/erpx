@@ -48,6 +48,7 @@ import { landedCostsForOrder, landedCostOptions } from "@erpx/inventory-server/p
 import { LandedCostCreateForm } from "@erpx/records-ui/components/loaders/modules--landed-cost-controls";
 import { RecordDocumentPanel } from "@erpx/records-ui/components/loaders/attachments--record-document-panel";
 import { Card } from "@erpx/platform-ui/components/foundation";
+import { headers } from "next/headers";
 export const dynamic = "force-dynamic";
 
 async function OasisSalesDocument({
@@ -135,6 +136,7 @@ export default async function OrderPage({
   params: Promise<{ holdingSlug: string; id: string }>;
   searchParams: Promise<{ print?: string; brand?: string }>;
 }) {
+  const cookie = (await headers()).get("cookie");
   const { holdingSlug, id } = await params;
   const query = await searchParams;
   const printing = query.print === "1";
@@ -191,7 +193,7 @@ export default async function OrderPage({
   let requestLink: typeof linkedRequest = null;
   if (linkedRequest) {
     try {
-      await (await commercePresentationQueries(actor.holdingId)).getEmployeeRequest(actor, linkedRequest.id);
+      await (await commercePresentationQueries(actor.holdingId)).getEmployeeRequest(actor, linkedRequest.id, cookie);
       requestLink = linkedRequest;
     } catch {}
   }

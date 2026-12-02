@@ -19,6 +19,7 @@ import { pageError } from "@erpx/work-projection-server/public/page-error";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { salesCustomerLegacyDestination } from "@erpx/sales-server/public/rules/navigation";
 
 import { InventoryReorderConsole } from "@erpx/inventory-ui/components/inventory-reorder-console";
@@ -47,6 +48,7 @@ export default async function CommercePage({ params, searchParams, }: {
         lotFiles?: string;
     }>;
 }) {
+    const cookie = (await headers()).get("cookie");
     const { holdingSlug } = await params;
     const actor = await requireWorkContext(holdingSlug);
     const base = workspaceBase(publicScope(actor));
@@ -125,7 +127,7 @@ export default async function CommercePage({ params, searchParams, }: {
         : null
       : data.movementPage;
     const requestData = search.request
-        ? await (await commercePresentationQueries(actor.holdingId)).employeeRequestDetail(actor, search.request).catch((error) => pageError(error, holdingSlug))
+        ? await (await commercePresentationQueries(actor.holdingId)).employeeRequestDetail(actor, search.request, cookie).catch((error) => pageError(error, holdingSlug))
         : null;
 
     const reorderPolicies = canReadCounts(actor) ? await listInventoryReorderPolicies(actor) : [];

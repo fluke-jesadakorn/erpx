@@ -22,9 +22,11 @@ import { transferOptions } from "@erpx/inventory-server/public/inventory-transfe
 
 import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { notFound,redirect } from "next/navigation";
+import { headers } from "next/headers";
 
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 export async function CreateWork({actor,base,newKind,current,query}:{actor:WorkContext;base:string;newKind:string;current:string;query:Record<string,string|string[]|undefined>}) {
+  const cookie = (await headers()).get("cookie");
   if(newKind === "leave" || newKind === "overtime")redirect(canonicalUiHref(`${base}/${newKind}/new`));
   const presentation = await workProjectionPresentationQueries(actor.holdingId),
     capabilities = await presentation.getWorkCapabilities(actor);
@@ -45,7 +47,7 @@ export async function CreateWork({actor,base,newKind,current,query}:{actor:WorkC
   const parentId =
     requestKind && typeof query.from === "string" ? query.from : null;
   const parent = parentId
-    ? await presentation.getEmployeeRequest(actor, parentId)
+    ? await presentation.getEmployeeRequest(actor, parentId, cookie)
     : null;
   const requestOptions = requestKind
     ? await presentation.requestPageOptions(actor)

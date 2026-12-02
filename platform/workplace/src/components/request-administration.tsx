@@ -5,6 +5,7 @@ import { requestAdministrationData } from "@erpx/records-server/public/request-a
 import { RequestRepair } from "@erpx/platform-workplace/components/service-teams";
 import { approvalAdminHref } from "@erpx/platform-shared-ui/lib/administration";
 import { Card } from "@erpx/platform-ui/components/foundation";
+import { headers } from "next/headers";
 export async function RequestAdministration({
   actor,
   base,
@@ -14,7 +15,8 @@ export async function RequestAdministration({
   base: string;
   record?: string;
 }) {
-  const issues = await requestAdministrationData(actor, record);
+  const cookie = (await headers()).get("cookie");
+  const issues = await requestAdministrationData(actor, record, cookie);
   if (!issues) return null;
   return (
     <Card as="section" appearance="standard" className="ui-panel">

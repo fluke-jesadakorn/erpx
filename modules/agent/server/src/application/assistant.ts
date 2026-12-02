@@ -9,13 +9,9 @@ import type {AiEndpoint,AiMessage} from '@erpx/agent-server/domain/transport';
 import type {AiProviderSnapshot,AiProviderOverview} from '@erpx/agent-server/domain/providers';
 import type {AssistantGovernance} from '@erpx/agent-server/domain/governance';
 import {agentSourceAllowed} from '@erpx/agent-server/domain/source-policy';
+import type {NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
 import {page,scopeKey,conversation,pick,sourceReference,type Row} from '@erpx/agent-server/domain/assistant';
-type EmployeeRequestDetailPort = (actor: WorkContext, id: string, includeEvidence?: boolean, override?: boolean) => Promise<{
-  request: {id:string;version:number;title:string;description:string;category:string;state:string;location:string};
-  nextAction: string;
-  responsibleQueue: string;
-  actions: string[];
-}>;
+type EmployeeRequestDetailPort = (actor: WorkContext, id: string, cookie: string | null) => Promise<NativeEmployeeRequestDetail>;
 import type {getExpense} from '@erpx/people-payroll-server/public/expense-read';
 import type {getTask} from '@erpx/operations-server/public/staff-task-read';
 import type {HandbookArticleRead} from '@erpx/collaboration-ui/lib/native-handbook-page';
@@ -68,9 +64,9 @@ snapshotGuard(key:string,snapshot:AiProviderSnapshot):Effect;
 usage(id:string,snapshot:AiProviderSnapshot,feature:string,status:"succeeded"|"failed",inputTokens:number,outputTokens:number,branchId:string|null):Promise<Effect>;
 governanceGuards(actor:WorkContext,key:string,path:string,governance:AssistantGovernance):Effect[];}
 export interface WorkspaceAssistantPorts<Effect>{repository:AssistantRepository<Effect>;sources:AssistantSourcePorts;clock:Clock;identifiers:IdentifierSource;hash(value:string):Promise<string>;production:boolean;provider(actor:WorkContext):Promise<{endpoint:AiEndpoint;snapshot:AiProviderSnapshot}>;providerOverview(actor:WorkContext):Promise<AiProviderOverview>;bindGateway(endpoint:AiEndpoint,id:string,feature:string,branchId:string|null):AiEndpoint;generate(endpoint:AiEndpoint,messages:AiMessage[],maxTokens?:number):Promise<{result:unknown;inputTokens:number;outputTokens:number}>;generateTranslation(endpoint:AiEndpoint,messages:AiMessage[],maxTokens?:number):Promise<{result:unknown;inputTokens:number;outputTokens:number}>;governance:{context(actor:WorkContext,conversation:string,scope:string,path:string):Promise<AssistantGovernance>;validate(actor:WorkContext,path:string,governance:AssistantGovernance):Promise<void>;record(actor:WorkContext,input:AssistantGovernance&{turnId:string;question:string;sources:unknown;provider:unknown;outcome:'succeeded'|'failed';inputTokens?:number;outputTokens?:number;error?:string}):Promise<void>};}
-export function createWorkspaceAssistantApplication<Effect>(ports:WorkspaceAssistantPorts<Effect>){const r=ports.repository;async function checkAuthority(actor:WorkContext){try{await r.verifyAuthority(actor,ports.identifiers.next());}catch{throw new BusinessRuleError(409,'WORK_CONTEXT_CHANGED','Your access changed. Reload before using the assistant.');}}
+export function createWorkspaceAssistantApplication<Effect>(ports:WorkspaceAssistantPorts<Effect>, cookie: string | null = null){const r=ports.repository;async function checkAuthority(actor:WorkContext){try{await r.verifyAuthority(actor,ports.identifiers.next());}catch{throw new BusinessRuleError(409,'WORK_CONTEXT_CHANGED','Your access changed. Reload before using the assistant.');}}
 const assistantProvider=(actor:WorkContext)=>ports.provider(actor);
-async function assistantSources(actor:WorkContext,path:string):Promise<AssistantSource[]> {
+async function assistantSources(actor:WorkContext,path:string,cookie:string|null=null):Promise<AssistantSource[]> {
   const p=page(path),root=p.segments[0],id=p.segments[1];
   const modules:Record<string,string>={...Object.fromEntries(Object.entries(workplaceModuleDestinations).map(([owner,destination])=>[destination.path.split(/[/?]/)[0],owner])),home:"collaboration",posts:"collaboration",work:"operations",requests:"operations",expenses:"people_payroll",people:"people_payroll",calendar:"operations","staff-tasks":"operations",projects:"projects",handbook:"collaboration",learn:"learning",pos:"pos",pms:"pms",inbox:"collaboration",leave:"people_payroll",overtime:"people_payroll"};
   const commerceView=p.query.get("view")??id??"";
@@ -104,7 +100,7 @@ async function assistantSources(actor:WorkContext,path:string):Promise<Assistant
     const row=await ports.sources.getLeave(actor.holdingId,id,actor);
     data=pick(row,["id","version","number","state","start_date","end_date","calculated_units","handover_note","permittedActions"]);
   } else if(root==="requests"&&id&&id!=="new") {
-    const d=await ports.sources.employeeRequestDetail(actor,id);
+    const d=await ports.sources.employeeRequestDetail(actor,id,cookie);
     data={...pick(d.request, ["id","version","title","description","category","state","location","requested_date"]),nextAction:d.nextAction,responsibleQueue:d.responsibleQueue,actions:d.actions};
   } else if(root==="expenses"&&id&&id!=="new") {
     const row=await ports.sources.getExpense(actor,id);
@@ -165,7 +161,7 @@ async function history(actor:WorkContext,path:string,mode:"page"|"workspace",gov
       const policy=row.governance_snapshot_json?JSON.parse(row.governance_snapshot_json):null;
       if((policy?.agentVersionId??null)!==governance.agentVersionId || (policy?.assignmentId??null)!==governance.assignmentId)throw Error();
       if(mode==="page"&&(paths.length!==1||paths[0]!==page(path).path))throw Error();
-      const sources=(await Promise.all(paths.map(p=>{ if(!cache.has(p))cache.set(p,assistantSources(actor,p)); return cache.get(p)!; }))).flat();
+      const sources=(await Promise.all(paths.map(p=>{ if(!cache.has(p))cache.set(p,assistantSources(actor,p,cookie)); return cache.get(p)!; }))).flat();
       const safe=sources.map(sourceReference);
       if(JSON.stringify(safe)!==row.sources_json)throw Error();
       turns.push({id:row.id,question:row.question,answer:assistantAnswerSchema.parse(JSON.parse(row.english_answer_json??row.answer_json!)),sources:safe,createdAt:Number(row.created_at)});
@@ -175,7 +171,7 @@ async function history(actor:WorkContext,path:string,mode:"page"|"workspace",gov
 }
 async function assistantView(actor:WorkContext,path:string,mode:"page"|"workspace"):Promise<AssistantView> {
   await checkAuthority(actor);
-  const p=page(path);await assistantSources(actor,p.path);
+  const p=page(path);await assistantSources(actor,p.path,cookie);
   let governance:AssistantGovernance;
   try {
     governance=await ports.governance.context(actor,conversation(actor,p.path,mode),scopeKey(actor),p.path);
@@ -201,7 +197,7 @@ async function askAssistant(actor:WorkContext,input:z.infer<typeof assistantAskS
   const paths=[...new Set([current,...(input.mode==="workspace"?input.contextPaths.map(p=>page(p).path):[])])];
   const governance=await ports.governance.context(actor,conversationKey,scopeKey(actor),current);
   if(paths.some(p=>!agentSourceAllowed(p,governance.allowedSources)))throw new BusinessRuleError(403,"AI_SOURCE_FORBIDDEN","The selected pages are outside this agent's approved source policy. Remove the extra context or continue manually.");
-  const sources=(await Promise.all(paths.map(p=>assistantSources(actor,p)))).flat();
+  const sources=(await Promise.all(paths.map(p=>assistantSources(actor,p,cookie)))).flat();
   const safeSources=sources.map(sourceReference),sourcesJson=JSON.stringify(safeSources);
   const previous=await r.previousTurn(id);
   if(previous) {
@@ -234,7 +230,7 @@ async function askAssistant(actor:WorkContext,input:z.infer<typeof assistantAskS
     answer.sourceIds=answer.sourceIds.filter(s=>sources.some(source=>source.id===s));
     await checkAuthority(actor);
     await ports.governance.validate(actor,current,governance);
-    const fresh=(await Promise.all(paths.map(p=>assistantSources(actor,p)))).flat().map(sourceReference);
+    const fresh=(await Promise.all(paths.map(p=>assistantSources(actor,p,cookie)))).flat().map(sourceReference);
     if(JSON.stringify(fresh)!==sourcesJson)throw new BusinessRuleError(409,"AI_SOURCE_CHANGED","The source changed while AI was working. Review and ask again.");
     await r.commit(actor,`${id}:complete`,"assistant.message.complete",{id},id,2,{id,state:"ready"},[
       ...r.governanceGuards(actor,`${id}:complete`,current,governance),
@@ -267,7 +263,7 @@ async function translatePreviousAnswer(actor:WorkContext,turn:AssistantTurn,gove
     const answer=assistantAnswerSchema.parse(output.result);answer.sourceIds=turn.answer.sourceIds;
     await checkAuthority(actor);
     await ports.governance.validate(actor,turn.sources[0].path,governance);
-    const fresh=(await Promise.all([...new Set(turn.sources.map(s=>s.path))].map(p=>assistantSources(actor,p)))).flat().map(sourceReference);
+    const fresh=(await Promise.all([...new Set(turn.sources.map(s=>s.path))].map(p=>assistantSources(actor,p,cookie)))).flat().map(sourceReference);
     if(JSON.stringify(fresh)!==JSON.stringify(turn.sources))throw new BusinessRuleError(409,"AI_SOURCE_CHANGED","The original context changed.");
     await r.commit(actor,`${id}:complete`,"assistant.translation.complete",{turnId:turn.id},turn.id,2,{id},[
       ...r.governanceGuards(actor,`${id}:complete`,turn.sources[0].path,governance),

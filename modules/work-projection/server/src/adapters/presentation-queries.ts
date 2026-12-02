@@ -7,7 +7,8 @@ import { resolveWorkspaceBrand } from "@erpx/brand-server/public/branding";
 import { getWorkCapabilities } from "@erpx/work-projection-server/public/work-capabilities";
 import { executiveVisible } from "@erpx/platform-runtime-server/public/executive/access";
 import { activeCompanyName } from "@erpx/organization-server/public/people-app-entrypoint-facts";
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests-contract';
 import { requestPageOptions } from "@erpx/records-server/public/request-page";
 import {messagingPeople} from '@erpx/collaboration-server/public/messaging';
 
@@ -26,7 +27,7 @@ export async function workProjectionPresentationQueries(holdingId: string) {
     getWorkCapabilities: (...args: ReadArguments<typeof getWorkCapabilities>) => getWorkCapabilities(write, ...args),
     executiveVisible: (...args: ReadArguments<typeof executiveVisible>) => executiveVisible(write, ...args),
     activeCompanyName: (...args: ReadArguments<typeof activeCompanyName>) => activeCompanyName(write, ...args),
-    getEmployeeRequest: (...args: ReadArguments<typeof getEmployeeRequest>) => getEmployeeRequest(write, ...args),
+    getEmployeeRequest: async (...args: [actor: Parameters<typeof nativeEmployeeRequestDetailVariant>[0], id: string, cookie?: string | null]) => (await nativeEmployeeRequestDetailVariant(args[0], args[1], args[2] ?? null, { includeEvidence: false })).request as unknown as EmployeeRequest,
     requestPageOptions: (...args: ReadArguments<typeof requestPageOptions>) => requestPageOptions(write, ...args),
   };
 }

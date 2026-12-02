@@ -75,7 +75,7 @@ export async function GET(request: Request, ctx: Context) {
       return Response.json(canonicalDestinationLinks({ data: await executedCopies(write, a, path[1]) }), { headers: { "Cache-Control": "private, no-store" } });
     if (path[0] === "references" && path.length === 2)
       return Response.json(
-        canonicalDestinationLinks({ data: await legalReferences(write, a, path[1]) }),
+        canonicalDestinationLinks({ data: await legalReferences(write, a, path[1], request.headers.get("cookie")) }),
         { headers: { "Cache-Control": "private, no-store" } },
       );
     if (path[0] === "knowledge" && path.length === 1)
@@ -448,7 +448,7 @@ export async function POST(request: Request, ctx: Context) {
         : /^(law\.|knowledge\.document\.)/.test(raw?.action ?? "")
           ? await lawCorpusCommand(write, a, raw, key)
       : raw?.action === "reference.add"
-        ? await addLegalReference(write, a, raw, key)
+        ? await addLegalReference(write, a, raw, key, request.headers.get("cookie"))
         : raw?.action === "revision.create"
           ? await startRevision(write as PostgresDatabase, a, raw, key)
           : raw?.action === "source.attach"
@@ -458,6 +458,7 @@ export async function POST(request: Request, ctx: Context) {
                 a,
                 raw,
                 key,
+                request.headers.get("cookie"),
               )
             : /^(form|intake|authority)\./.test(raw?.action ?? "")
               ? await governanceCommand(write, a, raw, key)

@@ -8,6 +8,7 @@ import { RequestEditor } from "@erpx/platform-workplace/components/request-contr
 import { requestKinds, type RequestKind } from "@erpx/people-payroll-ui/lib/employee-services";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope, requireWorkContext } from "@erpx/identity-access-server/public/authorization";
+import { headers } from "next/headers";
 
 
 
@@ -18,6 +19,7 @@ export default async function NewRequest({
   params,
   searchParams,
 }: { params: Promise<{ holdingSlug: string;  }>; searchParams: Promise<Record<string,string|string[]|undefined>> }) {
+  const cookie = (await headers()).get("cookie");
   const actor = await requireWorkContext((await params).holdingSlug);
   const base = workspaceBase(publicScope(actor));
   const query = await searchParams;
@@ -27,7 +29,7 @@ export default async function NewRequest({
   const presentation = await recordsPresentationQueries(actor.holdingId);
   const options = await presentation.requestPageOptions(actor);
   if (parentRequestId) {
-    const parent = await presentation.getEmployeeRequest(actor, parentRequestId);
+    const parent = await presentation.getEmployeeRequest(actor, parentRequestId, cookie);
     if (parent.kind !== "service" || kind === "service") notFound();
     options.branchId = parent.branch_id;
     options.departmentId = parent.department_id;

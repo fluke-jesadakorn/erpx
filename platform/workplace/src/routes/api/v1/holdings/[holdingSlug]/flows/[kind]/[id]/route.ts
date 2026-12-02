@@ -32,7 +32,7 @@ export async function GET(request:Request, context:Context) {
       const native=await nativeServiceInvoiceFlowReadback(request,actor,p.holdingSlug,p.id);
       if(native)return native;
     }
-    const db = await requireFlowAccess(actor,kind,p.id);
+    const db = await requireFlowAccess(actor,kind,p.id,undefined,request.headers.get("cookie"));
     return Response.json(canonicalDestinationLinks({data:await (kind==="invoice"||kind==="journal"?financeDocumentFlow(actor,kind,p.id):resolveFlow(db,actor,kind,p.id))}),{headers:{"Cache-Control":"private, no-store"}});
   } catch (error) { return errorResponse(error); }
 }
@@ -60,7 +60,7 @@ export async function POST(request:Request, context:Context) {
         return readback;
       }
     }
-    const db = await requireFlowAccess(actor,kind,p.id);
+    const db = await requireFlowAccess(actor,kind,p.id,undefined,request.headers.get("cookie"));
     const input=schema.parse(await request.json());
     if(kind==="invoice"||kind==="journal")await withFinanceFlowAssignment(actor,key,tx=>assignFlowPrimary(tx??db,actor,kind,p.id,input,key),{kind,id:p.id});
     else await assignFlowPrimary(db,actor,kind,p.id,input,key);

@@ -3,8 +3,9 @@ import type {WorkContext,publicScope} from "@erpx/identity-access-server/public/
 import {workspaceBase} from "@erpx/work-projection-ui/lib/workspace";
 import {sourceRecordLabel} from "@erpx/records-ui/lib/source-record";
 import type {WorkReview,WorkReviewKind,ReviewDecision} from "@erpx/work-projection-ui/lib/work-review";
-import type {SavedApproval} from '@erpx/records-server/public/employee-requests';
-import type {employeeRequestDetail} from '@erpx/records-server/public/employee-requests-read';
+import type {SavedApproval} from '@erpx/records-server/public/employee-requests-contract';
+import type {NativeEmployeeRequestDetail} from '@erpx/records-server/public/native-employee-request-http';
+export type RequestDetail = NativeEmployeeRequestDetail;
 import type {expenseDetail} from '@erpx/people-payroll-server/public/expenses';
 import type {getLeave} from '@erpx/people-payroll-server/public/leave-read';
 import type {getLeaveEvidence} from "@erpx/work-projection-server/public/work";
@@ -18,19 +19,19 @@ export type WorkReviewUnit={
  leave(actor:WorkContext,id:string):ReturnType<typeof getLeave>;
  leaveEvidence(actor:WorkContext,id:string):ReturnType<typeof getLeaveEvidence>;
  task(actor:WorkContext,id:string):ReturnType<typeof taskDetail>;
- request(actor:WorkContext,id:string):ReturnType<typeof employeeRequestDetail>;
+ request(actor:WorkContext,id:string,cookie:string|null):Promise<RequestDetail>;
  flow(actor:WorkContext,kind:Parameters<typeof resolveFlow>[2],id:string):ReturnType<typeof resolveFlow>;
  routePeople(companyId:string,ids:string[]):Promise<{results:readonly {user_id:string;legal_name:string}[]}>;
  requester(companyId:string,userId:string):Promise<{legal_name:string}|null>;
 };
-export function createWorkReview(ports:{resource(holdingId:string):Promise<WorkReviewUnit>;publicScope:typeof publicScope;contentUrl:typeof attachmentContentUrl;error(status:number,code:string,message:string):Error;errorStatus(error:unknown):number|undefined}){
-async function getWorkReview(actor: WorkContext, kind: WorkReviewKind, id: string): Promise<WorkReview> {
-  const write = await ports.resource(actor.holdingId);
+export function createWorkReview(ports:{resource(holdingId:string,cookie:string|null):Promise<WorkReviewUnit>;publicScope:typeof publicScope;contentUrl:typeof attachmentContentUrl;error(status:number,code:string,message:string):Error;errorStatus(error:unknown):number|undefined}){
+async function getWorkReview(actor: WorkContext, kind: WorkReviewKind, id: string, cookie: string | null = null): Promise<WorkReview> {
+  const write = await ports.resource(actor.holdingId, cookie);
   const base = workspaceBase(ports.publicScope(actor));
   const href = canonicalUiHref(`${base}/${kind === "expense" ? "expenses" : kind === "leave" ? "tasks/people_payroll" : kind === "staff_task" ? "staff-tasks" : "requests"}/${encodeURIComponent(id)}`);
   const result: WorkReview = { source: { kind, id, href, label: sourceRecordLabel(kind) }, title: "", requester: "", status: "", version: 0,
     description: "", facts: [], evidence: [], steps: [], currentStep: "", nextStep: "", blocker: null, permittedActions: [] };
-  let actions: string[] = [];
+  let actions: readonly string[] = [];
   let approval: ApprovalView | undefined;
   let requesterId = "";
   if (kind === "expense") {
@@ -69,7 +70,7 @@ async function getWorkReview(actor: WorkContext, kind: WorkReviewKind, id: strin
     result.evidence = detail.attachments.map(file => ({ name: file.original_name, href: `${href}#attachments`,contentHref:`/api/v1${base}/attachments/${file.id}/content`,previewHref:`/api/v1${base}/attachments/${file.id}/content?variant=preview`,mediaType:String(file.media_type??""),bytes:Number(file.bytes) }));
     approval = detail.approval; actions = detail.permittedActions; result.blocker = detail.blockedReason;
   } else {
-    const detail = await write.request(actor,id), row = detail.request;
+    const detail = await write.request(actor,id,cookie), row = detail.request;
     if (`${row.kind}_request` !== kind) throw ports.error(404, "NOT_FOUND", "Request not found.");
     result.title = row.title; requesterId = row.requester_user_id; result.status = row.state; result.version = row.version;
     result.description = row.description; result.blocker = detail.blockedReason;

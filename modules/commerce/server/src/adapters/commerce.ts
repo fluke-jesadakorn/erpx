@@ -60,7 +60,8 @@ import type { Posting } from "@erpx/commerce-server/application/commerce";
 export type { Row } from "@erpx/commerce-server/application/commerce";
 export { orderSchema, transitionSchema, fulfillmentSchema, invoiceFromDeliverySchema, settlementSchema, returnRequestSchema, returnDecisionSchema, returnCompleteSchema, productSchema, partyMasterSchema, warehouseSchema, stockReservationSchema, commercePermissions } from "@erpx/commerce-server/domain/commerce";
 import { receiptQualityHoldSteps } from "@erpx/quality-server/public/quality";
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
+import type {EmployeeRequest} from '@erpx/records-server/public/employee-requests-contract';
 import {prepareRequestOrderHandoff} from '@erpx/records-server/public/employee-requests';
 import { resolveSalesPricing } from "@erpx/sales-server/public/sales-pricing";
 import { prepareRfqOrderHandoff } from "@erpx/procurement-server/public/procurement-rfqs";
@@ -100,7 +101,7 @@ const ownerWriteCompany = (facts: unknown, actor?: WorkContext): string => {
     return meta.companyId ?? actor?.companyId ?? meta.record ?? meta.id ?? 'system';
 };
 
-function unit(db: SqlDatabase, actor?:WorkContext): CommerceUnit<SqlStatement> {
+function unit(db: SqlDatabase, actor?:WorkContext, cookie: string | null = null): CommerceUnit<SqlStatement> {
     return {
         readCommerceSettings1: facts => commerceFinanceJoinedFacts(db).readCommerceSettings1(facts),
         readFinancePeriods1: facts => CommerceFinanceFacts(db).readFinancePeriods1(facts),
@@ -749,7 +750,7 @@ function unit(db: SqlDatabase, actor?:WorkContext): CommerceUnit<SqlStatement> {
             }[];
         }, arg2: string, arg3: "posted" | "draft") => prepareJournal(db, arg0, arg1, arg2, arg3),
         refundNotifications: (arg0: string, arg1: string, arg2: "approval", arg3: "Posted return requires independent refund approval", arg4: string) => nativeRefundNotification(db, actor!, arg0, arg1, arg2, arg3, arg4),
-        getEmployeeRequest: (arg0: WorkContext, arg1: string) => getEmployeeRequest(db, arg0, arg1),
+        getEmployeeRequest: (arg0: WorkContext, arg1: string) => nativeEmployeeRequestDetailVariant(arg0, arg1, cookie, { includeEvidence: false }).then(detail => detail.request as unknown as EmployeeRequest),
         prepareRequestOrderHandoff: (arg0: WorkContext, arg1: string, arg2: string, arg3: string, arg4: number | undefined, arg5: boolean, arg6: string | undefined) => prepareRequestOrderHandoff(db, arg0, arg1, arg2, arg3, arg4, arg5, arg6),
         resolveSalesPricing: (arg0: WorkContext, arg1: {
             kind: "sales" | "purchase" | "quote";
@@ -822,7 +823,7 @@ export async function createManufacturingInitialPhysicalStockMasterInTransaction
 }
 const application = applicationFor();
 export function commerceOverview(actor: WorkContext) { return application.commerceOverview(actor); }
-export async function workOrderRows(actor: WorkContext, provided?: SqlDatabase) { const database=provided??(await holdingResources(actor.holdingId)).write;return application.workOrderRows(actor,unit(database,actor)); }
+export async function workOrderRows(actor: WorkContext, provided?: SqlDatabase, cookie: string | null = null) { const database=provided??(await holdingResources(actor.holdingId)).write;return application.workOrderRows(actor,unit(database,actor,cookie)); }
 
 export function changeOrderReservation(actor: WorkContext, id: string, raw: unknown, key: string, ownerWrite?: SqlDatabase) {
  const input=raw as {action?:string};
@@ -837,8 +838,8 @@ export function decideCommerceReturn(actor: WorkContext, returnId: string, actio
 export function completeCommerceReturn(actor: WorkContext, returnId: string, input: z.infer<typeof returnCompleteSchema>, key: string) {
  return withCommercePurchasedCommand(actor,{operation:"commerce.return.complete",key,target:{type:"return",id:returnId},purpose:"settle-existing",permissions:["finance.write","finance.approve"],financial:true},database=>applicationFor(database).completeCommerceReturn(actor,returnId,input,key));
 }
-export function saveOrder(actor: WorkContext, id: string | null, input: z.infer<typeof orderSchema>, key: string, ownerWrite?: SqlDatabase) {
- return withCommercePurchasedCommand(actor,{operation:id?"commerce.order.update":"commerce.order.create",kindAuthority:true,key,target:id?{type:"order",id}:{type:"new",id:`order-${key}`,kind:input.kind},purpose:"new-work",permissions:[input.kind==="purchase"?"commerce.purchase":"commerce.sales"]},database=>applicationFor(database).saveOrder(actor,id,input,key,unit(database)),ownerWrite);
+export function saveOrder(actor: WorkContext, id: string | null, input: z.infer<typeof orderSchema>, key: string, ownerWrite?: SqlDatabase, cookie: string | null = null) {
+ return withCommercePurchasedCommand(actor,{operation:id?"commerce.order.update":"commerce.order.create",kindAuthority:true,key,target:id?{type:"order",id}:{type:"new",id:`order-${key}`,kind:input.kind},purpose:"new-work",permissions:[input.kind==="purchase"?"commerce.purchase":"commerce.sales"]},database=>applicationFor(database).saveOrder(actor,id,input,key,unit(database,actor,cookie)),ownerWrite);
 }
 export function transitionOrder(actor: WorkContext, id: string, input: z.infer<typeof transitionSchema>, key: string, ownerWrite?: SqlDatabase) {
  return withCommercePurchasedCommand(actor,{operation:`commerce.order.${input.action}`,kindAuthority:true,key,target:{type:"order",id},purpose:["cancel","return"].includes(input.action)?"settle-existing":"new-work",permissions:input.action==="approve"?["commerce.approve"]:[],convert:input.action==="convert"},database=>applicationFor(database).transitionOrder(actor,id,input,key,unit(database)),ownerWrite);

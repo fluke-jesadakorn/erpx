@@ -13,12 +13,12 @@ import { ApiError as NativeApiError } from '@erpx/platform-runtime-server/public
 import { createRoutingAttentionApplication, type RoutingAttentionRepository } from '@erpx/workflow-server/application/routing-attention';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 export { routingQuerySchema } from '@erpx/workflow-server/domain/routing-attention';
-function application(provided?: SqlDatabase) { let database = provided!; const repository: RoutingAttentionRepository = { readRoutingAttentionRows(companyId: string, after: string, query: {
+function application(provided?: SqlDatabase, cookie: string | null = null) { let database = provided!; const repository: RoutingAttentionRepository = { readRoutingAttentionRows(companyId: string, after: string, query: {
         kind: FlowKind;
         after: string;
         limit: number;
     }) { return workflowRecordPage(database, query.kind, companyId, after); } }; return createRoutingAttentionApplication<SqlStatement>({repository, clock: { now: Date.now }, identifiers: { next: () => crypto.randomUUID() }, prepare: async (holding) => { if (!provided)
-        database = (await nativeHoldingResources(holding)).write; }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, companyAuthority: (...args) => fromNative(() => companyAuthority(database, ...args)), requireFlowAccess: (...args) => fromNative(async () => { await requireFlowAccess(args[0], args[1], args[2], database); }), resolveFlow: (...args) => fromNative(() => resolveFlow(database, ...args))}); }
+        database = (await nativeHoldingResources(holding)).write; }, production: process.env.NODE_ENV === 'production', batch: effects => database.batch(effects), policyRead: (key, read) => nativePolicyRead(database, key, read), policyNow: nativePolicyNow, companyAuthority: (...args) => fromNative(() => companyAuthority(database, ...args)), requireFlowAccess: (...args) => fromNative(async () => { await requireFlowAccess(args[0], args[1], args[2], database, cookie); }), resolveFlow: (...args) => fromNative(() => resolveFlow(database, ...args))}); }
 async function fromNative<Result>(run: () => Promise<Result> | Result): Promise<Result> { try {
     return await run();
 }
@@ -35,5 +35,5 @@ catch (error) {
         throw new NativeApiError(error.status, error.code, error.message);
     throw error;
 } }
-export async function requireRoutingManager(actor: WorkContext) { const db = (await nativeHoldingResources(actor.holdingId)).write; await invoke(() => application(db).requireRoutingManager(actor)); return db; }
-export async function routingAttention(actor: WorkContext, input: unknown) { return invoke(() => application().routingAttention(actor, input)); }
+export async function requireRoutingManager(actor: WorkContext, cookie: string | null = null) { const db = (await nativeHoldingResources(actor.holdingId)).write; await invoke(() => application(db, cookie).requireRoutingManager(actor)); return db; }
+export async function routingAttention(actor: WorkContext, input: unknown, cookie: string | null = null) { return invoke(() => application(undefined, cookie).routingAttention(actor, input)); }

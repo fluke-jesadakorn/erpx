@@ -89,11 +89,11 @@ export async function POST(request:Request,context:Context) {
     else if(p[0]==='pricing'&&p.length===2)data=await nativePricing(actor,'decide',p[1],input,key,request.headers);
     else if(p[0]==="orders"&&p.length<=2){
       const order=orderSchema.parse(input),id=p[1]??null;
-      if(order.kind==="purchase") data=await saveOrder(actor,id,order,key);
+      if(order.kind==="purchase") data=await saveOrder(actor,id,order,key,undefined,request.headers.get("cookie"));
       else {
         const native=await nativeCommerceOrderSave(actor,id,{...order,kind:order.kind},key);
         if(order.kind==="quote"&&!native)throw new ApiError(503,"NATIVE_COMMERCE_ORDER_UNAVAILABLE","The native quotation service is unavailable.");
-        data=native??await saveOrder(actor,id,order,key);
+        data=native??await saveOrder(actor,id,order,key,undefined,request.headers.get("cookie"));
       }
     }
     else if(p[0]==="orders"&&p[2]==="transition"){const transition=transitionSchema.parse(input);const cancelled=transition.action==="cancel"?await nativeSalesConfirmedCancellation(actor,p[1],transition.expectedVersion,key):undefined;data=cancelled??(await nativeCommerceOrderTransition(actor,p[1],transition,key))??await transitionOrder(actor,p[1],transition,key);}

@@ -47,6 +47,7 @@ import { RecordDocumentPanel } from "@erpx/files-ui/components/record-document-p
 import { MediaPublicationPanel } from "@erpx/files-ui/components/media-publication-panel";
 import { AttachmentFeatureSurface } from "@erpx/files-ui/components/attachment-feature-context";
 import { Card, FilterBar } from "@erpx/platform-ui/components/foundation";
+import { headers } from "next/headers";
 export const dynamic = "force-dynamic";
 export default async function CommercePage({
   params,
@@ -66,6 +67,7 @@ export default async function CommercePage({
     lotFiles?: string;
   }>;
 }) {
+  const cookie = (await headers()).get("cookie");
   const { holdingSlug } = await params;
   const actor = await requireWorkContext(holdingSlug);
   const base = workspaceBase(publicScope(actor));
@@ -150,7 +152,7 @@ export default async function CommercePage({
     } as unknown as typeof data;
   }
   const requestData = search.request
-    ? await (await commercePresentationQueries(actor.holdingId)).employeeRequestDetail(actor, search.request).catch((error) => pageError(error, holdingSlug))
+    ? await (await commercePresentationQueries(actor.holdingId)).employeeRequestDetail(actor, search.request, cookie).catch((error) => pageError(error, holdingSlug))
     : null;
   const notificationSettings =
     view === "parties" && partyKind === "customer"

@@ -18,6 +18,7 @@ import { categoryLabel,requestKinds } from "@erpx/people-payroll-ui/lib/employee
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { publicScope,requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import {commercePermissions} from '@erpx/commerce-server/public/commerce';
+import { headers } from "next/headers";
 
 import { pageError } from "@erpx/work-projection-server/public/page-error";
 
@@ -30,11 +31,12 @@ export default async function RequestPage({
   params: Promise<{ holdingSlug: string; id: string }>;
   searchParams: Promise<{ return?: string }>;
 }) {
+  const cookie = (await headers()).get("cookie");
   const { holdingSlug, id } = await params,
     actor = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(actor)),
     presentation = await recordsPresentationQueries(actor.holdingId),
-    detail = await presentation.employeeRequestDetail(actor, id).catch(
+    detail = await presentation.employeeRequestDetail(actor, id, cookie).catch(
       (e: unknown) => {
         return pageError(e, actor.holdingSlug);
       },
@@ -42,7 +44,7 @@ export default async function RequestPage({
     row = detail.request,
     query = await searchParams;
   const purchaseProgress = row.kind === "purchase"
-    ? await presentation.purchaseRequestProgress(actor, row.id)
+    ? await presentation.purchaseRequestProgress(actor, row.id, cookie)
     : null;
   const back = new URLSearchParams(query.return ?? "");
   for (const key of [...back.keys()])

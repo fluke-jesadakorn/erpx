@@ -92,7 +92,7 @@ export async function POST(
       }
       const mapped=legacyAttachmentPolicy(parsed.data.ownerType,parsed.data.purpose);
       if(!mapped)throw new ApiError(422,"ATTACHMENT_PURPOSE_UNSUPPORTED","This legacy file purpose is not registered. Use an explicit attachment set and purpose.");
-      const {write}=await holdingResources(actor.holdingId),policy=attachmentPolicy(parsed.data.ownerType,mapped.purposeKey,mapped.componentKind),scope=await authorizeAttachmentTarget(write,actor,policy,parsed.data.ownerId,"write");
+      const {write}=await holdingResources(actor.holdingId),policy=attachmentPolicy(parsed.data.ownerType,mapped.purposeKey,mapped.componentKind),scope=await authorizeAttachmentTarget(write,actor,policy,parsed.data.ownerId,"write",request.headers.get("cookie"));
       const expectedTargetVersion=parsed.data.expectedVersion??scope.version;
       const dynamicTaskState=mapped.componentRef===null
         ? await appUploadTaskState(write,parsed.data.ownerId,actor.companyId)

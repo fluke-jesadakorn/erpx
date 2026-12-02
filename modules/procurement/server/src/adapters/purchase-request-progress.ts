@@ -4,7 +4,7 @@ import "server-only";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {getEmployeeRequest} from '@erpx/records-server/public/employee-requests-read';
+import {nativeEmployeeRequestDetailVariant} from '@erpx/records-server/public/native-employee-request-http';
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createPurchaseProgressApplication} from "@erpx/procurement-server/application/request-progress";
@@ -63,7 +63,7 @@ async function facts(db:SqlDatabase,actor:WorkContext,request:PurchaseProgressRe
   const allocations=(await nativeProcurementReadAll<ProgressRow>(PROCUREMENT_RD_REQUEST_ALLOCATIONS,[request.id],db)).results;
  return {rfqs,orders,quantities,receipts,bills,payments,allocations};
 }
-export async function purchaseRequestProgress(db:SqlDatabase,actor:WorkContext,requestId:string){
- const application=createPurchaseProgressApplication({canPurchase:hasPermission(actor,"commerce.read"),canFinance:hasPermission(actor,"finance.read"),request:(id)=>getEmployeeRequest(db,actor,id),facts:(request)=>facts(db,actor,request)});
+export async function purchaseRequestProgress(db:SqlDatabase,actor:WorkContext,requestId:string,cookie:string|null=null){
+ const application=createPurchaseProgressApplication({canPurchase:hasPermission(actor,"commerce.read"),canFinance:hasPermission(actor,"finance.read"),request:async(id)=>(await nativeEmployeeRequestDetailVariant(actor,id,cookie,{includeEvidence:false})).request as unknown as PurchaseProgressRequest,facts:(request)=>facts(db,actor,request)});
  try{return await application(requestId);}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}
 }
