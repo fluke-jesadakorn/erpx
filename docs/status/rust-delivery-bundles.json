@@ -6760,7 +6760,7 @@
   ],
   "executionPlan": {
     "generatedAt": "2026-11-10T22:40:10+07:00",
-    "sourceHead": "440f4ad65e77cbf0249f1ce01a20fd19c8fd0e4c",
+    "sourceHead": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
     "interpretation": "Model-neutral migration-first execution. Implementation progress is independent of strict owner/workflow qualification. Inventory is not implementation; unqualified does not mean no Rust code. The seven surface owners are outside the 41-owner denominator. Historical evidence remains scoped to its original source.",
     "ownerTotals": {
       "brand": {
@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25046,
+    "revision": 25063,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261202-g5-axum",
       "agentId": "codex-lead",
       "startedAt": "2026-12-02T11:04:26.476Z",
-      "heartbeatAt": "2026-12-02T14:47:10.287Z",
-      "expiresAt": "2026-12-02T15:17:10.287Z",
+      "heartbeatAt": "2026-12-02T15:01:09.301Z",
+      "expiresAt": "2026-12-02T15:31:09.301Z",
       "generation": 264,
       "tokenHash": "d091fb1f763f0c764f3d8423623d8aaab2925c63594fa8c3f4a5b52e4917b978"
     },
@@ -236251,37 +236251,66 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "ready_for_integration",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "45a6ed80048cf56935a2db7f26fbb09e5d6a3fc3",
+        "implementedCommit": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+        "lastPushedSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+            "before": 1075,
+            "after": 1073,
+            "note": "Finance owner strict SQL call sites: finance-reporting chart and chart-exists TypeScript prepares replaced by native owner read kinds. Owner residual remains 1073."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib native_finance_read",
+            "result": "passed",
+            "sourceSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+            "note": "19/19 native finance read-plan tests passed, including the 142-kind registry and report family parity."
+          },
+          {
+            "command": "finance.finance-reporting-services.unit",
+            "result": "passed",
+            "sourceSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+            "note": "73/73 reporting service tests passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "failed",
+            "sourceSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+            "note": "212/214 passed. Two pre-existing failures remain in finance-assets and finance-business-contracts prepare-count assertions; finance-assets.ts is unchanged at this SHA and already had 2 prepares versus the stale expectation of 4."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
+        "blocker": "handoff",
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-finance",
-          "at": "2026-11-26T04:52:12.207Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
-          "nextAction": "Port another bounded static point/list family (8-ish reads) to native (1570->lower); oracle + 55 pins"
+          "runId": "run-20261202-g5-axum",
+          "agentId": "opencode-g5",
+          "at": "2026-12-02T15:07:23.215Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Native chart/chart-exists reads pushed at 3b663bc77; owner residual 1073. Next: port the remaining reporting point reads (existing closing, period, package, year closing, equity account) as one bounded family."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-13",
         "owner": "finance",
         "title": "finance next read family",
         "allowedPaths": [
-          "packages/server-finance/src/**",
+          "modules/finance/server/src/adapters/finance-reporting.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
           "tests/unit/finance/**"
         ],
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Port another bounded static point/list family (8-ish reads) to native (1570->lower); oracle + 55 pins"
+        "nextAction": "Native chart/chart-exists reads pushed at 3b663bc77; owner residual 1073. Next: port the remaining reporting point reads (existing closing, period, package, year closing, equity account) as one bounded family."
       },
       {
         "goalId": "G4",
@@ -268857,13 +268886,20 @@
       {
         "goalId": "G4",
         "owner": "sales",
-        "status": "pending",
+        "status": "in_progress",
         "dependsOn": [
           "cut.customer_authority.sales-review-counts"
         ],
         "requiredPorts": [],
         "workflowIds": [],
-        "claim": null,
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "sales_review",
+          "claimedAt": "2026-12-02T15:01:09.858Z",
+          "heartbeatAt": "2026-12-02T15:01:09.858Z",
+          "expiresAt": "2026-12-02T15:31:09.858Z",
+          "generation": 264
+        },
         "baseSha": null,
         "implementedCommit": null,
         "lastPushedSha": null,
@@ -268871,19 +268907,195 @@
         "retainedLegacy": [],
         "blocker": null,
         "handoff": null,
-        "scopeRefinementRequired": true,
+        "scopeRefinementRequired": false,
         "id": "cutover.sales.customer-review-counts-route",
         "title": "Route signed Sales customer review counts to Axum and delete the Next GET file",
         "kind": "migration",
         "allowedPaths": [
           "apps/sales/src/app/api/v1/holdings/[holdingSlug]/customer-reviews/counts/route.ts",
           "modules/sales/server/src/adapters/customers.ts",
-          "scripts/local/native-cutover-routes.ts"
+          "scripts/local/native-cutover-routes.ts",
+          "modules/customer-authority/ui/src/lib/sales-review-counts.ts",
+          "scripts/local/native-api-proxy.ts",
+          "tests/unit/customer_authority/sales-review-counts-native.test.ts",
+          "tests/unit/shared.testing/workspace-supervisor.test.ts"
         ],
         "resources": [
           "lane:sales-customer-review-counts"
         ],
         "nextAction": "Retirement priority 2. Refine exact gateway and test files before claiming. Prove signed selected Company and tenant/path parity, reject legacy query keys, forward original session and branch/department authority for Sales SSR, and delete the one tracked Next GET file in the same milestone."
+      },
+      {
+        "goalId": "G4",
+        "owner": "sales",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "claimedAt": "2026-12-02T15:01:48.387Z",
+          "heartbeatAt": "2026-12-02T15:01:48.387Z",
+          "expiresAt": "2026-12-02T15:31:48.387Z",
+          "generation": 264
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.sales.customer-review-counts-signed",
+        "title": "Verify mounted Sales review counts with a signed PostgreSQL session",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:sales-review-counts-signed"
+        ],
+        "nextAction": "Add targeted tests for signed Company selection, response envelope, and fail closed tenant and session boundaries."
+      },
+      {
+        "goalId": "G4",
+        "owner": "sales",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "sales_review",
+          "claimedAt": "2026-12-02T15:02:01.561Z",
+          "heartbeatAt": "2026-12-02T15:02:01.561Z",
+          "expiresAt": "2026-12-02T15:32:01.561Z",
+          "generation": 264
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.sales.customer-review-counts-rust-scope",
+        "title": "Bind Sales review counts to the authorized selected Company",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/customer_authority.rs"
+        ],
+        "resources": [
+          "lane:sales-review-counts-rust-scope"
+        ],
+        "nextAction": "Use current signed selected Company and scope within the same unit of work."
+      },
+      {
+        "goalId": "G4",
+        "owner": "finance",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "finance_check",
+          "claimedAt": "2026-12-02T15:04:04.922Z",
+          "heartbeatAt": "2026-12-02T15:04:04.922Z",
+          "expiresAt": "2026-12-02T15:34:04.922Z",
+          "generation": 264
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.finance.finance-root-signed-target",
+        "title": "Register existing Finance root signed PostgreSQL proof",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/Cargo.toml",
+          "tests/catalogue/suite-manifest.json",
+          "tests/integration/finance/rust-finance-root-r3-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:finance-root-signed-target"
+        ],
+        "nextAction": "Review and preserve preexisting Finance fixture bytes, register the Cargo target and suite, then run on disposable PostgreSQL after Sales clears the slot."
+      },
+      {
+        "goalId": "G4",
+        "owner": "integration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "claimedAt": "2026-12-02T15:04:53.800Z",
+          "heartbeatAt": "2026-12-02T15:04:53.800Z",
+          "expiresAt": "2026-12-02T15:34:53.800Z",
+          "generation": 264
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.integration.sales-review-counts-build-inputs",
+        "title": "Update exact generated Sales inputs and route inventory",
+        "kind": "coordination",
+        "allowedPaths": [
+          "apps/sales/turbo.json"
+        ],
+        "resources": [
+          "lane:sales-review-counts-build-inputs"
+        ],
+        "nextAction": "Remove the retired Sales route from generated inputs without staging inherited unrelated changes."
+      },
+      {
+        "goalId": "G4",
+        "owner": "sales",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": {
+          "runId": "run-20261202-g5-axum",
+          "agentId": "codex-lead",
+          "claimedAt": "2026-12-02T15:07:29.246Z",
+          "heartbeatAt": "2026-12-02T15:07:29.246Z",
+          "expiresAt": "2026-12-02T15:37:29.246Z",
+          "generation": 264
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.sales.customer-review-counts-private-boundary",
+        "title": "Admit the mounted Sales review counts GET through the private Axum boundary",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "lane:sales-review-counts-private-boundary"
+        ],
+        "nextAction": "Allow exact Holding GET/HEAD route and avoid duplicate router registration across configured Companies."
       }
     ],
     "migrationProgress": {
@@ -268895,18 +269107,18 @@
       "totalPackets": 2563,
       "migratedPackets": 1890,
       "statusCounts": {
-        "pending": 12,
-        "in_progress": 0,
-        "ready_for_integration": 24,
+        "pending": 11,
+        "in_progress": 1,
+        "ready_for_integration": 25,
         "integrating": 0,
         "migrated": 1890,
-        "blocked": 630,
+        "blocked": 629,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T14:59:53.811Z",
+    "updatedAt": "2026-12-02T15:07:29.252Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -268921,7 +269133,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "802cd21f9e4fcea4037d0ae6325d98d44c87f4a1",
+    "lastPushedSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -268932,5 +269144,5 @@
       "deferred": 1
     }
   },
-  "lastPushedSha": "802cd21f9e4fcea4037d0ae6325d98d44c87f4a1"
+  "lastPushedSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11"
 }
