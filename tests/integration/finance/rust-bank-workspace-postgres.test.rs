@@ -485,6 +485,164 @@ async fn bank_workspace_is_reachable_through_the_private_api_boundary() {
 }
 
 #[tokio::test]
+async fn projects_cost_sources_use_signed_composition_and_live_postgres_rows() {
+    use erpx_platform_composition::{
+        finance_journal_detail_http::FinanceJournalReadScopeHeaders,
+        projects::{ProjectsBackend, ProjectsConfiguration, ProjectsService},
+    };
+    use erpx_projects_server::public::project_actuals_http::{
+        ProjectActualsHttpTarget, project_actuals_router,
+    };
+
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, true).await;
+        let pool = &p.system.holdings[0];
+        sqlx::raw_sql(
+            r#"
+            INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+            VALUES('*','custom_finance_review',2,'["finance.read","finance.write","finance.approve","module.finance.read","records.read","module.projects.read"]',
+                   '[]','["holding","branch","department"]','synthetic-fixture',0);
+            UPDATE iam_roles SET published_revision=2 WHERE company_id='*' AND id='custom_finance_review';
+            UPDATE assignments SET modules_json='["finance","projects"]'
+            WHERE id IN ('finance-fixture-a','finance-fixture-b');
+            INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at)
+            VALUES('cost-person','fixture-a','company','Synthetic Projects staff','TH','fixture-a',0,0);
+            INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)
+            VALUES('cost-engagement','cost-person','company','employee','salaried','active','2026-01-01','Synthetic Projects staff','THB','fixture-a',0,0);
+            INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)
+            VALUES('company','fixture-a','local:fixture-a','cost-person','active','local',1);
+            INSERT INTO staff_projects(id,company_id,title,description,owner_user_id,version,created_at,updated_at,lifecycle_status) VALUES
+            ('cost-project','company','Visible Project','Synthetic fixture','fixture-a',1,0,0,'active'),
+            ('other-project','company','Hidden Project','Synthetic fixture','fixture-b',1,0,0,'active');
+            INSERT INTO finance_accounts(id,company_id,chart_id,code,name,category,currency,created_at,updated_at)
+            VALUES('project-expense','company','chart','510','Project expense','expense','THB',0,0);
+            INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,status,created_by,posted_by,posted_at,created_at,updated_at)
+            VALUES('project-expense-journal','company','chart','period','J-PROJECT-COST','2026-01-01','THB','posted','fixture-a','fixture-b',0,0,0);
+            INSERT INTO finance_journal_lines(id,journal_id,account_id,debit_minor,credit_minor,ordinal) VALUES
+            ('project-expense-line','project-expense-journal','project-expense',7501,0,0),
+            ('project-credit-line','project-expense-journal','cash',0,7501,1);
+            INSERT INTO staff_project_cost_allocations(id,company_id,project_id,journal_line_id,amount_minor,state,version,created_by,approved_by,created_at,updated_at)
+            VALUES('allocated-project-cost','company','cost-project','project-expense-line',5001,'approved',1,'fixture-a','fixture-b',0,0);
+            "#,
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let service = Arc::new(ProjectsService::new(
+            p.authorizer.clone(),
+            ProjectsConfiguration::new(
+                HoldingId::new("h001").unwrap(),
+                CompanyId::new("company").unwrap(),
+            ),
+            p.system.scenario.clock.clone(),
+            Arc::new(current_package_catalogue().unwrap()),
+            pool.clone(),
+        ));
+        let router = project_actuals_router(vec![ProjectActualsHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(ProjectsBackend::new(
+                Arc::new(review::account::fixture::account::policy()),
+                Arc::new(FinanceJournalReadScopeHeaders),
+                service,
+            )),
+        }])
+        .unwrap();
+        let send = |request| {
+            let router = router.clone();
+            async move {
+                tokio::time::timeout(std::time::Duration::from_secs(8), router.oneshot(request))
+                    .await
+                    .expect("signed Projects request exceeded its test deadline")
+                    .unwrap()
+            }
+        };
+        let cookie = format!("__Host-erpx-product={}", p.maker_token.expose());
+        let make_request = |project: &str, credential: Option<&str>, origin: &str, rev: &str| {
+            let request = Request::builder()
+                .method("GET")
+                .uri(format!("/api/v1/holdings/acme/projects/{project}/cost-sources"))
+                .header("host", "acme.example.test")
+                .header("origin", origin)
+                .header("x-erpx-context-company", "company")
+                .header("x-erpx-context-assignment", "finance-fixture-a")
+                .header("x-erpx-context-revision", rev)
+                .header("x-erpx-context-assignment-version", "3");
+            let request = if let Some(credential) = credential {
+                request.header("cookie", credential)
+            } else {
+                request
+            };
+            request.body(Body::empty()).unwrap()
+        };
+        let origin = "https://acme.example.test";
+        let request = || make_request("cost-project", Some(&cookie), origin, "7");
+        let denied = send(request()).await;
+        let denied_status = denied.status();
+        let denied_body = to_bytes(denied.into_body(), 1024 * 1024).await.unwrap();
+        assert_eq!(denied_status, StatusCode::FORBIDDEN, "{}", String::from_utf8_lossy(&denied_body));
+        let denied_reply: serde_json::Value = serde_json::from_slice(&denied_body).unwrap();
+        assert_eq!(denied_reply["error"]["code"], "PACKAGE_REQUIRED");
+
+        let now = erpx_platform_shared_server::public::Clock::now(p.system.scenario.clock.as_ref()).get();
+        let mut transaction = pool.raw().begin().await.unwrap();
+        for package_id in ["projects", "projects-costs"] {
+            sqlx::query(
+                "INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at) \
+                 VALUES('company',$1,1,'active',0,$2,1,'Synthetic Projects purchase','public synthetic evidence',$3)",
+            )
+            .bind(package_id)
+            .bind(now + 3_600_000)
+            .bind(now)
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at) \
+                 SELECT 'project-get-'||package_id,'company',package_id,'fixture-a','synthetic-request',NULL, \
+                 jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence),$2 \
+                 FROM company_package_grants WHERE company_id='company' AND package_id=$1",
+            )
+            .bind(package_id)
+            .bind(now)
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        }
+        transaction.commit().await.unwrap();
+
+        let response = send(request()).await;
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let reply: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(reply["data"].as_array().unwrap().len(), 1);
+        assert_eq!(reply["data"][0]["source_line_id"], "project-expense-line");
+        assert_eq!(reply["data"][0]["debit_minor"], "7501");
+        assert_eq!(reply["data"][0]["remaining_minor"], "2500");
+        assert_eq!(reply["data"][0]["debit"], "75.01");
+        assert_eq!(reply["data"][0]["remaining"], "25.00");
+        assert_eq!(reply["context"]["assignmentId"], "finance-fixture-a");
+        assert_eq!(reply["context"]["assignmentVersion"], 3);
+        assert_eq!(reply["context"]["revision"], 7);
+
+        for (project, credential, request_origin, revision, expected) in [
+            ("cost-project", None, origin, "7", StatusCode::UNAUTHORIZED),
+            ("cost-project", Some(cookie.as_str()), origin, "6", StatusCode::CONFLICT),
+            ("cost-project", Some(cookie.as_str()), "https://northstar.example.test", "7", StatusCode::FORBIDDEN),
+            ("other-project", Some(cookie.as_str()), origin, "7", StatusCode::NOT_FOUND),
+        ] {
+            let response = send(make_request(project, credential, request_origin, revision)).await;
+            let status = response.status();
+            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            assert_eq!(status, expected, "{}", String::from_utf8_lossy(&body));
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn bank_workspace_two_companies_use_authenticated_selected_context() {
     review::account::with_system(|system| async move {
         let p=review::setup_with_finance(system,true).await;seed(&p).await;

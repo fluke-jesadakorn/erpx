@@ -22,18 +22,18 @@ use erpx_files_server::public::project_attachment_intake::{
 };
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
-    account_inbound_http::parse_inbound_account_request,
+    account_inbound_http::{parse_inbound_account_request, unique_request_header},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest,
     },
-    work_context::{HoldingWorkspaceRequest, WorkScopeKind},
+    work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
 };
 use erpx_people_payroll_server::public::staff_facts as people_staff_facts;
 use erpx_projects_server::public::project_actuals::{
     CreateCostAllocationCommand, DecideCostAllocationCommand, DecideWorkLogCommand,
     PgProjectActualsCommands, ProjectActualsActor, SaveWorkLogCommand, create_cost_allocation,
-    decide_cost_allocation, decide_work_log, save_work_log,
+    decide_cost_allocation, decide_work_log, list_cost_sources, save_work_log,
 };
 use erpx_projects_server::public::project_actuals_http::{
     ProjectActualsHttpBackend, ProjectActualsHttpFuture, ProjectActualsHttpResponse,
@@ -107,7 +107,8 @@ use erpx_projects_server::public::project_wbs_http::{
 use erpx_platform_runtime_server::public::http_support::HeaderMap;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{
-    BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
+    AssignmentId, BusinessError, Clock, CommandKey, CompanyId, DecimalAmount, FailureKind,
+    HoldingId, RecordId,
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -1790,10 +1791,10 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let catalogue = self.catalogue.clone();
-        self.actuals_command(
+        self.actuals_operation(
             host,
             proof,
-            input,
+            self.command_input(input),
             "records.write",
             move |connection, current, holding, company, now| {
                 let project_id = project_id.clone();
@@ -1830,10 +1831,10 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let catalogue = self.catalogue.clone();
-        self.actuals_command(
+        self.actuals_operation(
             host,
             proof,
-            input,
+            self.command_input(input),
             "records.write",
             move |connection, current, holding, company, now| {
                 let project_id = project_id.clone();
@@ -1876,10 +1877,10 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let catalogue = self.catalogue.clone();
-        self.actuals_command(
+        self.actuals_operation(
             host,
             proof,
-            input,
+            self.command_input(input),
             "finance.write",
             move |connection, current, holding, company, now| {
                 let command = command.clone();
@@ -1914,10 +1915,10 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let catalogue = self.catalogue.clone();
-        self.actuals_command(
+        self.actuals_operation(
             host,
             proof,
-            input,
+            self.command_input(input),
             "finance.approve",
             move |connection, current, holding, company, now| {
                 let allocation_id = allocation_id.clone();
@@ -1946,7 +1947,70 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
         .await
     }
 
-    async fn actuals_command<Input, Action>(
+    pub async fn list_cost_sources<Input>(
+        &self,
+        host: &str,
+        proof: DeviceProof,
+        input: Input,
+        project_id: String,
+    ) -> Result<ProjectActualsHttpResponse, Error>
+    where
+        Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
+    {
+        let catalogue = self.catalogue.clone();
+        self.actuals_operation(
+            host,
+            proof,
+            input,
+            "finance.read",
+            move |connection, current, holding, company, now| {
+                let project_id = project_id.clone();
+                let catalogue = catalogue.clone();
+                Box::pin(async move {
+                    current.require_permission("records.read")?;
+                    if !purchase_allowed(
+                        connection,
+                        holding,
+                        company,
+                        &catalogue,
+                        "projects.wbs",
+                        CapabilityPurpose::History,
+                        now,
+                    )
+                    .await
+                    {
+                        return Err(BusinessError::new(
+                            FailureKind::Forbidden,
+                            "PACKAGE_REQUIRED",
+                            "This Project work requires its purchased capability or retained history.",
+                        )
+                        .into());
+                    }
+                    let actor = Self::actuals_actor_at(
+                        connection, current, holding, company, &catalogue, now,
+                    )
+                    .await?;
+                    let mut repository = PgProjectActualsCommands::new(connection);
+                    let mut rows =
+                        list_cost_sources(&actor, &mut repository, &project_id, now).await?;
+                    let wire_amount = |minor: &str| {
+                        let units = minor.parse::<i64>().map_err(|_| unavailable())?;
+                        Ok::<String, BusinessError>(
+                            DecimalAmount::from_units(i128::from(units), 2)?.decimal_string(),
+                        )
+                    };
+                    for row in &mut rows {
+                        row.debit = wire_amount(&row.debit_minor)?;
+                        row.remaining = wire_amount(&row.remaining_minor)?;
+                    }
+                    Ok(rows)
+                })
+            },
+        )
+        .await
+    }
+
+    async fn actuals_operation<Input, Action, Output>(
         &self,
         host: &str,
         proof: DeviceProof,
@@ -1956,17 +2020,15 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
     ) -> Result<ProjectActualsHttpResponse, Error>
     where
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
-        Action: for<'a, 'c> Fn(
+        Output: serde::Serialize + Send + 'static,
+        Action: for<'a> Fn(
                 &'a mut PgConnection,
                 &'a AuthorizedWorkContext,
                 &'a HoldingId,
                 &'a CompanyId,
                 erpx_platform_shared_server::public::TimestampMillis,
-            ) -> PgWorkFuture<
-                'a,
-                erpx_projects_server::public::project_actuals::ActualCommandReceipt,
-                BusinessError,
-            > + Clone
+            ) -> PgWorkFuture<'a, Output, BusinessError>
+            + Clone
             + Send
             + Sync
             + 'static,
@@ -1978,7 +2040,7 @@ impl<C: Clock + Send + Sync + 'static> ProjectsService<C> {
             .execute_with_sources_deferred(
                 host,
                 proof,
-                self.command_input(input),
+                input,
                 WorkAuthorizationRequest {
                     permission: permission.into(),
                     module: None,
@@ -2622,6 +2684,43 @@ impl<C: Clock + Send + Sync + 'static> ProjectStructureHttpBackend for ProjectsB
 }
 
 impl<C: Clock + Send + Sync + 'static> ProjectActualsHttpBackend for ProjectsBackend<C> {
+    fn list_cost_sources<'a>(
+        &'a self,
+        host: &'a str,
+        project_id: &'a str,
+        headers: &'a HeaderMap,
+    ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse> {
+        Box::pin(async move {
+            let (proof, mut selection) = self.context(headers)?;
+            if unique_request_header(headers, "x-erpx-context-company")?
+                != Some(selection.company_id.as_str())
+            {
+                return Err(scope());
+            }
+            selection.expected = Some(ExpectedWorkSelection {
+                revision: unique_request_header(headers, "x-erpx-context-revision")?
+                    .ok_or_else(scope)?
+                    .parse()
+                    .map_err(|_| scope())?,
+                assignment_id: AssignmentId::new(
+                    unique_request_header(headers, "x-erpx-context-assignment")?
+                        .ok_or_else(scope)?,
+                )?,
+                assignment_version: unique_request_header(
+                    headers,
+                    "x-erpx-context-assignment-version",
+                )?
+                .ok_or_else(scope)?
+                .parse()
+                .map_err(|_| scope())?,
+            });
+            self.service
+                .list_cost_sources(host, proof, move || Ok(selection), project_id.to_owned())
+                .await
+                .map_err(business)
+        })
+    }
+
     fn save_work_log<'a>(
         &'a self,
         request: ProjectWorkLogHttpRequest<'a>,

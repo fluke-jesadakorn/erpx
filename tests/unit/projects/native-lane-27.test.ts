@@ -12,6 +12,7 @@ import {
   createProjectActualsReader,
   createProjectSsrReader,
   nativeProjectVisibleProjects,
+  readProjectCostSources,
   type ActualsTransport,
   type ProjectActualsActor,
 } from "../../../modules/projects/server/src/adapters/native-lane-27/client";
@@ -45,6 +46,50 @@ const incoming = incomingFor("acme.jesadakorn.com");
 /** Normal SSR navigation headers: registered Host, no Origin. */
 const ssrIncoming = (host: string | null, origin: string | null = null) => ({
   get: (name: string) => (name === "host" ? host : name === "origin" ? origin : null),
+});
+
+it("carries the signed project cost-source scope and preserves exact native amounts", async () => {
+  const scoped = {
+    ...actor,
+    authority: { revision: 2, assignmentVersion: 3 },
+    assignmentId: "assignment-1",
+    branchId: "branch-1",
+    departmentId: "department-1",
+    role: "reviewer",
+    scope: { kind: "department", branchSlug: "north", departmentSlug: "accounts" },
+  } as Parameters<typeof readProjectCostSources>[0];
+  const headers = new Headers({ host: "acme.jesadakorn.com", cookie: "session=fixture" });
+  const source = {
+    source_line_id: "line-1", journal_id: "journal-1", journal_number: "GJ-1",
+    entry_date: "2026-11-25", currency: "THB", account_id: "account-1",
+    account_code: "6100", account_name: "Supplies", description: "",
+    debit_minor: "900719925474099301", remaining_minor: "2500",
+    debit: "9007199254740993.01", remaining: "25.00",
+  };
+  const context = {
+    ...actor, branchId: scoped.branchId, departmentId: scoped.departmentId,
+    role: scoped.role, assignmentId: scoped.assignmentId, revision: 2, assignmentVersion: 3,
+  };
+  const reply = (responseContext: object) => ({
+    status: 200, contentType: "application/json",
+    text: JSON.stringify({ data: [source], context: responseContext }),
+  });
+  const transport = vi.fn<ActualsTransport>().mockResolvedValue(reply(context));
+
+  await expect(readProjectCostSources(scoped, "project-1", headers, env, transport)).resolves.toEqual([source]);
+  expect(transport).toHaveBeenCalledExactlyOnceWith(
+    new URL("http://127.0.0.1:3198/api/v1/holdings/acme/projects/project-1/cost-sources"),
+    expect.objectContaining({
+      host: "acme.jesadakorn.com", origin: "https://acme.jesadakorn.com", cookie: "session=fixture",
+      "x-erpx-context-assignment": "assignment-1", "x-erpx-context-revision": "2",
+      "x-erpx-context-assignment-version": "3", "x-erpx-workspace-branch": "north",
+      "x-erpx-workspace-department": "accounts",
+    }),
+    10000,
+  );
+  transport.mockResolvedValue(reply({ ...context, departmentId: "other" }));
+  await expect(readProjectCostSources(scoped, "project-1", headers, env, transport))
+    .rejects.toMatchObject({ code: "WORK_CONTEXT_CHANGED" });
 });
 
 const workLog = {

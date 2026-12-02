@@ -1,9 +1,10 @@
-//! Owner-local HTTP ingress for native Projects time and cost actual commands.
+//! Owner-local HTTP ingress for native Projects time and cost actuals.
 //!
 //! The router validates the exact Host/Holding target, Origin,
 //! Idempotency-Key, media type, query and body bounds, parses camel-case
 //! command input, then forwards only transport facts and normalized owner
-//! input. Account/session, Company scope, purchase admission and the
+//! input. Cost source reads use the same exact target and Origin checks.
+//! Account/session, Company scope, purchase admission and the
 //! serializable owner unit remain composition responsibilities supplied through
 //! the backend trait.
 use crate::domain::project_actuals::{
@@ -12,7 +13,10 @@ use crate::domain::project_actuals::{
 };
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
-    body::to_bytes, header, routing::post, serde_json,
+    body::to_bytes,
+    header,
+    routing::{get, post},
+    serde_json,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
@@ -72,6 +76,13 @@ impl ProjectActualsHttpResponse {
 }
 
 pub trait ProjectActualsHttpBackend: Send + Sync {
+    fn list_cost_sources<'a>(
+        &'a self,
+        host: &'a str,
+        project_id: &'a str,
+        headers: &'a HeaderMap,
+    ) -> ProjectActualsHttpFuture<'a, ProjectActualsHttpResponse>;
+
     fn save_work_log<'a>(
         &'a self,
         request: ProjectWorkLogHttpRequest<'a>,
@@ -187,6 +198,10 @@ pub fn project_actuals_router(
             post(create_cost),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/projects/{project_id}/cost-sources",
+            get(list_cost_sources),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/projects/{project_id}/cost-allocations/{allocation_id}/decision",
             post(decide_cost),
         )
@@ -269,6 +284,34 @@ async fn body<T: for<'de> serde::Deserialize<'de>>(request: Request) -> Result<T
         .await
         .map_err(|_| request_invalid())?;
     serde_json::from_slice(&bytes).map_err(|_| request_invalid())
+}
+
+async fn list_cost_sources(
+    State(state): State<Arc<ProjectActualsHttpState>>,
+    Path((slug, project_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let (parts, _) = request.into_parts();
+    let result = async move {
+        if parts.uri.query().is_some() {
+            return Err(request_invalid());
+        }
+        let headers = &parts.headers;
+        let target = target(&state, headers, &slug)?;
+        if unique_header(headers, "origin")? != Some(target.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        let project_id = RecordId::new(project_id).map_err(|_| request_invalid())?;
+        target
+            .backend
+            .list_cost_sources(&target.host, project_id.as_str(), headers)
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
 }
 
 async fn save_work_log(

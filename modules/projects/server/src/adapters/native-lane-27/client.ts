@@ -5,6 +5,7 @@ import { nativeRequest } from "@erpx/platform-runtime-server/public/native-http"
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type {
   ProjectCostAllocationRow,
+  ProjectCostSourceRow,
   ProjectWorkLogRow,
 } from "@erpx/projects-server/domain/actuals";
 import type { ProjectRow as NativeProjectRow } from "@erpx/projects-server/domain/staff-projects";
@@ -323,6 +324,37 @@ function costAllocation(value: unknown): ProjectCostAllocationRow {
   return value as unknown as ProjectCostAllocationRow;
 }
 
+const COST_SOURCE_KEYS = [
+  "source_line_id", "journal_id", "journal_number", "entry_date", "currency",
+  "account_id", "account_code", "account_name", "description", "debit_minor",
+  "remaining_minor", "debit", "remaining",
+] as const;
+
+function costSource(value: unknown): ProjectCostSourceRow {
+  if (
+    !exact(value, COST_SOURCE_KEYS) ||
+    !identifier(value.source_line_id) ||
+    !identifier(value.journal_id) ||
+    !identifier(value.account_id) ||
+    !text(value.journal_number) ||
+    !text(value.entry_date, 10) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value.entry_date) ||
+    !text(value.currency, 16) ||
+    !text(value.account_code) ||
+    !text(value.account_name) ||
+    typeof value.description !== "string" ||
+    !text(value.debit_minor, 19) ||
+    !/^\d+$/.test(value.debit_minor) ||
+    !text(value.remaining_minor, 19) ||
+    !/^\d+$/.test(value.remaining_minor) ||
+    !text(value.debit, 32) ||
+    !/^\d+\.\d{2}$/.test(value.debit) ||
+    !text(value.remaining, 32) ||
+    !/^\d+\.\d{2}$/.test(value.remaining)
+  ) return invalidResponse();
+  return value as ProjectCostSourceRow;
+}
+
 const HANDOFF_KEYS = [
   "id", "company_id", "project_id", "source_project_version", "recipient_id", "status", "version",
   "snapshot_json", "snapshot_sha256", "evidence", "prepared_by", "prepared_at", "decided_by",
@@ -440,9 +472,21 @@ async function read(
     `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/${ROUTES[kind]}`,
     config.base,
   );
+  const value = await readResponse(url, headers, config.timeoutMs, transport);
+  const envelope = ENVELOPES[kind];
+  if (!exact(value, [envelope])) return invalidResponse();
+  return value[envelope];
+}
+
+async function readResponse(
+  url: URL,
+  headers: Readonly<Record<string, string>>,
+  timeoutMs: number,
+  transport: ActualsTransport,
+): Promise<unknown> {
   let reply: Reply;
   try {
-    reply = await transport(url, headers, config.timeoutMs);
+    reply = await transport(url, headers, timeoutMs);
   } catch {
     return unavailable();
   }
@@ -467,15 +511,11 @@ async function read(
     new TextEncoder().encode(reply.text).length > MAX_BODY
   )
     return invalidResponse();
-  let value: unknown;
   try {
-    value = JSON.parse(reply.text);
+    return JSON.parse(reply.text);
   } catch {
     return invalidResponse();
   }
-  const envelope = ENVELOPES[kind];
-  if (!exact(value, [envelope])) return invalidResponse();
-  return value[envelope];
 }
 
 export interface ProjectActualsReader {
@@ -584,6 +624,66 @@ export async function nativeProjectCostAllocations(
   projectId: string,
 ): Promise<ProjectCostAllocationRow[]> {
   return (await nativeProjectActualsReader(actor)).costAllocations(projectId);
+}
+
+export async function readProjectCostSources(
+  actor: WorkContext,
+  projectId: string,
+  incoming: Pick<Headers, "get">,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  transport: ActualsTransport = requestTransport,
+): Promise<ProjectCostSourceRow[]> {
+  if (!identifier(projectId)) return unavailable("PROJECT_ACTUALS_LANE27_REQUEST_INVALID");
+  const config = configuration(environment[ENV]);
+  const holding = selectHolding(config, actor, incoming, true);
+  const authority = actor.authority;
+  const cookie = incoming.get("cookie");
+  if (!cookie) throw new ApiError(401, "SESSION_REQUIRED", "Sign in to continue.");
+  if (!text(cookie, 8192)) throw new ApiError(431, "NATIVE_PROJECTS_COOKIE_LIMIT", "Use a smaller session cookie.");
+  if (!authority || !identifier(actor.assignmentId) || !identifier(actor.companyId)) {
+    throw new ApiError(409, "WORK_CONTEXT_CHANGED", "Reload the Projects workspace.");
+  }
+  const requestHeaders: Record<string, string> = {
+    host: holding.host,
+    origin: holding.origin,
+    accept: "application/json",
+    "cache-control": "no-cache",
+    cookie,
+    "x-erpx-context-company": actor.companyId,
+    "x-erpx-context-assignment": actor.assignmentId,
+    "x-erpx-context-revision": String(authority.revision),
+    "x-erpx-context-assignment-version": String(authority.assignmentVersion),
+  };
+  if (actor.scope.kind !== "holding" && actor.scope.branchSlug) {
+    requestHeaders["x-erpx-workspace-branch"] = actor.scope.branchSlug;
+  }
+  if (actor.scope.kind === "department") requestHeaders["x-erpx-workspace-department"] = actor.scope.departmentSlug;
+  const url = new URL(
+    `/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/projects/${encodeURIComponent(projectId)}/cost-sources`,
+    config.base,
+  );
+  const result = await readResponse(url, requestHeaders, config.timeoutMs, transport);
+  if (!exact(result, ["data", "context"]) || !record(result.context)) return invalidResponse();
+  const context = result.context;
+  if (
+    context.holdingId !== actor.holdingId ||
+    context.userId !== actor.userId ||
+    context.companyId !== actor.companyId ||
+    context.branchId !== actor.branchId ||
+    context.departmentId !== actor.departmentId ||
+    context.assignmentId !== actor.assignmentId ||
+    context.assignmentVersion !== authority.assignmentVersion ||
+    context.revision !== authority.revision ||
+    context.role !== actor.role
+  ) throw new ApiError(409, "WORK_CONTEXT_CHANGED", "Reload the Projects workspace.");
+  return rowsFrom(result.data).map(costSource);
+}
+
+export async function nativeProjectCostSources(
+  actor: WorkContext,
+  projectId: string,
+): Promise<ProjectCostSourceRow[]> {
+  return readProjectCostSources(actor, projectId, await headers());
 }
 
 export async function nativeProjectHandoffs(
