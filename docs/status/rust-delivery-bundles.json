@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25756,
+    "revision": 25766,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -276889,6 +276889,142 @@
           "lane:files-supplier-bill-sql-plan-close"
         ],
         "nextAction": "Prioritize Messaging generic Files: same-lease authority and source snapshot, verify mounted bytes and delete two exclusive TS files; queue Support Incident next."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f9a78ddca230c3af1ead3c309f76ad04685209f9",
+        "implementedCommit": "bea394b091862c38f444bc99328a60c13f29e0e8",
+        "lastPushedSha": "bea394b091862c38f444bc99328a60c13f29e0e8",
+        "checks": [
+          {
+            "sourceSha": "bea394b091862c38f444bc99328a60c13f29e0e8",
+            "command": "cargo check --locked -p erpx-collaboration-server",
+            "result": "passed",
+            "note": "Rust SQLx witness and exact active assignment/room policy compile. Legacy Files generic by-link, attachment-ID and Apps Messaging fallback still use TypeScript, two backend files retained."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-attachment-source",
+        "title": "Read the Messaging attachment source on the leased PostgreSQL connection",
+        "kind": "coordination",
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/messaging_attachment_source.rs",
+          "modules/collaboration/server/src/adapters/mod.rs",
+          "modules/collaboration/server/src/public/messaging_attachment_source.rs",
+          "modules/collaboration/server/src/public/mod.rs"
+        ],
+        "resources": [
+          "lane:files-messaging-attachment-source"
+        ],
+        "nextAction": "Run ports.files.messaging-attachment-history, mount the signed Generic Files content read, prove by-link, attachment-ID and Apps Messaging callers, then delete both exclusive TypeScript read files and exports."
+      },
+      {
+        "goalId": "G4",
+        "owner": "collaboration",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f9a78ddca230c3af1ead3c309f76ad04685209f9",
+        "implementedCommit": "bea394b091862c38f444bc99328a60c13f29e0e8",
+        "lastPushedSha": "bea394b091862c38f444bc99328a60c13f29e0e8",
+        "checks": [
+          {
+            "sourceSha": "bea394b091862c38f444bc99328a60c13f29e0e8",
+            "command": "cargo test --locked -p erpx-collaboration-server --test messaging_postgres -- messaging_attachment_ --nocapture",
+            "result": "passed",
+            "note": "2/2 on isolated Holding PostgreSQL. Witness Company/link and exact group/team/private-channel authority covered. Organization runtime case and signed Files dispatcher remain to prove."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "verify.files.messaging-attachment-source",
+        "title": "Verify Messaging attachment witnesses on isolated PostgreSQL",
+        "kind": "coordination",
+        "allowedPaths": [
+          "tests/integration/collaboration/rust-messaging-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-messaging-attachment-source-postgres"
+        ],
+        "nextAction": "Run ports.files.messaging-attachment-history, mount the signed Generic Files content read, prove by-link, attachment-ID and Apps Messaging callers, then delete both exclusive TypeScript read files and exports."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "done",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": "f9a78ddca230c3af1ead3c309f76ad04685209f9",
+        "implementedCommit": "bea394b091862c38f444bc99328a60c13f29e0e8",
+        "lastPushedSha": "bea394b091862c38f444bc99328a60c13f29e0e8",
+        "checks": [
+          {
+            "sourceSha": "bea394b091862c38f444bc99328a60c13f29e0e8",
+            "command": "cargo check --locked -p erpx-platform-composition --features private-development-api",
+            "result": "passed",
+            "note": "Compile passed. Pre-snapshot fences and selected Company grant reads available; HTTP not mounted."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-attachment-leases",
+        "title": "Prepare Generic Messaging attachment sources on one Holding transaction",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/lib.rs",
+          "platform/composition/src/messaging_attachment_leases.rs"
+        ],
+        "resources": [
+          "lane:files-messaging-attachment-leases"
+        ],
+        "nextAction": "Run ports.files.messaging-attachment-history, mount the signed Generic Files content read, prove by-link, attachment-ID and Apps Messaging callers, then delete both exclusive TypeScript read files and exports."
+      },
+      {
+        "goalId": "G4",
+        "owner": "files",
+        "status": "pending",
+        "dependsOn": [
+          "ports.files.messaging-attachment-leases"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "id": "ports.files.messaging-attachment-history",
+        "title": "Apply Messaging history admission on the leased Files connection",
+        "kind": "coordination",
+        "allowedPaths": [
+          "platform/composition/src/messaging_attachment_history.rs",
+          "platform/composition/src/lib.rs"
+        ],
+        "resources": [
+          "lane:files-messaging-attachment-history"
+        ],
+        "nextAction": "Use the current selected actor, the Apps Commercial mode and work.messages/history in one lease. Port collaboration scheduled release parity (pilot, currently accepted available, or verified engineering), then re-evaluate after access audit effects."
       }
     ],
     "migrationProgress": {
@@ -276911,7 +277047,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T22:01:46.124Z",
+    "updatedAt": "2026-12-02T22:06:44.382Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
