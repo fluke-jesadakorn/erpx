@@ -326,13 +326,6 @@ export type PosStripeUnit = {
         record_id: string | number | boolean | null;
         company_id: string | number | boolean | null;
     }): Promise<PosRow | null>;
-    readPosSales3(facts: {
-        record_id: string | number | boolean | null;
-        company_id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
-    readPosPayments10(facts: {
-        id: string | number | boolean | null;
-    }): Promise<PosRow | null>;
     readPosRefundPayments3(facts: {
         record_id: string | number | boolean | null;
         company_id: string | number | boolean | null;
@@ -400,11 +393,6 @@ export type PosStripeUnit = {
         freshUntil: number | null;
     }>;
     drainNativeCompleteSales(arg0: string): Promise<void>;
-    completeSale(arg0: PosRow, arg1: "system:stripe", arg2: string | undefined): Promise<{
-        id: string | number | boolean | null;
-        state: string;
-        invoiceId: string | number | boolean | null;
-    }>;
     controlOne1(facts: {
         arg0: string;
         arg1: boolean;
@@ -978,18 +966,6 @@ export function createPosStripe(ports: {
             }
             return checkPayment(db, p, payload.accountingDate);
         }
-        if (job.kind === 'complete_sale') {
-            return db.transaction(async (tx) => {
-                const sale = await tx.readPosSales3({ record_id: job.record_id, company_id: job.company_id });
-                if (!sale || sale.state === 'completed')
-                    return false;
-                const paid = await tx.readPosPayments10({ id: sale.id });
-                if (num(paid!, 'amount') !== num(sale, 'total_minor'))
-                    return true;
-                await tx.completeSale(sale, 'system:stripe', payload.accountingDate);
-                return false;
-            }, { companyId: str(job, 'company_id'), operation: 'sale.complete', recordId: str(job, 'record_id') });
-        }
         if (job.kind === 'refund') {
             const rp = (await db.readPosRefundPayments3({ record_id: job.record_id, company_id: job.company_id }))!;
             if (!rp)
@@ -1064,6 +1040,7 @@ export function createPosStripe(ports: {
                 ports.leases.cancel(renew);
             }
         }
+        // The TypeScript lease skips complete_sale. Rust drains those jobs here.
         await db.drainNativeCompleteSales(holdingId);
     }
     async function drainAllPos() {

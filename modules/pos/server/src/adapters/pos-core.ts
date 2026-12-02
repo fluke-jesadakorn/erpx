@@ -629,7 +629,6 @@ export function audit(db: SqlDatabase, companyId: string, branchId: string | nul
 export function enqueue(db: SqlDatabase, companyId: string, kind: string, recordId: string, payload: unknown = {}) { return application.enqueue(unit(db), companyId, kind, recordId, payload); }
 export function reserve(db: SqlDatabase, f: PosRow) { return application.reserve(unit(db), f); }
 export function receivePayment(db: SqlDatabase, payment: PosRow, actorId: string, date?: string) { return application.receivePayment(unit(db), payment, actorId, date); }
-export function completeSale(db: SqlDatabase, sale: PosRow, actorId: string, date?: string) { return application.completeSale(unit(db), sale, actorId, date); }
 export async function posCommand(db: PostgresDatabase, actor: WorkContext, operation: string, input: unknown, key: string) {
     const mode = await posPackageEnforcementMode(), commands = repository(db);
     if (mode !== "disabled") commands.transaction = work => withPosPurchasedCommand(db, actor, operation, input, key, mode, transaction => work(unit(transaction)));

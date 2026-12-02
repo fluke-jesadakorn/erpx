@@ -1,5 +1,4 @@
 import { nativePosOne, nativePosRun } from './native-owner-write';
-import { nativePosSucceededPaymentTotalStatement } from './native-pos-sale-child';
 import { nativePosConnectionsStatement, nativePosKeyedSettingsCurrencyAccountsStatement, nativePosPaymentByIdCompanyStatement, nativePosPaymentByIdPlainStatement, nativePosPaymentByIdStatement, nativePosPostingJournalStatement, nativePosSaleByIdStatement, nativePosStripeRoutesStatement } from './native-pos-core-statement';
 import { nativePosSettlementBalanceRowStatement, nativePosSettlementBalanceStateStatement, nativePosSettlementPayoutJournalStatement, nativePosSettlementStateStatement, nativePosStripeConnectionsReadyStatement, nativePosStripeEventStatement, nativePosStripePaymentIdStatement, nativePosStripePaymentStatement, nativePosStripeRefundIdStatement, nativePosStripeRefundPaymentStatement, nativePosStripeRefundStatement, nativePosStripeSaleNumberStatement, nativePosStripeJobsContextStatement } from './native-pos-stripe-reads';
 import{secret,stripeRequest}from '@erpx/pos-server/adapters/stripe-provider';
@@ -17,7 +16,7 @@ import { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/p
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
-import {id,fail,posting,audit,enqueue,receivePayment,completeSale,completeRefundPayment,releaseUnpaidReservations,type PosRow} from '@erpx/pos-server/public/pos-core';
+import {id,fail,posting,audit,enqueue,receivePayment,completeRefundPayment,releaseUnpaidReservations,type PosRow} from '@erpx/pos-server/public/pos-core';
 import {one,run} from '@erpx/platform-runtime-server/public/runtime/sql';
 import { createPosStripe, type PosStripeUnit, type PosStripeRepository } from "@erpx/pos-server/application/pos-stripe";
 import { PosStripeApiError, type StripeOptions } from "@erpx/pos-server/domain/stripe";
@@ -283,13 +282,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
             record_id: string | number | boolean | null;
             company_id: string | number | boolean | null;
         }) => nativePosPaymentByIdCompanyStatement(db, facts.company_id, facts.record_id),
-        readPosSales3: (facts: {
-            record_id: string | number | boolean | null;
-            company_id: string | number | boolean | null;
-        }) => one(db, 'SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE', facts.record_id, facts.company_id),
-        readPosPayments10: (facts: {
-            id: string | number | boolean | null;
-        }) => nativePosSucceededPaymentTotalStatement(db, facts.id),
         readPosRefundPayments3: (facts: {
             record_id: string | number | boolean | null;
             company_id: string | number | boolean | null;
@@ -350,7 +342,6 @@ function unit(db: SqlDatabase): PosStripeUnit {
             try{const result=await nativeExec(binary,['pos-stripe-worker','--once','--database-manifest',manifest,'--holding',holdingId],{timeout:120_000,maxBuffer:2*1024*1024,env:process.env,windowsHide:true});console.error('NATIVE_WORKER_OUT',result.stdout,result.stderr);}
             catch(error){console.error('NATIVE_WORKER_ERR',error);throw Object.assign(new Error('The native POS Stripe worker did not complete.'),{code:'NATIVE_POS_STRIPE_WORKER_FAILED'});}
         },
-        completeSale: (arg0: PosRow, arg1: "system:stripe", arg2: string | undefined) => completeSale(db, arg0, arg1, arg2),
         controlOne1: (facts: {
             arg0: string;
             arg1: boolean;
