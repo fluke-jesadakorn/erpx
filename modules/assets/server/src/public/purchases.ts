@@ -1,1 +1,1 @@
-export {assetPurchaseControls,withAssetPurchasedRead,withAssetPurchasedCommand} from "@erpx/assets-server/adapters/purchases";
+export {assetPurchaseControls,withAssetPurchasedRead} from "@erpx/assets-server/adapters/purchases";

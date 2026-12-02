@@ -3,9 +3,9 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import {
   assetPurchaseControls,
-  withAssetPurchasedCommand,
   withAssetPurchasedRead,
 } from '@erpx/assets-server/public/purchases';
+import { assetsPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
 import { maintenanceOwnerOptions } from '@erpx/maintenance-server/public/asset-maintenance';
 import type {
   MaintenanceDetailView,
@@ -22,6 +22,7 @@ import {
   nativeMaintenancePlans,
   nativeMaintenanceWorkspace,
 } from './native-maintenance-page';
+import { NativeMaintenanceError } from './native-maintenance';
 
 function ownedFailure(error: unknown): never {
   const failure = nativeMaintenanceFailure(error);
@@ -107,10 +108,8 @@ export async function ownedMaintenancePlanDetail(actor: WorkContext, holdingSlug
   }
 }
 
-/** Native work-order command. Creation is written and admitted directly by the
- * native owner unit. Transitions keep the retained Commercial admission
- * precheck ahead of the native owner command. The native unit re-checks current
- * Account/IAM authority, purchase state, receipt/audit/outbox and replay. */
+/** The native owner unit handles Commercial admission, current authority,
+ * replay and writes for every work-order command. */
 export async function ownedMaintenanceCommand(
   actor: WorkContext,
   holdingSlug: string,
@@ -118,35 +117,18 @@ export async function ownedMaintenanceCommand(
   key: string,
 ) {
   if (!nativeMaintenanceAvailable()) return undefined;
-  const body = input !== null && typeof input === 'object' ? (input as Record<string, unknown>) : {};
-  const change = typeof body.id === 'string' && body.id.length > 0;
-  if (change) {
-    const action = typeof body.action === 'string' ? body.action : 'create';
-    const capability = action === 'issue-part' ? 'assets.parts-costs' : 'assets.maintenance';
-    const operation = `maintenance.${action}`;
-    const target = { kind: 'work', id: String(body.id) } as const;
-    try {
-      await withAssetPurchasedCommand(
-        actor,
-        {
-          key,
-          operation,
-          capability: capability as Parameters<typeof withAssetPurchasedCommand>[1]['capability'],
-          purpose: 'settle-existing',
-          target,
-          permissions: ['records.write'],
-        },
-        async () => undefined,
-      );
-    } catch (error) {
-      ownedFailure(error);
-    }
-  }
+  const change = input !== null && typeof input === 'object' &&
+    'id' in input && typeof input.id === 'string' && input.id.length > 0;
+  const mode = change ? await assetsPackageEnforcementMode() : 'disabled';
   try {
     const data = await nativeMaintenanceCommand(actor, holdingSlug, input, key);
     if (!data) unavailable();
     return data;
   } catch (error) {
+    if (mode !== 'disabled' && error instanceof NativeMaintenanceError &&
+        error.status === 404 && error.code === 'ASSETS_SOURCE_NOT_FOUND') {
+      throw new ApiError(404, error.code, error.message);
+    }
     ownedFailure(error);
   }
 }

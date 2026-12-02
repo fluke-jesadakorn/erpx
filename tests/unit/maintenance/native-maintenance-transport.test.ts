@@ -1,7 +1,9 @@
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
+import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {
   createNativeMaintenanceClient,
   nativeMaintenanceConfiguration,
+  NativeMaintenanceError,
   type NativeMaintenancePageContext,
 } from '../../../modules/assets/ui/src/adapters/server/native-maintenance';
 import { nativeMaintenanceAvailable } from '../../../modules/assets/ui/src/adapters/server/native-maintenance-page';
@@ -216,6 +218,31 @@ const workRequest=(body:Record<string,unknown>,key:string|null='maintenance-comm
   {method:'POST',headers:{origin:'https://acme.example.com','content-type':'application/json',...(key!==null?{'idempotency-key':key}:{})},body:JSON.stringify(body)},
 );
 const routeContext={params:Promise.resolve({holdingSlug:'acme'})};
+
+it('preserves the transition source refusal for enabled package mode without a TS preflight',async()=>{
+ const page=await import('../../../modules/assets/ui/src/adapters/server/native-maintenance-page');
+ const purchase=await import('@erpx/commercial-server/public/purchase-command-boundary');
+ const owned=await vi.importActual<typeof import('../../../modules/assets/ui/src/adapters/server/native-maintenance-owned')>(
+  '../../../modules/assets/ui/src/adapters/server/native-maintenance-owned',
+ );
+ const sourceError=new NativeMaintenanceError(
+  'ASSETS_SOURCE_NOT_FOUND',404,'The actual Assets or Maintenance source was not found in this workspace.',
+ );
+ const command=vi.spyOn(page,'nativeMaintenanceCommand').mockRejectedValue(sourceError);
+ const mode=vi.spyOn(purchase,'assetsPackageEnforcementMode')
+  .mockResolvedValueOnce('enforced').mockResolvedValueOnce('disabled');
+ const body={id:'work',action:'start',expectedVersion:1,reason:'Start work'};
+ const workActor=routeMocks.actor as unknown as WorkContext;
+ vi.spyOn(page,'nativeMaintenanceAvailable').mockReturnValue(true);
+ try{
+  await expect(owned.ownedMaintenanceCommand(workActor,'acme',body,'maintenance-command-1'))
+   .rejects.toMatchObject({status:404,code:'ASSETS_SOURCE_NOT_FOUND',message:sourceError.message});
+  await expect(owned.ownedMaintenanceCommand(workActor,'acme',body,'maintenance-command-2'))
+   .rejects.toMatchObject({status:404,code:'NOT_FOUND',message:'Maintenance record not found in this scope.'});
+  expect(command).toHaveBeenCalledTimes(2);
+  expect(mode).toHaveBeenCalledTimes(2);
+ }finally{vi.restoreAllMocks();}
+});
 
 describe('Maintenance work command route selection',()=>{
  beforeEach(()=>{vi.resetAllMocks();});

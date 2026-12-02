@@ -139,7 +139,7 @@ describe('native Assets transport',()=>{
   expect(route).not.toContain('changeMaintenanceWork');
   expect(route).not.toContain('nativeMaintenanceTransitionAvailable');
   expect(owned).toContain('nativeMaintenanceCommand');
-  expect(owned).toContain("purpose: 'settle-existing'");
+  expect(owned).not.toContain("withAssetPurchasedCommand");
   expect(owned).not.toContain('nativeMaintenanceTransitionAvailable');
  });
 });
@@ -484,7 +484,6 @@ describe('Assets read-tail r17 byte-identical family dedupe',()=>{
    ['operational_assets','id=? AND company_id=? AND version=?','SELECT 1 FROM operational_assets WHERE id=? AND company_id=? AND version=?'],
    ['operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id','l.finance_asset_id=? AND a.id IS NULL','SELECT 1 FROM operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id WHERE l.finance_asset_id=? AND a.id IS NULL'],
    ['maintenance_work_orders w JOIN physical a ON a.id=w.asset_id','w.company_id<>a.company_id','SELECT 1 FROM maintenance_work_orders w JOIN physical a ON a.id=w.asset_id WHERE w.company_id<>a.company_id'],
-   ['command_receipts',"command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?","SELECT 1 FROM command_receipts WHERE command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?"],
   ];
   for(const [from,where,expected] of cases)expect(assetSourceProbeSql(from,where)).toBe(expected);
   expect(attachmentOwnerVersionGuardSql('operational_assets')).toBe(`EXISTS(${probe('operational_assets','id=? AND company_id=? AND version=?')})`);
@@ -496,7 +495,7 @@ describe('Assets read-tail r17 byte-identical family dedupe',()=>{
   expect(financial).toContain('EXISTS(${assetSourceProbeSql("operational_asset_finance_links l LEFT JOIN physical a ON a.id=l.asset_id", "l.finance_asset_id=? AND a.id IS NULL")})');
   expect(financial).toContain('OR EXISTS(${assetSourceProbeSql("maintenance_work_orders w JOIN physical a ON a.id=w.asset_id", "w.company_id<>a.company_id")})');
   const purchases=await readFile(new URL('purchases.ts',adapters),'utf8');
-  expect(purchases).toContain("assetSourceProbeSql(\"command_receipts\", \"command_id=? AND operation=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?\")");
+  expect(purchases).not.toContain('command_receipts');
   expect(purchases.match(/SELECT/g)??[]).toHaveLength(0);
  });
  it('leaves locks untouched and retires five SELECT literals (32->27)',async()=>{
