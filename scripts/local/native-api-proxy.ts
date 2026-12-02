@@ -73,6 +73,10 @@ export function nativeQualityUnavailable(res: ServerResponse): void {
   nativeApiError(res, 503, "NATIVE_QUALITY_UNAVAILABLE", "The native Quality service is unavailable.");
 }
 
+export function nativeRequestPreviewUnavailable(res: ServerResponse): void {
+  nativeApiError(res, 503, "RECORDS_NATIVE_REQUEST_UNAVAILABLE", "The native employee-request service is unavailable.");
+}
+
 export async function nativeSessionContext(base: URL, req: IncomingMessage, url = req.url ?? "", workspace?: HoldingNativeWorkspace): Promise<Record<string, string>> {
   const slug = /^\/api\/v1\/holdings\/([^/]+)\//.exec(url)?.[1];
   if (!slug || !req.headers.cookie) return {};
@@ -145,7 +149,7 @@ const commandContextAssertions = [
 ] as const;
 const recordRequestHeaders = ["origin", "content-type", "idempotency-key", ...commandContextAssertions];
 
-export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary"; shellPreference?: ShellPreference }): Promise<void> {
+export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.ProcessEnv; req: IncomingMessage; res: ServerResponse; url?: string; requiresSession?: boolean; recordAction?: boolean; routineCommand?: boolean; qualityRead?: boolean; qualityCommand?: boolean; qualityMissing?: boolean; workspace?: HoldingNativeWorkspace; contextGuard?: "social" | "plugins" | "navigation-command" | "quotation-summary" | "request-preview"; shellPreference?: ShellPreference }): Promise<void> {
   const { base, environment, req, res, recordAction, routineCommand, qualityRead, qualityCommand, qualityMissing, contextGuard } = options;
   const quality = qualityRead || qualityCommand || qualityMissing;
   const requiresSession = options.requiresSession || quality || !!contextGuard;
@@ -153,6 +157,7 @@ export async function proxyNativeApi(options: { base: URL; environment?: NodeJS.
   const routineUnavailable = () => nativeApiError(res, 503, "NATIVE_ROUTINES_UNAVAILABLE", `The native Operations routine ${routineCommand ? "command" : "read"} is unavailable.`);
   const unavailableContext = () => {
     if (contextGuard === "social") return nativeApiError(res, 503, "NATIVE_SOCIAL_UNAVAILABLE", "The native Feed is unavailable.");
+    if (contextGuard === "request-preview") return nativeRequestPreviewUnavailable(res);
     if (contextGuard === "quotation-summary") return nativeApiError(res, 503, "SALES_UNAVAILABLE", "The quotation count is unavailable.");
     if (contextGuard === "navigation-command") return nativeApiError(res, 503, "NATIVE_WORK_NAVIGATION_UNAVAILABLE", "The native Work navigation is unavailable.");
     return nativeApiError(res, 503, "PLUGINS_UNAVAILABLE", "The native plugin catalogue is unavailable.");

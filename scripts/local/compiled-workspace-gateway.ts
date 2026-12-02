@@ -4,8 +4,8 @@ import { hasPortListener } from './port-listeners';
 import { appIds } from '@erpx/platform-contracts/apps';
 import { holdingUiUrl, oasisDemoAccountHost, oasisDemoHolding, parseHoldingRoute } from '@erpx/platform-contracts/holding-hosts';
 import { holdingHostForHost } from '@erpx/platform-runtime-ui/lib/holding-hosts';
-import { nativeApiError, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
-import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingQualityPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToCompanySelectionMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
+import { nativeApiError, nativeRequestPreviewUnavailable, proxyNativeApi, renderedSelectionHeaders, stripInternalHeaders, workspacePreferencePreconditions } from './native-api-proxy';
+import { holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingQualityPath, isHoldingRequestPreviewPath, normalizeHoldingNativePath, oasisDemoNativeRoute, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToShellPreferenceMethod, shellPreferenceRoute, type HoldingNativeWorkspace } from './native-cutover-routes';
 
 export type CompiledGatewayRouting = { schema: 'erpx-compiled-routing/v1'; hosts: Record<string,string>; ports: Record<string,number>; api?: number };
 export const oasisDemoRouting = {
@@ -234,9 +234,10 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
     const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
     const scoped = holdingSlug === undefined ? undefined : normalizeHoldingNativePath(url, holdingSlug);
     if (holdingSlug && scoped && holdingHostForHost(req.headers.host)?.holdingSlug === holdingSlug &&
-        isHoldingCompanySelectionPath(scoped.url, holdingSlug)) {
-      if (respondToCompanySelectionMethod(res, req.method)) return;
+        (isHoldingCompanySelectionPath(scoped.url, holdingSlug) || isHoldingRequestPreviewPath(scoped.url, holdingSlug))) {
+      if (respondToPostOnlyMethod(res, req.method)) return;
       if (!target.native) {
+        if (isHoldingRequestPreviewPath(scoped.url, holdingSlug)) return nativeRequestPreviewUnavailable(res);
         nativeApiError(res, 503, 'NATIVE_COMPANY_SELECTION_UNAVAILABLE', 'The native Company selection service is unavailable.');
         return;
       }
@@ -251,7 +252,7 @@ export async function startCompiledWorkspaceGateway(routing: CompiledGatewayRout
         return;
       }
       void proxyNativeApi({ base: new URL(`http://127.0.0.1:${target.port}`), environment: process.env, req, res,
-        contextGuard: cutover === 'social' || cutover === 'plugins' || cutover === 'navigation-command' || cutover === 'quotation-summary' ? cutover : undefined,
+        contextGuard: cutover === 'social' || cutover === 'plugins' || cutover === 'navigation-command' || cutover === 'quotation-summary' || cutover === 'request-preview' ? cutover : undefined,
         url: cutover && scoped ? scoped.url : url, workspace: cutover && scoped ? scoped.workspace : undefined,
         requiresSession: (cutover === 'routine-templates' || cutover === 'routine-schedules') && ['GET', 'HEAD'].includes(req.method ?? ''),
         recordAction: cutover === 'record-action', routineCommand: cutover === 'routine-command', qualityRead: cutover === 'quality-read',

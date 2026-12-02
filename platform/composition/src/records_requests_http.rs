@@ -19,6 +19,7 @@ use std::{future::Future, pin::Pin, sync::Arc};
 const BODY_LIMIT: usize = 64 * 1024;
 const KEY_HEADER: HeaderName = HeaderName::from_static("idempotency-key");
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
+const API_TRANSPORT_HEADER: HeaderName = HeaderName::from_static("x-erpx-api-transport");
 /// Plain Holding/Company routing scope, not an authority, IAM or cookie input.
 const COMPANY_HEADER: HeaderName = HeaderName::from_static("x-erpx-context-company");
 
@@ -450,6 +451,62 @@ async fn override_read(
     }
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+struct PublicPreviewStep {
+    label: String,
+    person: String,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PublicPreview {
+    steps: Vec<PublicPreviewStep>,
+    blockers: Vec<String>,
+    #[serde(
+        default,
+        deserialize_with = "preview_text",
+        skip_serializing_if = "Option::is_none"
+    )]
+    setup_path: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "preview_text",
+        skip_serializing_if = "Option::is_none"
+    )]
+    team: Option<String>,
+}
+
+fn preview_text<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    serde::Deserialize::deserialize(input).map(Some)
+}
+
+fn public_preview(data: Value) -> Result<PublicPreview, BusinessError> {
+    let unavailable = || {
+        BusinessError::new(
+            FailureKind::Unavailable,
+            "RECORDS_NATIVE_REQUEST_UNAVAILABLE",
+            "The native employee-request service is unavailable.",
+        )
+    };
+    let preview: PublicPreview = serde_json::from_value(data).map_err(|_| unavailable())?;
+    if preview
+        .steps
+        .iter()
+        .any(|step| step.label.len() > 200 || step.person.len() > 300)
+        || preview.blockers.iter().any(|blocker| blocker.len() > 1000)
+        || preview.team.as_ref().is_some_and(|team| team.len() > 300)
+        || preview.setup_path.as_ref().is_some_and(|path| {
+            path.len() > 300
+                || !path.starts_with('/')
+                || path.starts_with("//")
+                || path.contains(['\\', '<', '>'])
+        })
+    {
+        return Err(unavailable());
+    }
+    Ok(preview)
+}
+
 async fn preview(
     State(state): State<Arc<AppState>>,
     Path(holding_slug): Path<String>,
@@ -458,6 +515,7 @@ async fn preview(
     let result = async {
         let headers = request.headers().clone();
         let target = target(&state, &headers, &holding_slug)?;
+        let public = unique(&headers, API_TRANSPORT_HEADER)? == Some("public");
         if let Some(origin) = unique(&headers, ORIGIN_HEADER)?
             && origin != target.origin
         {
@@ -496,7 +554,12 @@ async fn preview(
         let input: SaveEmployeeRequestInput =
             serde_json::from_value(Value::Object(object)).map_err(|_| invalid())?;
         let (data, context) = target.backend.preview(&host, &headers, id, input).await?;
-        Ok(bounded(serde_json::json!({"data": data, "context": context})))
+        if public {
+            return Ok(bounded(serde_json::json!({"data": public_preview(data)?})));
+        }
+        Ok(bounded(
+            serde_json::json!({"data": data, "context": context}),
+        ))
     }
     .await;
     match result {

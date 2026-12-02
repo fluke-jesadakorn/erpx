@@ -159,7 +159,11 @@ export function isHoldingCompanySelectionPath(url: string, holdingSlug: string):
   return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/companies/active`;
 }
 
-export function respondToCompanySelectionMethod(response: ServerResponse, method?: string): boolean {
+export function isHoldingRequestPreviewPath(url: string, holdingSlug: string): boolean {
+  return url.split('?', 1)[0] === `/api/v1/holdings/${holdingSlug}/requests/preview`;
+}
+
+export function respondToPostOnlyMethod(response: ServerResponse, method?: string): boolean {
   if (method === 'POST') return false;
   response.writeHead(method === 'OPTIONS' ? 204 : 405, {
     Allow: 'POST, OPTIONS', 'Cache-Control': 'private, no-store',
@@ -168,11 +172,12 @@ export function respondToCompanySelectionMethod(response: ServerResponse, method
   return true;
 }
 
-export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | undefined {
+export function holdingNativeCutoverPath(url: string, holdingSlug: string, method: string | undefined): "records" | "record-action" | "routine-templates" | "routine-schedules" | "routine-command" | "native-private-read" | "quality-read" | "quality-command" | "quality-missing" | "plugins" | "social" | "navigation-command" | "quotation-summary" | "company-selection" | "assignment-selection" | "request-preview" | undefined {
   const [path] = url.split("?", 1);
   const prefix = `/api/v1/holdings/${holdingSlug}/`;
   if (!path?.startsWith(prefix)) return;
   const [owner, segment, ...tail] = path.slice(prefix.length).split("/");
+  if (method === "POST" && isHoldingRequestPreviewPath(url, holdingSlug)) return "request-preview";
   if (method === "POST" && isHoldingCompanySelectionPath(url, holdingSlug)) return "company-selection";
   if (isHoldingAssignmentSelectionPath(url, holdingSlug) && ["GET", "HEAD", "POST"].includes(method ?? "")) return "assignment-selection";
   if (owner === "commerce" && segment === "pending-quotations" && tail.length === 0 && ["GET", "HEAD"].includes(method ?? "")) return "quotation-summary";

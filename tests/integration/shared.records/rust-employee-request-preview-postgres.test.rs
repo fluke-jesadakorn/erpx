@@ -305,3 +305,188 @@ async fn denies_outsiders_non_members_and_locked_drafts() {
     })
     .await;
 }
+
+mod preview_http {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+    use axum::http::{HeaderMap, Request, StatusCode, header};
+    use erpx_platform_composition::{
+        records_command::ActEmployeeRequestInput,
+        records_request_ai::QueueRequestAiInput,
+        records_requests_http::{
+            RecordsRequestsBackend, RecordsRequestsFuture, RecordsRequestsTarget,
+            records_requests_router,
+        },
+    };
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    struct RouteBackend(Value);
+
+    impl RecordsRequestsBackend for RouteBackend {
+        fn save<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: Option<String>,
+            _: SaveEmployeeRequestInput,
+        ) -> RecordsRequestsFuture<'a> {
+            unreachable!("preview must use its exact route")
+        }
+
+        fn detail<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: String,
+        ) -> RecordsRequestsFuture<'a> {
+            unreachable!("preview must use its exact route")
+        }
+
+        fn list<'a>(&'a self, _: &'a str, _: &'a HeaderMap) -> RecordsRequestsFuture<'a> {
+            unreachable!("preview must use its exact route")
+        }
+
+        fn act<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: String,
+            _: ActEmployeeRequestInput,
+        ) -> RecordsRequestsFuture<'a> {
+            unreachable!("preview must use its exact route")
+        }
+
+        fn preview<'a>(
+            &'a self,
+            _: &'a str,
+            headers: &'a HeaderMap,
+            request_id: Option<String>,
+            input: SaveEmployeeRequestInput,
+        ) -> RecordsRequestsFuture<'a> {
+            Box::pin(async move {
+                if !headers.contains_key(header::COOKIE) {
+                    return Err(BusinessError::new(
+                        FailureKind::Unauthenticated,
+                        "UNAUTHENTICATED",
+                        "Sign in to continue.",
+                    ));
+                }
+                assert_eq!(request_id.as_deref(), Some("draft-1"));
+                assert_eq!(input.kind, "service");
+                Ok((self.0.clone(), json!({"userId": "fixture-a"})))
+            })
+        }
+
+        fn ai_status<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: String,
+        ) -> RecordsRequestsFuture<'a> {
+            unreachable!("preview must use its exact route")
+        }
+
+        fn ai_queue<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a HeaderMap,
+            _: String,
+            _: QueueRequestAiInput,
+            _: String,
+        ) -> RecordsRequestsFuture<'a> {
+            unreachable!("preview must use its exact route")
+        }
+    }
+
+    async fn send(data: Value, headers: &[(&str, &str)]) -> (StatusCode, HeaderMap, Value) {
+        let router = records_requests_router(vec![RecordsRequestsTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            backend: Arc::new(RouteBackend(data)),
+        }])
+        .unwrap();
+        let mut request = Request::post("/api/v1/holdings/acme/requests/preview")
+            .header(header::HOST, "acme.example.test")
+            .header(header::CONTENT_TYPE, "application/json");
+        for &(name, value) in headers {
+            request = request.header(name, value);
+        }
+        let response = router
+            .oneshot(
+                request
+                    .body(Body::from(r#"{"id":"draft-1","kind":"service"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let (parts, body) = response.into_parts();
+        let body = to_bytes(body, 64 * 1024).await.unwrap();
+        (
+            parts.status,
+            parts.headers,
+            serde_json::from_slice(&body).unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn public_preview_keeps_the_browser_projection_and_private_preview_retains_context() {
+        let path = "/settings?section=approvals&tab=templates#service-teams";
+        let owner = json!({
+            "steps": [{"label": "Assign", "person": "Lead", "ownerId": "internal"}],
+            "blockers": [],
+            "team": "Service Desk",
+            "setupPath": path,
+            "internal": "discard",
+        });
+        let (status, headers, body) = send(
+            owner.clone(),
+            &[
+                ("x-erpx-api-transport", "public"),
+                ("cookie", "fixture=signed"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(
+            body,
+            json!({"data": {
+                "steps": [{"label": "Assign", "person": "Lead"}],
+                "blockers": [],
+                "team": "Service Desk",
+                "setupPath": path,
+            }})
+        );
+
+        let (status, _, body) = send(owner.clone(), &[("cookie", "fixture=signed")]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({"data": owner, "context": {"userId": "fixture-a"}})
+        );
+    }
+
+    #[tokio::test]
+    async fn public_preview_rejects_bad_projections_and_keeps_owner_denials() {
+        let (status, _, body) = send(
+            json!({"steps": [], "blockers": [], "setupPath": "//outside.example"}),
+            &[
+                ("x-erpx-api-transport", "public"),
+                ("cookie", "fixture=signed"),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"]["code"], "RECORDS_NATIVE_REQUEST_UNAVAILABLE");
+
+        let (status, _, body) = send(
+            json!({"steps": [], "blockers": []}),
+            &[("x-erpx-api-transport", "public")],
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["error"]["code"], "UNAUTHENTICATED");
+    }
+}

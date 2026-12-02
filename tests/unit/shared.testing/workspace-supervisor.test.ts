@@ -698,7 +698,7 @@ it('prewarms only exact contributor authorities and declared app health paths',a
 });
 
 it('cuts over only the exact Holding Company selection POST', async () => {
-  const { holdingNativeCutoverPath, isHoldingCompanySelectionPath, respondToCompanySelectionMethod } =
+  const { holdingNativeCutoverPath, isHoldingCompanySelectionPath, respondToPostOnlyMethod } =
     await import('../../../scripts/local/native-cutover-routes');
   const path = '/api/v1/holdings/acme/companies/active';
   expect(holdingNativeCutoverPath(path, 'acme', 'POST')).toBe('company-selection');
@@ -711,9 +711,9 @@ it('cuts over only the exact Holding Company selection POST', async () => {
     writeHead: (status: number, headers: { Allow: string }) => seen.push([status, headers.Allow]),
     end: () => {},
   } as unknown as import('node:http').ServerResponse;
-  expect(respondToCompanySelectionMethod(response, 'POST')).toBe(false);
-  expect(respondToCompanySelectionMethod(response, 'OPTIONS')).toBe(true);
-  expect(respondToCompanySelectionMethod(response, 'GET')).toBe(true);
+  expect(respondToPostOnlyMethod(response, 'POST')).toBe(false);
+  expect(respondToPostOnlyMethod(response, 'OPTIONS')).toBe(true);
+  expect(respondToPostOnlyMethod(response, 'GET')).toBe(true);
   expect(seen).toEqual([[204, 'POST, OPTIONS'], [405, 'POST, OPTIONS']]);
   const assignments = '/api/v1/holdings/acme/assignments/active';
   for (const method of ['GET', 'HEAD', 'POST']) {
@@ -721,4 +721,10 @@ it('cuts over only the exact Holding Company selection POST', async () => {
   }
   expect(holdingNativeCutoverPath(assignments, 'northstar', 'POST')).toBeUndefined();
   expect(holdingNativeCutoverPath(assignments, 'acme', 'PATCH')).toBeUndefined();
+  const requestPreview = '/api/v1/holdings/acme/requests/preview';
+  expect(holdingNativeCutoverPath(requestPreview, 'acme', 'POST')).toBe('request-preview');
+  expect(holdingNativeCutoverPath(requestPreview, 'acme', 'GET')).toBeUndefined();
+  expect(holdingNativeCutoverPath(requestPreview, 'acme', 'OPTIONS')).toBeUndefined();
+  expect(holdingNativeCutoverPath(requestPreview, 'northstar', 'POST')).toBeUndefined();
+  expect(holdingNativeCutoverPath(requestPreview + '/other', 'acme', 'POST')).toBeUndefined();
 });

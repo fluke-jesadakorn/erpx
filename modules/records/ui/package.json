@@ -134,13 +134,11 @@
     "./public/client": "./src/public/client.ts",
     "./adapters/server/native-records-command": "./src/adapters/server/native-records-command.ts",
     "./adapters/server/native-employee-request-read": "./src/adapters/server/native-employee-request-read.ts",
-    "./adapters/server/native-employee-request-preview": "./src/adapters/server/native-employee-request-preview.ts",
     "./adapters/server/native-employee-request-ai": "./src/adapters/server/native-employee-request-ai.ts",
     "./components/embedded-page-header": "./src/components/embedded-page-header.tsx",
     "./public/native/native-records-command": "./src/public/native/native-records-command.ts",
     "./public/native/native-employee-request-ai": "./src/public/native/native-employee-request-ai.ts",
-    "./public/native/native-employee-request-read": "./src/public/native/native-employee-request-read.ts",
-    "./public/native/native-employee-request-preview": "./src/public/native/native-employee-request-preview.ts"
+    "./public/native/native-employee-request-read": "./src/public/native/native-employee-request-read.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",
