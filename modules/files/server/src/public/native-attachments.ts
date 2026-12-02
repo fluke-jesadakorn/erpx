@@ -446,11 +446,12 @@ function configuration(raw: NativeAttachmentConfiguration) {
   return { base, holdings, timeout: raw.timeoutMs };
 }
 
-async function boundedJson(response: Response): Promise<unknown> {
+async function boundedJson(response: Response, preserveFreeze = false): Promise<unknown> {
   if (response.redirected || response.status !== 200) {
     let code = 'NATIVE_ATTACHMENT_READ_UNAVAILABLE';
     let message: string | undefined;
-    if ([401, 403, 404, 409, 422].includes(response.status) && response.body) {
+    if (([401, 403, 404, 409, 422].includes(response.status) ||
+         preserveFreeze && response.status === 503) && response.body) {
       try {
         const raw = await response.text();
         const parsed = JSON.parse(raw) as unknown;
@@ -834,6 +835,8 @@ export function nativeAttachmentCommandFailure(
   if (error.status === 404) return { status: 404, code: error.code, message: error.message };
   if (error.status === 409) return { status: 409, code: error.code, message: error.message };
   if (error.status === 422) return { status: 422, code: error.code, message: error.message };
+  if (error.status === 503 && error.code === 'ATTACHMENT_UPLOAD_FREEZE')
+    return { status: 503, code: error.code, message: error.message };
   if (
     error.status === 503 ||
     error.code.startsWith('NATIVE_ATTACHMENT_COMMAND_') ||
@@ -853,8 +856,8 @@ function commandRequest(
   incoming: Pick<Headers, 'get'>,
   actor: NativeAttachmentPageContext,
   holdingSlug: string,
-  linkId: string,
-  reason: string,
+  suffix: string,
+  body: { reason: string } | { expectedTargetVersion: number },
   key: string,
   signal?: AbortSignal,
 ): Promise<Response> {
@@ -893,13 +896,13 @@ function commandRequest(
   if (actor.scope.kind === 'department' && actor.scope.departmentSlug)
     headers.set('x-erpx-workspace-department', actor.scope.departmentSlug);
   const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(holdingSlug)}/attachment-links/${encodeURIComponent(linkId)}/withdraw`,
+    `/api/v1/holdings/${encodeURIComponent(holdingSlug)}${suffix}`,
     config.base,
   );
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeout);
   const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-  return transport(url, headers, JSON.stringify({ reason }), combined).finally(() =>
+  return transport(url, headers, JSON.stringify(body), combined).finally(() =>
     clearTimeout(timer),
   );
 }
@@ -912,6 +915,52 @@ export function createNativeAttachmentCommandClient(
 ) {
   const config = configuration(raw);
   return {
+    bindPmsRecord: async (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeAttachmentPageContext,
+      holdingSlug: string,
+      setId: string,
+      input: { expectedTargetVersion: number; key: string },
+      signal?: AbortSignal,
+    ) => {
+      if (!actor.authority || !actor.iam || actor.holdingSlug !== holdingSlug)
+        return failure('NATIVE_ATTACHMENT_READ_CONTEXT_CHANGED');
+      if (!identifier(setId) || setId.includes('/') || setId.includes('\\') ||
+          !integer(input.expectedTargetVersion, 1))
+        return failure('NATIVE_ATTACHMENT_COMMAND_REQUEST_INVALID', 422);
+      if (!/^[a-zA-Z0-9:_.-]{8,180}$/.test(input.key))
+        return failure('COMMAND_KEY_REQUIRED', 422);
+      const response = await commandRequest(
+        transport,
+        config,
+        incoming,
+        actor,
+        holdingSlug,
+        `/pms/front/attachment-sets/${encodeURIComponent(setId)}/bind`,
+        { expectedTargetVersion: input.expectedTargetVersion },
+        input.key,
+        signal,
+      ).catch((error: unknown) => {
+        if (error instanceof NativeAttachmentReadError) throw error;
+        return failure('NATIVE_ATTACHMENT_COMMAND_UNAVAILABLE', 503);
+      });
+      const value = await boundedJson(response, true);
+      if (!exact(value, ['data', 'context']))
+        return failure('NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID', 503);
+      context(value.context, actor, holdingSlug);
+      const data = value.data;
+      if (!exact(data, ['setId', 'version', 'manifest']) ||
+          data.setId !== setId || !integer(data.version, 1) ||
+          data.version !== input.expectedTargetVersion + 1 || !Array.isArray(data.manifest) ||
+          !data.manifest.every((item: unknown) =>
+            exact(item, ['linkId', 'sourceId', 'purposeKey', 'checksumSha256', 'mediaType', 'bytes']) &&
+            identifier(item.linkId) && identifier(item.sourceId) && text(item.purposeKey, 80) &&
+            typeof item.checksumSha256 === 'string' && /^[0-9a-f]{64}$/.test(item.checksumSha256) &&
+            text(item.mediaType, 100) && integer(item.bytes, 1),
+          ))
+        return failure('NATIVE_ATTACHMENT_COMMAND_RESPONSE_INVALID', 503);
+      return data;
+    },
     withdraw: async (
       incoming: Pick<Headers, 'get'>,
       actor: NativeAttachmentPageContext,
@@ -935,8 +984,8 @@ export function createNativeAttachmentCommandClient(
         incoming,
         actor,
         holdingSlug,
-        linkId,
-        reason,
+        `/attachment-links/${encodeURIComponent(linkId)}/withdraw`,
+        { reason },
         input.key,
         signal,
       ).catch((error: unknown) => {

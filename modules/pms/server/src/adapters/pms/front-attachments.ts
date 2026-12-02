@@ -5,7 +5,7 @@ import { holdingResources } from "../../../../../../platform/runtime/server/src/
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-origin";
 import { readBoundedUploadBody } from "@erpx/files-server/public/attachments/upload";
-import { attachmentContent, attachmentLinkStatus, bindRecordAttachmentSet, completeAttachmentUpload, createAttachmentSet, listAttachmentSets, reserveAttachmentFile } from "@erpx/files-server/public/attachments/service";
+import { attachmentContent, attachmentLinkStatus, completeAttachmentUpload, createAttachmentSet, listAttachmentSets, reserveAttachmentFile } from "@erpx/files-server/public/attachments/service";
 import { createFrontPmsAttachments, type FrontPmsAttachmentRepository } from "@erpx/pms-server/application/front-attachments";
 import { pmsFrontAttachmentFacts } from "@erpx/files-server/public/pms-front-attachment-facts";
 import { createNativeAttachmentCommandClient, nativeAttachmentCommandConfiguration, nativeAttachmentCommandFailure } from "@erpx/files-server/public/native-attachments";
@@ -15,7 +15,6 @@ const application = createFrontPmsAttachments<Response>({ attachmentCommand: { g
         const repository: FrontPmsAttachmentRepository = { ...pmsFrontAttachmentFacts(write),
             attachmentContent: (...args) => attachmentContent(write, files, ...args),
             attachmentLinkStatus: (...args) => attachmentLinkStatus(write, ...args),
-            bindRecordAttachmentSet: (...args) => bindRecordAttachmentSet(write, ...args),
             completeAttachmentUpload: (...args) => completeAttachmentUpload(write, files, ...args),
             createAttachmentSet: (...args) => createAttachmentSet(write, ...args),
             listAttachmentSets: (...args) => listAttachmentSets(write, ...args),

@@ -19,6 +19,8 @@ use erpx_files_server::public::attachment_http::{
     AttachmentCommandHttpWithdrawRequest, AttachmentReadHttpBackend, AttachmentReadHttpFuture,
     AttachmentReadHttpListRequest, AttachmentReadHttpReply, AttachmentReadHttpStatusRequest,
 };
+#[cfg(feature = "existing-business")]
+use erpx_files_server::public::attachment_http::{PmsRecordBindHttpError, PmsRecordBindHttpRequest};
 use erpx_files_server::public::attachment_read::{
     AttachmentListFilter, AttachmentReader, AttachmentTarget, AttachmentTargetAuthority,
     AttachmentTargetScope, PostgresAttachmentRead, attachment_link_status, list_attachment_sets,
@@ -88,6 +90,47 @@ impl HoldingWorkSourcePreparation for FilesSources {
     fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
         Box::pin(async { Ok(()) })
     }
+}
+
+#[cfg(feature = "existing-business")]
+#[derive(Clone, Copy)]
+struct PmsBindSources;
+
+#[cfg(feature = "existing-business")]
+impl HoldingWorkSourcePreparation for PmsBindSources {
+    fn prepare<'a>(&'a self, c: &'a mut PgConnection) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(erpx_commercial_server::public::purchases::lock_commercial_authority_sources(c))
+    }
+}
+
+#[cfg(feature = "existing-business")]
+struct PmsBindIdentifiers;
+
+#[cfg(feature = "existing-business")]
+impl erpx_platform_shared_server::public::IdentifierSource for PmsBindIdentifiers {
+    fn next(&mut self) -> erpx_platform_shared_server::public::RecordId {
+        erpx_platform_shared_server::public::RecordId::new(uuid::Uuid::new_v4().to_string())
+            .expect("UUID is a valid record identifier")
+    }
+}
+
+#[cfg(feature = "existing-business")]
+fn pms_bind_purchase_mode() -> Result<erpx_commercial_server::public::purchases::PackageEnforcementMode, BusinessError> {
+    use erpx_commercial_server::public::purchases::PackageEnforcementMode::{Disabled, Enforced, Shadow};
+    let mode = match std::env::var("ERPX_PMS_PACKAGE_ENFORCEMENT").as_deref() {
+        Ok("disabled") | Err(std::env::VarError::NotPresent) => Disabled,
+        Ok("shadow") => Shadow,
+        Ok("enforced") => Enforced,
+        _ => return Err(BusinessError::new(
+            FailureKind::Unavailable, "PACKAGE_ENFORCEMENT_CONFIGURATION", "Package enforcement is unavailable.",
+        )),
+    };
+    if mode != Disabled && std::env::var("ERPX_ENVIRONMENT").as_deref() != Ok("local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable, "PACKAGE_ENFORCEMENT_ENVIRONMENT", "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
 }
 
 #[cfg(feature = "existing-business")]
@@ -714,6 +757,93 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
             .await
     }
 
+    #[cfg(feature = "existing-business")]
+    async fn bind_pms_record(
+        &self,
+        proof: DeviceProof,
+        selection: erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation,
+        request: PmsRecordBindHttpRequest<'_>,
+    ) -> Result<AttachmentReadHttpReply, PmsRecordBindHttpError> {
+        use crate::generic_attachment_bind::{PmsAttachmentPurchases, bind_pms_record_in_unit};
+        use erpx_commercial_server::public::purchases::current_package_catalogue;
+        use erpx_files_server::public::field_visit_bind::read_generic_bind_set;
+
+        let holding = self.configuration.holding.clone();
+        let clock = self.clock.clone();
+        let id = request.set_id.to_owned();
+        let key = request.command_key.to_owned();
+        let expected = request.expected_version;
+        // Keep the authorized set's dynamic wire detail outside the business
+        // error so returning the error still rolls back the entire owner unit.
+        let required_message = Arc::new(std::sync::Mutex::new(None));
+        let action_message = required_message.clone();
+        self.authorizer.execute_with_sources_deferred(
+            request.host,
+            proof,
+            move || selection.resolve(),
+            WorkAuthorizationRequest {
+                permission: "pms.read".into(),
+                module: None,
+                destination: "pms".into(),
+                api: true,
+            },
+            PmsBindSources,
+            move |c, current| {
+                let (clock, holding, id, key) = (clock.clone(), holding.clone(), id.clone(), key.clone());
+                let action_message = action_message.clone();
+                Box::pin(async move {
+                    if current.holding_id() != &holding {
+                        return Err(scope().into());
+                    }
+                    if std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true") {
+                        return Err(BusinessError::new(
+                            FailureKind::NotFound, "ATTACHMENTS_DISABLED", "The attachment platform is not enabled for this release.",
+                        ).into());
+                    }
+                    let company = &current.selection().workspace().company_id;
+                    let missing = || BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Hotel file set not found.");
+                    let set = read_generic_bind_set(c, company, &id).await.map_err(|error| match error {
+                        PgTransactionError::Business(error) if error.code == "ATTACHMENT_SET_NOT_FOUND" => missing().into(),
+                        other => other,
+                    })?;
+                    if !matches!(
+                        set.data().target_type.as_str(),
+                        "pms_task" | "pms_guest" | "pms_reservation" | "pms_stay" | "pms_lost_property"
+                    ) {
+                        return Err(missing().into());
+                    }
+                    let mode = pms_bind_purchase_mode()?;
+                    let catalogue = current_package_catalogue().map_err(|_| unavailable())?;
+                    let result = bind_pms_record_in_unit(
+                        c, current, clock.as_ref(), &mut PmsBindIdentifiers,
+                        PmsAttachmentPurchases { catalogue: &catalogue, mode },
+                        &id, &key, expected,
+                    ).await.map_err(|error| {
+                        if matches!(&error, PgTransactionError::Business(failure) if failure.code == "ATTACHMENT_REQUIRED") {
+                            let set = set.data();
+                            *action_message.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!(
+                                "At least {} {} file(s) are required.", set.required_count, set.purpose_key,
+                            ));
+                        }
+                        error
+                    })?;
+                    Ok(AttachmentReadHttpReply {
+                        data: serde_json::to_value(result).map_err(|_| unavailable())?,
+                        context: context(current),
+                    })
+                })
+            },
+        ).await.map_err(|error| {
+            let error = business(error);
+            let message = if error.code == "ATTACHMENT_REQUIRED" {
+                required_message.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+            } else {
+                None
+            };
+            PmsRecordBindHttpError { error, message }
+        })
+    }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "Owner unit, exact authority, target, command key and reason are all required"
@@ -1330,6 +1460,25 @@ impl<C: Clock + Send + Sync + 'static> AttachmentReadHttpBackend for FilesBacken
                 )
                 .await
                 .map_err(business)
+        })
+    }
+
+    #[cfg(feature = "existing-business")]
+    fn bind_pms_record<'a>(
+        &'a self,
+        request: PmsRecordBindHttpRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply, PmsRecordBindHttpError> {
+        Box::pin(async move {
+            use erpx_identity_access_server::public::account_inbound_http::CapturedHoldingMutation;
+
+            let inbound = parse_inbound_account_request(&self.policy, request.headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found().into());
+            }
+            let (branch, department) = self.scopes.slugs(request.headers)?;
+            let selection = CapturedHoldingMutation::capture(request.headers, branch, department);
+            self.service.bind_pms_record(inbound.into_proof(), selection, request)
+                .await
         })
     }
 

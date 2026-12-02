@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import type { NativeAttachmentPageContext } from "@erpx/files-server/public/native-attachments";
+import type { NativeAttachmentPageContext, createNativeAttachmentCommandClient } from "@erpx/files-server/public/native-attachments";
 type DropDatabase<Fn> = Fn extends (database: infer _Database, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
 type DropStorage<Fn> = Fn extends (database: infer _Database, storage: infer _Storage, ...args: infer Args) => infer Result ? (...args: Args) => Result : never;
 export type FrontPmsFileContent = Awaited<ReturnType<typeof import("@erpx/files-server/public/attachments/service").attachmentContent>>;
@@ -18,7 +18,6 @@ export type FrontPmsAttachmentRepository = {
     } | null>;
     attachmentContent: DropStorage<typeof import("@erpx/files-server/public/attachments/service").attachmentContent>;
     attachmentLinkStatus: DropDatabase<typeof import("@erpx/files-server/public/attachments/service").attachmentLinkStatus>;
-    bindRecordAttachmentSet: DropDatabase<typeof import("@erpx/files-server/public/attachments/service").bindRecordAttachmentSet>;
     completeAttachmentUpload: DropStorage<typeof import("@erpx/files-server/public/attachments/service").completeAttachmentUpload>;
     createAttachmentSet: DropDatabase<typeof import("@erpx/files-server/public/attachments/service").createAttachmentSet>;
     listAttachmentSets: DropDatabase<typeof import("@erpx/files-server/public/attachments/service").listAttachmentSets>;
@@ -32,23 +31,23 @@ export function createFrontPmsAttachments<Reply>(ports: {
     readBody: typeof import("@erpx/files-server/public/attachments/upload").readBoundedUploadBody;
     reply(data: unknown, status: number): Reply;
     content(result: FrontPmsFileContent): Reply;
-    attachmentCommand: Readonly<{ raw: string | undefined; create(raw: string): { withdraw(headers: Pick<Headers, 'get'>, page: NativeAttachmentPageContext, holdingSlug: string, linkId: string, body: { reason: string; key: string }, signal?: AbortSignal): Promise<unknown> }; failure(error: unknown): { status: number; code: string; message: string } | null }>;
+    attachmentCommand: Readonly<{ raw: string | undefined; create(raw: string): Pick<ReturnType<typeof createNativeAttachmentCommandClient>, 'withdraw' | 'bindPmsRecord'>; failure(error: unknown): { status: number; code: string; message: string } | null }>;
 }) {
     const target = z.enum(['pms_task', 'pms_guest', 'pms_reservation', 'pms_stay', 'pms_lost_property']);
     const create = z.object({ targetType: target, targetId: z.string().min(1).max(180), componentKind: z.enum(['record', 'action']), componentRef: z.string().max(180).optional(), purposeKey: z.string().min(1).max(80), expectedTargetVersion: z.number().int().positive() });
     const frontPmsAttachmentPaths = new Set(['attachment-sets', 'attachment-links', 'uploads']);
-    function nativePageContext(actor: WorkContext): NativeAttachmentPageContext {
+    function nativePageContext(actor: WorkContext, action: 'binding' | 'withdrawing'): NativeAttachmentPageContext {
         if (!actor.authority || !actor.iam)
-            throw ports.error(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload before withdrawing files.');
+            throw ports.error(409, 'WORK_CONTEXT_CHANGED', `Your work role changed. Reload before ${action} files.`);
         const scope = actor.scope.kind === 'holding' ? { kind: 'holding' as const } : actor.scope.kind === 'branch' ? { kind: 'branch' as const, branchSlug: actor.scope.branchSlug } : { kind: 'department' as const, branchSlug: actor.scope.branchSlug, departmentSlug: actor.scope.departmentSlug };
         return { userId: actor.userId, holdingId: String(actor.holdingId), holdingSlug: actor.holdingSlug, companyId: actor.companyId, branchId: actor.branchId, departmentId: actor.departmentId, assignmentId: actor.assignmentId, role: actor.role, assignmentScope: actor.assignmentScope, scope, authority: { revision: actor.authority.revision, assignmentVersion: actor.authority.assignmentVersion }, modules: actor.modules, iam: { permissions: actor.iam.permissions } };
     }
-    async function nativeWithdraw(request: Request, actor: WorkContext, linkId: string, reason: string, key: string) {
+    async function nativeCommand(run: (client: ReturnType<typeof ports.attachmentCommand.create>) => Promise<unknown>) {
         const raw = ports.attachmentCommand.raw;
         if (raw === undefined) throw ports.error(503, 'NATIVE_ATTACHMENT_WRITER_UNAVAILABLE', 'The native file writer is unavailable.');
         try {
             const client = ports.attachmentCommand.create(raw);
-            return await client.withdraw(request.headers, nativePageContext(actor), actor.holdingSlug, linkId, { reason, key });
+            return await run(client);
         } catch (error) {
             const mapped = ports.attachmentCommand.failure(error);
             if (mapped) throw ports.error(mapped.status, mapped.code, mapped.message);
@@ -65,8 +64,11 @@ export function createFrontPmsAttachments<Reply>(ports: {
             throw ports.error(422, 'COMMAND_KEY_REQUIRED', 'A valid Idempotency-Key is required.'); return value; };
         if (request.method !== 'GET' && request.headers.get('origin') !== ports.origin(request))
             throw ports.error(403, 'ORIGIN_FORBIDDEN', 'Use the application origin.');
-        if (kind === 'attachment-links' && id && path.length === 3 && action === 'withdraw' && request.method === 'POST')
-            return reply(await nativeWithdraw(request, actor, id, z.object({ reason: z.string().min(3).max(1000) }).parse(await request.json()).reason, key()));
+        if (kind === 'attachment-links' && id && path.length === 3 && action === 'withdraw' && request.method === 'POST') {
+            const reason = z.object({ reason: z.string().min(3).max(1000) }).parse(await request.json()).reason;
+            const commandKey = key();
+            return reply(await nativeCommand(client => client.withdraw(request.headers, nativePageContext(actor, 'withdrawing'), actor.holdingSlug, id, { reason, key: commandKey })));
+        }
         const write = await ports.repository(actor);
         async function setAllowed(setId: string) {
             const row = await write.setTarget(setId, actor.companyId);
@@ -93,7 +95,8 @@ export function createFrontPmsAttachments<Reply>(ports: {
             }
             if (action === 'bind') {
                 const value = z.object({ expectedTargetVersion: z.number().int().positive() }).parse(await request.json());
-                return reply(await write.bindRecordAttachmentSet(actor, id, value.expectedTargetVersion, key()));
+                const commandKey = key();
+                return reply(await nativeCommand(client => client.bindPmsRecord(request.headers, nativePageContext(actor, 'binding'), actor.holdingSlug, id, { expectedTargetVersion: value.expectedTargetVersion, key: commandKey })));
             }
         }
         if (kind === 'attachment-links' && id && path.length === 3) {

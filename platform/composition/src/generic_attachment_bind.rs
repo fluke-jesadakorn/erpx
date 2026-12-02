@@ -270,12 +270,13 @@ use erpx_identity_access_server::public::{
     selected_command_authority::require_selected_actor_current,
 };
 #[cfg(feature = "existing-business")]
-use erpx_workflow_server::public::commands::CommandDisposition;
+use erpx_workflow_server::public::commands::{CommandDisposition, command_fingerprint};
 
 #[cfg(feature = "existing-business")]
 struct Selected<'a, C> {
     context: &'a AuthorizedWorkContext,
     clock: &'a C,
+    receipt_scope: Option<(Option<String>, Option<String>)>,
 }
 
 #[cfg(feature = "existing-business")]
@@ -298,10 +299,43 @@ impl<C: Clock + Sync> PgCommandAuthority for Selected<'_, C> {
     async fn authorize(
         &mut self,
         c: &mut PgConnection,
-        _: &WorkflowRequest,
+        command: &WorkflowRequest,
     ) -> Result<CommandActor, Error> {
         self.require_current(c).await?;
-        Ok(crate::brand_identity::command_actor(self.context)?)
+        let mut actor = crate::brand_identity::command_actor(self.context)?;
+        if let Some((branch, department)) = &self.receipt_scope {
+            let branch = branch.clone().map_or(CommandField::Null, CommandField::Value);
+            let department = department
+                .clone()
+                .map_or(CommandField::Null, CommandField::Value);
+            if actor.branch_id != branch || actor.department_id != department {
+                // The old Files commit replaced the fingerprint scope with the set scope.
+                // Keep the selected scope only for an exact receipt from the earlier native
+                // unit. The Workflow ledger holds the command-key lock and still verifies
+                // the full receipt using the selected representation.
+                let selected_hash = command_fingerprint(
+                    &actor,
+                    &command.operation,
+                    &command.record_id,
+                    &command.input,
+                )?;
+                let retained_selected_receipt: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM command_receipts WHERE command_id=$1 AND request_hash=$2 AND actor_id=$3 AND operation=$4 AND record_id=$5)",
+                )
+                .bind(&command.key)
+                .bind(selected_hash)
+                .bind(actor.user_id.as_str())
+                .bind(&command.operation)
+                .bind(&command.record_id)
+                .fetch_one(c)
+                .await?;
+                if !retained_selected_receipt {
+                    actor.branch_id = branch;
+                    actor.department_id = department;
+                }
+            }
+        }
+        Ok(actor)
     }
 
     async fn verify_command(
@@ -458,6 +492,7 @@ mod brand_publication {
         let mut authority = Selected {
             context: current,
             clock,
+            receipt_scope: None,
         };
         authority.require_current(c).await?;
         let mut owner = Owner {
@@ -589,7 +624,16 @@ mod pms_record {
             expected: i64,
         ) -> PgWorkFuture<'a, i64, BusinessError> {
             Box::pin(async move {
-                if self.record(c, set, false).await?.version() != expected {
+                let record = self.record(c, set, false).await?;
+                if std::env::var("ERPX_ATTACHMENT_UPLOAD_FREEZE").as_deref() == Ok("true") {
+                    return Err(BusinessError::new(
+                        FailureKind::Unavailable,
+                        "ATTACHMENT_UPLOAD_FREEZE",
+                        "File binding is briefly paused for storage reconciliation.",
+                    )
+                    .into());
+                }
+                if record.version() != expected {
                     return Err(target_changed());
                 }
                 Ok(1)
@@ -649,11 +693,16 @@ mod pms_record {
         key: &str,
         expected: i64,
     ) -> Result<GenericBindResult, Error> {
+        let company = &current.selection().workspace().company_id;
         let mut authority = Selected {
             context: current,
             clock,
+            receipt_scope: None,
         };
         authority.require_current(c).await?;
+        let source = read_generic_bind_set(c, company, set_id).await?;
+        let set = source.data();
+        authority.receipt_scope = Some((set.branch_id.clone(), set.department_id.clone()));
         let mut owner = Owner {
             context: current,
             clock,
@@ -665,7 +714,7 @@ mod pms_record {
             clock,
             identifiers,
             &mut owner,
-            &current.selection().workspace().company_id,
+            company,
             current.user_id().as_str(),
             set_id,
             key,

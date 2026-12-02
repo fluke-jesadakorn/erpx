@@ -26,8 +26,8 @@ const BODY_LIMIT: usize = 0;
 const COMMAND_BODY_LIMIT: usize = 8 * 1024;
 const CONTENT_BODY_LIMIT: usize = 10 * 1024 * 1024;
 
-pub type AttachmentReadHttpFuture<'a, T> =
-    Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
+pub type AttachmentReadHttpFuture<'a, T, E = BusinessError> =
+    Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
 pub struct AttachmentReadHttpListRequest<'a> {
     pub host: &'a str,
@@ -51,6 +51,25 @@ pub struct AttachmentCommandHttpWithdrawRequest<'a> {
     pub link_id: &'a str,
     pub reason: &'a str,
     pub command_key: &'a str,
+}
+
+pub struct PmsRecordBindHttpError {
+    pub error: BusinessError,
+    pub message: Option<String>,
+}
+
+impl From<BusinessError> for PmsRecordBindHttpError {
+    fn from(error: BusinessError) -> Self {
+        Self { error, message: None }
+    }
+}
+
+pub struct PmsRecordBindHttpRequest<'a> {
+    pub host: &'a str,
+    pub headers: &'a HeaderMap,
+    pub set_id: &'a str,
+    pub command_key: &'a str,
+    pub expected_version: i64,
 }
 
 /// One bounded content read. The router owns Host/Origin, id and query shape,
@@ -129,6 +148,12 @@ pub trait AttachmentReadHttpBackend: Send + Sync {
         &'a self,
         request: AttachmentCommandHttpWithdrawRequest<'a>,
     ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply>;
+    fn bind_pms_record<'a>(
+        &'a self,
+        _: PmsRecordBindHttpRequest<'a>,
+    ) -> AttachmentReadHttpFuture<'a, AttachmentReadHttpReply, PmsRecordBindHttpError> {
+        Box::pin(async { Err(content_unavailable().into()) })
+    }
     /// Content delivery stays fail-closed until the owning composition backend
     /// mounts a byte store. The router still executes transport, validation and
     /// response shaping for every configured Holding.
@@ -532,19 +557,25 @@ fn content_response(
 pub fn attachment_read_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, true, false)
+    routes(targets, true, true, false, false)
 }
 
 pub fn attachment_read_router_without_withdraw(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, true, false, false)
+    routes(targets, true, false, false, false)
 }
 
 pub fn attachment_withdraw_router(
     targets: Vec<AttachmentReadHttpTarget>,
 ) -> Result<Router, BusinessError> {
-    routes(targets, false, true, true)
+    routes(targets, false, true, true, false)
+}
+
+pub fn pms_record_bind_router(
+    targets: Vec<AttachmentReadHttpTarget>,
+) -> Result<Router, BusinessError> {
+    routes(targets, false, false, false, true)
 }
 
 fn routes(
@@ -552,6 +583,7 @@ fn routes(
     reads: bool,
     withdraw: bool,
     public_withdrawal: bool,
+    pms_record_bind: bool,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for target in targets {
@@ -573,6 +605,12 @@ fn routes(
         } else {
             router.route(path, post(withdraw_link))
         };
+    }
+    if pms_record_bind {
+        router = router.route(
+            "/api/v1/holdings/{holding_slug}/pms/front/attachment-sets/{set_id}/bind",
+            post(bind_pms_record),
+        );
     }
     if reads {
         router = router
@@ -696,6 +734,59 @@ fn json_content_type(headers: &HeaderMap) -> Result<(), BusinessError> {
         ));
     }
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PmsRecordBindBody {
+    expected_target_version: i64,
+}
+
+async fn bind_pms_record(
+    State(state): State<Arc<AttachmentReadHttpState>>,
+    Path((slug, set_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let headers = request.headers().clone();
+        let target = target(&state, &headers, &slug)?;
+        if unique_header(&headers, HeaderName::from_static("x-erpx-api-transport"))? == Some("public") {
+            return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.").into());
+        }
+        if request.uri().query().is_some() {
+            return Err(malformed().into());
+        }
+        if unique_header(&headers, header::ORIGIN)? != Some(target.origin.as_str()) {
+            return Err(BusinessError::new(FailureKind::Forbidden, "ORIGIN_FORBIDDEN", "Use the application origin.").into());
+        }
+        if !valid_link_id(&set_id) {
+            return Err(BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Hotel file set not found.").into());
+        }
+        json_content_type(&headers)?;
+        let key = command_key(&headers)?;
+        let body = to_bytes(request.into_body(), COMMAND_BODY_LIMIT).await.map_err(|_| malformed())?;
+        let body: PmsRecordBindBody = serde_json::from_slice(&body).map_err(|_| malformed())?;
+        if !(1..=9_007_199_254_740_991).contains(&body.expected_target_version) {
+            return Err(malformed().into());
+        }
+        target.backend.bind_pms_record(PmsRecordBindHttpRequest {
+            host: &target.host,
+            headers: &headers,
+            set_id: &set_id,
+            command_key: &key,
+            expected_version: body.expected_target_version,
+        }).await
+    }.await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(failure) => match failure.message {
+            Some(message) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(serde_json::json!({"error":{"code":failure.error.code,"message":message}})),
+            ).into_response(),
+            None => error_response(failure.error),
+        },
+    }
 }
 
 async fn withdraw_link(

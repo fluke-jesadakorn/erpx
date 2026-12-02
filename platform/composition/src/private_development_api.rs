@@ -3691,6 +3691,8 @@ async fn assemble_checked(
         );
     }
     let mut staff_work_targets = Vec::new();
+    #[cfg(feature = "existing-business")]
+    let mut pms_record_bind_targets = Vec::new();
     for (index, holding) in config.holdings.iter().enumerate() {
         let holding_id = &holding.registration.holding_id;
         let Some(company) = config
@@ -3711,6 +3713,25 @@ async fn assemble_checked(
             )
             .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
         );
+        #[cfg(feature = "existing-business")]
+        pms_record_bind_targets.push(
+            erpx_files_server::public::attachment_http::AttachmentReadHttpTarget {
+                host: holding.host.clone(),
+                holding_slug: holding.registration.slug.clone(),
+                origin: format!("https://{}", holding.host),
+                backend: Arc::new(crate::files::FilesBackend::new(
+                    config.policy.clone(),
+                    Arc::new(FinanceJournalReadScopeHeaders),
+                    Arc::new(crate::files::FilesService::new(
+                        authorizer.clone(),
+                        crate::files::FilesConfiguration::new(
+                            holding_id.clone(), holding.registration.slug.clone(), company.clone(),
+                        ),
+                        Arc::new(SharedClock(clock.clone())),
+                    )),
+                )),
+            },
+        );
         let service = crate::operations::StaffWorkService::new(
             authorizer,
             crate::operations::StaffWorkConfiguration::new(holding_id.clone(), company.clone()),
@@ -3727,6 +3748,13 @@ async fn assemble_checked(
                     Arc::new(service),
                 )),
             },
+        );
+    }
+    #[cfg(feature = "existing-business")]
+    if !pms_record_bind_targets.is_empty() {
+        router = router.merge(
+            erpx_files_server::public::attachment_http::pms_record_bind_router(pms_record_bind_targets)
+                .map_err(|_| "PRIVATE_API_FILES_CONFIGURATION_INVALID")?,
         );
     }
     if !staff_work_targets.is_empty() {

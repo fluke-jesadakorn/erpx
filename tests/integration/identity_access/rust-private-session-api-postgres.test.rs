@@ -2503,6 +2503,8 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
                VALUES ('*','custom_pms_files',1,'["pms.read","pms.reservations"]','[]','["holding"]','fixture',0);
                UPDATE assignments SET role='custom_pms_files', modules_json='["pms"]' WHERE id='finance-fixture-a';
+               INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+               VALUES ('files-branch','branch','files-branch','Files Branch','company','company','active');
                INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,version,created_by,updated_at)
                VALUES ('files-property','company','files-branch','Fixture','2026-12-02','open','{}',1,'fixture-a',1);
                INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at)
@@ -2522,6 +2524,7 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                    created_by,created_at,updated_at)
                VALUES ('pms-files-set','company','pms_reservation','files-reservation','record','voucher',
                    1,1,'confidential','[]',1,10,'draft','fixture-a',1000,1000);
+               UPDATE attachment_sets SET branch_id='files-branch' WHERE id='pms-files-set';
                INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
                VALUES ('pms-files-link','pms-files-set','pms-files-source','draft','fixture-a',1000,10000);"#,
         ).execute(pool.raw()).await.unwrap();
@@ -2570,6 +2573,103 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
                     (SELECT count(*) FROM attachment_events WHERE set_id='pms-files-set' AND action='set.bound')",
         ).fetch_one(pool.raw()).await.unwrap();
         assert_eq!(writes, (2, 1, 1));
+        let session_id: String = sqlx::query_scalar(
+            "SELECT session_id FROM active_work_contexts WHERE user_id='fixture-a' AND company_id='company'",
+        ).fetch_one(pool.raw()).await.unwrap();
+        let old_fingerprint_input = format!(
+            concat!(
+                r#"{{"actor":"fixture-a","assignment":"finance-fixture-a","role":"custom_pms_files","authority":{{"sessionId":{},"revision":7,"assignmentVersion":3}},"#,
+                r#""company":"company","branch":"files-branch","department":null,"operation":"attachment.record.bind","recordId":"files-reservation","input":{{"setId":"pms-files-set","expectedTargetVersion":1}}}}"#,
+            ),
+            serde_json::to_string(&session_id).unwrap(),
+        );
+        let hash_matches_old: bool = sqlx::query_scalar(
+            "SELECT request_hash=encode(sha256(convert_to($1,'UTF8')),'hex') FROM command_receipts WHERE command_id='pms-files-reservation-bind'",
+        ).bind(old_fingerprint_input).fetch_one(pool.raw()).await.unwrap();
+        assert!(hash_matches_old);
+
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = serde_json::json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        ).await.unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let token = format!("__Host-erpx-product={}", prepared.maker_token.expose());
+            let send = |set_id: &str, key: &str, expected: i64, origin: &str, signed: bool, public: bool| {
+                let mut request = Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/holdings/acme/pms/front/attachment-sets/{set_id}/bind"))
+                    .header("host", "acme.example.test")
+                    .header("origin", origin)
+                    .header("content-type", "application/json")
+                    .header("idempotency-key", key)
+                    .header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-assignment-version", "3")
+                    .header("x-erpx-context-revision", "7");
+                if signed { request = request.header("cookie", &token); }
+                if public { request = request.header("x-erpx-api-transport", "public"); }
+                router.clone().oneshot(request.body(Body::from(
+                    serde_json::json!({"expectedTargetVersion":expected}).to_string(),
+                )).unwrap())
+            };
+            let origin = "https://acme.example.test";
+            let replay_key = "pms-files-reservation-bind";
+            assert_eq!(send("pms-files-set", replay_key, 1, origin, false, false).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(send("pms-files-set", replay_key, 1, origin, true, true).await.unwrap().status(), StatusCode::NOT_FOUND);
+            assert_eq!(send("pms-files-set", replay_key, 1, "https://northstar.example.test", true, false).await.unwrap().status(), StatusCode::FORBIDDEN);
+            let replayed = send("pms-files-set", replay_key, 1, origin, true, false).await.unwrap();
+            let status = replayed.status();
+            let bytes = to_bytes(replayed.into_body(), 32768).await.unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            if std::env::var("ERPX_ATTACHMENTS_V2").as_deref() == Ok("true") {
+                assert_eq!(status, StatusCode::OK, "{value}");
+                assert_eq!(value["data"], serde_json::to_value(&outputs[0]).unwrap());
+                assert_eq!(value["context"]["companyId"], "company");
+                assert_eq!(value["context"]["branchId"], serde_json::Value::Null);
+                sqlx::query(
+                    "INSERT INTO attachment_sets(id,company_id,branch_id,target_type,target_id,component_kind,purpose_key,expected_target_version,policy_version,classification,audience_json,required_count,max_files,state,created_by,created_at,updated_at)
+                     SELECT 'pms-fresh-set',company_id,branch_id,target_type,target_id,component_kind,purpose_key,2,policy_version,classification,audience_json,1,max_files,'draft',created_by,created_at,updated_at
+                     FROM attachment_sets WHERE id='pms-files-set'",
+                ).execute(pool.raw()).await.unwrap();
+                let fresh = "pms-fresh-bind-command";
+                let empty = send("pms-fresh-set", fresh, 2, origin, true, false).await.unwrap();
+                assert_eq!(empty.status(), StatusCode::UNPROCESSABLE_ENTITY);
+                let body = to_bytes(empty.into_body(), 32768).await.unwrap();
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(value["error"]["code"], "ATTACHMENT_SET_EMPTY");
+                sqlx::raw_sql(
+                    "INSERT INTO attachment_links(id,set_id,attachment_id,state,created_by,created_at,expires_at)
+                     VALUES ('pms-fresh-link','pms-fresh-set','pms-files-source','draft','fixture-a',1000,10000);
+                     UPDATE attachment_sets SET required_count=2 WHERE id='pms-fresh-set';",
+                ).execute(pool.raw()).await.unwrap();
+                let missing = send("pms-fresh-set", fresh, 2, origin, true, false).await.unwrap();
+                assert_eq!(missing.status(), StatusCode::UNPROCESSABLE_ENTITY);
+                let body = to_bytes(missing.into_body(), 32768).await.unwrap();
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(value["error"]["code"], "ATTACHMENT_REQUIRED");
+                assert_eq!(value["error"]["message"], "At least 2 voucher file(s) are required.");
+                sqlx::query("UPDATE attachment_sets SET required_count=1 WHERE id='pms-fresh-set'")
+                    .execute(pool.raw()).await.unwrap();
+                let applied = send("pms-fresh-set", fresh, 2, origin, true, false).await.unwrap();
+                let status = applied.status();
+                let body = to_bytes(applied.into_body(), 32768).await.unwrap();
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(status, StatusCode::OK, "{value}");
+                assert_eq!(value["data"]["version"], 3);
+                assert_eq!(value["data"]["manifest"][0]["linkId"], "pms-fresh-link");
+                let count: i64 = sqlx::query_scalar("SELECT count(*) FROM command_receipts WHERE command_id=$1")
+                    .bind(fresh).fetch_one(pool.raw()).await.unwrap();
+                assert_eq!(count, 1);
+            } else {
+                assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
+                assert_eq!(value["error"]["code"], "ATTACHMENTS_DISABLED");
+            }
+        }).await;
+
     }).await;
 }
 
