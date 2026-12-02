@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25999,
+    "revision": 26010,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -111900,7 +111900,7 @@
           "tests/integration/organization/organization-channels.test.ts",
           "tests/integration/commercial/provider-legacy-grants.test.ts"
         ],
-        "baseSha": "d50ab9fe9592cc7354cf2b9a469fe037b0f55e85",
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
         "blocker": null,
         "checks": [
           {
@@ -111986,16 +111986,29 @@
             "result": "passed",
             "sourceSha": "0a95a7f2a0e291c8b750e2c98d11a0f536220669",
             "note": "Proved at 0a95a7f2 over real loopback HTTP: paywall both ways, ensure-on-read (auto-provisioned org-channel), org/member/team branches, RoomView parity, sender-excluded unread. Native files (composition wiring, messaging_native.rs) unchanged since; this commit touches only the TS route fallback."
+          },
+          {
+            "command": "retirement:ts-statements -- Messaging Overview repository, direct-member and latest-message helpers",
+            "result": "passed",
+            "note": "Retired five SQL literal heads and eight TS backend functions or ports. Local owner literal count 218→213; exact pushed strict audit 4381→4378. Two SSR pages use the selected native route. Four TS modules retain other consumers; zero whole source files removed by this slice.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef",
+            "before": 5,
+            "after": 0
+          },
+          {
+            "command": "mounted_messaging_workspace_preserves_selected_scope_and_purchase",
+            "result": "passed",
+            "note": "Enforced 1/1 11.43s and Disabled 1/1 11.32s. Signed PostgreSQL with private Axum mount, stale revision, hidden team/room/private channel, no-package, draining, sender-excluded unread, selected secondary Company, pagination. Current runtime code paths tested in checkout with unrelated external WIP excluded from commit. Shadow and signed NODE_ENV=production scheduled release were not exercised.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          },
+          {
+            "command": "bun run typecheck and targeted native Messaging routes",
+            "result": "passed",
+            "note": "Pinned repo typecheck passed. Registered focused Vitest 34/34. Rust messaging_http 4/4 and leased messaging_postgres 7/7. Broad suite limitations are recorded separately in verify.collaboration.messaging-overview-ssr.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
           }
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:10:22.405Z",
-          "heartbeatAt": "2026-12-02T23:21:16.828Z",
-          "expiresAt": "2026-12-02T23:51:16.828Z",
-          "generation": 265
-        },
+        "claim": null,
         "dependsOn": [],
         "deliverables": [
           "Purchase-gating parity decision implemented (native gate or explicit product exemption)",
@@ -112013,10 +112026,10 @@
           "nextAction": "Route cut integrated at d50ab9f (pushed, graph+tsc green, gateway proof on record). Presenter residual scoped: messagingWorkspace SSR consumers are workplace inbox/messages + inbox/teams _screen.tsx (outside this task paths) calling via presentation-queries (signature has no Request/headers; native needs HTTP). Blocked on environment: ERPX_NATIVE_COLLABORATION_CONFIG is set only by the isolated container bootstrap (dev-container-start.ts, linux/root only) — absent in this macOS shared-dev checkout by design. Next: run the presenter switch inside the container workspace (or widen task paths), then delete TS messagingOverview + record ts-statements delta."
         },
         "id": "retire.collaboration.messaging-overview-transport",
-        "implementedCommit": null,
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
         "kind": "migration",
-        "lastPushedSha": null,
-        "nextAction": "Switch Messaging workspace SSR to mounted Axum Overview/History with exact selected session scope. Remove TS overview execution and port affected test assertions to an existing native fixture. Keep unrelated Messaging commands and retire History too if all current assertions are equivalently covered.",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "owner": "collaboration",
         "planRef": "docs/production-plan.md#rust-migration-current",
         "requiredPorts": [],
@@ -112025,24 +112038,27 @@
         ],
         "retainedLegacy": [
           {
-            "file": "packages/server-collaboration/src/adapters/presentation-queries.ts",
-            "caller": "collaborationPresentationQueries.messagingWorkspace (workplace SSR presenter)",
-            "removalTaskId": "retire.collaboration.messaging-overview-transport",
-            "removalCondition": "Switch workplace SSR presenter from TS messagingOverview/messagingHistory to the native overview/history transport once native is reachable from the SSR runtime; then delete the TS messagingOverview implementation and its barrels."
+            "path": "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
+            "removalTaskId": "retire.collaboration.messaging-history-api",
+            "removalCondition": "Verify native-only legacy History API shape, cursor directions, role/audience and paid/draining coverage on its actual mounted contract before deleting fallback."
           },
           {
-            "file": "tests/integration/collaboration/messaging.test.ts",
-            "caller": "integration suite oracle (direct TS messagingOverview assertions)",
-            "removalTaskId": "retire.collaboration.messaging-overview-transport",
-            "removalCondition": "Retire after the presenter cut lands and the suite asserts against the native transport; test-only, no production traffic."
+            "path": "modules/collaboration/server/src/adapters/messaging.ts",
+            "removalTaskId": "retire.collaboration.messaging-history-api",
+            "removalCondition": "Delete only the TS History functions and repository methods after switching the last live API consumer and transferring equivalent test assertions. This module retains separate commands."
           }
         ],
         "scope": "Transport cutover for messaging overview: native read_overview is now a functional superset (member/team/org branches, RoomView fields). The feature-apps messaging route still prefers native only when ERPX_NATIVE_COLLABORATION_CONFIG is set and falls back to TS messagingOverview, which additionally does (1) purchase gating returning empty+puchase when history unpurchased, (2) ensureOrganizationChannels provisioning side effect, (3) direct-room display-name decoration. None may be silently dropped. Unread sender-exclusion also still differs (TS excludes own messages) and needs consumer sign-off before alignment.",
         "scopeRefinementRequired": false,
-        "status": "in_progress",
+        "status": "migrated",
         "title": "Cut messaging overview route to native-only",
         "workflowIds": [],
-        "workstream": "S01"
+        "workstream": "S01",
+        "cutover": {
+          "clientParity": true,
+          "routeAuthority": true,
+          "presenterParity": true
+        }
       },
       {
         "allowedPaths": [
@@ -279403,7 +279419,7 @@
         "owner": "collaboration",
         "title": "Cover the retired Messaging overview through mounted Axum and signed SSR transport.",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -279414,21 +279430,27 @@
         "resources": [
           "lane:verify.collaboration.messaging-overview-ssr"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:11:22.979Z",
-          "heartbeatAt": "2026-12-02T23:21:16.828Z",
-          "expiresAt": "2026-12-02T23:51:16.828Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "checks": [
+          {
+            "command": "Messaging focused registered Vitest and repo typecheck",
+            "result": "passed",
+            "note": "34/34 and typecheck passed; selected assignment CAS headers, cookie, secondary Company and Department-without-Branch adapter. Dev 3197 anonymous mount 401 and both public Holding pages 307 sign-in.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          },
+          {
+            "command": "Messaging and Organization broader registered TS integration suites",
+            "result": "failed",
+            "note": "Fixture setup could not reach native Runtime control-plane service; 18 integration cases did not run. Signed mounted replacement and owner checks passed.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Cover the retired Messaging overview through mounted Axum and signed SSR transport.",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "blocker": null,
         "handoff": null
       },
@@ -279483,7 +279505,7 @@
         "owner": "collaboration",
         "title": "Preserve native Messaging History and Overview purchase and selected authority parity",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -279493,21 +279515,21 @@
         "resources": [
           "lane:ports.collaboration.messaging-ssr-parity"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:12:06.462Z",
-          "heartbeatAt": "2026-12-02T23:21:16.828Z",
-          "expiresAt": "2026-12-02T23:51:16.828Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "checks": [
+          {
+            "command": "mounted_messaging_workspace_preserves_selected_scope_and_purchase",
+            "result": "passed",
+            "note": "Enforced 1/1 11.43s and Disabled 1/1 11.32s. Signed PostgreSQL with private Axum mount, stale revision, hidden team/room/private channel, no-package, draining, sender-excluded unread, selected secondary Company, pagination. Current runtime code paths tested in checkout with unrelated external WIP excluded from commit. Shadow and signed NODE_ENV=production scheduled release were not exercised.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Apply the selected role gate and package history rules to mounted Overview and History before switching SSR.",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "blocker": null,
         "handoff": null
       },
@@ -279618,7 +279640,7 @@
         "owner": "collaboration",
         "title": "Bring mounted Axum Overview DTO and selected scope up to legacy Messaging contract.",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -279632,21 +279654,21 @@
         "resources": [
           "lane:ports.collaboration.messaging-overview-payload"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:13:57.659Z",
-          "heartbeatAt": "2026-12-02T23:21:16.828Z",
-          "expiresAt": "2026-12-02T23:51:16.828Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-collaboration-server --test messaging_http --test messaging_postgres",
+            "result": "passed",
+            "note": "4/4 HTTP and 7/7 leased PostgreSQL. Native Team/Room projection and ordering retained.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Bring mounted Axum Overview DTO and selected scope up to legacy Messaging contract.",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "blocker": null,
         "handoff": null
       },
@@ -279765,7 +279787,7 @@
         "owner": "collaboration",
         "title": "Test signed mounted Messaging SSR purchase and selected Team contract",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -279775,21 +279797,21 @@
         "resources": [
           "lane:verify.collaboration.messaging-overview-mounted"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:20:18.240Z",
-          "heartbeatAt": "2026-12-02T23:21:16.828Z",
-          "expiresAt": "2026-12-02T23:51:16.828Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "checks": [
+          {
+            "command": "mounted_messaging_workspace_preserves_selected_scope_and_purchase",
+            "result": "passed",
+            "note": "Enforced 1/1 11.43s and Disabled 1/1 11.32s. Signed PostgreSQL with private Axum mount, stale revision, hidden team/room/private channel, no-package, draining, sender-excluded unread, selected secondary Company, pagination. Current runtime code paths tested in checkout with unrelated external WIP excluded from commit. Shadow and signed NODE_ENV=production scheduled release were not exercised.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Exercise mounted overview and history before the production TS entrypoint removal. Use explicit granted/no-purchase/draining contexts and verify no org provisioning during draining.",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "blocker": null,
         "handoff": null
       },
@@ -279799,7 +279821,7 @@
         "owner": "collaboration",
         "title": "Replace retired Messaging Overview source oracles",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -279846,21 +279868,21 @@
         "resources": [
           "lane:coordination.g4.messaging-overview-retirement-oracles"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:20:19.084Z",
-          "heartbeatAt": "2026-12-02T23:21:16.828Z",
-          "expiresAt": "2026-12-02T23:51:16.828Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "checks": [
+          {
+            "command": "Affected static Messaging retirement assertions",
+            "result": "failed",
+            "note": "251 passing and all changed Messaging-specific assertions passed. All 17 failures were unchanged historical staff-notifications source SHA assertions; HEAD also has 02e26c8d… vs expected 15741452….",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Update exact aggregate SQL counts and remove obsolete static assertions matching deleted code. Preserve unrelated SQL fingerprints and shared helper tests.",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "blocker": null,
         "handoff": null
       },
@@ -279967,7 +279989,7 @@
         "owner": "collaboration",
         "title": "Reconcile remaining Messaging Overview-specific static inventories",
         "kind": "coordination",
-        "status": "in_progress",
+        "status": "done",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -279979,21 +280001,21 @@
         "resources": [
           "lane:coordination.g4.messaging-overview-count-overrides"
         ],
-        "claim": {
-          "runId": "run-20261202-withdraw-verified",
-          "agentId": "asset_gateway_audit",
-          "claimedAt": "2026-12-02T23:22:02.983Z",
-          "heartbeatAt": "2026-12-02T23:22:02.983Z",
-          "expiresAt": "2026-12-02T23:52:02.983Z",
-          "generation": 265
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "6c2a70046955a8526e40112b01a9073bacb803b9",
+        "implementedCommit": "80cb5500ba73f304adede74de692868a118c19ef",
+        "lastPushedSha": "80cb5500ba73f304adede74de692868a118c19ef",
+        "checks": [
+          {
+            "command": "Messaging-specific unit oracles and SQL count",
+            "result": "passed",
+            "note": "Adapter SQL count 31→27 and Collaboration total 218→213. Focused registered unit run 34/34 passed.",
+            "sourceSha": "80cb5500ba73f304adede74de692868a118c19ef"
+          }
+        ],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Adjust just the exact old Overview counters and call-site oracles identified by the Collaboration sweep.",
+        "nextAction": "Proceed with retire.collaboration.messaging-history-api. Existing Next API GET /rooms/{id}/messages retains the TS fallback if native config is absent; SSR no longer invokes it.",
         "blocker": null,
         "handoff": null
       },
@@ -280032,6 +280054,41 @@
         "nextAction": "Keep native PostgreSQL wire fixtures and continue Billing live read retirement in independent owner tasks.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "retire.collaboration.messaging-history-api",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Retire the remaining Messenger API History TypeScript fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [
+          "retire.collaboration.messaging-overview-transport"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "products/apps/ui/src/routes/api/v1/holdings/[holdingSlug]/messaging/[[...path]]/route.ts",
+          "modules/collaboration/server/src/adapters/messaging.ts",
+          "modules/collaboration/server/src/application/messaging.ts",
+          "modules/collaboration/server/src/public/messaging.ts",
+          "tests/integration/collaboration/messaging.test.ts",
+          "tests/integration/organization/organization-channels.test.ts",
+          "tests/integration/commercial/provider-legacy-grants.test.ts"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Start at the legacy GET rooms/{id}/messages fallback. Count 3 remaining History SQL expressions and map 3 retained test callers before changes. Use mounted signed fixture proving pagination, stale authorization and paid/draining. Move exact behavior tests and remove the fallback, adapter, repository and export in one candidate. Claim an independent exact fixture path if additional parity is required.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -280040,21 +280097,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2604,
-      "migratedPackets": 1925,
+      "totalPackets": 2605,
+      "migratedPackets": 1926,
       "statusCounts": {
-        "pending": 18,
-        "in_progress": 1,
+        "pending": 19,
+        "in_progress": 0,
         "ready_for_integration": 25,
         "integrating": 0,
-        "migrated": 1925,
+        "migrated": 1926,
         "blocked": 628,
         "deferred": 7,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T23:27:27.455Z",
+    "updatedAt": "2026-12-02T23:33:39.069Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
