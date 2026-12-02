@@ -437,6 +437,7 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
   const policyBodies: string[] = [];
   const policyResponse = '{"data":{"id":"company","version":2,"matchingMode":"required"}}';
   const calendarPath = '/api/v1/holdings/acme/leave/calendar';
+  const directoryPath = '/api/v1/holdings/acme/people-public-directory';
   let calendarContextRequests = 0;
   const portalPath = '/api/customer-portal/acme/tickets/ticket-123/acknowledgements';
   const portalBody = '{"responseId":"response-123","expectedBindingVersion":2,"responseVersion":1}';
@@ -481,6 +482,10 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
         policyBodies.push(body);
         res.end(policyResponse);
       });
+      return;
+    }
+    if (req.url?.split('?', 1)[0] === directoryPath) {
+      res.end('{"data":{"companies":[],"people":[]}}');
       return;
     }
     if (req.url?.split('?', 1)[0] === calendarPath) {
@@ -649,6 +654,24 @@ it('proxies Handover, Social, supplier bill policy, Guided Intake and Portal wit
       'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'people', 'x-erpx-api-transport':'public'});
     expect(seen[1]?.headers['x-erpx-private']).toBeUndefined();
     expect(seen[2]?.headers['x-erpx-workspace-branch']).toBeUndefined();
+    expect(calendarContextRequests).toBe(0);
+    seen.length = 0;
+
+    const scopedDirectory = directoryPath.replace('/acme/', '/acme/branches/bangkok/departments/people/');
+    const directoryQuery = '?legacy=ignored';
+    expect(await call('OPTIONS', directoryPath)).toEqual({status:204, allow:'GET, HEAD, OPTIONS'});
+    expect((await call('POST', directoryPath, calendarHeaders)).status).toBe(405);
+    expect((await call('GET', '/__erpx/pms' + directoryPath, calendarHeaders)).status).toBe(404);
+    expect((await call('GET', directoryPath.replace('/acme/', '/northstar/'), calendarHeaders)).status).toBe(404);
+    expect((await call('GET', '/__erpx/sales' + scopedDirectory + directoryQuery, calendarHeaders)).status).toBe(200);
+    expect((await call('HEAD', directoryPath + '/' + directoryQuery, calendarHeaders)).status).toBe(200);
+    expect(seen.map(({method,url}) => [method,url])).toEqual([
+      ['GET', directoryPath + directoryQuery], ['HEAD', directoryPath + directoryQuery],
+    ]);
+    expect(seen[0]?.headers).toMatchObject({host, cookie:calendarCookie, ...calendarSelection,
+      'x-erpx-workspace-branch':'bangkok', 'x-erpx-workspace-department':'people', 'x-erpx-api-transport':'public'});
+    expect(seen[0]?.headers['x-erpx-private']).toBeUndefined();
+    expect(seen[1]?.headers['x-erpx-workspace-branch']).toBeUndefined();
     expect(calendarContextRequests).toBe(0);
     seen.length = 0;
 

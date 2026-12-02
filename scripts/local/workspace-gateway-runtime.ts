@@ -16,8 +16,8 @@ import { accountNativeRoute, accountNativeTransportOptions, accountSsoRoute, bro
 import {holdingGatewayApp,holdingGatewayLocation} from './holding-gateway';
 import { consoleWorkspaceCutoverBlockers } from "./console-workspace-cutover";
 import {consoleRetirementResult,developmentConsoleRetired} from '@erpx/platform-contracts/console-retirement';
-import { nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeLeaveCalendarUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
-import { holdingSharedWriteAppAllowed, holdingLeaveCalendarRoute, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
+import { nativeApiBase, nativeApiError, nativeApiPath, nativeGuidedIntakeUnavailable, nativeHandoverAckUnavailable, nativeHoldingReadUnavailable, nativeMemberProfileUnavailable, nativePortalTicketUnavailable, nativeQualityUnavailable, nativeRequestPreviewUnavailable, nativeSupplierBillPolicyUnavailable, proxyNativeApi } from "./native-api-proxy";
+import { holdingSharedWriteAppAllowed, directHoldingReadRoute, directHoldingReadAppAllowed, respondToDirectHoldingReadMethod, holdingNativeCutoverPath, isHoldingAssignmentSelectionPath, isHoldingCompanySelectionPath, isHoldingGuidedIntakePath, isHoldingHandoverAckPath, isHoldingMemberProfilePath, isHoldingQualityPath, isHoldingRequestPreviewPath, isHoldingSocialActionPath, isHoldingSupplierBillPolicyPath, normalizeHoldingNativePath, portalTicketAcknowledgementSlug, respondToPostOnlyMethod, respondToHoldingQualityMethod, respondToHoldingWriteMethod, respondToShellPreferenceMethod, respondToSupplierBillPolicyMethod, shellPreferenceRoute, supplierBillPolicyUsesLegacyMethods } from "./native-cutover-routes";
 
 /** Optional local budget; isolated fixtures always retain their declared cap. */
 export function developmentApplicationBudget(configured:number,override:string|undefined){
@@ -343,18 +343,18 @@ const server = createServer(async (req, res) => {
       portalTicketAcknowledgement: true }).catch(error => failed(res, error));
     return;
   }
-  const calendar = holdingLeaveCalendarRoute(transport?.[2] ?? requestUrl);
-  if (calendar) {
-    if (holding?.holdingSlug !== calendar.holdingSlug ||
-        (transport && !['people', 'apps'].includes(transport[1]!)) ||
-        (req.method !== 'GET' && req.method !== 'HEAD')) {
+  const read = directHoldingReadRoute(transport?.[2] ?? requestUrl);
+  if (read) {
+    if (holding?.holdingSlug !== read.holdingSlug ||
+        (transport && !directHoldingReadAppAllowed(read.resource, transport[1]!))) {
       res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
     }
-    if (!nativeBase) return nativeLeaveCalendarUnavailable(res);
-    await proxyNativeApi({ base: nativeBase, environment, req, res, url: calendar.url,
-      workspace: calendar.workspace, leaveCalendar: true }).catch(error => failed(res, error));
+    if (respondToDirectHoldingReadMethod(res, req.method, read.resource)) return;
+    if (!nativeBase) return nativeHoldingReadUnavailable(res, read.resource);
+    await proxyNativeApi({ base: nativeBase, environment, req, res, url: read.url,
+      workspace: read.workspace, directHoldingRead: read.resource }).catch(error => failed(res, error));
     return;
   }
   const scoped = holding && normalizeHoldingNativePath(appUrl, holding.holdingSlug);

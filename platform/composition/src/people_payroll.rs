@@ -17,13 +17,24 @@ use erpx_finance_server::public::{
 use erpx_identity_access_server::public::{
     AccountPolicy, DeviceProof, RequestAudience,
     account_companies::read_account_companies,
-    account_inbound_http::{CapturedHoldingMutation, parse_inbound_account_request},
+    account_inbound_http::{
+        CapturedHoldingMutation, parse_inbound_account_request, unique_request_header,
+    },
+    account_work_presentation::{
+        lock_account_work_presentation_sources, read_account_work_presentation,
+    },
     account_work_roles::{lock_account_work_roles, read_account_work_roles},
     effective_authority::{
         AuthorizedWorkContext, HoldingWorkAuthorizer, HoldingWorkSourcePreparation,
         WorkAuthorizationRequest, WorkPermissionRequirement,
     },
-    work_context::{HoldingWorkContextInspector, HoldingWorkspaceRequest, WorkScopeKind},
+    work_context::{
+        HoldingAccountScope, HoldingWorkContextInspector, HoldingWorkspaceRequest, WorkScopeKind,
+    },
+};
+use erpx_people_payroll_server::public::holding_directory::{
+    HoldingDirectoryBackend, HoldingDirectoryFuture, HoldingDirectoryScope, HoldingPeopleDirectory,
+    read_directory_on_connection,
 };
 use erpx_people_payroll_server::public::native_leave_calendar::{
     CalendarFuture, LeaveCalendarAuthorityContext, LeaveCalendarHttpBackend,
@@ -1185,9 +1196,9 @@ fn _router(targets: Vec<PayrollReadHttpTarget>) -> Result<axum::Router, Business
     people_payroll_router(targets)
 }
 
-/// Binds the employee calendar to the same Holding transaction as the current
-/// selected role and Commercial history capability, without a People grant.
-pub(crate) struct LeaveCalendarBackend<C> {
+/// Configured Holding binding shared by employee calendar and directory reads.
+/// Each read retains its own authority and source locks.
+pub(crate) struct HoldingPeopleReadBackend<C> {
     pub inspector: Arc<HoldingWorkContextInspector>,
     pub preferences: crate::native_account_preferences::NativeAccountPreferenceService<C>,
     pub policy: Arc<AccountPolicy>,
@@ -1283,7 +1294,7 @@ fn calendar_header<'a>(
     Ok(first)
 }
 
-impl<C> LeaveCalendarBackend<C> {
+impl<C> HoldingPeopleReadBackend<C> {
     fn read_selection(&self, headers: &HeaderMap) -> Result<CalendarReadSelection, BusinessError> {
         let (branch, department) = self.scopes.slugs(headers)?;
         let key = format!("erpx_company_{}=", self.holding_id);
@@ -1314,7 +1325,63 @@ impl<C> LeaveCalendarBackend<C> {
     }
 }
 
-impl<C: Clock + Send + Sync + 'static> LeaveCalendarHttpBackend for LeaveCalendarBackend<C> {
+type CompanyPreference = (String, Option<String>);
+
+impl<C: Clock + Send + Sync + 'static> HoldingPeopleReadBackend<C> {
+    async fn company_preference(
+        &self,
+        host: &str,
+        proof: &DeviceProof,
+    ) -> Result<CompanyPreference, BusinessError> {
+        let hint = self
+            .preferences
+            .read(host.to_owned(), proof.clone())
+            .await
+            .map_err(|error| {
+                let error = business(error);
+                if error.kind == FailureKind::Unauthenticated {
+                    BusinessError::new(
+                        FailureKind::Unauthenticated,
+                        "UNAUTHENTICATED",
+                        "Sign in to continue.",
+                    )
+                } else {
+                    error
+                }
+            })?;
+        Ok((
+            hint.session_id,
+            hint.company.map(|company| company.company_id),
+        ))
+    }
+}
+
+async fn initial_company(
+    connection: &mut PgConnection,
+    account: &HoldingAccountScope,
+    preference: Option<CompanyPreference>,
+    now: i64,
+) -> Result<CompanyId, Error> {
+    let (session, preferred) = preference.ok_or_else(calendar_context_changed)?;
+    if session != account.session_id().as_str() {
+        return Err(calendar_context_changed().into());
+    }
+    if let Some(company) = preferred {
+        return Ok(CompanyId::new(company)?);
+    }
+    let eligible = read_account_companies(connection, account, now).await?;
+    let [company] = eligible.as_slice() else {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "COMPANY_REQUIRED",
+            "Choose a Company to continue.",
+        )
+        .into());
+    };
+    Ok(CompanyId::new(company.id.clone())?)
+}
+
+impl<C: Clock + Send + Sync + 'static> LeaveCalendarHttpBackend for HoldingPeopleReadBackend<C> {
     fn read<'a>(
         &'a self,
         request: LeaveCalendarHttpRequest<'a>,
@@ -1342,23 +1409,7 @@ impl<C: Clock + Send + Sync + 'static> LeaveCalendarHttpBackend for LeaveCalenda
                 .as_ref()
                 .is_ok_and(|selection| selection.company.is_none())
             {
-                let hint = self
-                    .preferences
-                    .read(host.clone(), proof.clone())
-                    .await
-                    .map_err(|error| {
-                        let error = business(error);
-                        if error.kind == FailureKind::Unauthenticated {
-                            BusinessError::new(
-                                FailureKind::Unauthenticated,
-                                "UNAUTHENTICATED",
-                                "Sign in to continue.",
-                            )
-                        } else {
-                            error
-                        }
-                    })?;
-                Some((hint.session_id, hint.company.map(|company| company.company_id)))
+                Some(self.company_preference(&host, &proof).await?)
             } else {
                 None
             };
@@ -1383,31 +1434,7 @@ impl<C: Clock + Send + Sync + 'static> LeaveCalendarHttpBackend for LeaveCalenda
                             let company = if let Some(company) = selectors.company {
                                 company
                             } else {
-                                if preferences.as_ref().map(|(session, _)| session.as_str())
-                                    != Some(account.session_id().as_str())
-                                {
-                                    return Err(BusinessError::new(
-                                        FailureKind::Conflict,
-                                        "WORK_CONTEXT_CHANGED",
-                                        "The current account changed.",
-                                    ).into());
-                                }
-                                if let Some((_, Some(company))) = preferences {
-                                    CompanyId::new(company)?
-                                } else {
-                                    let eligible =
-                                        read_account_companies(connection, account, now.get())
-                                            .await?;
-                                    let [company] = eligible.as_slice() else {
-                                        return Err(BusinessError::new(
-                                            FailureKind::Conflict,
-                                            "COMPANY_REQUIRED",
-                                            "Choose a Company to continue.",
-                                        )
-                                        .into());
-                                    };
-                                    CompanyId::new(company.id.clone())?
-                                }
+                                initial_company(connection, account, preferences, now.get()).await?
                             };
                             let mut headers = headers;
                             let has_rendered_role = [
@@ -1491,6 +1518,175 @@ impl<C: Clock + Send + Sync + 'static> LeaveCalendarHttpBackend for LeaveCalenda
                         })
                     },
                 )
+                .await
+                .map_err(business)
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DirectorySources;
+
+impl HoldingWorkSourcePreparation for DirectorySources {
+    fn prepare<'c>(
+        &'c self,
+        connection: &'c mut PgConnection,
+    ) -> PgWorkFuture<'c, (), BusinessError> {
+        Box::pin(async move {
+            lock_account_work_roles(connection, false).await?;
+            lock_account_work_presentation_sources(connection).await
+        })
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> HoldingDirectoryBackend for HoldingPeopleReadBackend<C> {
+    fn read<'a>(
+        &'a self,
+        host: &'a str,
+        source_headers: &'a HeaderMap,
+    ) -> HoldingDirectoryFuture<'a, HoldingPeopleDirectory> {
+        Box::pin(async move {
+            let inbound = parse_inbound_account_request(&self.policy, source_headers)?;
+            if !matches!(inbound.audience(), RequestAudience::Holding { .. }) {
+                return Err(not_found());
+            }
+            if unique_request_header(source_headers, "origin")?
+                .is_some_and(|origin| origin != inbound.expected_origin())
+            {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "ORIGIN_FORBIDDEN",
+                    "Use the application origin.",
+                ));
+            }
+            let proof = inbound.into_proof();
+            let requested = self.read_selection(source_headers);
+            let preferences = if requested.as_ref().is_ok_and(|selection| {
+                selection.branch.is_none()
+                    && selection.department.is_none()
+                    && selection.company.is_none()
+            }) {
+                Some(self.company_preference(host, &proof).await?)
+            } else {
+                None
+            };
+            let headers = source_headers.clone();
+            let clock = self.clock.clone();
+            self.inspector
+                .with_holding_account(host, proof, DirectorySources, move |connection, account| {
+                    let (requested, mut headers, preferences, clock) = (
+                        requested.clone(),
+                        headers.clone(),
+                        preferences.clone(),
+                        clock.clone(),
+                    );
+                    Box::pin(async move {
+                        use erpx_organization_server::public::{
+                            PgOrganizationReader, WorkspaceRouteQuery, resolve_workspace,
+                        };
+                        let requested = requested?;
+                        let now = clock.now().get();
+                        let company =
+                            if requested.branch.is_some() || requested.department.is_some() {
+                                let query = WorkspaceRouteQuery::new(
+                                    requested.branch.clone(),
+                                    requested.department.clone(),
+                                    None,
+                                )?;
+                                resolve_workspace(
+                                    &mut PgOrganizationReader::new(
+                                        account.holding_id().clone(),
+                                        connection,
+                                    ),
+                                    &query,
+                                )
+                                .await?
+                                .ok_or_else(|| {
+                                    BusinessError::new(
+                                        FailureKind::NotFound,
+                                        "WORKSPACE_NOT_FOUND",
+                                        "Workspace not found.",
+                                    )
+                                })?
+                                .company()
+                                .company_id
+                                .clone()
+                            } else if let Some(company) = requested.company {
+                                company
+                            } else {
+                                initial_company(connection, account, preferences, now).await?
+                            };
+                        if ![
+                            "x-erpx-context-assignment",
+                            "x-erpx-context-revision",
+                            "x-erpx-context-assignment-version",
+                        ]
+                        .iter()
+                        .any(|name| headers.contains_key(*name))
+                        {
+                            if calendar_header(&headers, "x-erpx-context-company")?
+                                .is_some_and(|hint| hint != company.as_str())
+                            {
+                                return Err(calendar_context_changed().into());
+                            }
+                            headers.remove("x-erpx-context-company");
+                        }
+                        let input = CapturedHoldingMutation::capture(
+                            &headers,
+                            requested.branch,
+                            requested.department,
+                        )
+                        .resolve_read(company)?;
+                        let workspace = account.workspace(input);
+                        let presentation = read_account_work_presentation(
+                            connection,
+                            &workspace,
+                            "people-public-directory",
+                            true,
+                            now,
+                        )
+                        .await?;
+                        let context = presentation.context;
+                        if requested
+                            .user
+                            .as_ref()
+                            .is_some_and(|user| user != context.user_id())
+                        {
+                            return Err(calendar_context_changed().into());
+                        }
+                        let selected = context.selection();
+                        let assignment = selected.assignment();
+                        let holding_id = context.holding_id().as_str();
+                        let company_id = selected.workspace().company_id.as_str();
+                        let directory = read_directory_on_connection(
+                            connection,
+                            &HoldingDirectoryScope {
+                                holding_id: holding_id.into(),
+                                binding_id: account.holding_id().as_str().into(),
+                                company_id: company_id.into(),
+                                scope_holding_id: Some(holding_id.into()),
+                                scope_company_id: Some(company_id.into()),
+                                assignment_id: assignment.id.as_str().into(),
+                                user_id: context.user_id().as_str().into(),
+                                role: assignment.role.clone(),
+                                assignment_scope: match assignment.scope_kind {
+                                    WorkScopeKind::Holding => "holding",
+                                    WorkScopeKind::Branch => "branch",
+                                    WorkScopeKind::Department => "department",
+                                }
+                                .into(),
+                            },
+                            now,
+                        )
+                        .await?;
+                        let finished = clock.now().get();
+                        if finished >= context.expires_at() {
+                            return Err(calendar_context_changed().into());
+                        }
+                        workspace.require_current(connection, finished).await?;
+                        Ok(directory)
+                    })
+                })
                 .await
                 .map_err(business)
         })

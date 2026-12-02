@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
@@ -553,7 +553,7 @@ describe('native holding people directory — payload parity and retirement', ()
     expect(sha(body)).toBe('7fdd3261202ff75d9822102d8d7e7ecba59990a6793a542342ee564804a101dc');
   });
 
-  it('retains no TypeScript SELECT for the directory execution path', () => {
+  it('removes the shared Next route and preserves current internal directory readers', () => {
     const client = readFileSync(resolve(ROOT, 'modules/organization/server/src/adapters/holding-people-directory.ts'), 'utf8');
     expect(client).not.toContain('SELECT');
     expect(client).not.toContain('.prepare(');
@@ -574,9 +574,8 @@ describe('native holding people directory — payload parity and retirement', ()
     expect(facts).toContain('nativeDirectoryNodes');
     expect(facts).not.toContain('SELECT ');
 
-    const route = readFileSync(resolve(ROOT, 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people-public-directory/route.ts'), 'utf8');
-    expect(route).toContain('people-public-directory');
-    expect(route).not.toContain('SELECT');
+    const route = resolve(ROOT, 'platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/people-public-directory/route.ts');
+    expect(existsSync(route)).toBe(false);
   });
 
   it('pins the Rust owner SQL and its native route', () => {

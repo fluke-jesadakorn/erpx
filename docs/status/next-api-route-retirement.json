@@ -6,13 +6,13 @@
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register.",
  "counts": {
   "handlers": 250,
-  "retired": 39,
-  "remaining": 211,
+  "retired": 40,
+  "remaining": 210,
   "deleteReady": 0,
   "catchAlls": 56,
-  "R1-native": 12,
+  "R1-native": 13,
   "R2-native-exec": 7,
-  "R3-ts-read": 172,
+  "R3-ts-read": 171,
   "R4-transport": 5,
   "R5-provider": 23
  },
@@ -882,7 +882,7 @@
    "methods": [
     "GET"
    ],
-   "class": "R3-ts-read",
+   "class": "R1-native",
    "catchAll": false,
    "deleteReady": false,
    "rust": [
@@ -912,19 +912,13 @@
     "apps/legal/src/app/api/v1/holdings/[holdingSlug]/people-public-directory/route.ts",
     "apps/assets/src/app/api/v1/holdings/[holdingSlug]/people-public-directory/route.ts"
    ],
-   "blockers": [
-    "Exact Rust GET route exists but this handler still calls TS holdingPeopleDirectory SQL repository",
-    "native-lane-23 test reads this route file and pins TS SQL absence; needs coordinated update",
-    "15 app re-export consumers must be retired together"
+   "blockers": [],
+   "gatewayEntries": [
+    "Registered Holding GET and HEAD /api/v1/holdings/{holdingSlug}/people-public-directory, including workspace aliases"
    ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "complete Rust route for every subpath/method",
-    "remove TS SQL/business fallback",
-    "add gateway entry and cutover test, then delete handler and app re-exports"
-   ],
+   "deletionPlan": [],
    "estimatedEffort": "large",
-   "status": "present"
+   "status": "retired"
   },
   {
    "lane": "L02",

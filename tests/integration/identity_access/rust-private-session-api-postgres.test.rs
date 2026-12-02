@@ -1127,3 +1127,96 @@ async fn composed_leave_calendar_reads_with_the_signed_selected_role_and_workfor
         }).await;
     }).await;
 }
+
+#[tokio::test]
+async fn composed_public_directory_reads_only_current_holding_work_contacts() {
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let system = &prepared.system;
+        let db = &system.holdings[0];
+        sqlx::raw_sql(
+            "UPDATE assignments SET valid_from=0 WHERE id='finance-fixture-a';
+             INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,status)
+               VALUES('dir-other','company','dir-other','Another Company','dir-other','active');
+             INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)
+               VALUES('dir-branch','branch','dir-branch','Directory Branch','company','company','dir-branch','active'),
+                 ('dir-department','department','dir-department','Directory Department','dir-branch','company','dir-branch','active');
+             INSERT INTO hr_people(id,company_id,user_id,legal_name,email,work_email,work_phone,country_code,status,created_by,created_at,updated_at)
+               VALUES('dir-visible','company','fixture-a','Visible employee','private@example.test',' work@example.test ',' 123 ','TH','active','fixture-a',0,0),
+                 ('dir-other-person','dir-other',NULL,'Other Company employee','other-private@example.test',NULL,' ','TH','active','fixture-a',0,0),
+                 ('dir-inactive','company',NULL,'Former employee','former-private@example.test',NULL,NULL,'TH','active','fixture-a',0,0);
+             INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,created_by,created_at,updated_at)
+               VALUES('dir-visible-job','dir-visible','company','employee','salaried','active','2000-01-01',NULL,'Engineer','THB','fixture-a',0,0),
+                 ('dir-other-job','dir-other-person','dir-other','employee','salaried','suspended','2000-01-01',NULL,'Other role','THB','fixture-a',0,0),
+                 ('dir-inactive-job','dir-inactive','company','employee','salaried','ended','2000-01-01','2001-01-01','Former role','THB','fixture-a',0,0)",
+        )
+        .execute(db.raw())
+        .await
+        .unwrap();
+        let config = DevelopmentApiConfiguration::parse(&document(system).await.to_string()).unwrap();
+        let runtime = assemble_development_api(config, system.scenario.clock.clone(), Arc::new(SystemAuthenticationSecrets))
+            .await.unwrap();
+        let router = runtime.router();
+        let credential = format!("__Host-erpx-product={}; erpx_company_h001=company", prepared.maker_token.expose());
+        let request = |host, slug, signed, assignment_version: Option<&str>| {
+            let mut request = Request::builder()
+                .uri(format!("/api/v1/holdings/{slug}/people-public-directory?ignored=1"))
+                .header("host", host);
+            if signed {
+                request = request.header("cookie", &credential);
+            }
+            if let Some(version) = assignment_version {
+                request = request.header("x-erpx-context-company", "company")
+                    .header("x-erpx-context-assignment", "finance-fixture-a")
+                    .header("x-erpx-context-revision", "7")
+                    .header("x-erpx-context-assignment-version", version)
+                    .header("x-erpx-context-user", "fixture-a");
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        check_and_close(runtime, async {
+            for version in [None, Some("3")] {
+                let response = router.clone().oneshot(request("acme.example.test", "acme", true, version)).await.unwrap();
+                let status = response.status();
+                let cache = response.headers().get("cache-control").cloned();
+                let body = to_bytes(response.into_body(), 65536).await.unwrap();
+                assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+                assert_eq!(cache.unwrap(), "private, no-store");
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                let people = value["data"]["people"].as_array().unwrap();
+                assert_eq!(people.len(), 2);
+                assert_eq!(people[0]["id"], "dir-other-job");
+                assert_eq!(people[0]["workPhone"], serde_json::Value::Null);
+                assert_eq!(people[1], serde_json::json!({
+                    "id":"dir-visible-job","personId":"dir-visible","userId":"fixture-a",
+                    "engagementId":"dir-visible-job","companyId":"company","branchId":null,
+                    "departmentId":null,"positionId":null,"legalName":"Visible employee",
+                    "jobTitle":"Engineer","workEmail":"work@example.test","workPhone":"123"
+                }));
+                assert!(!String::from_utf8_lossy(&body).contains("private@example.test"));
+            }
+            let mut scoped = request("acme.example.test", "acme", true, Some("3"));
+            scoped.headers_mut().insert("x-erpx-workspace-branch", "dir-branch".parse().unwrap());
+            scoped.headers_mut().insert("x-erpx-workspace-department", "dir-department".parse().unwrap());
+            let department = router.clone().oneshot(scoped).await.unwrap();
+            assert_eq!(department.status(), StatusCode::OK);
+            let mut head = request("acme.example.test", "acme", true, Some("3"));
+            *head.method_mut() = axum::http::Method::HEAD;
+            let response = router.clone().oneshot(head).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert!(to_bytes(response.into_body(), 65536).await.unwrap().is_empty());
+            let unsigned = router.clone().oneshot(request("acme.example.test", "acme", false, Some("3"))).await.unwrap();
+            assert_eq!(unsigned.status(), StatusCode::UNAUTHORIZED);
+            let wrong_holding = router.clone().oneshot(request("acme.example.test", "northstar", true, None)).await.unwrap();
+            assert_eq!(wrong_holding.status(), StatusCode::NOT_FOUND);
+            let wrong_session = router.clone().oneshot(request("northstar.example.test", "northstar", true, None)).await.unwrap();
+            assert_eq!(wrong_session.status(), StatusCode::UNAUTHORIZED);
+            let stale = router.clone().oneshot(request("acme.example.test", "acme", true, Some("2"))).await.unwrap();
+            assert_eq!(stale.status(), StatusCode::CONFLICT);
+            sqlx::query("UPDATE assignments SET revoked_at=1 WHERE id='finance-fixture-a'")
+                .execute(db.raw()).await.unwrap();
+            let revoked = router.oneshot(request("acme.example.test", "acme", true, None)).await.unwrap();
+            assert!(revoked.status().is_client_error(), "{}", revoked.status());
+        }).await;
+    }).await;
+}

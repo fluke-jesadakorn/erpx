@@ -10,17 +10,17 @@ mod http;
 mod postgres;
 
 pub use application::{
-    HoldingDirectoryAuthority, HoldingDirectoryFuture, HoldingDirectoryRead,
-    read_holding_directory,
+    HoldingDirectoryAuthority, HoldingDirectoryFuture, HoldingDirectoryRead, read_holding_directory,
 };
 pub use domain::{
     DirectoryCompany, DirectoryLevel, DirectoryNode, DirectoryPerson, DirectoryPosition,
     HoldingDirectoryFacts, HoldingDirectoryScope, HoldingPeopleDirectory,
 };
 pub use http::{
-    HoldingDirectoryTarget, router, router_with_reader, unique_header,
+    HoldingDirectoryBackend, HoldingDirectoryTarget, composed_router, router, router_with_reader,
+    unique_header,
 };
 pub use postgres::{
     ASSIGNMENT_ACTIVE_SQL, COMPANIES_SQL, LEVELS_SQL, NODES_SQL, PEOPLE_SQL, POSITIONS_SQL,
-    PgHoldingDirectoryRead,
+    PgHoldingDirectoryRead, read_directory_on_connection,
 };

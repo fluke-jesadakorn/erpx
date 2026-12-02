@@ -4,10 +4,10 @@
 //! in this crate's `postgres` adapter. No SQL, no session and no authority is
 //! minted here.
 
-use super::application::{HoldingDirectoryAuthority, HoldingDirectoryRead, read_holding_directory};
-use super::domain::{
-    HoldingDirectoryScope, HoldingPeopleDirectory, invalid, valid_id, valid_slug,
+use super::application::{
+    HoldingDirectoryAuthority, HoldingDirectoryFuture, HoldingDirectoryRead, read_holding_directory,
 };
+use super::domain::{HoldingDirectoryScope, HoldingPeopleDirectory, invalid, valid_id, valid_slug};
 use super::postgres::PgHoldingDirectoryRead;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
@@ -25,8 +25,67 @@ pub struct HoldingDirectoryTarget {
     pub authority: Arc<dyn HoldingDirectoryAuthority>,
 }
 
+const DIRECTORY_PATH: &str = "/api/v1/holdings/{holding_slug}/people-public-directory";
+
+/// Full read port with authority and SQL in the same Holding unit of work.
+pub trait HoldingDirectoryBackend: Send + Sync {
+    fn read<'a>(
+        &'a self,
+        host: &'a str,
+        headers: &'a HeaderMap,
+    ) -> HoldingDirectoryFuture<'a, HoldingPeopleDirectory>;
+}
+
+type DirectoryBackends = BTreeMap<(String, String), Arc<dyn HoldingDirectoryBackend>>;
+
+pub fn composed_router(
+    entries: Vec<(String, String, Arc<dyn HoldingDirectoryBackend>)>,
+) -> Result<Router, BusinessError> {
+    let mut configured = DirectoryBackends::new();
+    for (host, slug, backend) in entries {
+        if host.is_empty()
+            || !valid_slug(&slug)
+            || configured.insert((host, slug), backend).is_some()
+        {
+            return Err(configuration_invalid());
+        }
+    }
+    if configured.is_empty() {
+        return Err(configuration_invalid());
+    }
+    Ok(Router::new()
+        .route(DIRECTORY_PATH, get(composed_directory))
+        .with_state(Arc::new(configured)))
+}
+
+async fn composed_directory(
+    State(backends): State<Arc<DirectoryBackends>>,
+    Path(slug): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let result = async {
+        let host = unique_header(&headers, header::HOST)?
+            .filter(|host| !host.is_empty())
+            .ok_or_else(missing)?;
+        let backend = backends.get(&(host.to_owned(), slug)).ok_or_else(missing)?;
+        let data = backend.read(host, &headers).await?;
+        Ok::<_, BusinessError>(HoldingDirectoryResponse { data })
+    }
+    .await;
+    match result {
+        Ok(body) => bounded(body),
+        Err(error) => error_response(error),
+    }
+}
+
 struct DirectoryState {
-    targets: BTreeMap<(String, String), (Arc<dyn HoldingDirectoryAuthority>, Arc<dyn HoldingDirectoryRead>)>,
+    targets: BTreeMap<
+        (String, String),
+        (
+            Arc<dyn HoldingDirectoryAuthority>,
+            Arc<dyn HoldingDirectoryRead>,
+        ),
+    >,
 }
 
 fn missing() -> BusinessError {
@@ -80,7 +139,10 @@ fn bounded(body: impl serde::Serialize) -> Response {
     response
 }
 
-pub fn unique_header(headers: &HeaderMap, name: header::HeaderName) -> Result<Option<&str>, BusinessError> {
+pub fn unique_header(
+    headers: &HeaderMap,
+    name: header::HeaderName,
+) -> Result<Option<&str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
@@ -92,19 +154,14 @@ pub fn unique_header(headers: &HeaderMap, name: header::HeaderName) -> Result<Op
 }
 
 fn finish(
-    entries: Vec<(
-        HoldingDirectoryTarget,
-        Arc<dyn HoldingDirectoryRead>,
-    )>,
+    entries: Vec<(HoldingDirectoryTarget, Arc<dyn HoldingDirectoryRead>)>,
 ) -> Result<Router, BusinessError> {
     let mut configured = BTreeMap::new();
     for (target, reader) in entries {
         let key = (target.host.clone(), target.holding_slug.clone());
         if target.host.is_empty()
             || !valid_slug(&target.holding_slug)
-            || configured
-                .insert(key, (target.authority, reader))
-                .is_some()
+            || configured.insert(key, (target.authority, reader)).is_some()
         {
             return Err(configuration_invalid());
         }
@@ -113,10 +170,7 @@ fn finish(
         return Err(configuration_invalid());
     }
     Ok(Router::new()
-        .route(
-            "/api/v1/holdings/{holding_slug}/people-public-directory",
-            get(directory),
-        )
+        .route(DIRECTORY_PATH, get(directory))
         .with_state(Arc::new(DirectoryState {
             targets: configured,
         })))
@@ -163,14 +217,19 @@ async fn directory(
         if request.uri().query().is_some() {
             return Err(invalid());
         }
-        let scope: HoldingDirectoryScope =
-            authority.work_scope(host, &slug, &headers).await?;
+        let scope: HoldingDirectoryScope = authority.work_scope(host, &slug, &headers).await?;
         if scope.holding_id.is_empty()
             || !valid_id(&scope.holding_id)
             || !valid_id(&scope.binding_id)
             || !valid_id(&scope.company_id)
-            || scope.scope_holding_id.as_deref().is_some_and(|v| !valid_id(v))
-            || scope.scope_company_id.as_deref().is_some_and(|v| !valid_id(v))
+            || scope
+                .scope_holding_id
+                .as_deref()
+                .is_some_and(|v| !valid_id(v))
+            || scope
+                .scope_company_id
+                .as_deref()
+                .is_some_and(|v| !valid_id(v))
             || !valid_id(&scope.assignment_id)
             || !valid_id(&scope.user_id)
             || !valid_id(&scope.role)

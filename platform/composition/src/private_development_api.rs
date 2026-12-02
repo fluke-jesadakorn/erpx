@@ -3501,10 +3501,13 @@ async fn assemble_checked(
     #[cfg(feature = "existing-business")]
     if !config.holdings.is_empty() {
         use erpx_identity_access_server::public::work_context::HoldingWorkContextInspector;
+        use erpx_people_payroll_server::public::holding_directory::{
+            HoldingDirectoryBackend, composed_router as composed_directory_router,
+        };
         use erpx_people_payroll_server::public::native_leave_calendar::{
             LeaveCalendarHttpBackend, LeaveCalendarTarget, composed_calendar_router,
         };
-        let calendars = config
+        let targets = config
             .holdings
             .iter()
             .zip(pools.iter().skip(1))
@@ -3520,7 +3523,7 @@ async fn assemble_checked(
                     )
                     .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LEAVE_CALENDAR_INVALID")?,
                 );
-                let backend = crate::people_payroll::LeaveCalendarBackend {
+                let backend = Arc::new(crate::people_payroll::HoldingPeopleReadBackend {
                     inspector: inspector.clone(),
                     preferences: crate::native_account_preferences::NativeAccountPreferenceService {
                         control: pools[0].clone(),
@@ -3533,19 +3536,39 @@ async fn assemble_checked(
                     scopes: Arc::new(FinanceJournalReadScopeHeaders),
                     clock: clock.clone(),
                     holding_id: holding.registration.holding_id.as_str().into(),
-                };
-                Ok((
+                });
+                Ok((holding, backend))
+            })
+            .collect::<Result<Vec<_>, &'static str>>()?;
+        let calendars = targets
+            .iter()
+            .map(|(holding, backend)| {
+                (
                     LeaveCalendarTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
                     },
-                    Arc::new(backend) as Arc<dyn LeaveCalendarHttpBackend>,
-                ))
+                    backend.clone() as Arc<dyn LeaveCalendarHttpBackend>,
+                )
             })
-            .collect::<Result<Vec<_>, &'static str>>()?;
+            .collect();
         router = router.merge(
             composed_calendar_router(calendars)
                 .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_LEAVE_CALENDAR_INVALID")?,
+        );
+        let directories = targets
+            .into_iter()
+            .map(|(holding, backend)| {
+                (
+                    holding.host.clone(),
+                    holding.registration.slug.clone(),
+                    backend as Arc<dyn HoldingDirectoryBackend>,
+                )
+            })
+            .collect();
+        router = router.merge(
+            composed_directory_router(directories)
+                .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_HOLDING_DIRECTORY_INVALID")?,
         );
     }
     if !config.finance_journal_reads.is_empty()
@@ -14105,11 +14128,12 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         }
         _ => false,
     };
-    let leave_calendar = matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
+    let holding_people_read = matches!(*request.method(), axum::http::Method::GET | axum::http::Method::HEAD)
         && matches!(state.policy.audience(host), Some(erpx_identity_access_server::public::RequestAudience::Holding { .. }))
         && matches!(
             request.uri().path().split('/').collect::<Vec<_>>().as_slice(),
-            ["", "api", "v1", "holdings", slug, "leave", "calendar"] if !slug.is_empty()
+            ["", "api", "v1", "holdings", slug, "leave", "calendar"]
+                | ["", "api", "v1", "holdings", slug, "people-public-directory"] if !slug.is_empty()
         );
     let maintenance = match request
         .uri()
@@ -14230,7 +14254,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         || maintenance
         || assets
         || payroll
-        || leave_calendar
+        || holding_people_read
         || quality
         || quality_work_context
         || pms

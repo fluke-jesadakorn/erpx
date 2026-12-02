@@ -135,14 +135,37 @@ export function normalizeHoldingNativePath(url: string, holdingSlug: string): { 
   return { url: canonicalQualityAction(prefix + path, prefix), workspace: { branch, department: nestedDepartment ?? department } };
 }
 
-export function holdingLeaveCalendarRoute(url: string) {
+const directHoldingReads = ['leave/calendar', 'people-public-directory'] as const;
+export type DirectHoldingRead = (typeof directHoldingReads)[number];
+
+export function directHoldingReadRoute(url: string) {
   const holdingSlug = /^\/api\/v1\/holdings\/([a-z0-9-]+)\//.exec(url)?.[1];
   if (!holdingSlug) return;
   const route = normalizeHoldingNativePath(url, holdingSlug);
   const path = route.url.split('?', 1)[0]!;
-  const canonical = `/api/v1/holdings/${holdingSlug}/leave/calendar`;
-  if (path === canonical || path === canonical + '/')
-    return { ...route, url: canonical + route.url.slice(path.length), holdingSlug };
+  const prefix = `/api/v1/holdings/${holdingSlug}/`;
+  const resource = directHoldingReads.find(resource =>
+    path === prefix + resource || path === prefix + resource + '/');
+  if (resource)
+    return { ...route, url: prefix + resource + route.url.slice(path.length), holdingSlug, resource };
+}
+
+export function directHoldingReadAppAllowed(resource: DirectHoldingRead, app: string) {
+  if (resource === 'leave/calendar') return app === 'people' || app === 'apps';
+  return holdingSharedWriteAppAllowed(app) && app !== 'pms' && app !== 'pos';
+}
+
+export function respondToDirectHoldingReadMethod(res: ServerResponse, method: string | undefined, resource: DirectHoldingRead): boolean {
+  if (method === 'GET' || method === 'HEAD') return false;
+  if (resource === 'people-public-directory') {
+    if (method === 'OPTIONS') res.writeHead(204, { Allow: 'GET, HEAD, OPTIONS' });
+    else res.writeHead(405);
+    res.end();
+  } else {
+    res.writeHead(404, { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+  }
+  return true;
 }
 
 export function isHoldingQualityPath(url: string, holdingSlug: string): boolean {

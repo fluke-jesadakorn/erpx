@@ -40,80 +40,90 @@ pub fn read_holding_directory<'a>(
     scope: &'a HoldingDirectoryScope,
 ) -> HoldingDirectoryFuture<'a, HoldingPeopleDirectory> {
     Box::pin(async move {
-        if !scoped(scope) || !super::domain::valid_assignment_scope(&scope.assignment_scope) {
-            return Err(scope_required());
-        }
-        let facts = reader.read(scope).await?;
-        if !facts.assignment_active {
-            return Err(assignment_forbidden());
-        }
-        Ok(HoldingPeopleDirectory {
-            companies: facts
-                .companies
-                .into_iter()
-                .map(|row| DirectoryCompany {
-                    id: row.id,
-                    slug: row.slug,
-                    name: row.name,
-                })
-                .collect(),
-            nodes: facts
-                .nodes
-                .into_iter()
-                .map(|row| DirectoryNode {
-                    id: row.id,
-                    company_id: row.company_id,
-                    kind: row.kind,
-                    slug: row.slug,
-                    name: row.name,
-                    parent_id: row.parent_id,
-                    branch_id: row.branch_id,
-                })
-                .collect(),
-            levels: facts
-                .levels
-                .into_iter()
-                .map(|row| DirectoryLevel {
-                    id: row.id,
-                    company_id: row.company_id,
-                    code: row.code,
-                    name: row.name,
-                    number: row.number,
-                })
-                .collect(),
-            positions: facts
-                .positions
-                .into_iter()
-                .map(|row| DirectoryPosition {
-                    id: row.id,
-                    company_id: row.company_id,
-                    branch_id: row.branch_id,
-                    department_id: row.department_id,
-                    title: row.title,
-                    level_id: row.level_id,
-                    reports_to_position_id: row.reports_to_position_id,
-                    is_ceo: row.is_ceo,
-                })
-                .collect(),
-            people: facts
-                .people
-                .into_iter()
-                .map(|row| DirectoryPerson {
-                    id: row.engagement_id.clone(),
-                    person_id: row.person_id,
-                    user_id: row.user_id,
-                    engagement_id: row.engagement_id,
-                    company_id: row.company_id,
-                    branch_id: row.branch_id,
-                    department_id: row.department_id,
-                    position_id: row.position_id,
-                    legal_name: row.legal_name,
-                    job_title: row.job_title,
-                    work_email: row.work_email,
-                    work_phone: row.work_phone,
-                })
-                .collect(),
-        })
+        require_scope(scope)?;
+        project_directory(reader.read(scope).await?)
+    })
+}
+
+pub(super) fn require_scope(scope: &HoldingDirectoryScope) -> Result<(), BusinessError> {
+    if !scoped(scope) || !super::domain::valid_assignment_scope(&scope.assignment_scope) {
+        return Err(scope_required());
+    }
+    Ok(())
+}
+
+pub(super) fn project_directory(
+    facts: HoldingDirectoryFacts,
+) -> Result<HoldingPeopleDirectory, BusinessError> {
+    if !facts.assignment_active {
+        return Err(assignment_forbidden());
+    }
+    Ok(HoldingPeopleDirectory {
+        companies: facts
+            .companies
+            .into_iter()
+            .map(|row| DirectoryCompany {
+                id: row.id,
+                slug: row.slug,
+                name: row.name,
+            })
+            .collect(),
+        nodes: facts
+            .nodes
+            .into_iter()
+            .map(|row| DirectoryNode {
+                id: row.id,
+                company_id: row.company_id,
+                kind: row.kind,
+                slug: row.slug,
+                name: row.name,
+                parent_id: row.parent_id,
+                branch_id: row.branch_id,
+            })
+            .collect(),
+        levels: facts
+            .levels
+            .into_iter()
+            .map(|row| DirectoryLevel {
+                id: row.id,
+                company_id: row.company_id,
+                code: row.code,
+                name: row.name,
+                number: row.number,
+            })
+            .collect(),
+        positions: facts
+            .positions
+            .into_iter()
+            .map(|row| DirectoryPosition {
+                id: row.id,
+                company_id: row.company_id,
+                branch_id: row.branch_id,
+                department_id: row.department_id,
+                title: row.title,
+                level_id: row.level_id,
+                reports_to_position_id: row.reports_to_position_id,
+                is_ceo: row.is_ceo,
+            })
+            .collect(),
+        people: facts
+            .people
+            .into_iter()
+            .map(|row| DirectoryPerson {
+                id: row.engagement_id.clone(),
+                person_id: row.person_id,
+                user_id: row.user_id,
+                engagement_id: row.engagement_id,
+                company_id: row.company_id,
+                branch_id: row.branch_id,
+                department_id: row.department_id,
+                position_id: row.position_id,
+                legal_name: row.legal_name,
+                job_title: row.job_title,
+                work_email: row.work_email,
+                work_phone: row.work_phone,
+            })
+            .collect(),
     })
 }
 
