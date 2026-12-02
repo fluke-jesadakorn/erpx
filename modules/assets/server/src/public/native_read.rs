@@ -3,12 +3,12 @@
 //!
 //! A plan carries the byte-exact SQL of a retained TypeScript read, its ordered
 //! binds and the cross-owner fragments inlined by that read. This is a registry,
-//! not a consumer cutover: no route is mounted, no connection is opened and no
-//! TypeScript reader is changed here. The caller runs a bound plan on its own
-//! transaction, so the live TypeScript read stays authoritative until G4
-//! retires it. Field-service reference guards and package-obligation locks are
-//! separate retained-authority concerns and are deliberately not recreated.
-use erpx_platform_shared_server::public::BusinessError;
+//! not a consumer cutover. The caller runs a bound plan or the typed attachment
+//! witness on its own transaction. Field-service reference guards and package
+//! obligation locks remain separate from the attachment witness.
+use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId};
+use sqlx::{Connection, PgConnection};
 
 /// Operation id a future native owner-read transport will advertise.
 pub const OWNER_READ_OPERATION: &str = "assets.owner-read.v1";
@@ -104,8 +104,50 @@ const PLAN_PACKAGE_CLOCK: &str =
     "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms";
 const PLAN_FS_SOURCE_ROWS: &str =
     "SELECT id,company_id,branch_id,department_id,lifecycle_status,warranty_end,version FROM operational_assets";
-const PLAN_FS_IMAGE: &str =
-    "SELECT to_jsonb(source)::text image FROM operational_assets source WHERE source.id=? AND source.company_id=?";
+macro_rules! field_service_asset_attachment_source_sql {
+    ($asset:literal, $company:literal) => {
+        concat!(
+            "SELECT to_jsonb(source)::text image FROM operational_assets source WHERE source.id=",
+            $asset,
+            " AND source.company_id=",
+            $company
+        )
+    };
+}
+const PLAN_FS_IMAGE: &str = field_service_asset_attachment_source_sql!("?", "?");
+
+/// Exact Asset row image for comparison on the enclosing Files read unit.
+#[derive(Eq, PartialEq)]
+pub struct FieldServiceAssetAttachmentSource(String);
+
+/// Fence the Assets relation before the caller's first data snapshot.
+pub async fn lock_field_service_asset_attachment_source(
+    connection: &mut PgConnection,
+) -> Result<(), PgTransactionError<BusinessError>> {
+    if !connection.is_in_transaction() {
+        return Err(PersistenceError::new("ASSET_ATTACHMENT_TRANSACTION_REQUIRED").into());
+    }
+    sqlx::query("LOCK TABLE operational_assets IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+        .execute(connection)
+        .await
+        .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    Ok(())
+}
+
+/// Observe the full Company-scoped Asset referenced by the original ticket.
+/// The enclosing unit separately fences Support, identity, and Files sources.
+pub async fn read_field_service_asset_attachment_source(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    asset: &RecordId,
+) -> Result<Option<FieldServiceAssetAttachmentSource>, sqlx::Error> {
+    let image = sqlx::query_scalar(field_service_asset_attachment_source_sql!("$1", "$2"))
+        .bind(asset.as_str())
+        .bind(company.as_str())
+        .fetch_optional(connection)
+        .await?;
+    Ok(image.map(FieldServiceAssetAttachmentSource))
+}
 macro_rules! asset_sources {
     () => {
         concat!(
@@ -340,6 +382,19 @@ mod tests {
         assert!(clock.sql.contains(package_clock!()));
         assert!(clock.binds.is_empty());
         assert!(clock.cross_owner.contains(&package_clock!()));
+    }
+
+    #[test]
+    fn attachment_witness_retains_scoped_plan_sql() {
+        assert_eq!(
+            PLAN_FS_IMAGE,
+            "SELECT to_jsonb(source)::text image FROM operational_assets source WHERE source.id=? AND source.company_id=?"
+        );
+        assert_eq!(
+            field_service_asset_attachment_source_sql!("$1", "$2"),
+            "SELECT to_jsonb(source)::text image FROM operational_assets source WHERE source.id=$1 AND source.company_id=$2"
+        );
+        assert_eq!(PLAN_FS_IMAGE_READ.binds, [BindField::AssetId, BindField::CompanyId]);
     }
 
     #[test]

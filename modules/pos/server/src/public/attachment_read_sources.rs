@@ -3,4 +3,7 @@
 //! with positional values; the authoritative SQL is selected here. These
 //! re-exports let the integration oracle assert byte equality with the runtime
 //! registry.
-pub use crate::adapters::attachment_read_sources::{supported, sql, KINDS, POS_REFUND, POS_SALE, POS_SHIFT};
+pub use crate::adapters::attachment_read_sources::{
+    KINDS, POS_REFUND, POS_SALE, POS_SHIFT, lock_pos_attachment_read_sources,
+    read_pos_sale_attachment_source_image, sql, supported,
+};

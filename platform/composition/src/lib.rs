@@ -482,6 +482,8 @@ mod incident_attachment_policy;
 #[cfg(feature = "existing-business")]
 mod incident_attachment_content;
 #[cfg(feature = "existing-business")]
+pub mod support_ticket_attachment_sources;
+#[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_history;
 #[cfg(feature = "existing-business")]
 pub mod supplier_bill_attachment_leases;

@@ -3014,6 +3014,88 @@ async fn mounted_shared_files_bind_applies_project_and_replays_once() {
     .await;
 }
 
+#[cfg(feature = "existing-business")]
+#[tokio::test]
+async fn support_ticket_attachment_witness_tracks_scoped_order_customer_and_asset() {
+    use erpx_platform_composition::support_ticket_attachment_sources::{
+        lock_support_ticket_attachment_company_grants, lock_support_ticket_attachment_sources,
+        read_support_ticket_attachment_sources,
+    };
+    use erpx_platform_shared_server::public::{CompanyId, RecordId};
+    use sqlx::{AssertSqlSafe, Connection};
+
+    account::with_system(|system| async move {
+        let db = system.holdings[0].raw();
+        let company = CompanyId::new("company").unwrap();
+        let foreign = CompanyId::new("foreign").unwrap();
+        let sales = RecordId::new("ticket-witness-sales").unwrap();
+        let asset = RecordId::new("ticket-witness-asset").unwrap();
+        let foreign_asset = RecordId::new("ticket-witness-foreign-asset").unwrap();
+        let mut connection = db.acquire().await.unwrap();
+        let mut tx = connection.begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx).await.unwrap();
+        lock_support_ticket_attachment_sources(&mut tx, false).await.unwrap();
+        lock_support_ticket_attachment_company_grants(&mut tx, &company).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,created_at,updated_at)
+                 VALUES('ticket-witness-customer','company','customer','TICKET-C','Synthetic customer','THB','blocked',0,0),
+                       ('ticket-witness-unrelated','company','customer','TICKET-U','Unrelated customer','THB','active',0,0);
+               INSERT INTO commerce_orders(id,company_id,kind,number,party_id,currency,order_date,
+                 due_date,subtotal_minor,tax_minor,state,created_by,created_at,updated_at)
+                 VALUES('ticket-witness-order','company','sales','TICKET-SO','ticket-witness-customer','THB',
+                   '2026-01-02','2026-01-09',100,0,'confirmed','fixture-a',0,0);
+               INSERT INTO operational_assets(id,company_id,branch_id,code,name,category,currency,created_by,created_at,updated_at)
+                 VALUES('ticket-witness-asset-source','company','branch-1','TICKET-ASSET','Local Asset','equipment','THB','fixture-a',0,0),
+                       ('ticket-witness-foreign-source','foreign','branch-9','TICKET-FOREIGN','Foreign Asset','equipment','THB','fixture-a',0,0);
+               INSERT INTO support_tickets(id,company_id,branch_id,order_id,customer_id,title,issue,owner_id,
+                 due_date,status,created_by,created_at,updated_at,source_kind,source_record_json)
+                 VALUES('ticket-witness-sales','company','branch-1','ticket-witness-order','ticket-witness-customer',
+                   'Linked order','Synthetic issue','fixture-a','2026-01-10','open','fixture-a',0,0,'sales_order',NULL),
+                   ('ticket-witness-asset','company','branch-1',NULL,NULL,'Linked asset','Synthetic issue','fixture-a',
+                   '2026-01-10','open','fixture-a',0,0,'asset','{"kind":"asset","id":"ticket-witness-asset-source","version":1}'),
+                   ('ticket-witness-foreign-asset','company','branch-1',NULL,NULL,'Foreign reference','Synthetic issue','fixture-a',
+                   '2026-01-10','open','fixture-a',0,0,'asset','{"kind":"asset","id":"ticket-witness-foreign-source","version":1}');"#,
+        ).execute(&mut *tx).await.unwrap();
+
+        let mut sales_before = read_support_ticket_attachment_sources(&mut tx, &company, &sales)
+            .await.unwrap().expect("local sales ticket");
+        let asset_before = read_support_ticket_attachment_sources(&mut tx, &company, &asset)
+            .await.unwrap().expect("local Asset ticket");
+        let foreign_asset_before =
+            read_support_ticket_attachment_sources(&mut tx, &company, &foreign_asset)
+                .await.unwrap().expect("local ticket with a foreign source selector");
+        assert!(read_support_ticket_attachment_sources(&mut tx, &foreign, &sales)
+            .await.unwrap().is_none());
+        for mutation in [
+            "UPDATE commerce_orders SET due_date='2026-01-20' WHERE id='ticket-witness-order'",
+            "UPDATE finance_parties SET name='Changed blocked customer' WHERE id='ticket-witness-customer'",
+            "UPDATE support_tickets SET title='Changed sales ticket' WHERE id='ticket-witness-sales'",
+        ] {
+            sqlx::query(AssertSqlSafe(mutation)).execute(&mut *tx).await.unwrap();
+            let after = read_support_ticket_attachment_sources(&mut tx, &company, &sales)
+                .await.unwrap().expect("sales ticket after mutation");
+            assert!(after != sales_before, "source did not observe {mutation}");
+            sales_before = after;
+        }
+        sqlx::raw_sql(
+            "UPDATE finance_parties SET name='Changed unrelated customer' WHERE id='ticket-witness-unrelated';
+             UPDATE operational_assets SET name='Changed foreign Asset' WHERE id='ticket-witness-foreign-source';"
+        ).execute(&mut *tx).await.unwrap();
+        assert!(read_support_ticket_attachment_sources(&mut tx, &company, &sales)
+            .await.unwrap().is_some_and(|after| after == sales_before));
+        assert!(read_support_ticket_attachment_sources(&mut tx, &company, &foreign_asset)
+            .await.unwrap().is_some_and(|after| after == foreign_asset_before),
+            "a typed foreign Asset selector must not witness the foreign Asset");
+        sqlx::query("UPDATE operational_assets SET name='Changed local Asset' WHERE id='ticket-witness-asset-source'")
+            .execute(&mut *tx).await.unwrap();
+        assert!(read_support_ticket_attachment_sources(&mut tx, &company, &asset)
+            .await.unwrap().is_some_and(|after| after != asset_before),
+            "a typed local Asset selector must witness the full Asset row");
+        tx.rollback().await.unwrap();
+    }).await;
+}
+
 #[cfg(feature = "files-scan-worker")]
 #[tokio::test]
 async fn mounted_shared_incident_content_reads_verified_bytes_and_audits() {

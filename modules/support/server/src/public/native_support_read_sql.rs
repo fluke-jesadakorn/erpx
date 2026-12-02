@@ -1,4 +1,7 @@
 pub use crate::adapters::native_support_read_sql::{
+    SupportTicketAttachmentPmsSource, SupportTicketAttachmentSource,
+    lock_support_ticket_attachment_owner_sources, read_support_ticket_attachment_pms_source,
+    read_support_ticket_attachment_source,
     IncidentAttachmentSource, IncidentAttachmentSourceLink, lock_incident_attachment_owner_sources,
     read_incident_attachment_source, read_incident_attachment_source_links,
     read_fragment, read_statement, NativeSupportReadFragment, NativeSupportReadStatement,

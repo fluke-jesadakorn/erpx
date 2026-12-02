@@ -42,6 +42,40 @@ pub async fn lock_field_service_customer_sources(c: &mut PgConnection) -> Result
         .await?;
     Ok(())
 }
+
+/// Fence the full Finance party image before the private attachment snapshot.
+pub async fn lock_field_service_customer_attachment_sources(
+    c: &mut PgConnection,
+) -> Result<(), Error> {
+    if !c.is_in_transaction() {
+        return Err(invalid());
+    }
+    sqlx::query("LOCK TABLE finance_parties IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+        .execute(c)
+        .await
+        .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    Ok(())
+}
+
+/// The legacy attachment witness includes the complete party row. Hold the
+/// attachment-specific lease across both reads and compare without exposing it.
+#[derive(Eq, PartialEq)]
+pub struct FieldServiceCustomerAttachmentSource(String);
+
+pub async fn read_field_service_customer_attachment_source(
+    c: &mut PgConnection,
+    company: &CompanyId,
+    id: &RecordId,
+) -> Result<Option<FieldServiceCustomerAttachmentSource>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT to_jsonb(source)::text FROM finance_parties source WHERE source.id=$1 AND source.company_id=$2",
+    )
+    .bind(id.as_str())
+    .bind(company.as_str())
+    .fetch_optional(c)
+    .await
+    .map(|row| row.map(FieldServiceCustomerAttachmentSource))
+}
 pub async fn read_current_field_service_customer(
     c: &mut PgConnection,
     company: &CompanyId,

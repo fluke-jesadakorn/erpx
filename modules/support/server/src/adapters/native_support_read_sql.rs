@@ -332,8 +332,17 @@ const READ_TICKET_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadSt
 /// owned row snapshot plus the source/order/customer references needed by the
 /// attachment consistency witness.
 pub const RD_TICKET_ATTACHMENT_SOURCE_IMAGE: &str = "support_rd_ticket_attachment_source_image";
-const SQL_TICKET_ATTACHMENT_SOURCE_IMAGE: &str =
-    "SELECT to_jsonb(t)::text image,t.source_record_json,t.order_id,t.customer_id FROM support_tickets t WHERE t.id=? AND t.company_id=?";
+macro_rules! ticket_attachment_source_image_sql {
+    ($id:literal, $company:literal) => {
+        concat!(
+            "SELECT to_jsonb(t)::text image,t.source_record_json,t.order_id,t.customer_id FROM support_tickets t WHERE t.id=",
+            $id,
+            " AND t.company_id=",
+            $company
+        )
+    };
+}
+const SQL_TICKET_ATTACHMENT_SOURCE_IMAGE: &str = ticket_attachment_source_image_sql!("?", "?");
 const READ_TICKET_ATTACHMENT_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadStatement {
     kind: RD_TICKET_ATTACHMENT_SOURCE_IMAGE,
     sql: SQL_TICKET_ATTACHMENT_SOURCE_IMAGE,
@@ -572,12 +581,103 @@ pub async fn read_incident_attachment_source_links(
 /// source/property/bank/correction union image. The exact PMS union is carried
 /// verbatim; no lock, advisory or audit ledger is attached to this read.
 pub const RD_ATTACHMENT_PMS_SOURCE_IMAGE: &str = "support_rd_attachment_pms_source_image";
-const SQL_ATTACHMENT_PMS_SOURCE_IMAGE: &str = "SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,\n    p.company_id,p.branch_id,p.name property_name,p.business_date\n  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id\n  UNION ALL\n  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,\n    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id\n  UNION ALL\n  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,\n    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) source WHERE source.id=? AND source.company_id=?";
+macro_rules! attachment_pms_source_image_sql {
+    ($id:literal, $company:literal) => {
+        concat!(
+            "SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,\n    p.company_id,p.branch_id,p.name property_name,p.business_date\n  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id\n  UNION ALL\n  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,\n    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id\n  UNION ALL\n  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,\n    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date\n  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) source WHERE source.id=",
+            $id,
+            " AND source.company_id=",
+            $company
+        )
+    };
+}
+const SQL_ATTACHMENT_PMS_SOURCE_IMAGE: &str = attachment_pms_source_image_sql!("?", "?");
 const READ_ATTACHMENT_PMS_SOURCE_IMAGE: NativeSupportReadStatement = NativeSupportReadStatement {
     kind: RD_ATTACHMENT_PMS_SOURCE_IMAGE,
     sql: SQL_ATTACHMENT_PMS_SOURCE_IMAGE,
     bind_count: 2,
 };
+
+/// The Support ticket row image and its exact linked specialist selectors.
+#[derive(Eq, PartialEq)]
+pub struct SupportTicketAttachmentSource {
+    image: String,
+    source_record_json: Option<String>,
+    order_id: Option<String>,
+    customer_id: Option<String>,
+}
+
+impl SupportTicketAttachmentSource {
+    pub fn source_record_json(&self) -> Option<&str> {
+        self.source_record_json.as_deref()
+    }
+
+    pub fn order_id(&self) -> Option<&str> {
+        self.order_id.as_deref()
+    }
+
+    pub fn customer_id(&self) -> Option<&str> {
+        self.customer_id.as_deref()
+    }
+}
+
+/// Opaque PMS record, transfer, and correction aggregate for source equality.
+#[derive(Eq, PartialEq)]
+pub struct SupportTicketAttachmentPmsSource(String);
+
+/// Acquire the owner-local relations before the first Holding snapshot.
+/// The caller also acquires leases for linked owners and Files authority.
+pub async fn lock_support_ticket_attachment_owner_sources(
+    connection: &mut PgConnection,
+) -> Result<(), PgTransactionError<BusinessError>> {
+    if !connection.is_in_transaction() {
+        return Err(PersistenceError::new("SUPPORT_FILE_READ_TRANSACTION_REQUIRED").into());
+    }
+    sqlx::query(
+        "LOCK TABLE support_tickets,support_ticket_events IN SHARE ROW EXCLUSIVE MODE NOWAIT",
+    )
+    .execute(connection)
+    .await
+    .map_err(PersistenceError::pre_snapshot_lock_conflict)?;
+    Ok(())
+}
+
+/// Read a ticket's exact scoped witness on the caller's leased connection.
+pub async fn read_support_ticket_attachment_source(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    ticket: &RecordId,
+) -> Result<Option<SupportTicketAttachmentSource>, sqlx::Error> {
+    let row: Option<(String, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as(ticket_attachment_source_image_sql!("$1", "$2"))
+            .bind(ticket.as_str())
+            .bind(company.as_str())
+            .fetch_optional(connection)
+            .await?;
+    Ok(row.map(
+        |(image, source_record_json, order_id, customer_id)| SupportTicketAttachmentSource {
+            image,
+            source_record_json,
+            order_id,
+            customer_id,
+        },
+    ))
+}
+
+/// Read the original nullable PMS union aggregate under the caller's PMS leases.
+pub async fn read_support_ticket_attachment_pms_source(
+    connection: &mut PgConnection,
+    company: &CompanyId,
+    source: &RecordId,
+) -> Result<Option<SupportTicketAttachmentPmsSource>, sqlx::Error> {
+    let image: Option<String> =
+        sqlx::query_scalar(attachment_pms_source_image_sql!("$1", "$2"))
+            .bind(source.as_str())
+            .bind(company.as_str())
+            .fetch_one(connection)
+            .await?;
+    Ok(image.map(SupportTicketAttachmentPmsSource))
+}
 
 /// Native successors of the TypeScript Sales Support projections. The variable
 /// customer-id list is a single JSON bind, so every kind has a fixed bind count
@@ -960,6 +1060,24 @@ pub fn read_fragment(kind: &str) -> Option<&'static NativeSupportReadFragment> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn support_ticket_attachment_sqlx_reads_keep_original_binds_and_nullable_aggregate() {
+        let ticket = ticket_attachment_source_image_sql!("$1", "$2");
+        let pms = attachment_pms_source_image_sql!("$1", "$2");
+        assert_eq!(
+            ticket.replace("$1", "?").replace("$2", "?"),
+            read_statement(RD_TICKET_ATTACHMENT_SOURCE_IMAGE).unwrap().sql,
+        );
+        assert_eq!(
+            pms.replace("$1", "?").replace("$2", "?"),
+            read_statement(RD_ATTACHMENT_PMS_SOURCE_IMAGE).unwrap().sql,
+        );
+        assert!(ticket.ends_with("WHERE t.id=$1 AND t.company_id=$2"));
+        assert!(pms.starts_with("SELECT jsonb_agg(to_jsonb(source) ORDER BY source.kind)::text image"));
+        assert_eq!(pms.matches("UNION ALL").count(), 2);
+        assert!(pms.ends_with("WHERE source.id=$1 AND source.company_id=$2"));
+    }
 
     #[test]
     fn service_team_reads_are_owner_authored_select_only() {
