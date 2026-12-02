@@ -6760,7 +6760,7 @@
   ],
   "executionPlan": {
     "generatedAt": "2026-11-10T22:40:10+07:00",
-    "sourceHead": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+    "sourceHead": "113dff0f652078e5d9427af8f6644354adb50d05",
     "interpretation": "Model-neutral migration-first execution. Implementation progress is independent of strict owner/workflow qualification. Inventory is not implementation; unqualified does not mean no Rust code. The seven surface owners are outside the 41-owner denominator. Historical evidence remains scoped to its original source.",
     "ownerTotals": {
       "brand": {
@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25063,
+    "revision": 25066,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -236256,9 +236256,9 @@
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
-        "baseSha": "45a6ed80048cf56935a2db7f26fbb09e5d6a3fc3",
-        "implementedCommit": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
-        "lastPushedSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+        "baseSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+        "implementedCommit": "113dff0f652078e5d9427af8f6644354adb50d05",
+        "lastPushedSha": "113dff0f652078e5d9427af8f6644354adb50d05",
         "checks": [
           {
             "command": "retirement:ts-statements",
@@ -236285,6 +236285,39 @@
             "result": "failed",
             "sourceSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
             "note": "212/214 passed. Two pre-existing failures remain in finance-assets and finance-business-contracts prepare-count assertions; finance-assets.ts is unchanged at this SHA and already had 2 prepares versus the stale expectation of 4."
+          },
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "113dff0f652078e5d9427af8f6644354adb50d05",
+            "before": 1075,
+            "after": 1071,
+            "note": "Finance owner strict SQL call sites: reporting chart, chart-exists, existing-closing and period TypeScript prepares replaced by native owner read kinds. Finance residual is 1071."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib native_finance_read",
+            "result": "passed",
+            "sourceSha": "113dff0f652078e5d9427af8f6644354adb50d05",
+            "note": "19/19 native finance read-plan tests passed with the 144-kind registry."
+          },
+          {
+            "command": "finance.finance-reporting-services.unit",
+            "result": "passed",
+            "sourceSha": "113dff0f652078e5d9427af8f6644354adb50d05",
+            "note": "73/73 reporting service tests passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "113dff0f652078e5d9427af8f6644354adb50d05",
+            "note": "141/141 passed after updating the stale Assets and Business Contracts prepare-count expectations that were already red at the base SHA."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "failed",
+            "sourceSha": "113dff0f652078e5d9427af8f6644354adb50d05",
+            "after": 4407,
+            "note": "Clean pushed HEAD: total strict audit 4411 -> 4407; Finance owner 1075 -> 1071. The global gate remains red because 4407 other TypeScript SQL call sites remain."
           }
         ],
         "retainedLegacy": [],
@@ -236292,10 +236325,10 @@
         "handoff": {
           "runId": "run-20261202-g5-axum",
           "agentId": "opencode-g5",
-          "at": "2026-12-02T15:07:23.215Z",
+          "at": "2026-12-02T15:09:14.145Z",
           "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Native chart/chart-exists reads pushed at 3b663bc77; owner residual 1073. Next: port the remaining reporting point reads (existing closing, period, package, year closing, equity account) as one bounded family."
+          "nextAction": "Finance reporting chart/exists/existing-closing/period native reads pushed at 113dff0f6. Next bounded family: package, year-closing and equity-account point reads in the same adapter."
         },
         "scopeRefinementRequired": false,
         "id": "retire.finance.next-read-family-13",
@@ -236310,7 +236343,7 @@
         "resources": [
           "owner:finance"
         ],
-        "nextAction": "Native chart/chart-exists reads pushed at 3b663bc77; owner residual 1073. Next: port the remaining reporting point reads (existing closing, period, package, year closing, equity account) as one bounded family."
+        "nextAction": "Finance reporting chart/exists/existing-closing/period native reads pushed at 113dff0f6. Next bounded family: package, year-closing and equity-account point reads in the same adapter."
       },
       {
         "goalId": "G4",
@@ -269118,7 +269151,7 @@
       }
     },
     "lastCoordinatorGeneration": 264,
-    "updatedAt": "2026-12-02T15:07:29.252Z",
+    "updatedAt": "2026-12-02T15:09:14.151Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
@@ -269133,7 +269166,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11",
+    "lastPushedSha": "113dff0f652078e5d9427af8f6644354adb50d05",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -269144,5 +269177,5 @@
       "deferred": 1
     }
   },
-  "lastPushedSha": "3b663bc778d5b9f1625bb00ae0ab2655a43e4c11"
+  "lastPushedSha": "113dff0f652078e5d9427af8f6644354adb50d05"
 }
