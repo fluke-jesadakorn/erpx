@@ -3,17 +3,13 @@ import type { WorkContext } from '@erpx/identity-access-server/public/authorizat
 import type { StaffActor } from '@erpx/operations-server/public/staff-policy';
 import type { ProjectRow } from '@erpx/projects-server/domain/staff-projects';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
-import type { ProjectWorkLogRow, ProjectCostAllocationRow, ProjectCostSourceRow, ProjectFinanceScope } from '@erpx/projects-server/domain/actuals';
-import { minorToDecimal } from "@erpx/finance-ui/lib/finance-money";
+import type { ProjectWorkLogRow, ProjectCostAllocationRow, ProjectFinanceScope } from '@erpx/projects-server/domain/actuals';
 export interface ProjectActualsRepository<Effect> {
     workLogs(userId: string, userId2: string, userId3: string, companyId: string, id: string, userId4: string, userId5: string): Promise<{
         results: ProjectWorkLogRow[];
     }>;
     costAllocations(userId: string, userId2: string, companyId: string, id: string): Promise<{
         results: Record<string, string | number | boolean | null>[];
-    }>;
-    costSources(companyId: string, branchId: string | null, branchId2: string | null, departmentId: string | null, departmentId2: string | null, branch_id: string | null, branch_id2: string | null, department_id: string | null, department_id2: string | null): Promise<{
-        results: Record<string, string | number>[];
     }>;
 }
 export interface ProjectActualsPorts<Effect> {
@@ -49,11 +45,5 @@ export function createProjectActualsApplication<Effect>(ports: ProjectActualsPor
         // this adapter no longer recomputes money in TypeScript.
         return (await r.costAllocations(actor.userId, actor.userId, actor.companyId, project.id)).results as ProjectCostAllocationRow[];
     }
-    async function listProjectCostSources(actor: WorkContext, projectId: string) {
-        actor = financeProject(actor, "finance.read");
-        const project = await visibleFinanceProject(actor, projectId);
-        const rows = (await r.costSources(actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId, project.branch_id, project.branch_id, project.department_id, project.department_id)).results;
-        return rows.map((row) => ({ ...row, debit: minorToDecimal(Number(row.debit_minor)), remaining: minorToDecimal(Number(row.remaining_minor)) })) as ProjectCostSourceRow[];
-    }
-    return { listProjectWorkLogs, listProjectCostAllocations, listProjectCostSources };
+    return { listProjectWorkLogs, listProjectCostAllocations };
 }

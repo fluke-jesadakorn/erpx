@@ -1872,7 +1872,6 @@
             "modules/finance/server/src/adapters/pos-facts.ts",
             "modules/finance/server/src/adapters/production-command-sources.ts",
             "modules/finance/server/src/adapters/production-read-projections.ts",
-            "modules/finance/server/src/adapters/project-actuals-sources.ts",
             "modules/finance/server/src/adapters/project-read-projections.ts",
             "modules/finance/server/src/adapters/records-ai-usage-projection.ts",
             "modules/finance/server/src/adapters/records-record-details-owned-facts.ts",

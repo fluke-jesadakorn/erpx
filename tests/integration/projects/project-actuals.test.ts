@@ -5,7 +5,6 @@ import {projectSchema} from '@erpx/operations-server/public/staff-tasks';
 import { listProjectMilestones } from "@erpx/projects-server/public/project-milestones";
 import {
   listProjectCostAllocations,
-  listProjectCostSources,
   listProjectWorkLogs,
 } from "@erpx/projects-server/public/project-actuals";
 import { queryMetric } from "@erpx/platform-runtime-server/public/executive/metrics";
@@ -122,7 +121,6 @@ it("allocates only posted expense debits, requires an independent Finance approv
     { id: allocation.id, amount: "75.00", currency: "THB", journal_status: "posted", is_creator: true, can_review: false },
   ]);
   expect((await listProjectCostAllocations(f.manager, project.id))[0]).toMatchObject({ is_creator: false, can_review: true });
-  expect((await listProjectCostSources(f.reviewer, project.id))[0]).toMatchObject({ remaining: "25.00" });
 
   const actor = { ...f.owner, modules: ["projects"] }, filters = { from: "2026-09-01", to: "2026-09-30", currency: "THB" };
   expect(await queryMetric(db, actor, "project-posted-cost", filters)).toMatchObject({ total: "7500", unit: "money", currency: "THB", status: "ready" });
