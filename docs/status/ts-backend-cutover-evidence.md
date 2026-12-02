@@ -46,16 +46,16 @@ All 19 app surfaces with API routes reduced:
 
 | Class | Count |
 | --- | ---: |
-| retired | 40 |
-| remaining | 210 |
-| R1-native | 13 |
+| retired | 53 |
+| remaining | 197 |
+| R1-native | 3 |
 | R2-native-exec | 7 |
-| R3-ts-read | 171 |
-| R4-transport | 5 |
+| R3-ts-read | 163 |
+| R4-transport | 1 |
 | R5-provider | 23 |
 | deleteReady | 0 |
 
-The register intentionally stays at its last full scout SHA; the Git-tree numbers above are the independent route-retirement measure.
+The register was reconciled at `440f4ad65`: 13 additional handlers whose shared handler and every app re-export are absent at HEAD are now marked `retired`. The Git-tree numbers above remain the independent route-retirement measure.
 
 ## Representative cutovers
 
