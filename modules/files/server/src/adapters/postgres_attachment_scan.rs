@@ -349,7 +349,7 @@ pub async fn claim_attachment_scan(
     clock: &impl Clock,
     identifiers: &mut impl IdentifierSource,
 ) -> Result<Option<AttachmentScanClaim>, Error> {
-    claim_attachment_scan_inner(c, scope, filter, clock, identifiers, false).await
+    claim_attachment_scan_inner(c, scope, filter, clock, identifiers, ScanPartition::Any).await
 }
 
 /// Field-only runtime claimant. Ownership is derived from stored Files lineage.
@@ -360,7 +360,36 @@ pub async fn claim_field_attachment_scan(
     clock: &impl Clock,
     identifiers: &mut impl IdentifierSource,
 ) -> Result<Option<AttachmentScanClaim>, Error> {
-    claim_attachment_scan_inner(c, scope, filter, clock, identifiers, true).await
+    claim_attachment_scan_inner(c, scope, filter, clock, identifiers, ScanPartition::Field).await
+}
+
+/// Non-Field runtime claimant. The ownership epoch is checked before claiming.
+pub async fn claim_non_field_attachment_scan(
+    c: &mut PgConnection,
+    scope: &AttachmentScanScope,
+    filter: Option<&RecordId>,
+    clock: &impl Clock,
+    identifiers: &mut impl IdentifierSource,
+) -> Result<Option<AttachmentScanClaim>, Error> {
+    claim_attachment_scan_inner(c, scope, filter, clock, identifiers, ScanPartition::NonField)
+        .await
+}
+
+#[derive(Clone, Copy)]
+enum ScanPartition {
+    Any,
+    Field,
+    NonField,
+}
+
+impl ScanPartition {
+    fn expected_field_ownership(self) -> Option<bool> {
+        match self {
+            Self::Any => None,
+            Self::Field => Some(true),
+            Self::NonField => Some(false),
+        }
+    }
 }
 
 async fn claim_attachment_scan_inner(
@@ -369,7 +398,7 @@ async fn claim_attachment_scan_inner(
     filter: Option<&RecordId>,
     clock: &impl Clock,
     identifiers: &mut impl IdentifierSource,
-    field_only: bool,
+    partition: ScanPartition,
 ) -> Result<Option<AttachmentScanClaim>, Error> {
     let tx = transaction(c).await?;
     let now = clock.now().get();
@@ -387,8 +416,11 @@ async fn claim_attachment_scan_inner(
     if let Some(id) = filter {
         query.push(" AND a.id=").push_bind(id.as_str());
     }
-    if field_only {
-        query.push(" AND erpx_files_field_attachment_owned(j.attachment_id)");
+    let expected_field_ownership = partition.expected_field_ownership();
+    if let Some(expected) = expected_field_ownership {
+        query
+            .push(" AND erpx_files_field_attachment_owned(j.attachment_id)=")
+            .push_bind(expected);
     }
     query.push(" ORDER BY j.created_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1");
     let candidate: Option<(Option<String>, Option<String>, i64)> =
@@ -404,7 +436,7 @@ async fn claim_attachment_scan_inner(
         )
         .into());
     };
-    if field_only {
+    if let Some(expected) = expected_field_ownership {
         sqlx::query("SELECT erpx_files_lock_scan_lineage($1)")
             .bind(&source_id)
             .execute(&mut *c)
@@ -413,7 +445,7 @@ async fn claim_attachment_scan_inner(
             .bind(&source_id)
             .fetch_one(&mut *c)
             .await?;
-        if !owned {
+        if owned != expected {
             return Ok(None);
         }
     }

@@ -273,6 +273,96 @@ async fn actual_private_storage_stages_without_database_lease_adopts_crash_objec
 }
 
 #[tokio::test]
+async fn non_field_scan_claim_excludes_field_lineage_and_rejects_a_stale_lease() {
+    fixture::with_database(2, |pool| async move {
+        facts::migrate(&pool).await;
+        let field = facts::seed_source(
+            &pool,
+            "non-field-excluded",
+            facts::TestOrigin::ManagedField,
+            "text/csv",
+            facts::bytes(),
+        )
+        .await;
+        let other = facts::seed_managed(&pool, "non-field-included").await;
+        let clock = facts::TestClock::new(1000);
+
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert!(
+            claim_non_field_attachment_scan(&mut tx, &facts::scope(), Some(&field), &clock, &mut facts::Ids)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            claim_field_attachment_scan(&mut tx, &facts::scope(), Some(&other), &clock, &mut facts::Ids)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let claim = claim_non_field_attachment_scan(&mut tx, &facts::scope(), Some(&other), &clock, &mut facts::Ids)
+            .await
+            .unwrap()
+            .unwrap();
+        let prepared = Arc::new(prepare_current_attachment_scan(&mut tx, claim, &clock).await.unwrap());
+        tx.commit().await.unwrap();
+
+        clock.set(61001);
+        let mut reclaimed = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *reclaimed)
+            .await
+            .unwrap();
+        assert!(
+            claim_non_field_attachment_scan(&mut reclaimed, &facts::scope(), Some(&other), &clock, &mut facts::Ids)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        reclaimed.commit().await.unwrap();
+
+        let error = PgUnitOfWork::new(pool.clone())
+            .run::<(), BusinessError, _>(TransactionOptions::default(), {
+                let clock = clock.clone();
+                move |connection| {
+                    let prepared = prepared.clone();
+                    let clock = clock.clone();
+                    Box::pin(async move {
+                        fail(connection, &prepared, &clock).await?;
+                        Ok(())
+                    })
+                }
+            })
+            .await;
+        assert!(matches!(error, Err(PgTransactionError::Business(ref error))
+            if error.code == "ATTACHMENT_SCAN_SOURCE_CHANGED"));
+
+        let states: Vec<(String, String, String, i64)> = sqlx::query_as(
+            "SELECT a.id,a.source_state,j.state,
+             (SELECT count(*) FROM attachment_events e WHERE e.attachment_id=a.id AND e.action LIKE 'scan.%')
+             FROM attachments a JOIN attachment_scan_attempts j ON j.attachment_id=a.id
+             WHERE a.id=ANY($1) ORDER BY a.id",
+        )
+        .bind(vec![field.as_str(), other.as_str()])
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(
+            states,
+            vec![
+                (field.as_str().to_owned(), "quarantined".into(), "pending".into(), 0),
+                (other.as_str().to_owned(), "scanning".into(), "running".into(), 0),
+            ],
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn field_scan_claim_uses_persisted_lineage_and_rolls_back_malformed_sources() {
  fixture::with_database(2,|pool|async move {
   facts::migrate(&pool).await;
