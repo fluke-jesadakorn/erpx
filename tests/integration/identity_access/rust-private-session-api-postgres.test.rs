@@ -2572,3 +2572,57 @@ async fn selected_pms_record_bind_checks_purchase_and_retains_one_version_step()
         assert_eq!(writes, (2, 1, 1));
     }).await;
 }
+
+#[tokio::test]
+async fn mounted_staff_work_requires_signed_holding_session_and_serves_workspace() {
+    use serde_json::{Value, json};
+
+    account::with_system(|system| async move {
+        let prepared = finance_facts::setup_without_finance_references(system).await;
+        let pool = &prepared.system.holdings[0];
+        sqlx::raw_sql(
+            r#"INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)
+               VALUES ('*','custom_staff_work_mount','Staff Work mount',false,1,'active');
+               INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)
+               VALUES ('*','custom_staff_work_mount',1,'["module.operations.read","records.read","records.write"]','[]','["holding"]','fixture',0);
+               UPDATE assignments SET role='custom_staff_work_mount', modules_json='["operations"]'
+               WHERE id='finance-fixture-a';"#,
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let mut config = document(&prepared.system).await;
+        config["operationsCompanies"] = json!([{"holdingId":"h001","companyId":"company"}]);
+        let runtime = assemble_development_api(
+            DevelopmentApiConfiguration::parse(&config.to_string()).unwrap(),
+            prepared.system.scenario.clock.clone(),
+            Arc::new(SystemAuthenticationSecrets),
+        )
+        .await
+        .unwrap();
+        let router = runtime.router();
+        check_and_close(runtime, async {
+            let token = format!("__Host-erpx-product={}", prepared.maker_token.expose());
+            let send = |host: &str, path: &str, session: Option<&str>| {
+                let mut request = Request::builder().uri(path).header("host", host);
+                if let Some(session) = session {
+                    request = request.header("cookie", session);
+                }
+                router.clone().oneshot(request.body(Body::empty()).unwrap())
+            };
+            let path = "/api/v1/holdings/acme/staff-tasks";
+            assert_eq!(send("acme.example.test", path, None).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(send("northstar.example.test", path, Some(&token)).await.unwrap().status(), StatusCode::NOT_FOUND);
+            let response = send("acme.example.test", path, Some(&token)).await.unwrap();
+            let status = response.status();
+            assert_eq!(response.headers()["cache-control"], "private, no-store");
+            let body = to_bytes(response.into_body(), 32768).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+            let reply: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(reply["data"], json!([]));
+            assert_eq!(reply["context"]["companyId"], "company");
+        })
+        .await;
+    })
+    .await;
+}

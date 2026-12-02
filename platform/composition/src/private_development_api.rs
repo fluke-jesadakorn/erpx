@@ -3690,6 +3690,51 @@ async fn assemble_checked(
                 .map_err(|_| "PRIVATE_API_BRANDING_CONFIGURATION_INVALID")?,
         );
     }
+    let mut staff_work_targets = Vec::new();
+    for (index, holding) in config.holdings.iter().enumerate() {
+        let holding_id = &holding.registration.holding_id;
+        let Some(company) = config
+            .operations_companies
+            .get(holding_id)
+            .and_then(|companies| companies.first())
+        else {
+            continue;
+        };
+        let authorizer = Arc::new(
+            HoldingWorkAuthorizer::new(
+                pools[0].clone(),
+                pools[index + 1].clone(),
+                holding_id.clone(),
+                (*config.policy).clone(),
+                clock.clone(),
+                config.holdings_registry.clone(),
+            )
+            .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
+        );
+        let service = crate::operations::StaffWorkService::new(
+            authorizer,
+            crate::operations::StaffWorkConfiguration::new(holding_id.clone(), company.clone()),
+            Arc::new(SharedClock(clock.clone())),
+        );
+        staff_work_targets.push(
+            erpx_operations_server::public::staff_work_http::StaffWorkHttpTarget {
+                host: holding.host.clone(),
+                holding_slug: holding.registration.slug.clone(),
+                origin: format!("https://{}", holding.host),
+                backend: Arc::new(crate::operations::StaffWorkBackend::new(
+                    config.policy.clone(),
+                    Arc::new(FinanceJournalReadScopeHeaders),
+                    Arc::new(service),
+                )),
+            },
+        );
+    }
+    if !staff_work_targets.is_empty() {
+        router = router.merge(
+            erpx_operations_server::public::staff_work_http::staff_work_router(staff_work_targets)
+                .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
+        );
+    }
     if !config.finance_journal_reads.is_empty()
         || !config.pos_companies.is_empty()
         || !config.crm_companies.is_empty()
@@ -4091,7 +4136,6 @@ async fn assemble_checked(
         #[cfg(feature = "existing-business")]
         let mut project_actuals_targets = Vec::new();
         let mut operations_targets = Vec::new();
-        let mut staff_work_targets = Vec::new();
         let mut people_payroll_targets = Vec::new();
         let mut people_payroll_command_targets = Vec::new();
         let mut people_payroll_native_companies = std::collections::BTreeMap::new();
@@ -4817,25 +4861,6 @@ async fn assemble_checked(
                         },
                     );
                 }
-                staff_work_targets.push(
-                    erpx_operations_server::public::staff_work_http::StaffWorkHttpTarget {
-                        host: holding.host.clone(),
-                        holding_slug: holding.registration.slug.clone(),
-                        origin: format!("https://{}", holding.host),
-                        backend: Arc::new(crate::operations::StaffWorkBackend::new(
-                            config.policy.clone(),
-                            Arc::new(FinanceJournalReadScopeHeaders),
-                            Arc::new(crate::operations::StaffWorkService::new(
-                                authorizer.clone(),
-                                crate::operations::StaffWorkConfiguration::new(
-                                    holding.registration.holding_id.clone(),
-                                    company.clone(),
-                                ),
-                                Arc::new(SharedClock(clock.clone())),
-                            )),
-                        )),
-                    },
-                );
                 operations_targets.push(
                     erpx_operations_server::public::operations_http::OperationsHttpTarget {
                         host: holding.host.clone(),
@@ -9329,14 +9354,6 @@ async fn assemble_checked(
             router = router.merge(
                 erpx_operations_server::public::operations_http::operations_router(
                     operations_targets,
-                )
-                .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
-            );
-        }
-        if !staff_work_targets.is_empty() {
-            router = router.merge(
-                erpx_operations_server::public::staff_work_http::staff_work_router(
-                    staff_work_targets,
                 )
                 .map_err(|_| "PRIVATE_API_OPERATIONS_CONFIGURATION_INVALID")?,
             );
