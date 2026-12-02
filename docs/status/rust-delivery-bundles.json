@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 25434,
+    "revision": 25438,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -271105,7 +271105,8 @@
           "migrate.files.bind-generic-owner",
           "migrate.files.bind-project-in-unit",
           "migrate.files.bind-set-routing",
-          "coordination.g4.files-bind-compatibility-witness"
+          "coordination.g4.files-bind-compatibility-witness",
+          "coordination.g4.files-bind-owner-dispatch-plan"
         ],
         "requiredPorts": [],
         "workflowIds": [],
@@ -271143,7 +271144,7 @@
         "resources": [
           "cutover.files.attachment-set-bind"
         ],
-        "nextAction": "Use lock_bind_set_routing_sources and inspect_bind_set_routing inside signed selected ingress. Dispatch Journal, Payment refusal, Field, Project and Generic from the verified witness and use compatibility mode only for Generic. Remove the TS compatibilitySet SQL caller only after real Rust runtime switches. Keep remaining owner cases until their native transactions pass parity."
+        "nextAction": "Compose signed dispatcher from the typed scoped witness. Keep the historical Journal > Payment refusal > Field > Project precedence and use native Generic branches for Brand publication and PMS record only after proof. Unsupported and compatibility families need their own Rust semantics before deleting shared TS."
       },
       {
         "id": "migrate.files.bind-set-routing",
@@ -272821,6 +272822,43 @@
         "nextAction": "Compose signed dispatcher in cutover.files.attachment-set-bind; the old TS selector remains active.",
         "blocker": null,
         "handoff": null
+      },
+      {
+        "id": "coordination.g4.files-bind-owner-dispatch-plan",
+        "goalId": "G4",
+        "owner": "files",
+        "title": "Select native Files bind owner from one scoped transaction",
+        "kind": "coordination",
+        "status": "done",
+        "dependsOn": [
+          "coordination.g4.files-bind-compatibility-witness"
+        ],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/field_attachment_link_routing.rs",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "lane:files-bind-compatibility-witness"
+        ],
+        "claim": null,
+        "baseSha": "dec73ed4646ae182d4eea9f18388a0e9ea6976d0",
+        "implementedCommit": "a1f1a9266d8bef18e90bd00a096b66ec11620f4d",
+        "lastPushedSha": "a1f1a9266d8bef18e90bd00a096b66ec11620f4d",
+        "checks": [
+          {
+            "command": "cargo test --locked -p erpx-platform-composition --features private-development-api --test private_session_api_postgres -- --exact shared_files_bind_witness_rechecks_scoped_compatibility_event",
+            "result": "passed",
+            "sourceSha": "a1f1a9266d8bef18e90bd00a096b66ec11620f4d",
+            "note": "Leased PostgreSQL distinguishes PMS record and Brand publication from PMS action evidence, compatibility sets, and foreign Company rows under the same witness."
+          }
+        ],
+        "retainedLegacy": [],
+        "scopeRefinementRequired": false,
+        "nextAction": "Compose the typed decision with native owner handlers and preserve explicit uncovered branches in cutover.files.attachment-set-bind.",
+        "blocker": null,
+        "handoff": null
       }
     ],
     "migrationProgress": {
@@ -272843,7 +272881,7 @@
       }
     },
     "lastCoordinatorGeneration": 265,
-    "updatedAt": "2026-12-02T18:21:17.894Z",
+    "updatedAt": "2026-12-02T18:24:18.510Z",
     "handoff": {
       "fromRun": "run-20261128-route",
       "verifiedPushedCheckpoint": "4c1e26e976ce0edff3953e4b6837f06a12f7ab8b",
