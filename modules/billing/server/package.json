@@ -43,7 +43,6 @@
     "./application/jobs": "./src/application/jobs.ts",
     "./application/api": "./src/application/api.ts",
     "./application/billing": "./src/application/billing.ts",
-    "./application/forecast": "./src/application/forecast.ts",
     "./application/beta-billing": "./src/application/beta-billing.ts",
     "./domain/evidence": "./src/domain/evidence.ts",
     "./domain/stripe": "./src/domain/stripe.ts",

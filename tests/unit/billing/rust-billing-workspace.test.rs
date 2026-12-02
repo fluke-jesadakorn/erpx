@@ -364,3 +364,165 @@ fn cost_note_and_audit_reason_count_js_utf16_units_not_utf8_bytes() {
     rows.costs[0].note = "😀".repeat(1000);
     assert!(result(&owner(), rows).is_ok());
 }
+
+mod seat_forecast {
+    use super::{BusinessError, HoldingId, TimestampMillis, target};
+    use erpx_billing_server::public::forecast_read::{
+        RetainedStorageTotalsRow, SeatForecastPriceRow, SeatForecastRepository, UsageSnapshotRow,
+        read_seat_forecast_baseline_with,
+    };
+
+    const FORECAST_NOW: TimestampMillis = TimestampMillis::new(1_789_430_400_000);
+
+    struct ForecastRepository {
+        current: Option<SeatForecastPriceRow>,
+        future: Option<SeatForecastPriceRow>,
+        totals: RetainedStorageTotalsRow,
+        future_reads: usize,
+    }
+
+    impl Default for ForecastRepository {
+        fn default() -> Self {
+            Self {
+                current: Some(SeatForecastPriceRow {
+                    id: "fixture-price".into(),
+                    effective_month: "2026-10".into(),
+                    base_monthly_satang: "0".into(),
+                    included_original_bytes: "0".into(),
+                    storage_satang_per_gb_month: "10".into(),
+                    ai_markup_percent: 10,
+                    seat_terms_status: "defined".into(),
+                    included_seats: 0,
+                    seat_monthly_satang: "10000".into(),
+                    storage_allowance_mode: "per_paid_seat_time".into(),
+                    rating_enabled: true,
+                }),
+                future: None,
+                totals: RetainedStorageTotalsRow {
+                    row_count: "2".into(),
+                    active_original_bytes: "1000".into(),
+                },
+                future_reads: 0,
+            }
+        }
+    }
+
+    impl SeatForecastRepository for ForecastRepository {
+        type Error = BusinessError;
+
+        async fn current_price(
+            &mut self,
+            forecast_month: &str,
+        ) -> Result<Option<SeatForecastPriceRow>, BusinessError> {
+            assert_eq!(forecast_month, "2026-10");
+            Ok(self.current.clone())
+        }
+
+        async fn future_price(
+            &mut self,
+            forecast_month: &str,
+        ) -> Result<Option<SeatForecastPriceRow>, BusinessError> {
+            assert_eq!(forecast_month, "2026-10");
+            self.future_reads += 1;
+            Ok(self.future.clone())
+        }
+
+        async fn usage_snapshot(
+            &mut self,
+            holding: &HoldingId,
+            source_month: &str,
+        ) -> Result<Option<UsageSnapshotRow>, BusinessError> {
+            assert_eq!(holding.as_str(), "h001");
+            assert_eq!(source_month, "2026-09");
+            Ok(Some(UsageSnapshotRow {
+                snapshot_id: "snapshot".into(),
+                refreshed_at: 123,
+                source_count: 2,
+                storage_coverage: "measured".into(),
+                active_seat_count: Some(4),
+                active_seat_observed_at: Some(120),
+            }))
+        }
+
+        async fn retained_storage_totals(
+            &mut self,
+            holding: &HoldingId,
+            source_month: &str,
+            snapshot_id: &str,
+        ) -> Result<Option<RetainedStorageTotalsRow>, BusinessError> {
+            assert_eq!(holding.as_str(), "h001");
+            assert_eq!(source_month, "2026-09");
+            assert_eq!(snapshot_id, "snapshot");
+            Ok(Some(self.totals.clone()))
+        }
+    }
+
+    #[tokio::test]
+    async fn effective_price_and_complete_snapshot() {
+        let mut repository = ForecastRepository::default();
+        let baseline = read_seat_forecast_baseline_with(&mut repository, &target(), FORECAST_NOW)
+            .await
+            .unwrap();
+        assert_eq!(baseline.forecast_month, "2026-10");
+        assert!(baseline.price_effective_for_month);
+        assert_eq!(
+            (baseline.seats.count, baseline.seats.observed_at),
+            (Some(4), Some(120))
+        );
+        assert_eq!(
+            (
+                baseline.storage.original_bytes,
+                baseline.storage.observed_at
+            ),
+            (Some(1000), Some(123))
+        );
+        assert_eq!(baseline.storage.coverage, "measured");
+        assert_eq!(repository.future_reads, 0);
+    }
+
+    #[tokio::test]
+    async fn displays_future_price_without_marking_it_effective() {
+        let mut repository = ForecastRepository::default();
+        let mut price = repository.current.take().unwrap();
+        price.effective_month = "2026-11".into();
+        repository.future = Some(price);
+        let baseline = read_seat_forecast_baseline_with(&mut repository, &target(), FORECAST_NOW)
+            .await
+            .unwrap();
+        assert!(!baseline.price_effective_for_month);
+        assert_eq!(baseline.price.unwrap().effective_month, "2026-11");
+        assert_eq!(repository.future_reads, 1);
+    }
+
+    #[tokio::test]
+    async fn count_mismatch_marks_storage_unavailable_and_keeps_seats() {
+        let mut repository = ForecastRepository::default();
+        repository.totals.row_count = "1".into();
+        let baseline = read_seat_forecast_baseline_with(&mut repository, &target(), FORECAST_NOW)
+            .await
+            .unwrap();
+        assert_eq!(baseline.seats.count, Some(4));
+        assert_eq!(
+            (
+                baseline.storage.original_bytes,
+                baseline.storage.observed_at
+            ),
+            (None, None)
+        );
+        assert_eq!(baseline.storage.coverage, "unavailable");
+    }
+
+    #[tokio::test]
+    async fn rejects_unsafe_retained_money_and_original_bytes() {
+        let mut unsafe_price = ForecastRepository::default();
+        unsafe_price.current.as_mut().unwrap().seat_monthly_satang = "9007199254740992".into();
+        let mut unsafe_storage = ForecastRepository::default();
+        unsafe_storage.totals.active_original_bytes = "9007199254740992".into();
+        for mut repository in [unsafe_price, unsafe_storage] {
+            let error = read_seat_forecast_baseline_with(&mut repository, &target(), FORECAST_NOW)
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "BILLING_SOURCE_INVALID");
+        }
+    }
+}
